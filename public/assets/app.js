@@ -20,7 +20,7 @@ const IP = {
   chart:'M3 3v18h18M8 15v3M13 9v9M18 5v13',
   gear:'M12 8a4 4 0 100 8 4 4 0 000-8zm8.4 4a6.5 6.5 0 00-.1-1.2l2-1.6-2-3.4-2.4 1a6.6 6.6 0 00-2-1.2l-.4-2.6H9.5l-.4 2.6a6.6 6.6 0 00-2 1.2l-2.4-1-2 3.4 2 1.6a6.6 6.6 0 000 2.4l-2 1.6 2 3.4 2.4-1a6.6 6.6 0 002 1.2l.4 2.6h4.9l.4-2.6a6.6 6.6 0 002-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
   help:'M12 2a10 10 0 100 20 10 10 0 000-20zm0 15h.01M9.5 9a2.5 2.5 0 114 2c-1 .7-1.5 1.2-1.5 2.5',
-  search:'M11 4a7 7 0 105 12l4 4M11 4a7 7 0 010 14',
+  search:'M11 4a7 7 0 105 12l4 4M11 4a7 7 0 010 14',eye:'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zm10-3a3 3 0 100 6 3 3 0 000-6z',
   plus:'M12 5v14M5 12h14',back:'M15 18l-6-6 6-6',edit:'M4 20h4L20 8l-4-4L4 16v4zM14 6l4 4',
   trash:'M4 7h16M9 7V4h6v3m-8 0v13h10V7',download:'M12 3v12m0 0l-4-4m4 4l4-4M4 21h16',
   pdf:'M6 2h9l5 5v13a2 2 0 01-2 2H6a2 2 0 01-2-2V4a2 2 0 012-2zm8 0v6h6',
@@ -531,7 +531,10 @@ const PDFR={
   _doc(){ const {jsPDF}=window.jspdf; const doc=new jsPDF({unit:'pt',format:'a4',orientation:'portrait'}); doc.autoTable=options=>drawPDFTable(doc,options);
     // "save" opens the PDF viewer first; the employee decides there to download, open in a tab, or copy / send it
     const saveFile=doc.save.bind(doc);
-    doc.save=name=>{ if(typeof doc.putTotalPages==='function')doc.putTotalPages('{total_pages}'); PdfView.open(doc,name,saveFile); return doc; };
+    // "View" opens the PDF viewer; the PDF / Download buttons save the file straight to Downloads
+    doc.save=name=>{ if(typeof doc.putTotalPages==='function')doc.putTotalPages('{total_pages}');
+      if(PdfMode.take())PdfView.open(doc,name,saveFile);else{saveFile(name);toast('PDF saved to Downloads: '+name+' (Ctrl+J to open it).','ok');}
+      return doc; };
     return doc; },
   _hf(doc,docTitle){ return ()=>{ const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
     doc.setFillColor(204,6,5); doc.rect(0,0,W,56,'F'); doc.setFillColor(255,173,0); doc.rect(0,56,W,3.5,'F');
@@ -3258,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-2205';
+const AMBS_VERSION='2026.12.01-2209';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8527,6 +8530,26 @@ window.addEventListener('keydown',e=>{
   }
 });
 
+/* Every PDF button gets a "View" button next to it: View opens the PDF viewer, the PDF button downloads it. */
+const PdfMode={want:'',at:0,view(){this.want='view';this.at=Date.now();},dl(){this.want='';},
+  take(){const v=this.want==='view'&&Date.now()-this.at<120000;this.want='';return v;}};
+const PDF_CALL=/(?:PDF\(|PDFR\.(?:weigh|nest)\(|\bpdf\(|'pdf'[,)])/;
+function addPdfViews(root){
+  const list=root.matches?.('button[onclick]')?[root]:[...(root.querySelectorAll?.('button[onclick]')||[])];
+  for(const b of list){
+    const call=b.getAttribute('onclick')||'';
+    if(b.dataset.pdfx||!PDF_CALL.test(call)||/PdfMode\./.test(call)||b.closest('.pdfv'))continue;
+    b.dataset.pdfx='1';
+    const v=b.cloneNode(false);v.dataset.pdfx='1';
+    v.className=b.className.replace(/\bbtn-primary\b/,'').trim();
+    v.innerHTML=ic('eye')+'View';v.title='View the PDF before downloading';
+    v.setAttribute('onclick','PdfMode.view();'+call);
+    b.setAttribute('onclick','PdfMode.dl();'+call);
+    if(b.textContent.trim()==='PDF')b.innerHTML=ic('download')+'Download PDF';
+    b.title=b.title||'Download the PDF';
+    b.before(v);
+  }
+}
 /* ---------------- PDF viewer: every PDF opens here first. Download / open in a tab / (driver sheet) copy text & WhatsApp ---------------- */
 const PdfView={
   open(doc,name,saveFile){
@@ -9430,7 +9453,7 @@ function floatPlace(input){
 // re-measure when a hidden tab or a resized window shows fields
 document.addEventListener('focusin',e=>{if(e.target?.parentElement?.classList?.contains('fl-box'))floatPlace(e.target);});
 window.addEventListener('resize',()=>document.querySelectorAll('.fl-box>input').forEach(floatPlace));
-new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);floatLabels(n);}})
+new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);}})
   .observe(document.documentElement,{childList:true,subtree:true});
 // small screens: tapping outside the open sidebar closes it
 document.addEventListener('click',e=>{
