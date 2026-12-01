@@ -114,8 +114,10 @@ function validateState(s){
   const integral=n=>Number.isSafeInteger(n)&&n>0;
   const component=(n,unit)=>measured(unit)?positive(n):integral(n);
   const stockLines=lines=>Array.isArray(lines)&&lines.every(l=>sku(l.sku)&&positive(l.qty));
-  const parts=lines=>Array.isArray(lines)&&lines.every(l=>get(s,'parts',l.partId)&&sku(l.sku)&&
-    (l.sku===l.partId||get(s,'variants',l.sku)?.partId===l.partId)&&component(l.qty,sku(l.sku).unit)&&component(l.standard,sku(l.sku).unit));
+  // zero=true: a dispatch job for 0 pieces carries 0 of every part
+  const parts=(lines,zero=false)=>Array.isArray(lines)&&lines.every(l=>get(s,'parts',l.partId)&&sku(l.sku)&&
+    (l.sku===l.partId||get(s,'variants',l.sku)?.partId===l.partId)&&(component(l.qty,sku(l.sku).unit)||zero&&l.qty===0)&&
+    (component(l.standard,sku(l.sku).unit)||zero&&l.standard===0));
   for(const r of s.recipes){
     need(typeof r.approved==='boolean'&&Array.isArray(r.lines)&&r.lines.length,'BOM has invalid lines.');
     if(r.kind==='part'){
@@ -140,7 +142,7 @@ function validateState(s){
      ['Draft','Ordered','Received','Cancelled'].includes(p.status),'Invalid purchase request.');
   for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.ownerId===j.customerId&&
     site(j.destination)?.ownerType==='customers'&&get(s,'customers',j.customerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
-    parts(j.parts)&&(j.finished||j.parts.length)&&integral(j.qty)&&Number.isSafeInteger(j.delivered)&&j.delivered>=0&&j.delivered<=j.qty&&
+    parts(j.parts,j.qty===0)&&(j.finished||j.parts.length)&&Number.isSafeInteger(j.qty)&&j.qty>=0&&Number.isSafeInteger(j.delivered)&&j.delivered>=0&&j.delivered<=j.qty&&
     typeof j.destinationSnapshot?.name==='string'&&(j.trackAtDestination==null||typeof j.trackAtDestination==='boolean')&&
     (!j.trackAtDestination||j.location!==j.destination)&&
     ['Open','Partially delivered','Delivered','Cancelled'].includes(j.status),'Invalid dispatch job.');

@@ -139,7 +139,8 @@ Goal: a product is packed, delivered to a customer by a driver with valid papers
 2. **Drivers**: **Overview → Drivers → New** (`#/drivers`) — one driver with **Official papers checked and on file** ticked; one without (to test the block).
 3. **Dispatch job**: **Operations → Packing & Dispatch → New** (`#/dispatch`) — reference, source store, customer, delivery site, product, quantity 5, fulfilment **Pack from parts** → **Save Job**.
 4. **Assign a driver**: **Operations → Deliveries** (`#/deliveries`) → the job is under **To deliver** → **Assign driver**. The driver without papers is **blocked** (correct). Choose the good driver, km → **Assign driver**. The trip gets a number like **PL2026-11-001**.
-5. **Packing list**: open the trip (click its row) → **Print packing list**. Tick each line while loading; get the signatures.
+5. **Packing list**: open the trip (click its row) → **Print packing list**. The PDF lists every line **sorted by item code**, with a large picture, code, item, quantity and unit, under a slim product band; check each line while loading and get the signatures.
+   A dispatch job's **Requested quantity** may be **0** (for example to set the job up now and fill in the quantity later).
 6. **Deliver**: on the trip → **Start trip** → **Delivered** → confirm. This takes the goods out of stock and closes the job.
 7. **Export**: **Deliveries → PDF / Excel**; the driver's page → **⚙ Actions → PDF / Excel**; **Live Tracking → Export movements**; **Reports → Stock PDF**.
 
@@ -561,40 +562,23 @@ Important rules:
 - A variant takes its unit from the parent part.
 - To archive a part, archive its variants first: "Archive this part’s variants first."
 
-## Packing list parts that appear automatically
-Keywords: PK parts, workbook parts, NET-STD, automatic parts, packing list, why parts exist, أجزاء تلقائية
+## Old packing-workbook parts (no longer added)
+Keywords: PK parts, workbook parts, NET-STD, automatic parts, packing list, why parts exist, deleted parts come back, أجزاء تلقائية
 
-The app includes the AMBS packing-list workbook, with safety nets, aluminium rounds, ropes, clips and other accessories. When a workspace starts, and when an administrator's session connects, any missing workbook item is added to **Parts** automatically. Each one gets source **Stocked**, its photo, and a code:
-- Safety nets get codes like **NET-STD-4.5X3.1-Y** or **NET-MAXI-6.5X4.5-R** with category "Safety Net".
-- Other accessories get **PK-001**, **PK-002** … with category "Packing list".
-
-If you **Delete** one of these parts, the app remembers it and won't add it back. If you enter a quantity for a workbook item with no matching part when saving a product, a new "Packing list" part with a PK- code is created automatically.
+Since December 2026 the app **no longer adds** the old packing-workbook parts (NET-STD-…, PK-001 …) by itself, and the **Product parts** list on a product shows **only the parts that exist under Master Data → Parts**. Parts you delete stay deleted. To use a part in a product, create it under **Parts** first.
 
 ## Add a finished product 🧩
 Keywords: add product, finished product, safety net system, product setup, new product, منتج, إضافة منتج
 
 1. Open **Products** (`#/products`) in **Master Data** and click **Add Product**.
 2. Fill **Code** and **Name** (required, unique).
-3. Choose or type **Category / packing formula template**. Picking a template such as **4.0 STD-Y** fills in the part quantities automatically (see the next section).
+3. Choose or type a **Category** (for example Safety net).
 4. Set **Stock unit** (usually PCS) and **Quantity**, a whole number used as the default quantity on new dispatch jobs.
 5. Optionally add an **Image** and **Notes**.
-6. In **Product parts**, search parts by name or code and click **+ Add** next to the one you want, then type how many go **in one product**. Added parts stay listed (✕ removes one); the badge shows how many parts are added. **Total for quantity** shows in-one-product × Quantity. Choosing a packing template in Category fills the parts for you. **Accessory cost estimate** (expandable) shows workbook costs where available.
+6. In **Product parts**, search parts by name or code and click **+ Add** next to the one you want, then type how many go **in one product**. Added parts move to the **top of the list**, in the order you added them, with the search results below (✕ removes one); the badge shows how many parts are added. **Total for quantity** shows in-one-product × Quantity.
 7. Click **Save**.
 
 Saving with part quantities creates or updates the product's **Product BOM**, which is approved by default. A product needs a Product BOM before you can plan or dispatch it.
-
-## Packing formula templates (4.0 STD-Y, MAXI, VERTICAL NET)
-Keywords: packing category, template, 4.0 STD-Y, 6.0 STD-R, MAXI, vertical net, formula, packing list, قالب
-
-The **Category / packing formula template** field on a product offers the workbook templates:
-**4.0 STD-Y**, **6.0 STD-Y**, **4.0 STD-R**, **6.0 STD-R**, **STD-Y**, **STD-R**, **4.0 MAXI-Y**, **6.0 MAXI-Y**, **4.0 MAXI R**, **6.0 MAXI-R**, **MAXI-Y**, **MAXI-R** and **VERTICAL NET**. Y means yellow nets, R means red nets, and 4.0 or 6.0 is the system size.
-
-How it works:
-1. Choosing a template resets all part quantities, then fills each workbook row. For example, 4.0 STD-Y starts with one STD 4.5 × 3.1 m yellow net plus the aluminium rounds and accessories.
-2. The two **net** rows act as inputs. When you change a net quantity, the dependent rows are recalculated. For example, horizontal aluminium rounds = nets × 2.
-3. You can still edit any quantity by hand before saving.
-
-The product page shows the template **Type** (STD, MAXI or VERTICAL NET). Templates only fill quantities, and the saved Product BOM is what operations use.
 
 ## Add or change a picture (image) 🖼️
 Keywords: image, picture, photo, upload, logo, change image, remove image, صورة, رفع صورة
