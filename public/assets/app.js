@@ -398,8 +398,11 @@ function drawPDFTable(doc,options){
       const cell=raw&&typeof raw==='object'?raw:{content:raw};
       const span=Math.min(cell.colSpan||1,head.length-index), area=cols.slice(index,index+span).reduce((n,w)=>n+w,0);
       const strings=doc.splitTextToSize(String(cell.content??''),area-pad*2);
-      const result={x,area,strings,style:cell.styles||{},image:cell.image||null,imageSize:Math.min(cell.imageSize||56,area-pad*2),
-        gallery:cell.gallery||null,gallerySize:Math.min(cell.gallerySize||38,area-pad*2)};
+      const result={x,area,strings,style:cell.styles||{},image:cell.image||null,imageSize:Math.min(cell.imageSize||100,area-pad*2),
+        gallery:cell.gallery||null,gallerySize:Math.min(cell.gallerySize||64,area-pad*2)};
+      // the picture fills the cell width (long items like pipes stay wide), up to imageSize high
+      if(result.image){const im=result.image, k=Math.min((area-pad*2)/im.w,(cell.imageSize||100)/im.h);
+        result.fit={w:im.w*k,h:Math.max(1,im.h*k)};}
       x+=area;return result;
     });
   }
@@ -409,7 +412,7 @@ function drawPDFTable(doc,options){
     return {per,rows:Math.ceil(c.gallery.length/per)};
   }
   function galleryHeight(c){if(!c.gallery?.length)return 0;const {rows}=galleryLayout(c);return rows*(c.gallerySize+CAPTION+GAP)-GAP;}
-  function rowHeight(cells){return Math.max(Math.max(1,...cells.map(c=>c.strings.length))*step,...cells.map(c=>c.image?c.imageSize:0),...cells.map(galleryHeight))+pad*2;}
+  function rowHeight(cells){return Math.max(Math.max(1,...cells.map(c=>c.strings.length))*step,...cells.map(c=>c.image?c.fit.h:0),...cells.map(galleryHeight))+pad*2;}
   function draw(cells,heading,alternate,maxLines=Infinity){
     const height=Math.min(rowHeight(cells),maxLines*step+pad*2);
     for(const c of cells){
@@ -423,7 +426,7 @@ function drawPDFTable(doc,options){
       doc.text(c.strings.splice(0,maxLines),align==='right'?c.x+c.area-pad:c.x+pad,y+pad+fontSize,{align,lineHeightFactor:1.2});
       if(c.image){
         // picture fitted inside a square, centred in the cell
-        const box=c.imageSize, r=c.image.w/c.image.h, w=r>=1?box:box*r, h=r>=1?box/r:box;
+        const {w,h}=c.fit;
         try{doc.addImage(c.image.data,'JPEG',c.x+(c.area-w)/2,y+(height-h)/2,w,h,undefined,'FAST');}catch(e){}
         c.image=null;
       }
@@ -475,7 +478,7 @@ function drawPDFTable(doc,options){
 }
 /* Pictures in PDFs: item photos (WebP / PNG / JPEG) become small JPEG thumbnails so every PDF viewer shows them. */
 const PDF_PICS=new Map();
-function pdfPicture(src,px=260){
+function pdfPicture(src,px=520){
   if(!validImage(src))return Promise.resolve(null);
   const key=px+':'+src.length+':'+src.slice(-64);
   if(PDF_PICS.has(key))return PDF_PICS.get(key);
@@ -3243,7 +3246,7 @@ const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-1425';
+const AMBS_VERSION='2026.12.01-1541';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6134,7 +6137,7 @@ function partSummary(){
     const [c,l,u]=JSON.parse(k);return [c,locName(state,l),v.keys.size,qfmt(v.qty,u)];
   }));
 }
-async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=null,pictureTitle='Picture',galleryOf=null,galleryWidth=.32}={}){
+async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=null,pictureTitle='Picture',galleryOf=null,galleryWidth=.4}={}){
   if(!PDFR._ok())return;
   await PDFR._prepare();
   if(galleryOf)return galleryPDF(title,columns,rows,{landscape,galleryOf,galleryWidth,pictureTitle});
@@ -6144,9 +6147,9 @@ async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=n
   const pics=withPics?await Promise.all(srcs.map(src=>src?pdfPicture(src):null)):[];
   const doc=PDFR._doc(landscape?'landscape':'portrait'), drawBrand=PDFR._hf(doc);
   const body=rows.map((row,i)=>{const cells=row.map(x=>String(x??''));
-    return withPics?[{content:'',image:pics[i],imageSize:56},...cells]:cells;});
+    return withPics?[{content:'',image:pics[i],imageSize:100},...cells]:cells;});
   const head=withPics?[pictureTitle,...columns]:columns;
-  const picW=withPics?66/(doc.internal.pageSize.getWidth()-80):0;
+  const picW=withPics?112/(doc.internal.pageSize.getWidth()-80):0;
   doc.autoTable({
     startY:94,head:[head],body,widths:withPics?[picW,...columns.map(()=>(1-picW)/columns.length)]:undefined,
     margin:{top:94,bottom:45,left:40,right:40},styles:{fontSize:8,overflow:'linebreak'},headStyles:{fillColor:[30,35,43]},
@@ -6161,9 +6164,9 @@ async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=n
 /* A list PDF whose first column shows every item of the row as a small picture with its quantity. */
 async function galleryPDF(title,columns,rows,{landscape,galleryOf,galleryWidth,pictureTitle}){
   const lists=rows.map((_,i)=>galleryOf(i)||[]);
-  const pics=await Promise.all(lists.map(list=>Promise.all(list.map(g=>g.src?pdfPicture(g.src,200):null))));
+  const pics=await Promise.all(lists.map(list=>Promise.all(list.map(g=>g.src?pdfPicture(g.src,400):null))));
   const doc=PDFR._doc(landscape?'landscape':'portrait'), drawBrand=PDFR._hf(doc);
-  const body=rows.map((row,i)=>[{content:'',gallery:lists[i].map((g,k)=>({pic:pics[i][k],caption:g.caption,label:g.label})),gallerySize:38},
+  const body=rows.map((row,i)=>[{content:'',gallery:lists[i].map((g,k)=>({pic:pics[i][k],caption:g.caption,label:g.label})),gallerySize:64},
     ...row.map(x=>String(x??''))]);
   doc.autoTable({
     startY:94,head:[[pictureTitle,...columns]],body,widths:[galleryWidth,...columns.map(()=>(1-galleryWidth)/columns.length)],
@@ -6209,7 +6212,7 @@ async function packingListPDF(kind,id){
   const lines=packed.slice().sort((a,b)=>codeOf(a).localeCompare(codeOf(b),undefined,{numeric:true,sensitivity:'base'}));
   const no=trip?.no||job?.no||sale?.no;
   const pics=await Promise.all(lines.map(l=>pdfPicture(itemPicture(state,l.sku))));
-  const productPic=job?await pdfPicture(itemPicture(state,job.productId),120):null;
+  const productPic=job?await pdfPicture(itemPicture(state,job.productId),240):null;
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Packing list');
   header();
   const W=doc.internal.pageSize.getWidth();
@@ -6233,7 +6236,7 @@ async function packingListPDF(kind,id){
   }
   if(job){
     // one slim band: small photo, product name and quantity on a single line
-    const p=item(state,job.productId), bh=26, pic=20, tx=productPic?40+8+pic+8:50;
+    const p=item(state,job.productId), bh=48, pic=42, tx=productPic?40+8+pic+8:50;
     doc.setFillColor(248,240,240);doc.setDrawColor(155,28,28);doc.roundedRect(40,y,W-80,bh,3,3,'FD');
     if(productPic){const r=productPic.w/productPic.h,w=r>=1?pic:pic*r,h=r>=1?pic/r:pic;
       doc.setFillColor(255,255,255);doc.rect(48,y+3,pic,pic,'F');try{doc.addImage(productPic.data,'JPEG',48+(pic-w)/2,y+3+(pic-h)/2,w,h);}catch(e){}}
@@ -6245,9 +6248,9 @@ async function packingListPDF(kind,id){
     y+=bh+10;
   }
   const rows=lines.length?lines.map((l,i)=>{const it=item(state,l.sku);
-      return [String(i+1),{content:'',image:pics[i],imageSize:62},it?.code||'',it?.name||labelOf(state,l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];}):
+      return [String(i+1),{content:'',image:pics[i],imageSize:110},it?.code||'',it?.name||labelOf(state,l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];}):
     [['1','','',trip?.description||trip?.system||'—','','']];
-  doc.autoTable({head:[['#','Picture','Code','Item','Qty','Unit']],body:rows,startY:y,widths:[.05,.15,.15,.45,.1,.1],
+  doc.autoTable({head:[['#','Picture','Code','Item','Qty','Unit']],body:rows,startY:y,widths:[.05,.24,.15,.36,.1,.1],
     margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   let end=doc.lastAutoTable.finalY+14;
@@ -6264,8 +6267,8 @@ async function salesOrderPDF(id){
   const o=get(state,'sales',id);if(!o)return;
   const customer=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
   const deliveries=state.events.filter(e=>e.salesId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
-  const pics=await Promise.all(o.lines.map(l=>pdfPicture(itemPicture(state,l.sku),280)));
-  const delPics=await Promise.all(deliveries.map(e=>Promise.all(e.lines.filter(l=>l.delta<0).map(l=>pdfPicture(itemPicture(state,l.sku),200)))));
+  const pics=await Promise.all(o.lines.map(l=>pdfPicture(itemPicture(state,l.sku),520)));
+  const delPics=await Promise.all(deliveries.map(e=>Promise.all(e.lines.filter(l=>l.delta<0).map(l=>pdfPicture(itemPicture(state,l.sku),400)))));
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Sales order');
   header();
   const W=doc.internal.pageSize.getWidth();
@@ -6289,14 +6292,14 @@ async function salesOrderPDF(id){
   y+=4;
   const money=n=>n?nfmt(n,2):'';
   const rows=o.lines.map((l,i)=>{const it=item(state,l.sku),u=it?.unit||'';
-    return [String(i+1),{content:'',image:pics[i],imageSize:62},{content:(it?.code||'')+'\n'+(it?.name||labelOf(state,l.sku))},
+    return [String(i+1),{content:'',image:pics[i],imageSize:100},{content:(it?.code||'')+'\n'+(it?.name||labelOf(state,l.sku))},
       {content:qfmt(l.qty)+' '+u,styles:{halign:'right',fontStyle:'bold'}},{content:qfmt(l.delivered)+' '+u,styles:{halign:'right'}},
       {content:qfmt(Math.max(0,l.qty-l.delivered))+' '+u,styles:{halign:'right'}},
       {content:money(l.price),styles:{halign:'right'}},{content:money((l.price||0)*l.qty),styles:{halign:'right',fontStyle:'bold'}}];});
   const total=salesTotal(o);
   if(total)rows.push(['','',{content:'ORDER TOTAL (AED)',styles:{fontStyle:'bold'}},'','','','',{content:nfmt(total,2),styles:{halign:'right',fontStyle:'bold',fillColor:[248,240,240],textColor:[155,28,28]}}]);
   doc.autoTable({head:[['#','Picture','Item','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)']],body:rows,startY:y,
-    widths:[.04,.15,.24,.1,.1,.13,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
+    widths:[.04,.21,.2,.09,.09,.11,.13,.13],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   y=doc.lastAutoTable.finalY+18;
   if(deliveries.length){
@@ -6305,7 +6308,7 @@ async function salesOrderPDF(id){
     const drows=deliveries.map((e,k)=>{const out=e.lines.filter(l=>l.delta<0);
       const trip=state.trips.find(t=>t.no===e.reference);
       return [stamp(e.at),e.reference||'',locName(state,out[0]?.location)||'',trip?(get(state,'drivers',trip.driverId)?.name||''):'',
-        {content:'',gallery:out.map((l,m)=>({pic:delPics[k][m],caption:'×'+qfmt(-l.delta),label:item(state,l.sku)?.code||''})),gallerySize:38}];});
+        {content:'',gallery:out.map((l,m)=>({pic:delPics[k][m],caption:'×'+qfmt(-l.delta),label:item(state,l.sku)?.code||''})),gallerySize:64}];});
     doc.autoTable({head:[['Date','Reference / trip','Shipped from','Driver','Items delivered']],body:drows,startY:y,widths:[.15,.18,.16,.14,.37],
       margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.5,cellPadding:5},headStyles:{fillColor:[31,35,43]},
       didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
@@ -7144,9 +7147,9 @@ async function deliveriesPDF(trips,driver){
   await PDFR._prepare();
   const lines=new Map(trips.map(t=>[t.id,tripLines(t)]));
   const skus=[...new Set([...lines.values()].flat().map(l=>l.sku))];
-  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),200)])));
+  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),400)])));
   const gallery=list=>({content:list.length?'':'—',gallery:list.map(l=>({pic:pics.get(l.sku),caption:'x'+qfmt(l.qty),
-    label:item(state,l.sku)?.code||''})),gallerySize:38});
+    label:item(state,l.sku)?.code||''})),gallerySize:64});
   const title=driver?'Driver trips · '+driver.name:'Delivery tracking';
   const doc=PDFR._doc('landscape'), drawBrand=PDFR._hf(doc,driver?'Driver trips':'Deliveries');
   drawBrand();
@@ -7780,7 +7783,7 @@ async function trackPDF(){
   if(!PDFR._ok())return;
   await PDFR._prepare();
   const skus=[...new Set(rows.map(r=>r.l.sku))];
-  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),200)])));
+  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),400)])));
   const doc=PDFR._doc('landscape'), drawBrand=PDFR._hf(doc,'Stock movements'), filters=Trk.describe();
   drawBrand();
   const moves=new Set(rows.map(r=>r.e.id)).size, first=rows[rows.length-1].e.at, last=rows[0].e.at;
@@ -7791,24 +7794,24 @@ async function trackPDF(){
   doc.text('Filters: '+(filters||'none (everything)'),40,120);
   const heading=(text,y)=>{doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(text,40,y);};
   const opts={margin:{top:74,bottom:45,left:40,right:40},styles:{fontSize:8,overflow:'linebreak'},headStyles:{fillColor:[30,35,43]},didDrawPage:drawBrand};
-  const photo=k=>({content:'',image:pics.get(k),imageSize:40});
+  const photo=k=>({content:'',image:pics.get(k),imageSize:90});
   const name=k=>{const it=item(state,k);return [it?.code,it?.name].filter(Boolean).join(' · ');};
   const unit=k=>item(state,k)?.unit||'';
   const room=y=>{if(y>doc.internal.pageSize.getHeight()-120){doc.addPage();drawBrand();return 96;}return y;};
   const balances=stockRows(state);
   heading('Where every item is now',150);
-  doc.autoTable({...opts,startY:158,widths:[.08,.30,.12,.12,.38],head:[['Photo','Item','Type','On hand','Locations']],
+  doc.autoTable({...opts,startY:158,widths:[.14,.26,.12,.12,.36],head:[['Photo','Item','Type','On hand','Locations']],
     body:skus.map(k=>{const here=balances.filter(b=>b.sku===k).sort((a,b)=>b.qty-a.qty), total=here.reduce((n,b)=>n+b.qty,0);
       return [photo(k),name(k),skuKind(k),{content:qfmt(total,unit(k)),styles:{fontStyle:'bold'}},
         here.length?here.map(b=>locName(state,b.location)+': '+qfmt(b.qty,unit(k))).join(String.fromCharCode(10)):'Not held anywhere'];})});
   let y=room(doc.lastAutoTable.finalY+26);
   heading('Summary by month · from where to where',y);
-  doc.autoTable({...opts,startY:y+8,widths:[.1,.08,.18,.07,.09,.09,.39],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
+  doc.autoTable({...opts,startY:y+8,widths:[.09,.14,.16,.07,.09,.09,.36],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
     body:routeGroups(rows,'month',true,r=>r.l.delta>0).map(g=>[g.name,photo(g.sku),name(g.sku),String(g.moves.size),
       g.a?qfmt(g.a,unit(g.sku)):'—',g.b?qfmt(g.b,unit(g.sku)):'—',routeText(g.routes,unit(g.sku))])});
   y=room(doc.lastAutoTable.finalY+26);
   heading('Every movement · '+rows.length+' lines',y);
-  doc.autoTable({...opts,startY:y+8,widths:[.1,.07,.12,.09,.12,.12,.07,.07,.09,.08,.07],
+  doc.autoTable({...opts,startY:y+8,widths:[.09,.13,.11,.08,.11,.11,.07,.07,.08,.08,.07],
     head:[['When','Photo','Item','Movement','From','To','Change','Balance there','Trip / driver','Reference','By']],
     body:rows.map(r=>[stamp(r.e.at),photo(r.l.sku),name(r.l.sku),evType(r.e.type),r.from,r.to,
       {content:(r.l.delta>0?'+':'')+qfmt(r.l.delta,unit(r.l.sku)),styles:{textColor:r.l.delta<0?[180,30,30]:[20,120,60],fontStyle:'bold'}},
@@ -7955,18 +7958,20 @@ function reportRange(btn){
 async function reportStart(docTitle,title,sub,picSrc,period){
   if(!PDFR._ok())return null;
   await PDFR._prepare();
-  const pic=picSrc?await pdfPicture(picSrc,240):null;
+  const pic=picSrc?await pdfPicture(picSrc,520):null, B=150;
   const doc=PDFR._doc('landscape'), drawBrand=PDFR._hf(doc,docTitle);
   drawBrand();
   let x=40;
-  if(pic){const q=pic.w/pic.h,w=q>=1?64:64*q,h=q>=1?64/q:64;try{doc.addImage(pic.data,'JPEG',40+(64-w)/2,72+(64-h)/2,w,h);x=116;}catch(e){}}
+  let top=158;
+  // big picture at the top left: up to 300 wide and 150 high, so long items stay wide
+  if(pic){const k=Math.min(300/pic.w,B/pic.h),w=pic.w*k,h=pic.h*k;try{doc.addImage(pic.data,'JPEG',40,72,w,h);x=40+Math.max(w,0)+18;top=Math.max(158,72+Math.max(h,52)+24);}catch(e){}}
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(title,x,92);
   doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(90);doc.text(sub,x,108);
   doc.setFont('helvetica','bold');doc.setTextColor(30,35,43);doc.text('Report period: '+period,x,124);
   const opts={margin:{top:74,bottom:45,left:40,right:40},styles:{fontSize:8.5,overflow:'linebreak'},headStyles:{fillColor:[30,35,43]},didDrawPage:drawBrand};
   const heading=(text,y)=>{doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(text,40,y);};
   const room=y=>{if(y>doc.internal.pageSize.getHeight()-110){doc.addPage();drawBrand();return 96;}return y;};
-  return {doc,opts,heading,room};
+  return {doc,opts,heading,room,top};
 }
 const greenRed=n=>({fontStyle:'bold',textColor:n<0?[180,30,30]:n>0?[20,120,60]:[30,35,43]});
 const signed=(n,u)=>(n>0?'+':'')+qfmt(n,u);
@@ -8006,9 +8011,9 @@ async function itemReport(id,fmt,btn){
         n(x.qty),n(x.bal),u,reportRef(x.r)])}]);
   const P=await reportStart('Item movements',it.name,[it.code,skuKind(id),'Unit: '+(u||'—')].filter(Boolean).join('   ·   '),itemPicture(state,id),range.text);
   if(!P)return;
-  const {doc,opts,heading,room}=P;
-  heading('Summary for this period',158);
-  doc.autoTable({...opts,startY:166,head:[['Balance at the start','Came in','Went out','Left at the end']],
+  const {doc,opts,heading,room,top}=P;
+  heading('Summary for this period',top);
+  doc.autoTable({...opts,startY:top+8,head:[['Balance at the start','Came in','Went out','Left at the end']],
     body:[[qfmt(d.start,u),{content:d.inQty?'+'+qfmt(d.inQty,u):'—',styles:greenRed(d.inQty)},{content:d.outQty?'-'+qfmt(d.outQty,u):'—',styles:greenRed(-d.outQty)},
       {content:qfmt(d.left,u),styles:{fontStyle:'bold'}}]]});
   let y=room(doc.lastAutoTable.finalY+24);
@@ -8042,20 +8047,20 @@ async function companyReport(type,id,fmt,btn){
         item(state,x.l.sku)?.name||'',moveLabel(x.e,x.l),x.from,x.to,n(Math.abs(x.l.delta)),unit(x.l.sku),reportRef(x)])}]);
   const P=await reportStart('Company movements',r.name,[r.code,COMPANY_KIND[type],r.phone].filter(Boolean).join('   ·   '),validImage(r.image)?r.image:'',range.text);
   if(!P)return;
-  const {doc,opts,heading,room}=P;
+  const {doc,opts,heading,room,top}=P;
   const skus=[...new Set([...items.map(([k])=>k),...holding.map(h=>h.sku),...rows.map(x=>x.l.sku)])];
-  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),200)])));
-  const photo=k=>({content:'',image:pics.get(k),imageSize:40});
-  heading('Summary for this period',158);
-  doc.autoTable({...opts,startY:166,widths:[.07,.43,.25,.25],head:[['Photo','Item',toWord,fromWord]],
+  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),400)])));
+  const photo=k=>({content:'',image:pics.get(k),imageSize:90});
+  heading('Summary for this period',top);
+  doc.autoTable({...opts,startY:top+8,widths:[.14,.36,.25,.25],head:[['Photo','Item',toWord,fromWord]],
     body:items.length?items.map(([k,p])=>[photo(k),name(k),p.to?qfmt(p.to,unit(k)):'—',p.from?qfmt(p.from,unit(k)):'—']):[['','Nothing moved with them in this period','','']]});
   let y=room(doc.lastAutoTable.finalY+24);
   heading('Held at their sites '+endLabel,y);
-  doc.autoTable({...opts,startY:y+8,widths:[.07,.43,.3,.2],head:[['Photo','Item','Location','Balance']],
+  doc.autoTable({...opts,startY:y+8,widths:[.14,.36,.3,.2],head:[['Photo','Item','Location','Balance']],
     body:holding.length?holding.map(h=>[photo(h.sku),name(h.sku),locName(state,h.location),{content:qfmt(h.q,unit(h.sku)),styles:{fontStyle:'bold'}}]):[['','Nothing held at their sites','','—']]});
   y=room(doc.lastAutoTable.finalY+24);
   heading('Movements · '+rows.length,y);
-  doc.autoTable({...opts,startY:y+8,widths:[.1,.07,.15,.14,.14,.14,.09,.17],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
+  doc.autoTable({...opts,startY:y+8,widths:[.09,.13,.14,.13,.13,.13,.09,.16],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
     body:rows.length?rows.map(x=>[stamp(x.e.at),photo(x.l.sku),name(x.l.sku),moveLabel(x.e,x.l),x.from,x.to,
       {content:qfmt(Math.abs(x.l.delta),unit(x.l.sku)),styles:{fontStyle:'bold'}},reportRef(x)]):[['—','','No movements in this period','','','','','']]});
   doc.save('AMBS_'+String(r.code||r.name).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');
