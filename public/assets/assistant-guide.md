@@ -37,6 +37,7 @@ Keywords: master data, data entry, operations, deliveries, assign driver, to del
 - **Overview**: Dashboard, Live Tracking, Customers, Vendors, Drivers, Processing Companies.
 - **Master Data** (typed once, changed rarely): Raw Materials, Parts, Products, Bills of Materials. Store locations are in Settings & Data.
 - **Operations** (daily work, almost no typing): Sales Orders, Purchasing, Production, Inventory & Stock Movements, Packing & Dispatch, **Deliveries**.
+- **Inventory & Stock Movements** (`#/movement`): click any row of the balance table (Item / SKU · Custody location · Physical balance) to open that item's details — its picture, where it is now, the balance over time and every movement, with PDF / Excel by dates.
 - **Deliveries are not typed in.** When a sales order is **confirmed** or a dispatch job is saved, it appears in **Operations → Deliveries → To deliver** with the customer, delivery address, map and items already filled.
 - Click **Assign driver**: choose the driver (blocked if papers are missing), the km, and for sales orders the store it ships from. That creates the trip.
 - On the trip click **Start**, then **Delivered** — Delivered also takes the goods out of stock and closes the order. No separate "record delivery" step is needed.
