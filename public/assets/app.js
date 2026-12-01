@@ -301,7 +301,7 @@ function productParts(s,productId,count){
   need(recipe?.kind==='product' && recipe.approved && recipe.lines.length,'Save the Product BOM for '+label(product)+' first.');
   return recipe.lines.map(l=>{
     const part=live(s,'parts',l.partId);
-    const required=componentQty(l.count*count,part.unit);
+    const required=componentQty(l.count*count,part.unit,'Quantity',count===0);
     return {partId:l.partId,standard:required,qty:required,variantId:l.variantId||''};
   });
 }
@@ -313,7 +313,7 @@ function configuredParts(s,standard,overrides){
     const variantId=chosen.variantId || '';
     const sku=variantId||line.partId, stock=stockItem(s,sku);
     need(!variantId||stock.partId===line.partId,'Select a variant belonging to that part.');
-    return {...line,variantId,sku,qty:componentQty(chosen.qty,stock.unit,'Adjusted quantity')};
+    return {...line,variantId,sku,qty:componentQty(chosen.qty,stock.unit,'Adjusted quantity',line.standard===0)};
   });
 }
 function pending(s,sku,location){
@@ -398,8 +398,8 @@ function drawPDFTable(doc,options){
       const cell=raw&&typeof raw==='object'?raw:{content:raw};
       const span=Math.min(cell.colSpan||1,head.length-index), area=cols.slice(index,index+span).reduce((n,w)=>n+w,0);
       const strings=doc.splitTextToSize(String(cell.content??''),area-pad*2);
-      const result={x,area,strings,style:cell.styles||{},image:cell.image||null,imageSize:cell.imageSize||Math.min(40,area-pad*2),
-        gallery:cell.gallery||null,gallerySize:cell.gallerySize||26};
+      const result={x,area,strings,style:cell.styles||{},image:cell.image||null,imageSize:Math.min(cell.imageSize||56,area-pad*2),
+        gallery:cell.gallery||null,gallerySize:Math.min(cell.gallerySize||38,area-pad*2)};
       x+=area;return result;
     });
   }
@@ -475,7 +475,7 @@ function drawPDFTable(doc,options){
 }
 /* Pictures in PDFs: item photos (WebP / PNG / JPEG) become small JPEG thumbnails so every PDF viewer shows them. */
 const PDF_PICS=new Map();
-function pdfPicture(src,px=160){
+function pdfPicture(src,px=260){
   if(!validImage(src))return Promise.resolve(null);
   const key=px+':'+src.length+':'+src.slice(-64);
   if(PDF_PICS.has(key))return PDF_PICS.get(key);
@@ -2912,7 +2912,6 @@ const CLOUD = {
     this.name = remote.name || '';
     if (!remote.snapshot) {
       const data=emptyStateData();
-      addWorkbookParts(data);
       let snapshot={state:data,legacy:Object.fromEntries(LEGACY.map(name=>[name,[]]))};
       // First sign-in to an empty cloud: offer the records this browser saved before the cloud was connected.
       if(!this.demo&&remote.role==='admin'){
@@ -2924,13 +2923,8 @@ const CLOUD = {
       }
       try { await this.api('PUT',{revision:remote.revision,snapshot}); }
       catch(e) { if(e.status!==409)throw e; }
-    }else if(remote.role==='admin'){
-      const snapshot=structuredClone(remote.snapshot);
-      if(addWorkbookParts(snapshot.state)){
-        try{await this.api('PUT',{revision:remote.revision,snapshot});}
-        catch(e){if(e.status!==409)throw e;}
-      }
     }
+    // Built-in packing-workbook parts are no longer added on sign-in: the team keeps its own parts list.
     await refreshCloudWorkspace();
   },
   async signOut() {
@@ -3249,7 +3243,7 @@ const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.11.27-1640';
+const AMBS_VERSION='2026.12.01-1404';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4042,7 +4036,7 @@ function applyPackingTemplate(form,rows,category,useEnteredNets=false){
   templateRows.forEach((part,i)=>{
     if(useEnteredNets&&!part.formula)return;
     const index=indexes.get(packingPartKey(part));
-    need(index!=null,'Missing packing part '+part.name);
+    if(index==null)return; // the template names a part that is not in Master Data
     form.elements.namedItem(packingInput(index)).value=values[i];
   });
   form.elements.namedItem('orderQty').dispatchEvent(new Event('input',{bubbles:true}));
@@ -4071,7 +4065,7 @@ function packingPartsEditor(rows,quantities,order){
   const body=rows.map((part,i)=>{
     const count=quantities[i], step=measured(packingUnit(part))?'0.000001':1, image=part.stockImage||PACKING_IMAGES[part.image];
     const search=[part.name,part.code,part.unit,part.size,part.color].filter(Boolean).join(' ');
-    return `<tr data-search="${esc(search)}"><td class="pp-pic">${image?thumb(image,part.name,'thumb-part'):`<span class="thumb-ph">${ic('box')}</span>`}</td>
+    return `<tr data-search="${esc(search)}" data-pos="${i}"><td class="pp-pic">${image?thumb(image,part.name,'thumb-part'):`<span class="thumb-ph">${ic('box')}</span>`}</td>
       <td class="pp-name"><b>${esc(part.name)}</b>${part.code?`<small>${esc(part.code)}</small>`:''}</td>
       <td><div class="pp-qty"><input class="inp packing-qty" aria-label="${esc('How many '+part.name+' in one product')}" type="number"
         min="0" step="${step}" name="${packingInput(i)}" value="${esc(count)}" placeholder="0"><span>${esc(part.unit)}</span></div></td>
@@ -4082,7 +4076,7 @@ function packingPartsEditor(rows,quantities,order){
     table(['Part','Workbook formula','Estimated cost'],rows.flatMap((part,i)=>part.costFormula?[[
       esc(part.name),esc(part.costFormula),`<span data-packing-cost="${i}">${qfmt(packingCost(part,quantities[i]*order))}</span>`]]:[]))}</details>`:'';
   return `<section class="card pp-card"><div class="pp-head"><div><h4>${ic('layers')} Product parts</h4>
-      <p>Search for a part and click <b>Add</b>, then type how many go into <b>one</b> product. A packing formula template (Category) fills them for you.</p></div>
+      <p>Search for a part and click <b>Add</b>, then type how many go into <b>one</b> product. Added parts move to the top of the list.</p></div>
       <span class="pill-legend pp-count" aria-live="polite"></span></div>
     <div class="erp-packing-search pp-search"><div class="search">${ic('search')}<input class="inp" type="search" aria-label="Search product parts"
       placeholder="Search parts by name or code to add them…" oninput="filterPackingParts(this)" autocomplete="off"></div></div>
@@ -4112,10 +4106,26 @@ function filterPackingParts(input){
     if(chosen)selected++;
     if(match&&!chosen)matches++;
   }
+  // Added parts sit at the top, in the order they were added; the search results follow below them.
+  const rows=[...lines.rows];
+  rows.forEach(row=>{
+    if(row.classList.contains('pp-chosen')){if(!row.dataset.added)row.dataset.added=String(++filterPackingParts.seq);}
+    else delete row.dataset.added;
+  });
+  const wanted=rows.slice().sort((a,b)=>{
+    const x=Number(a.dataset.added||Infinity), y=Number(b.dataset.added||Infinity);
+    return x===y?Number(a.dataset.pos)-Number(b.dataset.pos):x-y;
+  });
+  if(wanted.some((row,i)=>row!==rows[i])){
+    const focus=document.activeElement, inside=lines.contains(focus), caret=inside?[focus.selectionStart,focus.selectionEnd]:null;
+    wanted.forEach(row=>lines.appendChild(row));
+    if(inside){focus.focus({preventScroll:true});try{focus.setSelectionRange(...caret);}catch{}}
+  }
   const empty=card.querySelector('.pp-empty');
   if(empty)empty.hidden=!!(selected||matches);
   card.querySelector('.pill-legend').textContent=(selected===1?'1 part':selected+' parts')+' added'+(query.length?' · '+matches+' found':'');
 }
+filterPackingParts.seq=0;
 function packingCost(part,total){
   return packingFormula(part.costFormula,{['G'+part.requiredRow]:part.price,['F'+part.requiredRow]:total});
 }
@@ -4150,21 +4160,6 @@ function workbookPartRecord(part,index){
   return net||{id:'workbook-part-'+packingPartName(part.name).toLowerCase(),
     code:'PK-'+String(index+1).padStart(3,'0'),name:part.name,category:'Packing list',
     unit:packingUnit(part),source:'Stocked',active:true,image:PACKING_IMAGES[part.image]||''};
-}
-function addWorkbookParts(s){
-  let added=0;
-  for(const [index,part] of WORKBOOK_PARTS.entries()){
-    const record=workbookPartRecord(part,index);
-    if(s.deletedWorkbookParts?.includes(record.id))continue;
-    if(item(s,record.id)||[...s.parts,...s.variants].some(row=>matchesWorkbookPart(row,part)))continue;
-    let code=record.code, suffix=2;
-    while(['parts','materials','products','variants'].some(group=>s[group].some(row=>row.code.toLowerCase()===code.toLowerCase()))){
-      code=record.code+'-'+suffix++;
-    }
-    s.parts.push({...record,code});
-    added++;
-  }
-  return added;
 }
 function isDefaultWorkbookPart(row){
   return WORKBOOK_PARTS.some((part,index)=>{
@@ -4221,26 +4216,10 @@ function productPacking(s,product,recipe){
   const stock=[...s.parts,...s.variants].filter(row=>existing.has(row.id)||
     (row.active!==false&&validUnit(row.unit)&&
       (row.partId?get(s,'parts',row.partId)?.active!==false:!variantParents.has(row.id))));
-  const stockByKey=new Map();
-  for(const sku of stock){
-    const key=packingPartKey({name:sku.packingName||sku.name},sku.unit);
-    if(!stockByKey.has(key))stockByKey.set(key,[]);
-    stockByKey.get(key).push(sku);
-  }
-  const represented=new Set();
-  const rows=WORKBOOK_PARTS.flatMap(part=>{
-    const matches=stockByKey.get(packingPartKey(part))||[];
-    if(!matches.length)return [part];
-    return matches.map(sku=>{
-      represented.add(sku.id);
-      return {...part,name:sku.name,code:sku.code,stockId:sku.id,stockImage:sku.image};
-    });
-  });
-  for(const sku of stock){
-    if(!represented.has(sku.id)){
-      rows.push({name:sku.name,unit:sku.unit,code:sku.code,stockId:sku.id,stockImage:sku.image});
-    }
-  }
+  // Only parts that really exist in Master Data are offered. The old packing-workbook rows are not listed any more:
+  // picking one used to re-create parts the team had deleted.
+  const rows=stock.map(sku=>({name:sku.name,packingName:sku.packingName,unit:sku.unit,code:sku.code,stockId:sku.id,stockImage:sku.image}))
+    .sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''),undefined,{numeric:true}));
   const selected=rows.map(part=>existing.get(part.stockId));
   const legacy=packingCategory(product?.category);
   const saved=product?.packingQuantities;
@@ -4598,8 +4577,8 @@ function masterEdit(type,id){
   const core=type==='materials'?materialFields(row,old):
     formSection(product?'stack':'nut',product?'Product':'Part',product?'Name, packing template and quantity':'What the part is and where it comes from',
       nameCodeRow(input(product?'Product name':'Part name','name',row.name),codeField(type,old))+
-      (product?suggestedInput('Category / packing formula template','category',row.category,
-        [...Object.keys(PACKING_CATEGORIES),...state.products.map(p=>p.category)]):
+      (product?suggestedInput('Category','category',row.category,
+        [...new Set(state.products.map(p=>p.category).filter(Boolean))]):
         input('Category','category',row.category,{extra:'list="erp-categories"'}))+
       suggestedInput('Stock unit','unit',row.unit||'PCS',unitChoices(),true)+
       (product?number('Quantity','orderQty',row.orderQty??1,1,1):
@@ -5194,7 +5173,7 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
   const products=repeat(form,'[data-products]',(l,n)=>`<legend>${dispatch?'Item to dispatch':'Product line'}</legend><div class="form-grid">
     ${dispatch?searchable('Product, part or raw material',n+'_product',pair(skus()),l.productId):
       searchable('Product',n+'_product',pair(current(state,'products')),l.productId)}
-    ${number(dispatch?'Requested quantity':'Requested product quantity',n+'_count',l.qty??1,1,1)}</div><div data-config></div>`,initial.length?initial:[{}],'Add Product');
+    ${number(dispatch?'Requested quantity':'Requested product quantity',n+'_count',l.qty??1,dispatch?0:1,1)}</div><div data-config></div>`,initial.length?initial:[{}],'Add Product');
   if(dispatch){
     form.querySelector('[data-products] > button').remove();
     form.querySelector('[data-products] .erp-remove').remove();
@@ -5212,7 +5191,7 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
   function configure(line,overrides,preserve=false){
     const box=$('[data-config]',line);
     try{
-      const id=fieldValue(line,'product'), count=whole(fieldValue(line,'count'));
+      const id=fieldValue(line,'product'), count=whole(fieldValue(line,'count'),'Quantity',dispatch);
       if(!id){box.innerHTML='';return;}
       const standard=standardParts(state,id,count);
       const prior=preserve?collectConfig(box):[];
@@ -5229,7 +5208,7 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
     const rows=products();
     need(rows.length,'Add at least one product.');
     return rows.map(line=>{
-      const productId=fieldValue(line,'product'), count=whole(fieldValue(line,'count'));
+      const productId=fieldValue(line,'product'), count=whole(fieldValue(line,'count'),'Quantity',dispatch);
       const standard=standardParts(s,productId,count);
       return {productId,qty:count,parts:configuredParts(s,standard,collectConfig(line))};
     });
@@ -5242,7 +5221,7 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
         if(desired)line.querySelector('[name$="_count"]').value=desired;
       }
       const count=Number(fieldValue(line,'count'));
-      if(!countChange||(Number.isSafeInteger(count)&&count>0))configure(line,null,countChange);
+      if(!countChange||(Number.isSafeInteger(count)&&(count>0||dispatch&&count===0)))configure(line,null,countChange);
     }
     if(e?.target.name==='fulfilment')products().forEach(line=>configure(line,null,true));
     const summary=$('[data-summary]',form);
@@ -6149,7 +6128,7 @@ function partSummary(){
     const [c,l,u]=JSON.parse(k);return [c,locName(state,l),v.keys.size,qfmt(v.qty,u)];
   }));
 }
-async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=null,pictureTitle='Picture',galleryOf=null,galleryWidth=.26}={}){
+async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=null,pictureTitle='Picture',galleryOf=null,galleryWidth=.32}={}){
   if(!PDFR._ok())return;
   await PDFR._prepare();
   if(galleryOf)return galleryPDF(title,columns,rows,{landscape,galleryOf,galleryWidth,pictureTitle});
@@ -6159,9 +6138,9 @@ async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=n
   const pics=withPics?await Promise.all(srcs.map(src=>src?pdfPicture(src):null)):[];
   const doc=PDFR._doc(landscape?'landscape':'portrait'), drawBrand=PDFR._hf(doc);
   const body=rows.map((row,i)=>{const cells=row.map(x=>String(x??''));
-    return withPics?[{content:'',image:pics[i],imageSize:34},...cells]:cells;});
+    return withPics?[{content:'',image:pics[i],imageSize:56},...cells]:cells;});
   const head=withPics?[pictureTitle,...columns]:columns;
-  const picW=withPics?46/(doc.internal.pageSize.getWidth()-80):0;
+  const picW=withPics?66/(doc.internal.pageSize.getWidth()-80):0;
   doc.autoTable({
     startY:94,head:[head],body,widths:withPics?[picW,...columns.map(()=>(1-picW)/columns.length)]:undefined,
     margin:{top:94,bottom:45,left:40,right:40},styles:{fontSize:8,overflow:'linebreak'},headStyles:{fillColor:[30,35,43]},
@@ -6176,9 +6155,9 @@ async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=n
 /* A list PDF whose first column shows every item of the row as a small picture with its quantity. */
 async function galleryPDF(title,columns,rows,{landscape,galleryOf,galleryWidth,pictureTitle}){
   const lists=rows.map((_,i)=>galleryOf(i)||[]);
-  const pics=await Promise.all(lists.map(list=>Promise.all(list.map(g=>g.src?pdfPicture(g.src,120):null))));
+  const pics=await Promise.all(lists.map(list=>Promise.all(list.map(g=>g.src?pdfPicture(g.src,200):null))));
   const doc=PDFR._doc(landscape?'landscape':'portrait'), drawBrand=PDFR._hf(doc);
-  const body=rows.map((row,i)=>[{content:'',gallery:lists[i].map((g,k)=>({pic:pics[i][k],caption:g.caption,label:g.label})),gallerySize:26},
+  const body=rows.map((row,i)=>[{content:'',gallery:lists[i].map((g,k)=>({pic:pics[i][k],caption:g.caption,label:g.label})),gallerySize:38},
     ...row.map(x=>String(x??''))]);
   doc.autoTable({
     startY:94,head:[[pictureTitle,...columns]],body,widths:[galleryWidth,...columns.map(()=>(1-galleryWidth)/columns.length)],
@@ -6218,10 +6197,13 @@ async function packingListPDF(kind,id){
   const customer=get(state,'customers',job?.customerId||sale?.customerId||trip?.customerId);
   const site=job?(job.destinationSnapshot||get(state,'locations',job.destination)):sale?get(state,'locations',sale.siteId):null;
   const from=locName(state,job?.location||trip?.fromLocation||'')||trip?.from||'';
-  const {count,lines}=packingContents(trip,job,sale);
+  const {count,lines:packed}=packingContents(trip,job,sale);
+  // lines sorted by item code (Part-002 before Part-010)
+  const codeOf=l=>item(state,l.sku)?.code||'';
+  const lines=packed.slice().sort((a,b)=>codeOf(a).localeCompare(codeOf(b),undefined,{numeric:true,sensitivity:'base'}));
   const no=trip?.no||job?.no||sale?.no;
   const pics=await Promise.all(lines.map(l=>pdfPicture(itemPicture(state,l.sku))));
-  const productPic=job?await pdfPicture(itemPicture(state,job.productId),240):null;
+  const productPic=job?await pdfPicture(itemPicture(state,job.productId),120):null;
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Packing list');
   header();
   const W=doc.internal.pageSize.getWidth();
@@ -6244,20 +6226,22 @@ async function packingListPDF(kind,id){
     y+=Math.max(1,h)*11+5;
   }
   if(job){
-    const p=item(state,job.productId), bh=productPic?58:30, tx=productPic?112:52;
+    // one slim band: small photo, product name and quantity on a single line
+    const p=item(state,job.productId), bh=26, pic=20, tx=productPic?40+8+pic+8:50;
     doc.setFillColor(248,240,240);doc.setDrawColor(155,28,28);doc.roundedRect(40,y,W-80,bh,3,3,'FD');
-    if(productPic){const r=productPic.w/productPic.h,w=r>=1?50:50*r,h=r>=1?50/r:50;
-      doc.setFillColor(255,255,255);doc.rect(48,y+4,50,50,'F');try{doc.addImage(productPic.data,'JPEG',48+(50-w)/2,y+4+(50-h)/2,w,h);}catch(e){}}
-    doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(155,28,28);
-    doc.text((get(state,'products',job.productId)?'Product: ':'Item: ')+(p?.name||labelOf(state,job.productId))+'   ×   '+(count||job.qty)+' '+(p?.unit||''),tx,y+bh/2+4);
-    doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(90);
-    doc.text(job.finished?(get(state,'products',job.productId)?'Complete products from finished stock':'Shipped as it is from stock'):'Packed from parts — lines below',W-52,y+bh/2+4,{align:'right'});
-    y+=bh+12;
+    if(productPic){const r=productPic.w/productPic.h,w=r>=1?pic:pic*r,h=r>=1?pic/r:pic;
+      doc.setFillColor(255,255,255);doc.rect(48,y+3,pic,pic,'F');try{doc.addImage(productPic.data,'JPEG',48+(pic-w)/2,y+3+(pic-h)/2,w,h);}catch(e){}}
+    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(155,28,28);
+    const qtyText='   ×   '+(count||job.qty)+' '+(p?.unit||'');
+    const name=(get(state,'products',job.productId)?'Product: ':'Item: ')+(p?.name||labelOf(state,job.productId));
+    const room=W-40-8-tx-doc.getTextWidth(qtyText);
+    doc.text((doc.splitTextToSize(name,room)[0]||'')+qtyText,tx,y+bh/2+3.5);
+    y+=bh+10;
   }
   const rows=lines.length?lines.map((l,i)=>{const it=item(state,l.sku);
-      return [String(i+1),{content:'',image:pics[i],imageSize:38},it?.code||'',it?.name||labelOf(state,l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||'','[   ]'];}):
-    [['1','','',trip?.description||trip?.system||'—','','','[   ]']];
-  doc.autoTable({head:[['#','Picture','Code','Item','Qty','Unit','Packed']],body:rows,startY:y,widths:[.05,.1,.14,.4,.1,.09,.12],
+      return [String(i+1),{content:'',image:pics[i],imageSize:62},it?.code||'',it?.name||labelOf(state,l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];}):
+    [['1','','',trip?.description||trip?.system||'—','','']];
+  doc.autoTable({head:[['#','Picture','Code','Item','Qty','Unit']],body:rows,startY:y,widths:[.05,.15,.15,.45,.1,.1],
     margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   let end=doc.lastAutoTable.finalY+14;
@@ -6274,8 +6258,8 @@ async function salesOrderPDF(id){
   const o=get(state,'sales',id);if(!o)return;
   const customer=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
   const deliveries=state.events.filter(e=>e.salesId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
-  const pics=await Promise.all(o.lines.map(l=>pdfPicture(itemPicture(state,l.sku),200)));
-  const delPics=await Promise.all(deliveries.map(e=>Promise.all(e.lines.filter(l=>l.delta<0).map(l=>pdfPicture(itemPicture(state,l.sku),120)))));
+  const pics=await Promise.all(o.lines.map(l=>pdfPicture(itemPicture(state,l.sku),280)));
+  const delPics=await Promise.all(deliveries.map(e=>Promise.all(e.lines.filter(l=>l.delta<0).map(l=>pdfPicture(itemPicture(state,l.sku),200)))));
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Sales order');
   header();
   const W=doc.internal.pageSize.getWidth();
@@ -6299,14 +6283,14 @@ async function salesOrderPDF(id){
   y+=4;
   const money=n=>n?nfmt(n,2):'';
   const rows=o.lines.map((l,i)=>{const it=item(state,l.sku),u=it?.unit||'';
-    return [String(i+1),{content:'',image:pics[i],imageSize:46},{content:(it?.code||'')+'\n'+(it?.name||labelOf(state,l.sku))},
+    return [String(i+1),{content:'',image:pics[i],imageSize:62},{content:(it?.code||'')+'\n'+(it?.name||labelOf(state,l.sku))},
       {content:qfmt(l.qty)+' '+u,styles:{halign:'right',fontStyle:'bold'}},{content:qfmt(l.delivered)+' '+u,styles:{halign:'right'}},
       {content:qfmt(Math.max(0,l.qty-l.delivered))+' '+u,styles:{halign:'right'}},
       {content:money(l.price),styles:{halign:'right'}},{content:money((l.price||0)*l.qty),styles:{halign:'right',fontStyle:'bold'}}];});
   const total=salesTotal(o);
   if(total)rows.push(['','',{content:'ORDER TOTAL (AED)',styles:{fontStyle:'bold'}},'','','','',{content:nfmt(total,2),styles:{halign:'right',fontStyle:'bold',fillColor:[248,240,240],textColor:[155,28,28]}}]);
   doc.autoTable({head:[['#','Picture','Item','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)']],body:rows,startY:y,
-    widths:[.04,.12,.27,.1,.1,.13,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
+    widths:[.04,.15,.24,.1,.1,.13,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   y=doc.lastAutoTable.finalY+18;
   if(deliveries.length){
@@ -6315,7 +6299,7 @@ async function salesOrderPDF(id){
     const drows=deliveries.map((e,k)=>{const out=e.lines.filter(l=>l.delta<0);
       const trip=state.trips.find(t=>t.no===e.reference);
       return [stamp(e.at),e.reference||'',locName(state,out[0]?.location)||'',trip?(get(state,'drivers',trip.driverId)?.name||''):'',
-        {content:'',gallery:out.map((l,m)=>({pic:delPics[k][m],caption:'×'+qfmt(-l.delta),label:item(state,l.sku)?.code||''})),gallerySize:26}];});
+        {content:'',gallery:out.map((l,m)=>({pic:delPics[k][m],caption:'×'+qfmt(-l.delta),label:item(state,l.sku)?.code||''})),gallerySize:38}];});
     doc.autoTable({head:[['Date','Reference / trip','Shipped from','Driver','Items delivered']],body:drows,startY:y,widths:[.15,.18,.16,.14,.37],
       margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.5,cellPadding:5},headStyles:{fillColor:[31,35,43]},
       didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
@@ -6604,8 +6588,10 @@ function validateState(s){
   const integral=n=>Number.isSafeInteger(n)&&n>0;
   const component=(n,unit)=>measured(unit)?positive(n):integral(n);
   const stockLines=lines=>Array.isArray(lines)&&lines.every(l=>sku(l.sku)&&positive(l.qty));
-  const parts=lines=>Array.isArray(lines)&&lines.every(l=>get(s,'parts',l.partId)&&sku(l.sku)&&
-    (l.sku===l.partId||get(s,'variants',l.sku)?.partId===l.partId)&&component(l.qty,sku(l.sku).unit)&&component(l.standard,sku(l.sku).unit));
+  // zero=true: a dispatch job for 0 pieces carries 0 of every part
+  const parts=(lines,zero=false)=>Array.isArray(lines)&&lines.every(l=>get(s,'parts',l.partId)&&sku(l.sku)&&
+    (l.sku===l.partId||get(s,'variants',l.sku)?.partId===l.partId)&&(component(l.qty,sku(l.sku).unit)||zero&&l.qty===0)&&
+    (component(l.standard,sku(l.sku).unit)||zero&&l.standard===0));
   for(const r of s.recipes){
     need(typeof r.approved==='boolean'&&Array.isArray(r.lines)&&r.lines.length,'BOM has invalid lines.');
     if(r.kind==='part'){
@@ -6630,7 +6616,7 @@ function validateState(s){
      ['Draft','Ordered','Received','Cancelled'].includes(p.status),'Invalid purchase request.');
   for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.ownerId===j.customerId&&
     site(j.destination)?.ownerType==='customers'&&get(s,'customers',j.customerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
-    parts(j.parts)&&(j.finished||j.parts.length)&&integral(j.qty)&&Number.isSafeInteger(j.delivered)&&j.delivered>=0&&j.delivered<=j.qty&&
+    parts(j.parts,j.qty===0)&&(j.finished||j.parts.length)&&Number.isSafeInteger(j.qty)&&j.qty>=0&&Number.isSafeInteger(j.delivered)&&j.delivered>=0&&j.delivered<=j.qty&&
     typeof j.destinationSnapshot?.name==='string'&&(j.trackAtDestination==null||typeof j.trackAtDestination==='boolean')&&
     (!j.trackAtDestination||j.location!==j.destination)&&
     ['Open','Partially delivered','Delivered','Cancelled'].includes(j.status),'Invalid dispatch job.');
@@ -6781,7 +6767,6 @@ async function previewBackup(input){
             migrated(next,{...novel,bom:old.bom,movements:old.movements});
             if(empty)next.settings={...DEFAULTS,...old.meta.find(x=>x.id==='settings')?.data};
           }
-          addWorkbookParts(next);
           validateState(next);
           for(const n of LEGACY)for(const r of rows[n])if(!stored[n].some(x=>x.id===r.id))t.objectStore(n).put(r);
           t.objectStore('erpV3').put({id:'state',data:next});
@@ -7153,9 +7138,9 @@ async function deliveriesPDF(trips,driver){
   await PDFR._prepare();
   const lines=new Map(trips.map(t=>[t.id,tripLines(t)]));
   const skus=[...new Set([...lines.values()].flat().map(l=>l.sku))];
-  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),120)])));
+  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),200)])));
   const gallery=list=>({content:list.length?'':'—',gallery:list.map(l=>({pic:pics.get(l.sku),caption:'x'+qfmt(l.qty),
-    label:item(state,l.sku)?.code||''})),gallerySize:26});
+    label:item(state,l.sku)?.code||''})),gallerySize:38});
   const title=driver?'Driver trips · '+driver.name:'Delivery tracking';
   const doc=PDFR._doc('landscape'), drawBrand=PDFR._hf(doc,driver?'Driver trips':'Deliveries');
   drawBrand();
@@ -7622,7 +7607,7 @@ function pendingDeliveries(sku=''){
   for(const j of state.jobs.filter(j=>['Open','Partially delivered'].includes(j.status))){
     const left=j.qty-j.delivered, site=get(state,'locations',j.destination);
     const trip=state.trips.find(t=>t.jobId===j.id&&t.status!=='Cancelled');
-    const items=j.finished?[{sku:j.productId,qty:left}]:j.parts.map(p=>({sku:p.sku,qty:p.qty*left/j.qty}));
+    const items=j.finished?[{sku:j.productId,qty:left}]:j.parts.map(p=>({sku:p.sku,qty:j.qty?p.qty*left/j.qty:0}));
     for(const x of items)if(!sku||x.sku===sku)rows.push({doc:j.no,kind:'Dispatch job',open:`dispatchView(${escapeArg(j.id)})`,sku:x.sku,qty:x.qty,
       from:locName(state,j.location),to:[get(state,'customers',j.customerId)?.name,j.destinationSnapshot?.name].filter(Boolean).join(' · '),
       map:trip?.mapUrl||mapsLink(site||j.destinationSnapshot||{}),trip,jobId:j.id});
@@ -7789,7 +7774,7 @@ async function trackPDF(){
   if(!PDFR._ok())return;
   await PDFR._prepare();
   const skus=[...new Set(rows.map(r=>r.l.sku))];
-  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),120)])));
+  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),200)])));
   const doc=PDFR._doc('landscape'), drawBrand=PDFR._hf(doc,'Stock movements'), filters=Trk.describe();
   drawBrand();
   const moves=new Set(rows.map(r=>r.e.id)).size, first=rows[rows.length-1].e.at, last=rows[0].e.at;
@@ -7800,24 +7785,24 @@ async function trackPDF(){
   doc.text('Filters: '+(filters||'none (everything)'),40,120);
   const heading=(text,y)=>{doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(text,40,y);};
   const opts={margin:{top:74,bottom:45,left:40,right:40},styles:{fontSize:8,overflow:'linebreak'},headStyles:{fillColor:[30,35,43]},didDrawPage:drawBrand};
-  const photo=k=>({content:'',image:pics.get(k),imageSize:22});
+  const photo=k=>({content:'',image:pics.get(k),imageSize:40});
   const name=k=>{const it=item(state,k);return [it?.code,it?.name].filter(Boolean).join(' · ');};
   const unit=k=>item(state,k)?.unit||'';
   const room=y=>{if(y>doc.internal.pageSize.getHeight()-120){doc.addPage();drawBrand();return 96;}return y;};
   const balances=stockRows(state);
   heading('Where every item is now',150);
-  doc.autoTable({...opts,startY:158,widths:[.06,.32,.12,.12,.38],head:[['Photo','Item','Type','On hand','Locations']],
+  doc.autoTable({...opts,startY:158,widths:[.08,.30,.12,.12,.38],head:[['Photo','Item','Type','On hand','Locations']],
     body:skus.map(k=>{const here=balances.filter(b=>b.sku===k).sort((a,b)=>b.qty-a.qty), total=here.reduce((n,b)=>n+b.qty,0);
       return [photo(k),name(k),skuKind(k),{content:qfmt(total,unit(k)),styles:{fontStyle:'bold'}},
         here.length?here.map(b=>locName(state,b.location)+': '+qfmt(b.qty,unit(k))).join(String.fromCharCode(10)):'Not held anywhere'];})});
   let y=room(doc.lastAutoTable.finalY+26);
   heading('Summary by month · from where to where',y);
-  doc.autoTable({...opts,startY:y+8,widths:[.1,.06,.2,.07,.09,.09,.39],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
+  doc.autoTable({...opts,startY:y+8,widths:[.1,.08,.18,.07,.09,.09,.39],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
     body:routeGroups(rows,'month',true,r=>r.l.delta>0).map(g=>[g.name,photo(g.sku),name(g.sku),String(g.moves.size),
       g.a?qfmt(g.a,unit(g.sku)):'—',g.b?qfmt(g.b,unit(g.sku)):'—',routeText(g.routes,unit(g.sku))])});
   y=room(doc.lastAutoTable.finalY+26);
   heading('Every movement · '+rows.length+' lines',y);
-  doc.autoTable({...opts,startY:y+8,widths:[.1,.05,.14,.09,.12,.12,.07,.07,.09,.08,.07],
+  doc.autoTable({...opts,startY:y+8,widths:[.1,.07,.12,.09,.12,.12,.07,.07,.09,.08,.07],
     head:[['When','Photo','Item','Movement','From','To','Change','Balance there','Trip / driver','Reference','By']],
     body:rows.map(r=>[stamp(r.e.at),photo(r.l.sku),name(r.l.sku),evType(r.e.type),r.from,r.to,
       {content:(r.l.delta>0?'+':'')+qfmt(r.l.delta,unit(r.l.sku)),styles:{textColor:r.l.delta<0?[180,30,30]:[20,120,60],fontStyle:'bold'}},
@@ -8047,8 +8032,8 @@ async function companyReport(type,id,fmt,btn){
   if(!P)return;
   const {doc,opts,heading,room}=P;
   const skus=[...new Set([...items.map(([k])=>k),...holding.map(h=>h.sku),...rows.map(x=>x.l.sku)])];
-  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),120)])));
-  const photo=k=>({content:'',image:pics.get(k),imageSize:22});
+  const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),200)])));
+  const photo=k=>({content:'',image:pics.get(k),imageSize:40});
   heading('Summary for this period',158);
   doc.autoTable({...opts,startY:166,widths:[.07,.43,.25,.25],head:[['Photo','Item',toWord,fromWord]],
     body:items.length?items.map(([k,p])=>[photo(k),name(k),p.to?qfmt(p.to,unit(k)):'—',p.from?qfmt(p.from,unit(k)):'—']):[['','Nothing moved with them in this period','','']]});
@@ -8058,7 +8043,7 @@ async function companyReport(type,id,fmt,btn){
     body:holding.length?holding.map(h=>[photo(h.sku),name(h.sku),locName(state,h.location),{content:qfmt(h.q,unit(h.sku)),styles:{fontStyle:'bold'}}]):[['','Nothing held at their sites','','—']]});
   y=room(doc.lastAutoTable.finalY+24);
   heading('Movements · '+rows.length,y);
-  doc.autoTable({...opts,startY:y+8,widths:[.1,.05,.17,.14,.14,.14,.09,.17],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
+  doc.autoTable({...opts,startY:y+8,widths:[.1,.07,.15,.14,.14,.14,.09,.17],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
     body:rows.length?rows.map(x=>[stamp(x.e.at),photo(x.l.sku),name(x.l.sku),moveLabel(x.e,x.l),x.from,x.to,
       {content:qfmt(Math.abs(x.l.delta),unit(x.l.sku)),styles:{fontStyle:'bold'}},reportRef(x)]):[['—','','No movements in this period','','','','','']]});
   doc.save('AMBS_'+String(r.code||r.name).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');

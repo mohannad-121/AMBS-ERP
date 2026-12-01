@@ -35,10 +35,7 @@ app = patch(app, "demo: ['localhost', '127.0.0.1'].includes(location.hostname),"
 app = patch(app, """indexedDB.open(['localhost','127.0.0.1'].includes(location.hostname)
         ? 'ambs-erp-local-demo' : 'ambs-erp-browser-workspace', 1)""", "indexedDB.open('ambs-erp-test-copy', 1)", 'database name')
 # first start: the two stores, no built-in catalogue parts
-app = patch(app, """      const data=emptyStateData();
-      addWorkbookParts(data);""", """      const data=emptyStateData();
-      addWorkbookParts(data);
-      data.deletedWorkbookParts=data.parts.map(p=>p.id);data.parts=[];
+app = patch(app, """      const data=emptyStateData();""", """      const data=emptyStateData();
       data.locations=""" + json.dumps(STORES, ensure_ascii=False) + """;""", 'first-start seed')
 app = patch(app, """<div class="o-side-foot">${esc(SET.company)}""",
             """<div class="o-side-foot">${esc(SET.company)}<br><b style="color:#9b1c1c">Test copy</b>""", 'sidebar label')
