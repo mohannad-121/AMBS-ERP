@@ -815,9 +815,16 @@ Keywords: receive, receipt, goods received, GRN, delivery note, supplier deliver
 2. The form **Supplier Receipt · PR-…** shows "Receiving into [location]".
 3. Enter **Delivery note / reference** (required, and unique for this purchase).
 4. For each line, enter the received quantity. The label shows the outstanding quantity. Leave 0 for items not delivered.
-5. Click **Confirm Receipt**.
+5. **Transport → Delivered by**:
+   - **Vendor's own driver delivered it** (the usual case): optionally type the vendor driver's name / phone and vehicle.
+   - **Our company driver collected it** (the vendor has no driver): choose **Our driver** (the vehicle fills in from the driver), check **Collected from (vendor address)** — the vendor site on the request is chosen first, other vendor factories / the company address can be picked — and the **Distance (km)** from that Google Maps address to the receiving location is calculated automatically (you can type over it). Set the **Pickup date**. Drivers with missing papers cannot be chosen.
+6. Click **Confirm Receipt**.
 
 A "Supplier receipt" movement adds the stock at the receiving location. When everything is received, the status becomes **Received**. Partial receipts can be repeated with new references.
+
+When our driver collected the goods, a pickup trip (PL-number, status **Delivered**) is saved for that driver: it shows in **Deliveries**, on the driver's page (trips and km) and in the trip details (**Vendor**, route vendor → our store, distance, and a **Purchase request** button). The purchase page has a **Transport · who brought the goods** table (date, delivery note, vendor's driver or our driver with phone, vehicle, route and distance).
+
+**Purchase order PDF** (open the purchase → **PDF**): vendor, phone, vendor site, receiving location and Google Maps links at the top; every line with a large picture (code inside the picture box), ordered / received / outstanding; then **Receipts · how the goods came**: each receipt's date and delivery note, who delivered it (vendor's driver, or our driver with phone, vehicle and trip number), from → to, distance and pictures of the items received, with the total km our drivers drove and a link to each pickup address; signature lines for **Prepared by**, **Driver** and **Received by (store)**.
 
 Errors:
 - "Mark this request ordered before confirming a receipt."
