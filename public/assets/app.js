@@ -3258,7 +3258,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-2204';
+const AMBS_VERSION='2026.12.01-2205';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7102,7 +7102,8 @@ const XLSX={
 const DRIVER_KINDS=['AMBS driver','Outside driver','Client pickup'];
 const VEHICLE_TYPES=['1-ton truck','3-ton truck','5-ton truck','7-ton truck','10-ton truck','Flatbed trailer'];
 /* "7-ton truck · Dubai A 12345" — shown on trips, packing lists and driver pickers */
-const vehicleLabel=d=>d?[d.vehicleType,d.plateNo].filter(Boolean).join(' · '):'';
+// the vehicle is shown by its plate number only (vehicle type was removed in Dec 2026)
+const vehicleLabel=d=>d?String(d.plateNo||''):'';
 const TRIP_STATUS=['Next','On the way','Delivered','Cancelled'];
 const TRIP_SYSTEMS=['Safety Net','Edge Protection','Vertical Net','Fabrication','Hand Rail','Hoist Gate','Shaft Gate'];
 const PAPER_STATUS=['Pending','Signed & returned','Missing'];
