@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-2222';
+const AMBS_VERSION='2026.12.01-2224';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8712,20 +8712,22 @@ const OSearch={
       const choose=i=>{
         const q=input.value.trim();if(!q)return;const o=options[i]||{kind:'field',label:'All',col:-1};
         // a suggested record opens straight away
-        if(o.kind==='rec'){input.value='';drop.hidden=true;active=0;o.el.click();return;}
+        if(o.kind==='rec'){input.value='';ls.live='';drop.hidden=true;active=0;o.el.click();return;}
         const {label,col}=o;
         const f=ls.facets.find(x=>x.col===col);
         if(f){if(!f.values.includes(q))f.values.push(q);}else ls.facets.push({col,label,values:[q]});
-        input.value='';drop.hidden=true;active=0;ls.page=0;apply();
+        input.value='';ls.live='';drop.hidden=true;active=0;ls.page=0;apply();
       };
       input.dataset.ph=input.getAttribute('placeholder')||'Search…';
-      input.addEventListener('input',()=>{active=0;draw();});
+      let timer=0;
+      input.addEventListener('input',()=>{active=0;draw();clearTimeout(timer);
+        timer=setTimeout(()=>{ls.live=input.value.trim();ls.page=0;this.apply(card);},120);});
       input.addEventListener('keydown',e=>{
         if(e.key==='ArrowDown'&&!drop.hidden){e.preventDefault();active=(active+1)%options.length;draw();}
         else if(e.key==='ArrowUp'&&!drop.hidden){e.preventDefault();active=(active-1+options.length)%options.length;draw();}
         else if(e.key==='Enter'){e.preventDefault();if(input.value.trim())choose(active);}
         else if(e.key==='Backspace'&&!input.value&&ls.facets.length){ls.facets.pop();ls.page=0;apply();}
-        else if(e.key==='Escape'){if(!drop.hidden||input.value){e.stopPropagation();input.value='';drop.hidden=true;}else input.blur();}
+        else if(e.key==='Escape'){if(!drop.hidden||input.value){e.stopPropagation();input.value='';ls.live='';drop.hidden=true;this.apply(card);}else input.blur();}
       });
       input.addEventListener('blur',()=>setTimeout(()=>{drop.hidden=true;},150));
       drop.addEventListener('mousedown',e=>{const o=e.target.closest('.o-sopt');if(o){e.preventDefault();choose(+o.dataset.i);}});
@@ -8734,8 +8736,10 @@ const OSearch={
       renderChips();
     }
   },
+  // the chips plus whatever is being typed right now: the list filters while typing
+  active(ls){return [...(ls.facets||[]),...(ls.live?[{col:-1,label:'All',values:[ls.live]}]:[])];},
   apply(card){
-    const ls=listState(card), facets=ls.facets||[];
+    const ls=listState(card), facets=this.active(ls);
     if(card.querySelector('.tbl tbody'))applyList(card);
     const cards=[...card.querySelectorAll('.o-card')];
     if(cards.length){
@@ -9367,7 +9371,7 @@ function dataRows(card){return [...card.querySelectorAll('.tbl tbody tr')].filte
 function applyList(card){
   const ls=listState(card), tbody=card.querySelector('.tbl tbody');if(!tbody)return;
   tbody.querySelectorAll('tr.o-group').forEach(g=>g.remove());
-  const rows=dataRows(card), query=ls.facets||[];
+  const rows=dataRows(card), query=OSearch.active(ls);
   let shown=rows.filter(tr=>{
     const okQ=OSearch.rowPass(tr,query);
     const okS=!ls.status||card._statusCol==null||cellText(tr.children[card._statusCol])===ls.status;
