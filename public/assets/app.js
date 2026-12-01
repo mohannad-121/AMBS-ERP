@@ -3246,7 +3246,7 @@ const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-1602';
+const AMBS_VERSION='2026.12.01-1605';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7787,7 +7787,8 @@ async function trackPDF(){
   if(!rows.length)return toast('No movements match these filters.','warn');
   if(!PDFR._ok())return;
   await PDFR._prepare();
-  const skus=[...new Set(rows.map(r=>r.l.sku))];
+  // every section is sorted by item code (Part-002 before Part-010)
+  const skus=[...new Set(rows.map(r=>r.l.sku))].sort(byItemCode(k=>k));
   const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),400)])));
   const doc=PDFR._doc('landscape'), drawBrand=PDFR._hf(doc,'Stock movements'), filters=Trk.describe();
   drawBrand();
@@ -7812,13 +7813,13 @@ async function trackPDF(){
   let y=room(doc.lastAutoTable.finalY+26);
   heading('Summary by month · from where to where',y);
   doc.autoTable({...opts,startY:y+8,widths:[.09,.14,.16,.07,.09,.09,.36],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
-    body:routeGroups(rows,'month',true,r=>r.l.delta>0).map(g=>[g.name,photo(g.sku),name(g.sku),String(g.moves.size),
+    body:routeGroups(rows,'month',true,r=>r.l.delta>0).sort(byItemCode(g=>g.sku)).map(g=>[g.name,photo(g.sku),name(g.sku),String(g.moves.size),
       g.a?qfmt(g.a,unit(g.sku)):'—',g.b?qfmt(g.b,unit(g.sku)):'—',routeText(g.routes,unit(g.sku))])});
   y=room(doc.lastAutoTable.finalY+26);
   heading('Every movement · '+rows.length+' lines',y);
   doc.autoTable({...opts,startY:y+8,widths:[.09,.13,.11,.08,.11,.11,.07,.07,.08,.08,.07],
     head:[['When','Photo','Item','Movement','From','To','Change','Balance there','Trip / driver','Reference','By']],
-    body:rows.map(r=>[stamp(r.e.at),photo(r.l.sku),name(r.l.sku),evType(r.e.type),r.from,r.to,
+    body:rows.slice().sort(byItemCode(r=>r.l.sku)).map(r=>[stamp(r.e.at),photo(r.l.sku),name(r.l.sku),evType(r.e.type),r.from,r.to,
       {content:(r.l.delta>0?'+':'')+qfmt(r.l.delta,unit(r.l.sku)),styles:{textColor:r.l.delta<0?[180,30,30]:[20,120,60],fontStyle:'bold'}},
       qfmt(r.bal,unit(r.l.sku)),[r.trip?.no,get(state,'drivers',r.trip?.driverId)?.name].filter(Boolean).join(' · ')||'—',
       r.e.note||eventLinks(state,r.e).document||'—',r.e.by||'—'])});
