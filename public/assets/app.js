@@ -3257,7 +3257,7 @@ const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-1655';
+const AMBS_VERSION='2026.12.01-1711';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5698,13 +5698,48 @@ function purchaseStatus(id,status){
       p.status=status;
     });
 }
+/* Every Google Maps address the goods of a purchase can be collected from: the vendor site on the request (and the
+   vendor's other factories / its company address). Each: {key, text, place}. */
+function vendorAddresses(s,p){
+  if(p.supplierSiteId&&get(s,'locations',p.supplierSiteId))return locationAddresses(s,p.supplierSiteId);
+  const v=get(s,'suppliers',p.supplierId), out=[], seen=new Set();
+  const push=(key,text,place)=>{const url=mapsLink(place||{});if(!url||seen.has(url))return;seen.add(url);out.push({key,text,place});};
+  for(const site of companyLocations(s,'suppliers',p.supplierId))push(site.id,'Factory · '+[site.name,site.city].filter(uniqText).join(' · '),site);
+  if(v?.mapUrl)push('company','Company address'+(v.address?' · '+v.address:''),{url:v.mapUrl});
+  return out;
+}
+const RECEIPT_TRANSPORT=[['vendor','Vendor’s own driver delivered it'],['company','Our company driver collected it']];
+/* Vendor receipt. Usually the vendor's driver brings the goods; when the vendor has no driver, one of our drivers
+   collects them: the trip (driver, vehicle, vendor address -> our store, distance) is saved and shows in Deliveries,
+   the driver's trips and the purchase order PDF. */
 function receiptEdit(id){
   const p=get(state,'purchases',id), eventId=key();
-  formModal('Vendor Receipt · '+p.no,note('Receiving into '+locName(state,p.location))+
-    input('Delivery note / reference','ref','',{required:true})+p.lines.map((l,i)=>{
-      const m=item(state,l.sku);
-      return number(label(m)+' · Outstanding '+qfmt(l.qty-l.received,m.unit),'qty'+i,0);
-    }).join(''),async f=>{
+  const drivers=state.drivers.filter(d=>d.active!==false);
+  const toPlace=()=>pickedAddress(state,p.location,'')?.place||get(state,'locations',p.location);
+  const form=formModal('Vendor Receipt · '+p.no,`<div class="inv-form">${note('Receiving into '+locName(state,p.location))}
+    ${formSection('box','Delivery & quantities','',
+      input('Delivery note / reference','ref','',{required:true,full:true})+p.lines.map((l,i)=>{
+        const m=item(state,l.sku);
+        return number(label(m)+' · Outstanding '+qfmt(l.qty-l.received,m.unit),'qty'+i,0);
+      }).join(''))}
+    ${formSection('truck','Transport','Who brought the goods to us',
+      select('Delivered by','transport',RECEIPT_TRANSPORT,'vendor',false)+
+      `<div class="field full" data-vendor-driver><div class="form-grid">
+        ${input('Vendor driver name / phone (optional)','vendorDriver','',{extra:'placeholder="e.g. Ahmed · 050 123 4567"'})}
+        ${input('Vendor vehicle (optional)','vendorVehicle','',{extra:'placeholder="e.g. Sharjah 3 45231"'})}</div></div>
+      <div class="field full" data-company-driver hidden>${drivers.length?`<div class="trip-papers" data-papers></div><div class="form-grid">
+        ${select('Our driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),'',false,'Choose a driver…')}
+        ${input('Vehicle','vehicle','',{extra:'placeholder="Filled from the driver"'})}
+        ${select('Collected from (vendor address)','fromAddress',[],'',false,'No Google Maps address saved for this vendor')}
+        ${input('Distance (km)','km','',{type:'number',extra:'min="0" step="0.1" placeholder="Calculated automatically"'})}
+        ${input('Pickup date','tripDate',todayISO(),{type:'date'})}
+        <div class="field full" data-route></div><div class="field full" data-km-hint></div></div>`:
+        note('No drivers yet. Add one in Master Data → Drivers.','warn')}</div>`)}
+    </div>`,async f=>{
+    const company=valOf(f,'transport')==='company', driverId=valOf(f,'driverId'), kmRaw=valOf(f,'km');
+    if(company)need(drivers.length&&driverId,'Choose our driver who collected the goods.');
+    const tripDate=valOf(f,'tripDate')||todayISO();
+    let tripNo='';
     await commit(s=>{
       const r=get(s,'purchases',id);
       need(r?.status==='Ordered','Mark this request ordered before confirming a receipt.');
@@ -5719,13 +5754,60 @@ function receiptEdit(id){
       const ref=valOf(f,'ref');need(ref,'Enter a receipt reference.');
       need(!s.events.some(e=>e.purchaseId===id&&e.reference.toLowerCase()===ref.toLowerCase()),'This purchase already has a receipt with that reference.');
       event(s,eventId,'Supplier receipt',lines,r.no+' · '+ref);
-      Object.assign(get(s,'events',eventId),{purchaseId:id,reference:ref,partyType:'suppliers',partyId:r.supplierId,
-        siteId:r.supplierSiteId||''});
+      const e=get(s,'events',eventId);
+      Object.assign(e,{purchaseId:id,reference:ref,partyType:'suppliers',partyId:r.supplierId,siteId:r.supplierSiteId||'',
+        transport:company?'company':'vendor'});
+      if(!company){e.vendorDriver=valOf(f,'vendorDriver');e.vendorVehicle=valOf(f,'vendorVehicle');}
+      else{
+        // the goods are already here, so the pickup trip is saved as delivered
+        checkTripDriver(get(s,'drivers',driverId),'Delivered');
+        const v=get(s,'suppliers',r.supplierId), to=loc(s,r.location), all=vendorAddresses(s,r);
+        const at=all.find(a=>a.key===valOf(f,'fromAddress'))||all[0]||null, toAt=pickedAddress(s,to.id,'');
+        tripNo=nextTripNo(s,tripDate);
+        add(s.trips,{id:key(),no:tripNo,date:tripDate,driverId,vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
+          priority:'Normal',receiptId:eventId,purchaseId:id,customerId:'',customerName:v?.name||'',project:r.no+' · vendor pickup',
+          from:(v?.name||'Vendor')+(at?' · '+at.text:''),fromLocation:r.supplierSiteId||'',fromMapUrl:at?mapsLink(at.place):'',
+          location:locName(s,to.id),toLocation:to.id,mapUrl:toAt?mapsLink(toAt.place):mapsLink(to),
+          system:'',description:'Vendor pickup · '+lines.map(l=>labelOf(s,l.sku)+' × '+qfmt(l.delta,item(s,l.sku)?.unit)).join(', '),
+          status:'Delivered',deliveredAt:tripDate,deliveredTime:now(),paperStatus:'Pending',by:whoami(),at:now(),updated:now()});
+        e.tripNo=tripNo;
+      }
       r.lines.forEach((l,i)=>l.received+=deltas[i]);
       if(r.lines.every(l=>l.qty-l.received<=EPS))r.status='Received';
     });
-    return 'Vendor receipt confirmed.';
+    return company?'Vendor receipt confirmed — pickup trip '+tripNo+' saved for the driver.':'Vendor receipt confirmed.';
   },{text:'Confirm Receipt'});
+  const vendorBox=$('[data-vendor-driver]',form), companyBox=$('[data-company-driver]',form);
+  const isCompany=()=>form.elements.transport.value==='company';
+  const toggle=()=>{companyBox.hidden=!isCompany();vendorBox.hidden=isCompany();};
+  form.elements.transport.addEventListener('change',toggle);toggle();
+  if(!drivers.length)return;
+  // vendor addresses: the vendor site on the request is chosen first
+  const addresses=vendorAddresses(state,p), own=mapsLink(get(state,'locations',p.supplierSiteId)||{});
+  const pick=form.elements.fromAddress;
+  if(addresses.length)pick.innerHTML=addresses.map(a=>`<option value="${esc(a.key)}" ${mapsLink(a.place)===own?'selected':''}>${esc(a.text)}</option>`).join('');
+  // the distance is only worked out once "Our company driver" is chosen
+  const ends=()=>isCompany()?[addresses.find(a=>a.key===pick.value)?.place||addresses[0]?.place||{url:''},toPlace()]:[null,null];
+  routeLine(form.querySelector('[data-route]'),form,['fromAddress','transport'],ends);
+  autoKm(form,ends,['fromAddress','transport'],form.querySelector('[data-km-hint]'));
+  const showPapers=()=>{
+    const d=get(state,'drivers',form.elements.driverId.value), papers=$('[data-papers]',form);
+    if(!d){papers.innerHTML='';return;}
+    const issues=papersIssues(d);
+    papers.innerHTML=issues.length?note('⛔ '+d.name+' cannot be used: '+issues.join(' · ')+'.','bad'):'';
+    const v=form.elements.vehicle;if(!v.value||v.dataset.auto){v.value=vehicleLabel(d);v.dataset.auto='1';}
+  };
+  form.elements.driverId.addEventListener('change',showPapers);
+  form.elements.vehicle.addEventListener('input',e=>delete e.target.dataset.auto);
+}
+/* how the goods of one vendor receipt came to us, for screens and the PDF */
+function receiptTransport(e){
+  const trip=e.tripNo&&state.trips.find(t=>t.receiptId===e.id);
+  if(trip){const d=get(state,'drivers',trip.driverId);
+    return {company:true,trip,driver:d,who:'Our driver · '+(d?.name||'—'),phone:d?.phone||'',vehicle:trip.vehicle||vehicleLabel(d),
+      route:(trip.from||'Vendor')+' -> '+(trip.location||locName(state,e.lines[0]?.location)),km:Number(trip.km)||0,map:trip.fromMapUrl||''};}
+  return {company:false,who:e.transport==='vendor'||e.vendorDriver?'Vendor’s driver'+(e.vendorDriver?' · '+e.vendorDriver:''):'Vendor delivery',
+    phone:'',vehicle:e.vendorVehicle||'',route:'',km:0,map:''};
 }
 function purchaseView(id){
   const p=get(state,'purchases',id), args=escapeArg(id), untouched=p.lines.every(l=>l.received===0);
@@ -5740,7 +5822,7 @@ function purchaseView(id){
     textTable(['Material / SKU','Ordered','Received','Outstanding'],p.lines.map(l=>{
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit)];
-    }))+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+    }))+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
 }
@@ -6338,8 +6420,85 @@ async function salesOrderPDF(id){
   PDFR._sig(doc,y,['Prepared by','Approved by','Customer']);
   doc.save('AMBS_Sales_Order_'+String(o.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
 }
+/* the purchase page's "Transport" panel: how each receipt reached us */
+function receiptsTransportPanel(id){
+  const receipts=state.events.filter(e=>e.purchaseId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+  if(!receipts.length)return '';
+  return panel('Transport · who brought the goods',table(['Date','Delivery note','Delivered by','Vehicle','Route','Distance'],receipts.map(e=>{
+    const t=receiptTransport(e);
+    return [esc(stamp(e.at)),esc(e.reference||'—'),
+      t.trip?`<button type="button" class="link-btn" onclick="closeModal();tripView(${escapeArg(t.trip.id)})">${esc(t.who)}</button>${t.phone?' · '+esc(t.phone):''}`:esc(t.who),
+      esc(t.vehicle||'—'),esc(t.route||'—'),esc(t.company&&t.km?nfmt(t.km,1)+' km':'—')];
+  })));
+}
+/* Purchase order PDF: vendor and receiving details at the top, every line with a large picture and its code,
+   ordered / received / outstanding, then every receipt with what came, who brought it (vendor's driver or our
+   driver with phone and vehicle), the route from the vendor to our store and the distance, and signature lines. */
+async function purchaseOrderPDF(id){
+  if(!PDFR._ok())return;
+  await PDFR._prepare();
+  const o=get(state,'purchases',id);if(!o)return;
+  const vendor=get(state,'suppliers',o.supplierId), site=get(state,'locations',o.supplierSiteId), store=get(state,'locations',o.location);
+  const receipts=state.events.filter(e=>e.purchaseId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+  const pics=await Promise.all(o.lines.map(l=>pdfPicture(itemPicture(state,l.sku),800)));
+  const recPics=await Promise.all(receipts.map(e=>Promise.all(e.lines.filter(l=>l.delta>0).map(l=>pdfPicture(itemPicture(state,l.sku),600)))));
+  const doc=PDFR._doc(), header=PDFR._hf(doc,'Purchase order');
+  header();
+  const W=doc.internal.pageSize.getWidth();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('PURCHASE ORDER',40,84);
+  doc.setFontSize(12);doc.text(String(o.no||''),W-40,84,{align:'right'});
+  const partly=o.status==='Ordered'&&o.lines.some(l=>l.received>0);
+  const meta=[['Vendor',vendor?vendor.name+(vendor.code?' · '+vendor.code:''):''],['Status',partly?'Partially received':o.status],
+    ['Phone',vendor?.phone||''],['Request date',fmtDate(String(o.at||'').slice(0,10))],
+    ['Vendor site',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')],['Receive into',locName(state,o.location)],
+    ['Vendor map',site?mapsLink(site):companyMap('suppliers',vendor)],['Store map',store?mapsLink(store):'']];
+  let y=106;doc.setFontSize(9);
+  const colW=(W-80)/2;
+  for(let i=0;i<meta.length;i+=2){
+    let h=0;
+    for(const j of [0,1]){const m=meta[i+j];if(!m)continue;const x=40+j*colW;
+      doc.setFont('helvetica','bold');doc.setTextColor(100);doc.text(m[0],x,y);
+      doc.setFont('helvetica','normal');
+      if(m[0].endsWith('map')){if(m[1]){doc.setTextColor(26,115,232);doc.textWithLink('Open in Google Maps',x+82,y,{url:m[1]});}else{doc.setTextColor(20);doc.text('—',x+82,y);}h=Math.max(h,1);continue;}
+      doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]||'—'),colW-86);doc.text(t,x+82,y);h=Math.max(h,t.length);}
+    y+=Math.max(1,h)*11+5;
+  }
+  y+=4;
+  const rows=o.lines.map((l,i)=>{const it=item(state,l.sku),u=it?.unit||'';
+    return [String(i+1),pics[i]?{content:'',image:pics[i],imageSize:150,caption:it?.code||''}:'',{content:(pics[i]?'':(it?.code||'')+'\n')+(it?.name||labelOf(state,l.sku))},
+      {content:qfmt(l.qty)+' '+u,styles:{halign:'right',fontStyle:'bold'}},{content:qfmt(l.received)+' '+u,styles:{halign:'right'}},
+      {content:qfmt(Math.max(0,l.qty-l.received))+' '+u,styles:{halign:'right'}}];});
+  doc.autoTable({head:[['#','Picture','Item','Ordered','Received','Outstanding']],body:rows,startY:y,
+    widths:[.05,.4,.25,.1,.1,.1],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
+    didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  y=doc.lastAutoTable.finalY+18;
+  if(receipts.length){
+    const transport=receipts.map(receiptTransport), ours=transport.filter(t=>t.company);
+    const km=ours.reduce((n,t)=>n+t.km,0);
+    const rrows=receipts.map((e,k)=>{const t=transport[k], inn=e.lines.filter(l=>l.delta>0);
+      const how=[t.who,t.phone,t.vehicle?'Vehicle: '+t.vehicle:'',t.trip?'Trip: '+t.trip.no+' · '+fmtDate(t.trip.date):''].filter(Boolean).join('\n');
+      return [stamp(e.at)+'\nNote: '+(e.reference||'—'),{content:how,styles:t.company?{fontStyle:'bold'}:{}},
+        t.company?t.route:'Delivered by the vendor',{content:t.company&&t.km?nfmt(t.km,1)+' km':'—',styles:{halign:'right',fontStyle:'bold'}},
+        {content:'',gallery:inn.map((l,m)=>({pic:recPics[k][m],caption:'×'+qfmt(l.delta),label:item(state,l.sku)?.code||''})),gallerySize:80}];});
+    doc.autoTable({title:'Receipts · how the goods came'+(km?' · our drivers drove '+nfmt(km,1)+' km':''),head:[['Date / delivery note','Delivered by','From -> To','Distance','Items received']],
+      body:rrows,startY:y+8,widths:[.15,.2,.22,.09,.34],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.3,cellPadding:5},headStyles:{fillColor:[31,35,43]},
+      didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+    y=doc.lastAutoTable.finalY+14;
+    // links to the vendor address each of our drivers collected from
+    for(const t of ours)if(t.map){
+      if(y>doc.internal.pageSize.getHeight()-150){doc.addPage();header();y=86;}
+      doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(26,115,232);
+      doc.textWithLink('Pickup address of trip '+t.trip.no+' · open in Google Maps',40,y,{url:t.map});y+=12;
+    }
+  }
+  if(o.notes){doc.setFont('helvetica','italic');doc.setFontSize(8.5);doc.setTextColor(90);
+    const t=doc.splitTextToSize('Notes: '+o.notes,W-80);doc.text(t,40,y+4);y+=t.length*11+4;}
+  PDFR._sig(doc,y,['Prepared by','Driver','Received by (store)']);
+  doc.save('AMBS_Purchase_Order_'+String(o.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
+}
 function recordPDF(type,id){
   if(type==='sales')return salesOrderPDF(id);
+  if(type==='purchases')return purchaseOrderPDF(id);
   const row=get(state,type,id);
   const title=(row.no||row.type)+' '+(row.name||'');
   let columns, lines;
@@ -7100,15 +7259,16 @@ function tripView(id){
       t.status==='Delivered'&&t.paperStatus&&t.paperStatus!=='Pending'?small('Mark note pending',`tripPapers(${args},'Pending')`):'',
       t.salesId||t.jobId?button('Print packing list',`packingListPDF('trip',${args})`,'btn-sm','pdf'):'',
       t.salesId?small('Sales order',`salesView(${escapeArg(t.salesId)})`):'',t.jobId?small('Dispatch job',`dispatchView(${escapeArg(t.jobId)})`):'',
-      t.transferId&&get(state,'events',t.transferId)?small('Stock transfer',`eventView(${escapeArg(t.transferId)})`):''],
+      t.transferId&&get(state,'events',t.transferId)?small('Stock transfer',`eventView(${escapeArg(t.transferId)})`):'',
+      t.purchaseId&&get(state,'purchases',t.purchaseId)?small('Purchase request',`purchaseView(${escapeArg(t.purchaseId)})`):''],
       ['Next','On the way','Delivered'],t.status)+`<div class="co-details">${[
     ['Status',chip(t.status==='Next'?'Open':t.status==='On the way'?'In progress':t.status)+' '+(t.priority==='Urgent'?statusChip('bad','Urgent'):'')],
     ['Driver',d?`${esc(d.name)} ${papersChip(d)}`:'—'],['Driver phone',esc(d?.phone||'—')],['Vehicle',esc(t.vehicle||'—')],
-    ['Customer',esc(t.customerName||get(state,'customers',t.customerId)?.name||'—')],['Project',esc(t.project||'—')],
+    [t.receiptId?'Vendor':'Customer',esc(t.customerName||get(state,'customers',t.customerId)?.name||'—')],['Project',esc(t.project||'—')],
     ['Route',esc((t.from||'—')+' → '+(t.location||'—'))],['Delivery location on map',mapBtn(t.mapUrl,'Open in Google Maps')||'—'],['Distance',esc(t.km?nfmt(t.km,1)+' km':'—')],
     ['Trip date',esc(fmtDate(t.date))],['Delivery date',esc(t.deliveredAt?fmtDate(t.deliveredAt):'—')],
     ['System',esc(t.system||'—')],['Short description',esc(t.description||'—')],['Signed delivery note',t.paperStatus==='Signed & returned'?statusChip('ok','Signed & returned'):t.paperStatus==='Missing'?statusChip('bad','Missing'):statusChip('warn',t.paperStatus||'Pending')],
-    t.transferId?['Stock transfer',esc(tripLines(t).map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')||'—')]:
+    t.transferId||t.receiptId?[t.receiptId?'Vendor pickup':'Stock transfer',esc(tripLines(t).map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')||'—')]:
       ['Dispatch job',esc(get(state,'jobs',t.jobId)?.no||'—')],['Recorded by',esc(t.by||'—')]
   ].map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`+(t.notes?note(t.notes):''),
   actionGroup(d?small('Driver',`closeModal();driverView(${escapeArg(d.id)})`):'',
@@ -7131,7 +7291,7 @@ function driverExportRows(drivers){
 /* what is (or was) on a trip, as stock lines */
 function tripLines(t){
   const job=t.jobId&&get(state,'jobs',t.jobId), sale=t.salesId&&get(state,'sales',t.salesId);
-  if(t.transferId){const e=get(state,'events',t.transferId);return e?e.lines.filter(l=>l.delta>0).map(l=>({sku:l.sku,qty:l.delta})):[];}
+  if(t.transferId||t.receiptId){const e=get(state,'events',t.transferId||t.receiptId);return e?e.lines.filter(l=>l.delta>0).map(l=>({sku:l.sku,qty:l.delta})):[];}
   return job||sale?packingContents(t,job||null,sale||null).lines:[];
 }
 const tripRoute=t=>(t.from||'AMBS store')+' -> '+(t.location||t.customerName||'—');
