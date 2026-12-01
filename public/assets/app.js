@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-2209';
+const AMBS_VERSION='2026.12.01-2217';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8662,6 +8662,20 @@ const OSearch={
     const t=searchKey(text), words=t.split(' ');
     return this.tokens(value).every(token=>t.includes(token)||words.some(w=>w.startsWith(token)||(token.length>=4&&searchDistance(token,w)<=(token.length>=8?2:1))));
   },
+  suggest(card,q){
+    const cards=[...card.querySelectorAll('.o-card')], listMode=card.classList.contains('is-list')||!cards.length;
+    const els=listMode?dataRows(card):cards, out=[];
+    for(const el of els){
+      if(out.length>=8)break;
+      if(!this.match(q,el.dataset.search||el.textContent))continue;
+      let title='',sub='';
+      if(el.classList.contains('o-card')){title=el.querySelector('.o-card-title')?.textContent.trim()||'';sub=el.querySelector('.o-card-line')?.textContent.trim()||'';}
+      else{const cells=[...el.children].map(td=>{const c=td.cloneNode(true);c.querySelectorAll('button,input,select,.o-open').forEach(x=>x.remove());return c.textContent.replace(/\s+/g,' ').trim();}).filter(Boolean);
+        title=cells[0]||'';sub=cells.slice(1,3).join(' · ');}
+      if(title)out.push({title,sub,el});
+    }
+    return out;
+  },
   rowPass(tr,facets){
     return facets.every(f=>f.values.some(v=>this.match(v,f.col<0?(tr.dataset.search||tr.textContent):cellText(tr.children[f.col])+' '+(tr.children[f.col]?.textContent||''))));
   },
@@ -8679,8 +8693,15 @@ const OSearch={
       const draw=()=>{
         const q=input.value.trim();
         if(!q){drop.hidden=true;return;}
-        options=[['All',-1],...this.heads(card)];
-        drop.innerHTML=options.map(([h],i)=>`<div class="o-sopt${i===active?' on':''}" data-i="${i}" role="option">Search <b>${esc(h)}</b> for: <i>${esc(q)}</i></div>`).join('');
+        const fields=[['All',-1],...this.heads(card).slice(0,4)].map(([label,col])=>({kind:'field',label,col}));
+        const recs=this.suggest(card,q).map(r=>({kind:'rec',...r}));
+        options=[...fields,...recs];
+        if(active>=options.length)active=0;
+        const row=(o,i)=>o.kind==='field'?`<div class="o-sopt${i===active?' on':''}" data-i="${i}" role="option">Search <b>${esc(o.label)}</b> for: <i>${esc(q)}</i></div>`:
+          `<div class="o-sopt o-ssug${i===active?' on':''}" data-i="${i}" role="option">${ic('search')}<span>${markWords(o.title,this.tokens(q))}</span>${o.sub?`<small>${esc(o.sub)}</small>`:''}</div>`;
+        drop.innerHTML=fields.map((o,i)=>row(o,i)).join('')+
+          (recs.length?`<div class="o-shead">Suggestions · ${recs.length===8?'first 8':recs.length} match${recs.length===1?'':'es'}</div>`+recs.map((o,i)=>row(o,i+fields.length)).join(''):
+            '<div class="o-shead">No record matches</div>');
         drop.hidden=false;
       };
       const renderChips=()=>{
@@ -8689,7 +8710,10 @@ const OSearch={
       };
       const apply=()=>{renderChips();this.apply(card);};
       const choose=i=>{
-        const q=input.value.trim();if(!q)return;const [label,col]=options[i]||['All',-1];
+        const q=input.value.trim();if(!q)return;const o=options[i]||{kind:'field',label:'All',col:-1};
+        // a suggested record opens straight away
+        if(o.kind==='rec'){input.value='';drop.hidden=true;active=0;o.el.click();return;}
+        const {label,col}=o;
         const f=ls.facets.find(x=>x.col===col);
         if(f){if(!f.values.includes(q))f.values.push(q);}else ls.facets.push({col,label,values:[q]});
         input.value='';drop.hidden=true;active=0;ls.page=0;apply();
@@ -8748,19 +8772,27 @@ function homeGroups(){
 function homePage(){
   const apps=homeGroups().flatMap(([g,rows])=>rows.map(([r,i])=>({r,i,g})));
   return `<div class="o-home"><div class="o-home-search"><div class="search">${ic('search')}<input id="home-search" class="inp" autocomplete="off" spellcheck="false"
-      placeholder="Search apps… (just start typing)" aria-label="Search apps"></div></div>
+      placeholder="Search apps… (just start typing)" aria-label="Search apps"><div class="o-sdrop o-home-drop" id="home-drop" role="listbox" hidden></div></div></div>
     <div class="o-apps" id="o-apps">${apps.map((a,k)=>`<a href="#/${a.r}" class="o-app" data-k="${k}" data-search="${esc(TITLES[a.r]+' '+a.g)}"
       onclick="event.preventDefault();App.go('${a.r}')"><span class="o-app-ic">${ic(a.i)}</span><span class="o-app-name">${esc(TITLES[a.r])}</span></a>`).join('')}</div>
     <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
 }
 function wireHome(){
   const input=$('#home-search');if(!input)return;
-  const tiles=[...document.querySelectorAll('#o-apps .o-app')];
+  const tiles=[...document.querySelectorAll('#o-apps .o-app')], drop=$('#home-drop');
   let active=-1;
+  const mark=()=>{tiles.forEach((t,i)=>t.classList.toggle('on',i===active));
+    drop.querySelectorAll('.o-sopt').forEach(o=>o.classList.toggle('on',+o.dataset.k===active));};
   const filter=()=>{
     const q=input.value.trim();let first=-1;
     tiles.forEach((t,i)=>{const ok=!q||OSearch.match(q,t.dataset.search);t.hidden=!ok;if(ok&&first<0)first=i;});
-    active=q?first:-1;tiles.forEach((t,i)=>t.classList.toggle('on',i===active));
+    active=q?first:-1;
+    // suggestions under the box: every matching app with its menu group
+    const hits=tiles.filter(t=>!t.hidden);
+    drop.innerHTML=hits.length?hits.map(t=>`<div class="o-sopt o-ssug" data-k="${t.dataset.k}" role="option">
+        <span>${markWords(t.querySelector('.o-app-name').textContent,OSearch.tokens(q))}</span><small>${esc(t.dataset.search.replace(t.querySelector('.o-app-name').textContent,'').trim())}</small></div>`).join(''):
+      '<div class="o-shead">No app matches “'+esc(q)+'”</div>';
+    drop.hidden=!q;mark();
   };
   input.addEventListener('input',filter);
   input.addEventListener('keydown',e=>{
@@ -8768,9 +8800,12 @@ function wireHome(){
     if(e.key==='Enter'){e.preventDefault();(tiles[active]||vis[0])?.click();}
     if(['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.key)&&vis.length){e.preventDefault();
       let j=vis.indexOf(tiles[active]);j=(j+(e.key==='ArrowRight'||e.key==='ArrowDown'?1:-1)+vis.length)%vis.length;
-      active=tiles.indexOf(vis[j]);tiles.forEach((t,i)=>t.classList.toggle('on',i===active));}
+      active=tiles.indexOf(vis[j]);mark();}
     if(e.key==='Escape'){input.value='';filter();}
   });
+  drop.addEventListener('mousedown',e=>{const o=e.target.closest('[data-k]');if(o){e.preventDefault();tiles[+o.dataset.k]?.click();}});
+  input.addEventListener('blur',()=>setTimeout(()=>{drop.hidden=true;},150));
+  input.addEventListener('focus',()=>{if(input.value.trim())filter();});
 }
 
 /* ---------------- Type anywhere to search (like Odoo): when nothing is focused, typed letters go to the page's search box ---------------- */
