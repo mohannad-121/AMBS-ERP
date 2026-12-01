@@ -403,6 +403,8 @@ function drawPDFTable(doc,options){
       // the picture fills the cell width (long items like pipes stay wide), up to imageSize high
       if(result.image){const im=result.image, k=Math.min((area-pad*2)/im.w,(cell.imageSize||150)/im.h);
         result.fit={w:im.w*k,h:Math.max(1,im.h*k)};result.caption=cell.caption?String(cell.caption):'';}
+      // a row cannot split across pages: shrink a long picture group only as much as needed to fit one page
+      if(result.gallery?.length){const maxH=stop-(margin.top??70)-40;while(result.gallerySize>28&&galleryHeight(result)>maxH)result.gallerySize-=4;}
       x+=area;return result;
     });
   }
@@ -435,8 +437,9 @@ function drawPDFTable(doc,options){
         const {per}=galleryLayout(c), box=c.gallerySize;
         c.gallery.forEach((g,k)=>{
           const gx=c.x+pad+(k%per)*(box+GAP), gy=y+pad+Math.floor(k/per)*(box+CAPTION+GAP);
-          if(g.pic){const r=g.pic.w/g.pic.h,w=r>=1?box:box*r,h=r>=1?box/r:box;
-            try{doc.addImage(g.pic.data,'JPEG',gx+(box-w)/2,gy+(box-h)/2,w,h,undefined,'FAST');}catch(e){}}
+          if(g.pic){const top=g.label?7:0, room=box-top, k2=Math.min(box/g.pic.w,room/g.pic.h), w=g.pic.w*k2, h=g.pic.h*k2;
+            if(top){doc.setFont('helvetica','bold');doc.setFontSize(5.5);doc.setTextColor(90);doc.text(String(g.label).slice(0,22),gx+1,gy+5);}
+            try{doc.addImage(g.pic.data,'JPEG',gx+(box-w)/2,gy+top+(room-h)/2,w,h,undefined,'FAST');}catch(e){}}
           else{ // no photo: grey box with the item code
             doc.setFillColor(241,243,245);doc.setDrawColor(210,214,220);doc.rect(gx,gy,box,box,'FD');
             doc.setFont('helvetica','normal');doc.setFontSize(4.6);doc.setTextColor(110);
@@ -3247,7 +3250,7 @@ const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-1650';
+const AMBS_VERSION='2026.12.01-1653';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6148,12 +6151,13 @@ async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=n
   await PDFR._prepare();
   if(galleryOf)return galleryPDF(title,columns,rows,{landscape,galleryOf,galleryWidth,pictureTitle});
   // pictureOf(i) gives a row's photo directly; otherwise the row's item is found from its label
-  const srcs=!pictures?[]:pictureOf?rows.map((_,i)=>pictureOf(i)||''):rows.map(r=>{const id=pdfRowItem(r);return id?itemPicture(state,id):'';});
+  const ids=!pictures||pictureOf?[]:rows.map(r=>pdfRowItem(r));
+  const srcs=!pictures?[]:pictureOf?rows.map((_,i)=>pictureOf(i)||''):ids.map(id=>id?itemPicture(state,id):'');
   const withPics=srcs.some(Boolean);
   const pics=withPics?await Promise.all(srcs.map(src=>src?pdfPicture(src):null)):[];
   const doc=PDFR._doc(landscape?'landscape':'portrait'), drawBrand=PDFR._hf(doc);
   const body=rows.map((row,i)=>{const cells=row.map(x=>String(x??''));
-    return withPics?[{content:'',image:pics[i],imageSize:150},...cells]:cells;});
+    return withPics?[{content:'',image:pics[i],imageSize:150,caption:ids[i]?item(state,ids[i])?.code||'':''},...cells]:cells;});
   const head=withPics?[pictureTitle,...columns]:columns;
   const picW=withPics?170/(doc.internal.pageSize.getWidth()-80):0;
   doc.autoTable({
@@ -6299,7 +6303,8 @@ async function salesOrderPDF(id){
   y+=4;
   const money=n=>n?nfmt(n,2):'';
   const rows=o.lines.map((l,i)=>{const it=item(state,l.sku),u=it?.unit||'';
-    return [String(i+1),{content:'',image:pics[i],imageSize:150},{content:(it?.code||'')+'\n'+(it?.name||labelOf(state,l.sku))},
+    // code as a small line inside the picture box; without a photo it stays with the name
+    return [String(i+1),pics[i]?{content:'',image:pics[i],imageSize:150,caption:it?.code||''}:'',{content:(pics[i]?'':(it?.code||'')+'\n')+(it?.name||labelOf(state,l.sku))},
       {content:qfmt(l.qty)+' '+u,styles:{halign:'right',fontStyle:'bold'}},{content:qfmt(l.delivered)+' '+u,styles:{halign:'right'}},
       {content:qfmt(Math.max(0,l.qty-l.delivered))+' '+u,styles:{halign:'right'}},
       {content:money(l.price),styles:{halign:'right'}},{content:money((l.price||0)*l.qty),styles:{halign:'right',fontStyle:'bold'}}];});
@@ -7173,18 +7178,18 @@ async function deliveriesPDF(trips,driver){
   const room=y=>{if(y>doc.internal.pageSize.getHeight()-120){doc.addPage();drawBrand();return 96;}return y;};
   const open=trips.filter(t=>['Next','On the way'].includes(t.status));
   heading('Where deliveries are now · on the road and waiting',150);
-  doc.autoTable({...opts,startY:158,widths:[.22,.1,.1,.13,.1,.35],head:[['Items','Packing No.','Status','Driver / vehicle','Date','From -> To']],
+  doc.autoTable({...opts,startY:158,widths:[.3,.1,.1,.12,.08,.3],head:[['Items','Packing No.','Status','Driver / vehicle','Date','From -> To']],
     body:open.length?open.map(t=>[gallery(lines.get(t.id)),t.no,t.status+(t.priority==='Urgent'?' · URGENT':''),
       [get(state,'drivers',t.driverId)?.name,t.vehicle].filter(Boolean).join(String.fromCharCode(10))||'—',fmtDate(t.date),
       tripRoute(t)+(t.customerName?String.fromCharCode(10)+t.customerName+(t.project?' · '+t.project:''):'')]):
       [['','—','Nothing on the road or waiting','','','']]});
   let y=room(doc.lastAutoTable.finalY+26);
   heading('Summary by month · from where to where',y);
-  doc.autoTable({...opts,startY:y+8,widths:[.11,.06,.08,.07,.3,.38],head:[['Month','Trips','Delivered','Km','Items carried','From -> To (trips, km)']],
+  doc.autoTable({...opts,startY:y+8,widths:[.1,.05,.07,.05,.43,.3],head:[['Month','Trips','Delivered','Km','Items carried','From -> To (trips, km)']],
     body:tripMonths(trips).map(m=>[m.name,String(m.trips),String(m.delivered),nfmt(m.km,1),gallery([...m.items].map(([sku,qty])=>({sku,qty}))),tripRouteText(m.routes)])});
   y=room(doc.lastAutoTable.finalY+26);
   heading('Every trip · '+trips.length,y);
-  doc.autoTable({...opts,startY:y+8,widths:[.2,.08,.07,.12,.08,.1,.18,.05,.06,.06],
+  doc.autoTable({...opts,startY:y+8,widths:[.3,.08,.07,.1,.07,.09,.15,.04,.05,.05],
     head:[['Items on this trip','Packing No.','Date','Customer / project','Status','Driver / vehicle','From -> To','Km','Delivered','Signed note']],
     body:trips.map(t=>[gallery(lines.get(t.id)),t.no,fmtDate(t.date),[t.customerName,t.project,t.system].filter(Boolean).join(String.fromCharCode(10)),
       {content:t.status+(t.priority==='Urgent'?' · URGENT':''),styles:{fontStyle:'bold',textColor:t.status==='Delivered'?[20,120,60]:t.status==='Cancelled'?[180,30,30]:[30,35,43]}},
@@ -7802,8 +7807,9 @@ async function trackPDF(){
   doc.text('Filters: '+(filters||'none (everything)'),40,120);
   const heading=(text,y)=>{doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(text,40,y);};
   const opts={margin:{top:74,bottom:45,left:40,right:40},styles:{fontSize:8,overflow:'linebreak'},headStyles:{fillColor:[30,35,43]},didDrawPage:drawBrand};
-  const photo=k=>({content:'',image:pics.get(k),imageSize:140});
-  const name=k=>{const it=item(state,k);return [it?.code,it?.name].filter(Boolean).join(' · ');};
+  // the code is a small line inside the picture box; items without a photo keep it in the name
+  const photo=k=>({content:'',image:pics.get(k),imageSize:140,caption:item(state,k)?.code||''});
+  const name=k=>{const it=item(state,k);return [pics.get(k)?'':it?.code,it?.name].filter(Boolean).join(' · ');};
   const unit=k=>item(state,k)?.unit||'';
   const room=y=>{if(y>doc.internal.pageSize.getHeight()-120){doc.addPage();drawBrand();return 96;}return y;};
   const balances=stockRows(state);
@@ -8058,18 +8064,19 @@ async function companyReport(type,id,fmt,btn){
   const {doc,opts,heading,room,top}=P;
   const skus=[...new Set([...items.map(([k])=>k),...holding.map(h=>h.sku),...rows.map(x=>x.l.sku)])];
   const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),600)])));
-  const photo=k=>({content:'',image:pics.get(k),imageSize:140});
+  const photo=k=>({content:'',image:pics.get(k),imageSize:140,caption:item(state,k)?.code||''});
+  const pdfName=k=>{const it=item(state,k);return [pics.get(k)?'':it?.code,it?.name].filter(Boolean).join(' · ');};
   heading('Summary for this period',top);
   doc.autoTable({...opts,startY:top+8,widths:[.19,.31,.25,.25],head:[['Photo','Item',toWord,fromWord]],
-    body:items.length?items.map(([k,p])=>[photo(k),name(k),p.to?qfmt(p.to,unit(k)):'—',p.from?qfmt(p.from,unit(k)):'—']):[['','Nothing moved with them in this period','','']]});
+    body:items.length?items.map(([k,p])=>[photo(k),pdfName(k),p.to?qfmt(p.to,unit(k)):'—',p.from?qfmt(p.from,unit(k)):'—']):[['','Nothing moved with them in this period','','']]});
   let y=room(doc.lastAutoTable.finalY+24);
   heading('Held at their sites '+endLabel,y);
   doc.autoTable({...opts,startY:y+8,widths:[.19,.31,.3,.2],head:[['Photo','Item','Location','Balance']],
-    body:holding.length?holding.map(h=>[photo(h.sku),name(h.sku),locName(state,h.location),{content:qfmt(h.q,unit(h.sku)),styles:{fontStyle:'bold'}}]):[['','Nothing held at their sites','','—']]});
+    body:holding.length?holding.map(h=>[photo(h.sku),pdfName(h.sku),locName(state,h.location),{content:qfmt(h.q,unit(h.sku)),styles:{fontStyle:'bold'}}]):[['','Nothing held at their sites','','—']]});
   y=room(doc.lastAutoTable.finalY+24);
   heading('Movements · '+rows.length,y);
   doc.autoTable({...opts,startY:y+8,widths:[.08,.19,.13,.12,.12,.12,.08,.16],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
-    body:rows.length?rows.map(x=>[stamp(x.e.at),photo(x.l.sku),name(x.l.sku),moveLabel(x.e,x.l),x.from,x.to,
+    body:rows.length?rows.map(x=>[stamp(x.e.at),photo(x.l.sku),pdfName(x.l.sku),moveLabel(x.e,x.l),x.from,x.to,
       {content:qfmt(Math.abs(x.l.delta),unit(x.l.sku)),styles:{fontStyle:'bold'}},reportRef(x)]):[['—','','No movements in this period','','','','','']]});
   doc.save('AMBS_'+String(r.code||r.name).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');
 }
