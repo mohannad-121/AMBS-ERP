@@ -455,7 +455,14 @@ function drawPDFTable(doc,options){
   }
   doc.setFont('helvetica','bold');doc.setFontSize(fontSize);
   const headingHeight=rowHeight(content(head));
-  if(y+headingHeight+step+pad*2>stop){doc.addPage();y=margin.top??70;}
+  // keep the table heading (and its section title) together with the first row: if the first row does not fit
+  // under them on this page, start the whole table on a new page instead of leaving a lonely heading behind
+  const TITLE_GAP=options.title?22:0;
+  doc.setFont('helvetica','normal');doc.setFontSize(fontSize);
+  const firstRow=options.body.length?Math.min(rowHeight(content(options.body[0])),stop-(margin.top??70)-headingHeight-TITLE_GAP):step+pad*2;
+  if(y+headingHeight+firstRow>stop){doc.addPage();y=(margin.top??70)+TITLE_GAP;}
+  if(options.title){doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(options.title,left,y-8);}
+  doc.setFont('helvetica','bold');doc.setFontSize(fontSize);
   function page(){
     options.didDrawPage?.();
     doc.setFont('helvetica','bold');doc.setFontSize(fontSize);
@@ -3250,7 +3257,7 @@ const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-1653';
+const AMBS_VERSION='2026.12.01-1655';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7184,12 +7191,10 @@ async function deliveriesPDF(trips,driver){
       tripRoute(t)+(t.customerName?String.fromCharCode(10)+t.customerName+(t.project?' · '+t.project:''):'')]):
       [['','—','Nothing on the road or waiting','','','']]});
   let y=room(doc.lastAutoTable.finalY+26);
-  heading('Summary by month · from where to where',y);
-  doc.autoTable({...opts,startY:y+8,widths:[.1,.05,.07,.05,.43,.3],head:[['Month','Trips','Delivered','Km','Items carried','From -> To (trips, km)']],
+  doc.autoTable({...opts,title:'Summary by month · from where to where',startY:y+8,widths:[.1,.05,.07,.05,.43,.3],head:[['Month','Trips','Delivered','Km','Items carried','From -> To (trips, km)']],
     body:tripMonths(trips).map(m=>[m.name,String(m.trips),String(m.delivered),nfmt(m.km,1),gallery([...m.items].map(([sku,qty])=>({sku,qty}))),tripRouteText(m.routes)])});
   y=room(doc.lastAutoTable.finalY+26);
-  heading('Every trip · '+trips.length,y);
-  doc.autoTable({...opts,startY:y+8,widths:[.3,.08,.07,.1,.07,.09,.15,.04,.05,.05],
+  doc.autoTable({...opts,title:'Every trip · '+trips.length,startY:y+8,widths:[.3,.08,.07,.1,.07,.09,.15,.04,.05,.05],
     head:[['Items on this trip','Packing No.','Date','Customer / project','Status','Driver / vehicle','From -> To','Km','Delivered','Signed note']],
     body:trips.map(t=>[gallery(lines.get(t.id)),t.no,fmtDate(t.date),[t.customerName,t.project,t.system].filter(Boolean).join(String.fromCharCode(10)),
       {content:t.status+(t.priority==='Urgent'?' · URGENT':''),styles:{fontStyle:'bold',textColor:t.status==='Delivered'?[20,120,60]:t.status==='Cancelled'?[180,30,30]:[30,35,43]}},
@@ -7819,13 +7824,11 @@ async function trackPDF(){
       return [photo(k),name(k),skuKind(k),{content:qfmt(total,unit(k)),styles:{fontStyle:'bold'}},
         here.length?here.map(b=>locName(state,b.location)+': '+qfmt(b.qty,unit(k))).join(String.fromCharCode(10)):'Not held anywhere'];})});
   let y=room(doc.lastAutoTable.finalY+26);
-  heading('Summary by month · from where to where',y);
-  doc.autoTable({...opts,startY:y+8,widths:[.09,.19,.15,.06,.08,.08,.35],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
+  doc.autoTable({...opts,title:'Summary by month · from where to where',startY:y+8,widths:[.09,.19,.15,.06,.08,.08,.35],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
     body:routeGroups(rows,'month',true,r=>r.l.delta>0).sort(byItemCode(g=>g.sku)).map(g=>[g.name,photo(g.sku),name(g.sku),String(g.moves.size),
       g.a?qfmt(g.a,unit(g.sku)):'—',g.b?qfmt(g.b,unit(g.sku)):'—',routeText(g.routes,unit(g.sku))])});
   y=room(doc.lastAutoTable.finalY+26);
-  heading('Every movement · '+rows.length+' lines',y);
-  doc.autoTable({...opts,startY:y+8,widths:[.08,.19,.1,.07,.1,.1,.07,.07,.07,.08,.07],
+  doc.autoTable({...opts,title:'Every movement · '+rows.length+' lines',startY:y+8,widths:[.08,.19,.1,.07,.1,.1,.07,.07,.07,.08,.07],
     head:[['When','Photo','Item','Movement','From','To','Change','Balance there','Trip / driver','Reference','By']],
     body:rows.slice().sort(byItemCode(r=>r.l.sku)).map(r=>[stamp(r.e.at),photo(r.l.sku),name(r.l.sku),evType(r.e.type),r.from,r.to,
       {content:(r.l.delta>0?'+':'')+qfmt(r.l.delta,unit(r.l.sku)),styles:{textColor:r.l.delta<0?[180,30,30]:[20,120,60],fontStyle:'bold'}},
@@ -8031,12 +8034,10 @@ async function itemReport(id,fmt,btn){
     body:[[qfmt(d.start,u),{content:d.inQty?'+'+qfmt(d.inQty,u):'—',styles:greenRed(d.inQty)},{content:d.outQty?'-'+qfmt(d.outQty,u):'—',styles:greenRed(-d.outQty)},
       {content:qfmt(d.left,u),styles:{fontStyle:'bold'}}]]});
   let y=room(doc.lastAutoTable.finalY+24);
-  heading('Where it is '+endLabel,y);
-  doc.autoTable({...opts,startY:y+8,head:[['Location','Balance']],
+  doc.autoTable({...opts,title:'Where it is '+endLabel,startY:y+8,head:[['Location','Balance']],
     body:d.where.length?d.where.map(([l,q])=>[locName(state,l),{content:qfmt(q,u),styles:{fontStyle:'bold'}}]):[['Not held at any location','—']]});
   y=room(doc.lastAutoTable.finalY+24);
-  heading('Movements · '+d.rows.length,y);
-  doc.autoTable({...opts,startY:y+8,widths:[.11,.15,.17,.17,.09,.1,.21],head:[['Date','What happened','From','To','Quantity','Balance left','Reference']],
+  doc.autoTable({...opts,title:'Movements · '+d.rows.length,startY:y+8,widths:[.11,.15,.17,.17,.09,.1,.21],head:[['Date','What happened','From','To','Quantity','Balance left','Reference']],
     body:d.rows.length?d.rows.map(x=>[stamp(x.r.e.at),x.label,x.from,x.to,{content:x.move?signed(x.qty,u):qfmt(x.qty,u),styles:greenRed(x.move)},qfmt(x.bal,u),reportRef(x.r)]):
       [['—','No movements in this period','','','','','']]});
   doc.save('AMBS_'+String(it.code||id).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');
@@ -8070,12 +8071,10 @@ async function companyReport(type,id,fmt,btn){
   doc.autoTable({...opts,startY:top+8,widths:[.19,.31,.25,.25],head:[['Photo','Item',toWord,fromWord]],
     body:items.length?items.map(([k,p])=>[photo(k),pdfName(k),p.to?qfmt(p.to,unit(k)):'—',p.from?qfmt(p.from,unit(k)):'—']):[['','Nothing moved with them in this period','','']]});
   let y=room(doc.lastAutoTable.finalY+24);
-  heading('Held at their sites '+endLabel,y);
-  doc.autoTable({...opts,startY:y+8,widths:[.19,.31,.3,.2],head:[['Photo','Item','Location','Balance']],
+  doc.autoTable({...opts,title:'Held at their sites '+endLabel,startY:y+8,widths:[.19,.31,.3,.2],head:[['Photo','Item','Location','Balance']],
     body:holding.length?holding.map(h=>[photo(h.sku),pdfName(h.sku),locName(state,h.location),{content:qfmt(h.q,unit(h.sku)),styles:{fontStyle:'bold'}}]):[['','Nothing held at their sites','','—']]});
   y=room(doc.lastAutoTable.finalY+24);
-  heading('Movements · '+rows.length,y);
-  doc.autoTable({...opts,startY:y+8,widths:[.08,.19,.13,.12,.12,.12,.08,.16],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
+  doc.autoTable({...opts,title:'Movements · '+rows.length,startY:y+8,widths:[.08,.19,.13,.12,.12,.12,.08,.16],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
     body:rows.length?rows.map(x=>[stamp(x.e.at),photo(x.l.sku),pdfName(x.l.sku),moveLabel(x.e,x.l),x.from,x.to,
       {content:qfmt(Math.abs(x.l.delta),unit(x.l.sku)),styles:{fontStyle:'bold'}},reportRef(x)]):[['—','','No movements in this period','','','','','']]});
   doc.save('AMBS_'+String(r.code||r.name).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');
