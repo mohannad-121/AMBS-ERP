@@ -3243,7 +3243,7 @@ const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-1407';
+const AMBS_VERSION='2026.12.01-1425';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5436,7 +5436,8 @@ function productionPage(){
 }
 
 /* Location-specific inventory and purchasing */
-function inventoryForm(mode){
+/* preset {sku,location}: opened from an item's details page with the item (and where it is) already chosen */
+function inventoryForm(mode,preset={}){
   const move=mode==='transfer', count=mode==='count', id=key(), opening=state;
   const titles={transfer:'Transfer Stock',count:'Physical Stock Check',adjust:'Record Stock Adjustment'};
   const parties=COMPANIES.flatMap(type=>current(state,type).map(row=>[
@@ -5448,9 +5449,9 @@ function inventoryForm(mode){
   /* Grouped in small titled sections so every row lines up: what moves, where, who drives it, who it is for. */
   const form=formModal(titles[mode],`<div class="inv-form">
     ${formSection('box',move?'Item & quantity':'Item','',
-      searchable('Item / SKU','sku',pair(skus()))+qtyField)}
+      searchable('Item / SKU','sku',pair(skus()),preset.sku||'')+qtyField)}
     ${formSection(move?'route':'pin',move?'Route':'Location',move?'Where the stock leaves from and where it goes':'',
-      select(move?'From location':'Custody location','location',locOptions())+
+      select(move?'From location':'Custody location','location',locOptions(),preset.location||'')+
       (move?select('To location','to',locOptions())+
         select('Exact address (from)','fromAddress',[],'',false,'—')+select('Exact address (to)','toAddress',[],'',false,'—')+
         `<div class="field full" data-route></div>
@@ -5542,6 +5543,7 @@ function inventoryForm(mode){
       '','No linked site');
   });
   form.addEventListener('input',update);form.addEventListener('change',update);
+  if(preset.sku)update(); // opened from an item page: show its balance straight away
   if(!move)return;
   /* "Exact address": when a location's company has several Google Maps addresses (company address, factories…),
      the employee picks the one the stock really goes from / to. The distance uses that address. */
@@ -7905,7 +7907,13 @@ function trackItem(id){
       esc(stamp(r.e.at)),esc(moveLabel(r.e,r.l)),routeCell(r),
       `<strong class="num ${r.l.delta<0?'trk-out':'trk-in'}">${r.l.delta<0?'':'+'}${esc(qfmt(r.l.delta,it.unit))}</strong>`,esc(qfmt(r.bal)),
       tripCell(r.trip),esc(r.e.note||'—')]),'No movements yet.')),
-    actionGroup(small('Open item',`closeModal();masterView(${escapeArg(get(state,'variants',id)?'variants':get(state,'materials',id)?'materials':get(state,'parts',id)?'parts':'products')},${escapeArg(id)})`)));
+    actionGroup(...(isOwner()?[]:(()=>{
+      // start a movement for this item; the location holding most of it is picked for you
+      const at=here.slice().sort((a,b)=>b.qty-a.qty)[0]?.location||'', arg=escapeArg({sku:id,location:at});
+      return [button('Transfer',`closeModal();inventoryForm('transfer',${arg})`,'btn-sm btn-primary','swap'),
+        button('Adjust',`closeModal();inventoryForm('adjust',${arg})`,'btn-sm','plus'),
+        button('Count',`closeModal();inventoryForm('count',${arg})`,'btn-sm','check')];})()),
+      small('Open item',`closeModal();masterView(${escapeArg(get(state,'variants',id)?'variants':get(state,'materials',id)?'materials':get(state,'parts',id)?'parts':'products')},${escapeArg(id)})`)));
 }
 /* period groups (per item if byItem) with the from -> to routes and quantity in each */
 function routeGroups(lines,p,byItem,side){
