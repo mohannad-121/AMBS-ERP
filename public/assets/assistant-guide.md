@@ -140,7 +140,7 @@ Goal: a product is packed, delivered to a customer by a driver with valid papers
 2. **Drivers**: **Overview → Drivers → New** (`#/drivers`) — one driver with **Official papers checked and on file** ticked; one without (to test the block).
 3. **Dispatch job**: **Operations → Packing & Dispatch → New** (`#/dispatch`) — reference, source store, customer, delivery site, product, quantity 5, fulfilment **Pack from parts** → **Save Job**.
 4. **Assign a driver**: **Operations → Deliveries** (`#/deliveries`) → the job is under **To deliver** → **Assign driver**. The driver without papers is **blocked** (correct). Choose the good driver, km → **Assign driver**. The trip gets a number like **PL2026-11-001**.
-5. **Packing list**: open the trip (click its row) → **Print packing list**. The PDF lists every line **sorted by item code**, with a large picture, code, item, quantity and unit, under a slim product band; check each line while loading and get the signatures.
+5. **Packing list**: open the trip (click its row) → **Print packing list**. The PDF lists every line **sorted by item code**: a very large picture with the item code as a small line at the top of the picture box (there is no separate Code column), then item, quantity and unit, under a slim product band; check each line while loading and get the signatures.
    A dispatch job's **Requested quantity** may be **0** (for example to set the job up now and fill in the quantity later).
 6. **Deliver**: on the trip → **Start trip** → **Delivered** → confirm. This takes the goods out of stock and closes the job.
 7. **Export**: **Deliveries → PDF / Excel**; the driver's page → **⚙ Actions → PDF / Excel**; **Live Tracking → Export movements**; **Reports → Stock PDF**.
@@ -1042,7 +1042,7 @@ A packing list shows exactly what goes on the truck for one delivery.
 2. **Deliveries → To deliver → Assign driver**. The trip gets a packing-list number **PL<year>-<month>-<nnn>**.
 3. Open the dispatch job or the trip and click **Print packing list**. (On a sales order it is under **⚙ Actions → Packing list**.)
 
-The PDF has the PL number, date, customer, reference, ship-from store, driver and phone, vehicle, delivery address with a Google Maps link, the product (with its photo) and quantity, then every part sorted by code with its **large picture**, code, item, quantity and unit, and signature lines for **Packed by**, **Driver** and **Received by (customer)**. Before a driver is assigned it still prints, with "Not assigned yet". After delivery it prints exactly what was delivered on that trip.
+The PDF has the PL number, date, customer, reference, ship-from store, driver and phone, vehicle, delivery address with a Google Maps link, the product (with its photo) and quantity, then every part sorted by code with its **very large picture** (the code is a small line inside the picture box), item, quantity and unit, and signature lines for **Packed by**, **Driver** and **Received by (customer)**. Before a driver is assigned it still prints, with "Not assigned yet". After delivery it prints exactly what was delivered on that trip.
 
 ## Dispatch job statuses and cancelling
 Keywords: dispatch status, open, partially delivered, delivered, cancelled, cancel job, إلغاء الشحنة
