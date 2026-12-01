@@ -3243,7 +3243,7 @@ const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-1404';
+const AMBS_VERSION='2026.12.01-1407';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5631,7 +5631,11 @@ function eventsTable(events=state.events){
 function inventoryPage(){
   return head('Operations',TITLES.movement,button('Transfer Stock',"inventoryForm('transfer')",'btn-primary','swap'),
     button('Stock Adjustment',"inventoryForm('adjust')",'','plus'),button('Stock Check',"inventoryForm('count')",'','check'))+
-    searchableTable(['Item / SKU','Custody location','Physical balance'],balanceData().map(r=>r.map(esc)),'Record a receipt, opening adjustment or stock count to begin.')+
+    // each balance row opens the item's details: where it is, every movement and the balance over time
+    searchableTable(['Item / SKU','Custody location','Physical balance',''],
+      stockRows(state).sort((a,b)=>labelOf(state,a.sku).localeCompare(labelOf(state,b.sku))).map(r=>[
+        esc(labelOf(state,r.sku)),esc(locName(state,r.location)),esc(qfmt(r.qty,item(state,r.sku)?.unit)),openBtn(`trackItem(${escapeArg(r.sku)})`)]),
+      'Record a receipt, opening adjustment or stock count to begin.')+
     panel('Movement history',eventsTable())+legacySection('movements','Legacy movements')+legacySection('stockChecks','Legacy stock checks');
 }
 const PR={
