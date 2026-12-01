@@ -398,10 +398,10 @@ function drawPDFTable(doc,options){
       const cell=raw&&typeof raw==='object'?raw:{content:raw};
       const span=Math.min(cell.colSpan||1,head.length-index), area=cols.slice(index,index+span).reduce((n,w)=>n+w,0);
       const strings=doc.splitTextToSize(String(cell.content??''),area-pad*2);
-      const result={x,area,strings,style:cell.styles||{},image:cell.image||null,imageSize:Math.min(cell.imageSize||150,area-pad*2),
-        gallery:cell.gallery||null,gallerySize:Math.min(cell.gallerySize||90,area-pad*2)};
+      const result={x,area,strings,style:cell.styles||{},image:cell.image||null,imageSize:Math.min(cell.imageSize||70,area-pad*2),
+        gallery:cell.gallery||null,gallerySize:Math.min(cell.gallerySize||48,area-pad*2),link:cell.link||''};
       // the picture fills the cell width (long items like pipes stay wide), up to imageSize high
-      if(result.image){const im=result.image, k=Math.min((area-pad*2)/im.w,(cell.imageSize||150)/im.h);
+      if(result.image){const im=result.image, k=Math.min((area-pad*2)/im.w,(cell.imageSize||70)/im.h);
         result.fit={w:im.w*k,h:Math.max(1,im.h*k)};result.caption=cell.caption?String(cell.caption):'';}
       // a row cannot split across pages: shrink a long picture group only as much as needed to fit one page
       if(result.gallery?.length){const maxH=stop-(margin.top??70)-40;while(result.gallerySize>28&&galleryHeight(result)>maxH)result.gallerySize-=4;}
@@ -426,6 +426,7 @@ function drawPDFTable(doc,options){
       doc.setFont('helvetica',c.style.fontStyle||(heading?'bold':'normal'));doc.setFontSize(fontSize);
       const align=c.style.halign==='right'?'right':'left';
       doc.text(c.strings.splice(0,maxLines),align==='right'?c.x+c.area-pad:c.x+pad,y+pad+fontSize,{align,lineHeightFactor:1.2});
+      if(c.link&&!heading){try{doc.link(c.x,y,c.area,height,{url:c.link});}catch(e){}c.link='';}
       if(c.image){
         // picture fitted inside a square, centred in the cell
         const {w,h}=c.fit, cap=c.caption?CAP_LINE:0;
@@ -526,12 +527,11 @@ const PDFR={
   _ok(){ if(!window.jspdf||!window.jspdf.jsPDF){ toast('PDF export is unavailable','warn'); return false; }
     return true; },
   async _prepare(){ if(SET.logo&&this._logo?.src!==SET.logo)this._logo={src:SET.logo,pic:await pdfPicture(SET.logo,240)}; },
-  _doc(orientation){ const {jsPDF}=window.jspdf; const doc=new jsPDF({unit:'pt',format:'a4',orientation:orientation||'portrait'}); doc.autoTable=options=>drawPDFTable(doc,options);
-    // Every PDF is saved to Downloads under its proper name AND opened in a new tab so it can be seen straight away.
+  // every PDF is A4 portrait (vertical); the orientation argument is ignored on purpose
+  _doc(){ const {jsPDF}=window.jspdf; const doc=new jsPDF({unit:'pt',format:'a4',orientation:'portrait'}); doc.autoTable=options=>drawPDFTable(doc,options);
+    // "save" opens the PDF viewer first; the employee decides there to download, open in a tab, or copy / send it
     const saveFile=doc.save.bind(doc);
-    doc.save=name=>{ if(typeof doc.putTotalPages==='function')doc.putTotalPages('{total_pages}'); saveFile(name); let opened=null;
-      try{ opened=window.open(URL.createObjectURL(doc.output('blob')),'_blank'); }catch(e){}
-      toast(opened?'PDF opened in a new tab and saved to Downloads.':'PDF saved to Downloads: '+name+' (Ctrl+J to open it).','ok'); return doc; };
+    doc.save=name=>{ if(typeof doc.putTotalPages==='function')doc.putTotalPages('{total_pages}'); PdfView.open(doc,name,saveFile); return doc; };
     return doc; },
   _hf(doc,docTitle){ return ()=>{ const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
     doc.setFillColor(204,6,5); doc.rect(0,0,W,56,'F'); doc.setFillColor(255,173,0); doc.rect(0,56,W,3.5,'F');
@@ -3178,7 +3178,8 @@ function renderConnectedApp(){
   const route=location.hash.slice(2);
   // The owner always starts on his overview — after signing in and after every refresh.
   if(isOwner())return App.go('owner');
-  if(TITLES[route])App.go(route);else App.render();
+  if(route.startsWith('trip/')){App.go('deliveries');const t=get(state,'trips',decodeURIComponent(route.slice(5)));if(t)tripView(t.id);return;}
+  App.go(TITLES[route]?route:'home');
 }
 
 // Existing ERP screens use this transaction interface. Its working copy is in memory
@@ -3248,16 +3249,16 @@ async function commit(change){
 }
 
 /* Shared views and editors */
-const TITLES={owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
+const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',bom:'Bills of Materials',products:'Products',production:'Production',
   tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',
-  sales:'Sales Orders',purchase:'Purchasing',movement:'Inventory & Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
+  sales:'Sales Orders',purchase:'Purchasing',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-1711';
+const AMBS_VERSION='2026.12.01-2204';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3275,7 +3276,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver'],['processors','factory']]],
   ['Master Data',[['materials','stack'],['parts','nut'],['products','box'],['bom','tree']]],
-  ['Operations',[['sales','invoice'],['purchase','cart'],['production','wrench'],['movement','swap'],['dispatch','truck'],['deliveries','route']]],
+  ['Operations',[['sales','invoice'],['purchase','cart'],['production','wrench'],['inventory','layers'],['movement','swap'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
@@ -4485,6 +4486,47 @@ function simpleCompanyEdit(type,id){
   return form;
 }
 function companyEdit(type,id){return simpleCompanyEdit(type,id);}
+/* Quick add / edit of one delivery (customer) or factory (vendor) address, or one contact person,
+   straight from the company page — without opening the whole edit form. */
+function companySiteEdit(type,id,siteId=''){
+  const r=get(state,type,id);if(!r)return;
+  const customer=type==='customers', what=customer?'delivery address':'factory address';
+  const current=companySites(type,id,r), old=siteId?current.find(x=>x.id===siteId):null;
+  formModal((old?'Edit ':'Add ')+what+' · '+r.name,`<div class="form-grid">
+    ${input(customer?'Delivery address':'Factory address','address',old?.address||'',{full:true,required:true,extra:`placeholder="${customer?'e.g. Dubai Hills, Building 3, Gate 2':'e.g. Plot 598-123, Dubai Investment Park'}"`})}
+    ${input('Google Maps link','url',old?.url||'',{full:true,extra:'placeholder="e.g. https://maps.app.goo.gl/…"'})}</div>${mapHelp()}`,async f=>{
+    const address=valOf(f,'address');need(address,'Enter the address.');
+    let url=valOf(f,'url');try{url=mapText(url);}catch(e){need(false,e.message);}
+    await commit(s=>{
+      const row=get(s,type,id);need(row,'This record no longer exists.');
+      const sites=companySites(type,id,row).map(x=>({...x}));
+      if(old){const x=sites.find(y=>y.id===old.id);if(x)Object.assign(x,{address,url});else sites.push({id:old.id||key(),address,url});}
+      else sites.push({id:key(),address,url});
+      sites.forEach(x=>{if(!x.id)x.id=key();});
+      if(customer){row.address=sites[0]?.address||'';row.mapUrl=sites[0]?.url||'';}
+      syncCompanySites(s,type,id,sites,{label:customer?'Delivery address':'Factory',delivery:customer});
+    });
+    return (old?'Address updated.':'Address added.');
+  },{text:old?'Save address':'Add address'});
+}
+function companyContactEdit(type,id,index=-1){
+  const r=get(state,type,id);if(!r)return;
+  const list=companyPositions(r), old=index>=0?list[index]:null;
+  formModal((old?'Edit contact · ':'Add contact · ')+r.name,`<div class="form-grid">
+    ${input('Position / name','position',old?.position||'',{required:true,extra:'placeholder="e.g. Project Manager · Ahmed"'})}
+    ${phoneField('Contact number','phone',old?.phone||'')}</div>`,async f=>{
+    const position=valOf(f,'position');need(position,'Enter the position or name.');
+    const phone=readPhone(f,'phone');
+    await commit(s=>{
+      const row=get(s,type,id);need(row,'This record no longer exists.');
+      const positions=companyPositions(row).map(x=>({...x}));
+      if(old&&positions[index])positions[index]={position,phone};else positions.push({position,phone});
+      row.positions=positions;row.position=positions[0]?.position||'';row.contactPhone=positions[0]?.phone||'';
+    });
+    return old?'Contact updated.':'Contact added.';
+  },{text:old?'Save contact':'Add contact'});
+}
+
 function companyView(type,id){
   const r=get(state,type,id), sites=companyLocations(state,type,id,false), siteIds=new Set(sites.map(l=>l.id));
   const contacts=companyContacts(r), stock=stockRows(state).filter(b=>siteIds.has(b.location));
@@ -4524,13 +4566,20 @@ function companyView(type,id){
   if(simple)for(let i=smart.length-1;i>=0;i--)if(!smart[i][2]||smart[i][2]==='—')smart.splice(i,1);
   const tel=p=>p?link('tel:'+p.replace(/[^\d+]/g,''),p):'—';
   const addrList=list=>list.length?'<div class="co-addr-list">'+list.map(l=>'<div>'+esc(l.address||l.name)+' '+mapBtn(l.url||mapsLink(l)||'','Map')+'</div>').join('')+'</div>':'—';
+  const T=escapeArg(type), I=escapeArg(id);
+  const siteList=list=>'<div class="co-addr-list">'+list.map(l=>`<div class="co-addr-row">${esc(l.address||l.name)} ${mapBtn(l.url||mapsLink(l)||'','Map')}
+      ${l.id?`<button type="button" class="co-mini" onclick="companySiteEdit(${T},${I},${escapeArg(l.id)})">Edit</button>`:''}</div>`).join('')+
+    `<button type="button" class="co-add" onclick="companySiteEdit(${T},${I})">${ic('plus')}Add ${type==='customers'?'delivery address':'factory address'}</button></div>`;
+  const contactList=()=>'<div class="co-addr-list">'+companyPositions(r).map((c,i)=>`<div class="co-addr-row"><b>${esc(c.position||'—')}</b> · ${tel(c.phone)}
+      <button type="button" class="co-mini" onclick="companyContactEdit(${T},${I},${i})">Edit</button></div>`).join('')+
+    `<button type="button" class="co-add" onclick="companyContactEdit(${T},${I})">${ic('plus')}Add contact</button></div>`;
   const liveSites=sites.filter(l=>l.active!==false);
   const details=simple?[['Code',esc(r.code)],['Phone',tel(r.phone)],['Email',r.email?link('mailto:'+r.email,r.email):'—'],
-    ...(type==='customers'?[['Contact people',companyPositions(r).length?'<div class="co-addr-list">'+companyPositions(r).map(c=>'<div><b>'+esc(c.position||'—')+'</b> · '+tel(c.phone)+'</div>').join('')+'</div>':'—'],
-      ['Delivery addresses',addrList(liveSites.length?liveSites:r.address?[{address:r.address,url:r.mapUrl}]:[])]]:[]),
+    ...(type==='customers'?[['Contact people',contactList()],
+      ['Delivery addresses',siteList(liveSites.length?liveSites:r.address?[{address:r.address,url:r.mapUrl}]:[])]]:[]),
     ...(type==='processors'?[['Their work',esc(r.work||r.details||'—')]]:[]),
     ...(type!=='customers'?[[type==='suppliers'?'Company address':'Address',esc(r.address||'—')+' '+mapBtn(companyMap(type,r),'Map')]]:[]),
-    ...(type==='suppliers'?[['Factory addresses',addrList(liveSites.length?liveSites:r.address2?[{address:r.address2}]:[])]]:[])]:[
+    ...(type==='suppliers'?[['Factory addresses',siteList(liveSites.length?liveSites:r.address2?[{address:r.address2}]:[])]]:[])]:[
     ['TRN / VAT',esc(r.trn||'—')],['Email',r.email?link('mailto:'+r.email,r.email):'—'],['Phone',r.phone?link('tel:'+r.phone.replace(/[^\d+]/g,''),r.phone):'—'],
     ['Website',r.website&&/^https?:\/\//i.test(r.website)?link(r.website,r.website.replace(/^https?:\/\//i,'')):'—'],
     ['Address',esc([r.address,r.city,r.country].filter(Boolean).join(', ')||'—')],
@@ -4837,6 +4886,7 @@ function masterView(type,id){
       esc(nfmt(x.bundles,2)),esc(r.bundle?qfmt(r.bundle*x.bundles,r.unit):'—'),esc(v.phone||'—'),esc(v.address||'—')])),'No vendor lists this material yet.')):'')+
     connectedPanels(type,r),
     actionGroup(button('Edit',`masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
+      type==='parts'?button('Stock adjustment',`quickAdjust(${escapeArg(id)})`,'btn-sm','plus'):'',
       type==='parts'?small('Variants',`variantsView(${escapeArg(id)})`):'',
       type!=='materials'||r.active===false?small(r.active===false?'Restore':'Archive',`masterArchive(${escapeArg(type)},${escapeArg(id)})`):'',
       dangerSmall('Delete',`deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
@@ -4983,14 +5033,16 @@ function masterPage(type){
           ${recipe?statusChip(recipe.approved?'ok':'warn',isParts?'BOM · '+recipe.lines.length+' material'+(recipe.lines.length===1?'':'s'):'BOM · '+recipe.lines.length+' part'+(recipe.lines.length===1?'':'s')):
             isParts&&r.source!=='Manufactured'?'':statusChip('neutral','No BOM')}
           ${variants?`<span class="o-tag">${variants} variant${variants===1?'':'s'}</span>`:''}${usedIn?`<span class="o-tag">in ${usedIn} product${usedIn===1?'':'s'}</span>`:''}
-          ${r.active===false?'<span class="o-tag">Archived</span>':''}</div></div>`})),
+          ${r.active===false?'<span class="o-tag">Archived</span>':''}</div>
+        ${isParts?`<button type="button" class="btn btn-sm o-card-act" onclick="event.stopPropagation();quickAdjust(${escapeArg(r.id)})">${ic('plus')}Stock adjustment</button>`:''}</div>`})),
     {placeholder:isParts?'Search parts by name, code, size, colour or category…':'Search products by name, code or category…',
       noun:isParts?'parts':'products',empty:'Add your first '+title.toLowerCase()+'.',
-      list:{columns:['Code','Item','Category',...(isParts?['Source']:[]),'Stock unit','On hand','BOM','Status'],
+      list:{columns:['Code','Item','Category',...(isParts?['Source']:[]),'Stock unit','On hand','BOM','Status',...(isParts?['Actions']:[])],
         rows:info.map(({r,onHand,recipe,open,sub})=>[esc(r.code)+openBtn(open),
           `<div class="record-media">${photoUploader(type,r)}<div>${cell(r.name,sub)}</div></div>`,esc(r.category||'—'),
           ...(isParts?[esc(r.source||'—')]:[]),esc(r.unit),`<strong class="num">${esc(qfmt(onHand))}</strong>`,
-          recipe?chip(recipe.approved?'Approved':'Review required'):'—',chip(r.active===false?'Archived':'Active')])}});
+          recipe?chip(recipe.approved?'Approved':'Review required'):'—',chip(r.active===false?'Archived':'Active'),
+          ...(isParts?[`<button type="button" class="btn btn-sm" onclick="event.stopPropagation();quickAdjust(${escapeArg(r.id)})">Stock adjustment</button>`]:[])])}});
 }
 function variantsView(id){
   const rows=state.variants.filter(v=>v.partId===id);
@@ -5649,15 +5701,28 @@ function byItemCode(skuOf,then=()=>''){
   const opt={numeric:true,sensitivity:'base'}, code=k=>item(state,k)?.code||labelOf(state,k)||'';
   return (a,b)=>code(skuOf(a)).localeCompare(code(skuOf(b)),undefined,opt)||String(then(a)).localeCompare(String(then(b)),undefined,opt);
 }
+const stockButtons=()=>[button('Transfer Stock',"inventoryForm('transfer')",'btn-primary','swap'),
+    button('Stock Adjustment',"inventoryForm('adjust')",'','plus'),button('Stock Check',"inventoryForm('count')",'','check')];
+/* Inventory: how much of every item we have, and where */
+/* stock adjustment for one item, opened at the location holding most of it */
+function quickAdjust(sku){
+  const at=stockRows(state).filter(b=>b.sku===sku).sort((a,b)=>b.qty-a.qty)[0]?.location||custody()[0]?.id||'';
+  inventoryForm('adjust',{sku,location:at});
+}
 function inventoryPage(){
-  return head('Operations',TITLES.movement,button('Transfer Stock',"inventoryForm('transfer')",'btn-primary','swap'),
-    button('Stock Adjustment',"inventoryForm('adjust')",'','plus'),button('Stock Check',"inventoryForm('count')",'','check'))+
+  const rows=stockRows(state).sort(byItemCode(r=>r.sku,r=>locName(state,r.location)));
+  return head('Operations',TITLES.inventory,...stockButtons())+
     // each balance row opens the item's details: where it is, every movement and the balance over time
-    searchableTable(['Item / SKU','Custody location','Physical balance',''],
-      stockRows(state).sort(byItemCode(r=>r.sku,r=>locName(state,r.location))).map(r=>[
-        esc(labelOf(state,r.sku)),esc(locName(state,r.location)),esc(qfmt(r.qty,item(state,r.sku)?.unit)),openBtn(`trackItem(${escapeArg(r.sku)})`)]),
-      'Record a receipt, opening adjustment or stock count to begin.')+
-    panel('Movement history',eventsTable())+legacySection('movements','Legacy movements')+legacySection('stockChecks','Legacy stock checks');
+    searchableTable(['Code','Item / SKU','Type','Custody location','Physical balance',''],rows.map(r=>{const it=item(state,r.sku);return [
+        esc(it?.code||'—'),`<div class="record-media">${recordPicture(it||{})}<div>${esc(it?.name||labelOf(state,r.sku))}</div></div>`,esc(skuKind(r.sku)),
+        esc(locName(state,r.location)),`<strong class="num">${esc(qfmt(r.qty,it?.unit))}</strong>`,openBtn(`trackItem(${escapeArg(r.sku)})`)];}),
+      'Record a receipt, opening adjustment or stock count to begin.',rows.map(r=>labelOf(state,r.sku)+' '+locName(state,r.location)),
+      {placeholder:'Search items, codes or locations…',noun:'balances'})+legacySection('stockChecks','Legacy stock checks');
+}
+/* Stock Movements: every receipt, transfer, adjustment, count and delivery */
+function movementsPage(){
+  return head('Operations',TITLES.movement,...stockButtons())+
+    panel('Movement history',eventsTable())+legacySection('movements','Legacy movements');
 }
 const PR={
   newFor(sku,count){App.go('purchase');purchaseEdit('',{sku,qty:count});}
@@ -6235,7 +6300,7 @@ function partSummary(){
     const [c,l,u]=JSON.parse(k);return [c,locName(state,l),v.keys.size,qfmt(v.qty,u)];
   }));
 }
-async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=null,pictureTitle='Picture',galleryOf=null,galleryWidth=.45}={}){
+async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=null,pictureTitle='Picture',galleryOf=null,galleryWidth=.35}={}){
   if(!PDFR._ok())return;
   await PDFR._prepare();
   if(galleryOf)return galleryPDF(title,columns,rows,{landscape,galleryOf,galleryWidth,pictureTitle});
@@ -6246,9 +6311,9 @@ async function pdf(title,columns,rows,{landscape=false,pictures=true,pictureOf=n
   const pics=withPics?await Promise.all(srcs.map(src=>src?pdfPicture(src):null)):[];
   const doc=PDFR._doc(landscape?'landscape':'portrait'), drawBrand=PDFR._hf(doc);
   const body=rows.map((row,i)=>{const cells=row.map(x=>String(x??''));
-    return withPics?[{content:'',image:pics[i],imageSize:150,caption:ids[i]?item(state,ids[i])?.code||'':''},...cells]:cells;});
+    return withPics?[{content:'',image:pics[i],imageSize:70,caption:ids[i]?item(state,ids[i])?.code||'':''},...cells]:cells;});
   const head=withPics?[pictureTitle,...columns]:columns;
-  const picW=withPics?170/(doc.internal.pageSize.getWidth()-80):0;
+  const picW=withPics?80/(doc.internal.pageSize.getWidth()-80):0;
   doc.autoTable({
     startY:94,head:[head],body,widths:withPics?[picW,...columns.map(()=>(1-picW)/columns.length)]:undefined,
     margin:{top:94,bottom:45,left:40,right:40},styles:{fontSize:8,overflow:'linebreak'},headStyles:{fillColor:[30,35,43]},
@@ -6265,7 +6330,7 @@ async function galleryPDF(title,columns,rows,{landscape,galleryOf,galleryWidth,p
   const lists=rows.map((_,i)=>galleryOf(i)||[]);
   const pics=await Promise.all(lists.map(list=>Promise.all(list.map(g=>g.src?pdfPicture(g.src,600):null))));
   const doc=PDFR._doc(landscape?'landscape':'portrait'), drawBrand=PDFR._hf(doc);
-  const body=rows.map((row,i)=>[{content:'',gallery:lists[i].map((g,k)=>({pic:pics[i][k],caption:g.caption,label:g.label})),gallerySize:90},
+  const body=rows.map((row,i)=>[{content:'',gallery:lists[i].map((g,k)=>({pic:pics[i][k],caption:g.caption,label:g.label})),gallerySize:48},
     ...row.map(x=>String(x??''))]);
   doc.autoTable({
     startY:94,head:[[pictureTitle,...columns]],body,widths:[galleryWidth,...columns.map(()=>(1-galleryWidth)/columns.length)],
@@ -6346,12 +6411,15 @@ async function packingListPDF(kind,id){
     doc.text((doc.splitTextToSize(name,room)[0]||'')+qtyText,tx,y+bh/2+3.5);
     y+=bh+10;
   }
+  // at most two pages: the picture size is worked out from the room left on page 1 and page 2 (after the signatures)
+  const H=doc.internal.pageSize.getHeight(), room=(H-44-y-24)+(H-44-70-24-110), per=room/(Math.max(1,lines.length)+1);
+  const tight=per<40, pad=tight?3:6, picSize=Math.max(14,Math.min(90,Math.floor(per-pad*2-12-2)));
   const rows=lines.length?lines.map((l,i)=>{const it=item(state,l.sku);
-      const pic=pics[i]?{content:'',image:pics[i],imageSize:180,caption:it?.code||''}:{content:it?.code||'',styles:{fontStyle:'bold'}};
+      const pic=pics[i]?{content:'',image:pics[i],imageSize:picSize,caption:it?.code||''}:{content:it?.code||'',styles:{fontStyle:'bold'}};
       return [String(i+1),pic,it?.name||labelOf(state,l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];}):
     [['1','',trip?.description||trip?.system||'—','','']];
   doc.autoTable({head:[['#','Picture','Item','Qty','Unit']],body:rows,startY:y,widths:[.05,.5,.31,.07,.07],
-    margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},
+    margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:tight?8:9.5,cellPadding:pad},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   let end=doc.lastAutoTable.finalY+14;
   doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(60);
@@ -6393,14 +6461,14 @@ async function salesOrderPDF(id){
   const money=n=>n?nfmt(n,2):'';
   const rows=o.lines.map((l,i)=>{const it=item(state,l.sku),u=it?.unit||'';
     // code as a small line inside the picture box; without a photo it stays with the name
-    return [String(i+1),pics[i]?{content:'',image:pics[i],imageSize:150,caption:it?.code||''}:'',{content:(pics[i]?'':(it?.code||'')+'\n')+(it?.name||labelOf(state,l.sku))},
+    return [String(i+1),pics[i]?{content:'',image:pics[i],imageSize:80,caption:it?.code||''}:'',{content:(pics[i]?'':(it?.code||'')+'\n')+(it?.name||labelOf(state,l.sku))},
       {content:qfmt(l.qty)+' '+u,styles:{halign:'right',fontStyle:'bold'}},{content:qfmt(l.delivered)+' '+u,styles:{halign:'right'}},
       {content:qfmt(Math.max(0,l.qty-l.delivered))+' '+u,styles:{halign:'right'}},
       {content:money(l.price),styles:{halign:'right'}},{content:money((l.price||0)*l.qty),styles:{halign:'right',fontStyle:'bold'}}];});
   const total=salesTotal(o);
   if(total)rows.push(['','',{content:'ORDER TOTAL (AED)',styles:{fontStyle:'bold'}},'','','','',{content:nfmt(total,2),styles:{halign:'right',fontStyle:'bold',fillColor:[248,240,240],textColor:[155,28,28]}}]);
   doc.autoTable({head:[['#','Picture','Item','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)']],body:rows,startY:y,
-    widths:[.04,.28,.18,.09,.09,.1,.11,.11],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
+    widths:[.04,.18,.24,.1,.1,.1,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   y=doc.lastAutoTable.finalY+18;
   if(deliveries.length){
@@ -6409,7 +6477,7 @@ async function salesOrderPDF(id){
     const drows=deliveries.map((e,k)=>{const out=e.lines.filter(l=>l.delta<0);
       const trip=state.trips.find(t=>t.no===e.reference);
       return [stamp(e.at),e.reference||'',locName(state,out[0]?.location)||'',trip?(get(state,'drivers',trip.driverId)?.name||''):'',
-        {content:'',gallery:out.map((l,m)=>({pic:delPics[k][m],caption:'×'+qfmt(-l.delta),label:item(state,l.sku)?.code||''})),gallerySize:90}];});
+        {content:'',gallery:out.map((l,m)=>({pic:delPics[k][m],caption:'×'+qfmt(-l.delta),label:item(state,l.sku)?.code||''})),gallerySize:48}];});
     doc.autoTable({head:[['Date','Reference / trip','Shipped from','Driver','Items delivered']],body:drows,startY:y,widths:[.15,.18,.16,.14,.37],
       margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.5,cellPadding:5},headStyles:{fillColor:[31,35,43]},
       didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
@@ -6465,11 +6533,11 @@ async function purchaseOrderPDF(id){
   }
   y+=4;
   const rows=o.lines.map((l,i)=>{const it=item(state,l.sku),u=it?.unit||'';
-    return [String(i+1),pics[i]?{content:'',image:pics[i],imageSize:150,caption:it?.code||''}:'',{content:(pics[i]?'':(it?.code||'')+'\n')+(it?.name||labelOf(state,l.sku))},
+    return [String(i+1),pics[i]?{content:'',image:pics[i],imageSize:80,caption:it?.code||''}:'',{content:(pics[i]?'':(it?.code||'')+'\n')+(it?.name||labelOf(state,l.sku))},
       {content:qfmt(l.qty)+' '+u,styles:{halign:'right',fontStyle:'bold'}},{content:qfmt(l.received)+' '+u,styles:{halign:'right'}},
       {content:qfmt(Math.max(0,l.qty-l.received))+' '+u,styles:{halign:'right'}}];});
   doc.autoTable({head:[['#','Picture','Item','Ordered','Received','Outstanding']],body:rows,startY:y,
-    widths:[.05,.4,.25,.1,.1,.1],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
+    widths:[.05,.2,.4,.12,.11,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   y=doc.lastAutoTable.finalY+18;
   if(receipts.length){
@@ -6479,7 +6547,7 @@ async function purchaseOrderPDF(id){
       const how=[t.who,t.phone,t.vehicle?'Vehicle: '+t.vehicle:'',t.trip?'Trip: '+t.trip.no+' · '+fmtDate(t.trip.date):''].filter(Boolean).join('\n');
       return [stamp(e.at)+'\nNote: '+(e.reference||'—'),{content:how,styles:t.company?{fontStyle:'bold'}:{}},
         t.company?t.route:'Delivered by the vendor',{content:t.company&&t.km?nfmt(t.km,1)+' km':'—',styles:{halign:'right',fontStyle:'bold'}},
-        {content:'',gallery:inn.map((l,m)=>({pic:recPics[k][m],caption:'×'+qfmt(l.delta),label:item(state,l.sku)?.code||''})),gallerySize:80}];});
+        {content:'',gallery:inn.map((l,m)=>({pic:recPics[k][m],caption:'×'+qfmt(l.delta),label:item(state,l.sku)?.code||''})),gallerySize:48}];});
     doc.autoTable({title:'Receipts · how the goods came'+(km?' · our drivers drove '+nfmt(km,1)+' km':''),head:[['Date / delivery note','Delivered by','From -> To','Distance','Items received']],
       body:rrows,startY:y+8,widths:[.15,.2,.22,.09,.34],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.3,cellPadding:5},headStyles:{fillColor:[31,35,43]},
       didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
@@ -7044,7 +7112,8 @@ const thisMonth=()=>todayISO().slice(0,7);
 function papersIssues(d,day=todayISO()){
   const issues=[];
   if(!d)return ['Driver not found'];
-  if(!d.hasPapers)issues.push('Official papers not on file');
+  if(!driverDocsDone(d)&&!(d.hasPapers&&!DRIVER_DOCS.some(([k])=>d.docs?.[k])))
+    issues.push('Documents missing: '+DRIVER_DOCS.filter(([k])=>!d.docs?.[k]?.data).map(([,l])=>l.replace(/ \(.*/,'')).join(', '));
   for(const [field,name] of DRIVER_PAPERS)if(d[field]&&d[field]<day)issues.push(name+' expired '+fmtDate(d[field]));
   return issues;
 }
@@ -7072,23 +7141,57 @@ function nextTripNo(s,date){
   do{no=prefix+String(n++).padStart(3,'0');}while(used.has(no));
   return no;
 }
+/* Driver documents are attachments: a photo or PDF of each. A driver can deliver when all three are attached
+   (drivers saved before Dec 2026 with "papers on file" ticked keep working until their documents are uploaded). */
+const DRIVER_DOCS=[['license','Driving licence'],['mulkiya','Mulkiya (vehicle registration)'],['emiratesId','Emirates ID']];
+const driverDocsDone=d=>DRIVER_DOCS.every(([k])=>d?.docs?.[k]?.data);
+async function docValue(file){
+  need(file.size<=10*1024*1024,'Files must be 10 MB or smaller.');
+  if(file.type==='application/pdf'){
+    need(file.size<=700*1024,'This PDF is larger than 700 KB. Upload a photo of the document instead, or a smaller PDF.');
+    const data=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsDataURL(file);});
+    return {name:file.name,type:'application/pdf',data,at:now()};
+  }
+  need(/^image\/(?:png|jpeg|webp|gif)$/.test(file.type),'Use a photo (PNG, JPEG, WebP) or a PDF.');
+  const holder=document.createElement('form');const input=document.createElement('input');input.type='file';input.name='photo';
+  const dt=new DataTransfer();dt.items.add(file);input.files=dt.files;holder.append(input);
+  return {name:file.name,type:'image',data:await imageValue(holder,''),at:now()};
+}
+async function openDriverDoc(driverId,key){
+  const doc=get(state,'drivers',driverId)?.docs?.[key];if(!doc?.data)return;
+  const blob=await (await fetch(doc.data)).blob();
+  window.open(URL.createObjectURL(blob),'_blank');
+}
+function driverDocField(d,key,label){
+  const doc=d.docs?.[key];
+  return `<div class="field drv-doc"><label>${esc(label)}</label>
+    <div class="drv-doc-row">${doc?.data?`<span class="drv-doc-name">${ic('ok')}${esc(doc.name||'Attached')}</span>`:'<span class="drv-doc-none">Not attached</span>'}
+    <input class="inp" name="doc_${key}" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" aria-label="${esc(label)}"></div>
+    ${doc?.data?tick('Remove this attachment','rm_'+key):''}</div>`;
+}
 function driverEdit(id){
   const old=get(state,'drivers',id), d=old||{};
   const form=formModal((old?'Edit':'Add')+' driver',`<div class="form-grid driver-form">
     ${nameCodeRow(input('Driver name','name',d.name,{extra:'placeholder="e.g. Shabir Ahmad"'}),codeField('drivers',old))}
     ${phoneField('Phone number','phone',d.phone)}
-    ${select('Driver type','kind',same(DRIVER_KINDS),d.kind||DRIVER_KINDS[0],false)}
-    ${suggestedInput('Vehicle type','vehicleType',d.vehicleType||'',VEHICLE_TYPES)}
     ${input('Vehicle plate number','plateNo',d.plateNo,{extra:'placeholder="e.g. Dubai A 12345"'})}
     ${imageField(d.image,'Driver photo')}
     ${input('Notes','notes',d.notes,{full:true,extra:'placeholder="Optional"'})}
-    <div class="field full papers-confirm"><label><input name="hasPapers" type="checkbox" ${d.hasPapers?'checked':''}>
-      <span><b>${ic('idcard')} Official papers checked and on file</b><small>Licence and Mulkiya seen; copies kept. No deliveries until this is ticked.</small></span></label></div>
+    <div class="field full"><h4 class="erp-sub-head">${ic('idcard')} Documents (photo or PDF)</h4>
+      <p class="field-hint">All three must be attached before this driver can deliver.</p></div>
+    ${DRIVER_DOCS.map(([k,l])=>driverDocField(d,k,l)).join('')}
     </div>`,async f=>{
-    const data={...old,id:id||key(),code:valOf(f,'code'),name:valOf(f,'name'),phone:readPhone(f,'phone'),kind:valOf(f,'kind')||DRIVER_KINDS[0],
-      vehicleType:valOf(f,'vehicleType'),plateNo:valOf(f,'plateNo'),
-      hasPapers:checked(f,'hasPapers'),notes:valOf(f,'notes'),active:old?.active!==false};
+    const docs={...(old?.docs||{})};
+    for(const [k] of DRIVER_DOCS){
+      const file=f.elements['doc_'+k]?.files?.[0];
+      if(file)docs[k]=await docValue(file);
+      else if(checked(f,'rm_'+k))delete docs[k];
+    }
+    const data={...old,id:id||key(),code:valOf(f,'code'),name:valOf(f,'name'),phone:readPhone(f,'phone'),
+      plateNo:valOf(f,'plateNo'),docs,notes:valOf(f,'notes'),active:old?.active!==false};
     delete data.licenseExpiry;delete data.vehicleExpiry;
+    // papers are on file when all three documents are attached (an older "papers on file" tick still counts until then)
+    data.hasPapers=driverDocsDone(data)||(!!old?.hasPapers&&!DRIVER_DOCS.some(([k])=>old?.docs?.[k]));
     need(data.name,'Enter the driver’s name.');
     data.image=await imageValue(f,old?.image);
     await commit(s=>{
@@ -7102,6 +7205,15 @@ function driverEdit(id){
   },{text:old?'Save changes':'Save driver'});
   return form;
 }
+/* trip price (AED): typed straight into the driver's trips table */
+async function setTripPrice(id,value){
+  const raw=String(value).trim(), price=raw===''?0:Number(raw);
+  if(!Number.isFinite(price)||price<0)return toast('Enter a price of 0 or more (AED).','warn');
+  try{await commit(s=>{const t=get(s,'trips',id);need(t,'This trip no longer exists.');t.price=Math.round(price*100)/100;t.updated=now();});
+    toast('Trip price saved: '+nfmt(price,2)+' AED','ok');}
+  catch(e){toast(e.message,'bad');}
+}
+const tripPrice=t=>Number(t.price)||0;
 function deleteDriver(id){
   const d=get(state,'drivers',id);
   if(!d)return;
@@ -7130,6 +7242,7 @@ function tripEdit(id,preset={}){
     ${input('Delivery location','location',t.location,{extra:'placeholder="e.g. Dubai Hills, Building 3, Gate 2"'})}
     ${mapField('Delivery location (Google Maps link)',t.mapUrl,'Filled from the customer, or paste https://maps.app.goo.gl/…')}
     ${input('Distance (km)','km',t.km??'',{type:'number',extra:'min="0" step="0.1" placeholder="e.g. 38"'})}
+    ${input('Price (AED)','price',t.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'})}
     ${input('Packing no.','no',t.no||nextTripNo(state,t.date),{extra:'placeholder="e.g. PL2026-11-001"'})}
     ${input('Trip date','date',t.date,{type:'date'})}
     ${select('Priority','priority',same(['Normal','Urgent']),t.priority||'Normal',false)}
@@ -7142,7 +7255,9 @@ function tripEdit(id,preset={}){
     ${area('Notes','notes',t.notes)}</div>`,async f=>{
     const customerId=valOf(f,'customer'), driverId=valOf(f,'driverId'), status=valOf(f,'status')||'Next';
     const kmRaw=valOf(f,'km'), km=kmRaw===''?0:qty(kmRaw,'Distance',true);
-    const data={...old,id:id||key(),no:valOf(f,'no'),date:valOf(f,'date')||todayISO(),driverId,vehicle:valOf(f,'vehicle'),
+    const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
+    need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
+    const data={...old,id:id||key(),no:valOf(f,'no'),price:Math.round(price*100)/100,date:valOf(f,'date')||todayISO(),driverId,vehicle:valOf(f,'vehicle'),
       customerId,customerName:customerId?get(state,'customers',customerId)?.name||'':valOf(f,'customerSearch'),
       project:valOf(f,'project'),from:valOf(f,'from'),location:valOf(f,'location'),mapUrl:readMapUrl(f,'mapUrl'),km,priority:valOf(f,'priority')||'Normal',
       system:valOf(f,'system'),description:valOf(f,'description'),status,deliveredAt:valOf(f,'deliveredAt'),
@@ -7258,6 +7373,7 @@ function tripView(id){
       t.status==='Delivered'&&t.paperStatus!=='Missing'?small('Mark note missing',`tripPapers(${args},'Missing')`):'',
       t.status==='Delivered'&&t.paperStatus&&t.paperStatus!=='Pending'?small('Mark note pending',`tripPapers(${args},'Pending')`):'',
       t.salesId||t.jobId?button('Print packing list',`packingListPDF('trip',${args})`,'btn-sm','pdf'):'',
+      button('Driver route sheet',`driverSheetPDF(${args})`,'btn-sm','route'),
       t.salesId?small('Sales order',`salesView(${escapeArg(t.salesId)})`):'',t.jobId?small('Dispatch job',`dispatchView(${escapeArg(t.jobId)})`):'',
       t.transferId&&get(state,'events',t.transferId)?small('Stock transfer',`eventView(${escapeArg(t.transferId)})`):'',
       t.purchaseId&&get(state,'purchases',t.purchaseId)?small('Purchase request',`purchaseView(${escapeArg(t.purchaseId)})`):''],
@@ -7310,7 +7426,8 @@ function tripMonths(trips){
 }
 const tripRouteText=routes=>[...routes].map(([route,r])=>route+'  ('+r.n+(r.n===1?' trip':' trips')+(r.km?', '+nfmt(r.km,1)+' km':'')+')').join(String.fromCharCode(10));
 function exportDeliveries(kind,driverId=''){
-  const trips=driverId?driverTrips(driverId).sort((a,b)=>(b.date||'').localeCompare(a.date||'')):Drv.filtered();
+  const dm=driverId&&Drv.dm?.[driverId]||'';
+  const trips=driverId?driverTrips(driverId).filter(t=>!dm||monthKey(t.date)===dm).sort((a,b)=>(b.date||'').localeCompare(a.date||'')):Drv.filtered();
   const drivers=driverId?[get(state,'drivers',driverId)]:state.drivers;
   const name=driverId?'Driver_'+drivers[0].name:'Deliveries_'+todayISO();
   if(kind==='xlsx')return XLSX.save('AMBS_'+name,[{name:'Deliveries',columns:TRIP_EXPORT_COLUMNS,rows:tripExportRows(trips)},
@@ -7328,7 +7445,7 @@ async function deliveriesPDF(trips,driver){
   const skus=[...new Set([...lines.values()].flat().map(l=>l.sku))];
   const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),600)])));
   const gallery=list=>({content:list.length?'':'—',gallery:list.map(l=>({pic:pics.get(l.sku),caption:'x'+qfmt(l.qty),
-    label:item(state,l.sku)?.code||''})),gallerySize:90});
+    label:item(state,l.sku)?.code||''})),gallerySize:48});
   const title=driver?'Driver trips · '+driver.name:'Delivery tracking';
   const doc=PDFR._doc('landscape'), drawBrand=PDFR._hf(doc,driver?'Driver trips':'Deliveries');
   drawBrand();
@@ -7345,43 +7462,63 @@ async function deliveriesPDF(trips,driver){
   const room=y=>{if(y>doc.internal.pageSize.getHeight()-120){doc.addPage();drawBrand();return 96;}return y;};
   const open=trips.filter(t=>['Next','On the way'].includes(t.status));
   heading('Where deliveries are now · on the road and waiting',150);
-  doc.autoTable({...opts,startY:158,widths:[.3,.1,.1,.12,.08,.3],head:[['Items','Packing No.','Status','Driver / vehicle','Date','From -> To']],
+  doc.autoTable({...opts,startY:158,widths:[.26,.12,.1,.14,.1,.28],head:[['Items','Packing No.','Status','Driver / vehicle','Date','From -> To']],
     body:open.length?open.map(t=>[gallery(lines.get(t.id)),t.no,t.status+(t.priority==='Urgent'?' · URGENT':''),
       [get(state,'drivers',t.driverId)?.name,t.vehicle].filter(Boolean).join(String.fromCharCode(10))||'—',fmtDate(t.date),
       tripRoute(t)+(t.customerName?String.fromCharCode(10)+t.customerName+(t.project?' · '+t.project:''):'')]):
       [['','—','Nothing on the road or waiting','','','']]});
   let y=room(doc.lastAutoTable.finalY+26);
-  doc.autoTable({...opts,title:'Summary by month · from where to where',startY:y+8,widths:[.1,.05,.07,.05,.43,.3],head:[['Month','Trips','Delivered','Km','Items carried','From -> To (trips, km)']],
+  doc.autoTable({...opts,title:'Summary by month · from where to where',startY:y+8,widths:[.12,.06,.08,.06,.38,.3],head:[['Month','Trips','Delivered','Km','Items carried','From -> To (trips, km)']],
     body:tripMonths(trips).map(m=>[m.name,String(m.trips),String(m.delivered),nfmt(m.km,1),gallery([...m.items].map(([sku,qty])=>({sku,qty}))),tripRouteText(m.routes)])});
   y=room(doc.lastAutoTable.finalY+26);
-  doc.autoTable({...opts,title:'Every trip · '+trips.length,startY:y+8,widths:[.3,.08,.07,.1,.07,.09,.15,.04,.05,.05],
-    head:[['Items on this trip','Packing No.','Date','Customer / project','Status','Driver / vehicle','From -> To','Km','Delivered','Signed note']],
-    body:trips.map(t=>[gallery(lines.get(t.id)),t.no,fmtDate(t.date),[t.customerName,t.project,t.system].filter(Boolean).join(String.fromCharCode(10)),
-      {content:t.status+(t.priority==='Urgent'?' · URGENT':''),styles:{fontStyle:'bold',textColor:t.status==='Delivered'?[20,120,60]:t.status==='Cancelled'?[180,30,30]:[30,35,43]}},
-      [get(state,'drivers',t.driverId)?.name,t.vehicle].filter(Boolean).join(String.fromCharCode(10))||'—',tripRoute(t),t.km?nfmt(t.km,1):'—',
-      t.deliveredAt?fmtDate(t.deliveredAt):'—',t.paperStatus||'—'])});
+  const NL=String.fromCharCode(10), base=location.origin+location.pathname;
+  const priced=trips.filter(t=>t.status!=='Cancelled').reduce((n,t)=>n+tripPrice(t),0);
+  doc.autoTable({...opts,title:'Every trip · '+trips.length+' · '+nfmt(tripKm(trips),1)+' km'+(priced?' · '+nfmt(priced,2)+' AED':''),startY:y+8,
+    widths:driver?[.16,.13,.08,.15,.15,.11,.06,.07,.09]:[.15,.13,.07,.1,.13,.13,.08,.06,.07,.08],
+    head:[['Items on this trip','Packing No.','Date',...(driver?[]:['Driver']),'From','To','Customer / vendor','Km','Price (AED)','Status']],
+    body:trips.map(t=>{const e=tripEnds(t);return [gallery(lines.get(t.id)),
+      {content:t.no,link:base+'#/trip/'+encodeURIComponent(t.id),styles:{textColor:[26,115,232],fontStyle:'bold'}},fmtDate(t.date),
+      ...(driver?[]:[[get(state,'drivers',t.driverId)?.name,t.vehicle].filter(Boolean).join(NL)||'—']),
+      [e.from.name,e.from.address].filter(uniqText).join(NL),[e.to.name,e.to.address].filter(uniqText).join(NL),
+      [t.customerName,t.project].filter(uniqText).join(NL)||'—',t.km?nfmt(t.km,1):'—',tripPrice(t)?nfmt(tripPrice(t),2):'—',
+      {content:t.status+(t.priority==='Urgent'?' · URGENT':''),styles:{fontStyle:'bold',textColor:t.status==='Delivered'?[20,120,60]:t.status==='Cancelled'?[180,30,30]:[30,35,43]}}];})});
   doc.save('AMBS_'+(driver?'Driver_'+driver.name:'Deliveries')+'_'+todayISO()+'.pdf');
 }
+/* the driver's page: trips first (filtered by month), then the driver's details and documents */
 function driverView(id){
-  const d=get(state,'drivers',id), trips=driverTrips(id).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  const issues=papersIssues(d), where=driverWhere(d), month=trips.filter(t=>monthKey(t.date)===thisMonth());
-  const tiles=[['route','Trips',trips.length,month.length+' this month'],['pulse','Distance',nfmt(tripKm(trips),1)+' km',nfmt(tripKm(month),1)+' km this month'],
-    ['ok','Delivered',trips.filter(t=>t.status==='Delivered').length,trips.filter(t=>t.status==='Next').length+' waiting'],
+  const d=get(state,'drivers',id), all=driverTrips(id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||String(b.no).localeCompare(String(a.no)));
+  Drv.dm=Drv.dm||{};const month=Drv.dm[id]||'';
+  const trips=month?all.filter(t=>monthKey(t.date)===month):all;
+  const months=[...new Set(all.map(t=>monthKey(t.date)).filter(Boolean))].sort().reverse();
+  const issues=papersIssues(d), where=driverWhere(d), live=trips.filter(t=>t.status!=='Cancelled');
+  const period=month?monthName(month):'All time';
+  const tiles=[['route','Trips · '+period,trips.length,trips.filter(t=>t.status==='Delivered').length+' delivered'],
+    ['pulse','Distance · '+period,nfmt(tripKm(trips),1)+' km',live.length?'avg '+nfmt(tripKm(trips)/live.length,1)+' km / trip':'—'],
+    ['chart','Trip prices · '+period,nfmt(live.reduce((n,t)=>n+tripPrice(t),0),2)+' AED',live.filter(t=>tripPrice(t)).length+' priced'],
     ['pin','Where now',where.trip?'On the way':'At base',where.trip?(where.trip.location||where.trip.customerName||''):'Available']];
+  const ends=t=>{const e=tripEnds(t);return [e.from.name,e.to.name];};
+  const filter=`<div class="drv-filter"><label>${ic('cal')} Month <select class="sel" onchange="Drv.dm[${escapeArg(id)}]=this.value;App.render()">
+      <option value="">All months</option>${months.map(m=>`<option value="${m}" ${m===month?'selected':''}>${esc(monthName(m))} · ${all.filter(t=>monthKey(t.date)===m).length} trips</option>`).join('')}</select></label></div>`;
+  const tripTable=table(['Packing no.','Date','From','To','Customer / vendor','Km','Price (AED)','Status','Signed note'],trips.map(t=>{const [from,to]=ends(t);return [
+      esc(t.no)+openBtn(`tripView(${escapeArg(t.id)})`),esc(fmtDate(t.date)),esc(from),esc(to),cell(t.customerName||'—',t.project&&t.project!==t.customerName?t.project:''),
+      esc(t.km?nfmt(t.km,1):'—'),
+      `<input class="inp trip-price" type="number" min="0" step="0.01" value="${tripPrice(t)||''}" placeholder="0.00" aria-label="Price in AED for ${esc(t.no)}"
+        onclick="event.stopPropagation()" onchange="setTripPrice(${escapeArg(t.id)},this.value)">`,tripChip(t),esc(t.paperStatus||'—')];}),
+    month?'No trips in '+monthName(month)+'.':'No trips yet.');
+  const docs=DRIVER_DOCS.map(([k,l])=>[l,d.docs?.[k]?.data?`<button type="button" class="link-btn" onclick="openDriverDoc(${escapeArg(id)},'${k}')">${ic('pdf')}${esc(d.docs[k].name||'View')}</button>`:
+    statusChip('bad','Not attached')]);
   infoModal(d.name,`<div class="co-hero">${logoUploader('drivers',d,'co-avatar-lg')}<div class="co-hero-main">
-      <div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.kind||'Driver')} · ${esc(d.phone||'no phone')} ${papersChip(d)}</div></div></div>`+
+      <div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.phone||'no phone')} ${papersChip(d)}</div></div></div>`+
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
-    panel('Driver details',kv([['Code',d.code],['Vehicle type',d.vehicleType],['Vehicle plate number',d.plateNo],
-      ['Official papers on file',d.hasPapers?'Yes':'No']]))+
-    panel('Trips · '+trips.length,table(['Packing no.','Date','Customer / project','Route','Km','Status','Signed note'],trips.map(t=>[
-      `<button type="button" class="link-btn" onclick="closeModal();tripView(${escapeArg(t.id)})">${esc(t.no)}</button>`,esc(fmtDate(t.date)),
-      cell(t.customerName||'—',t.project),esc((t.from||'—')+' → '+(t.location||'—')),esc(t.km?nfmt(t.km,1):'—'),tripChip(t),esc(t.paperStatus||'—')]),
-      'No trips yet.'))+(d.notes?note(d.notes):''),
+    panel('Trips · '+trips.length+(month?' · '+monthName(month):''),filter+tripTable)+
+    panel('Driver details',`<div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['Vehicle plate number',esc(d.plateNo||'—')],...docs]
+      .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`)+(d.notes?note(d.notes):''),
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
       issues.length?'':button('New trip',`closeModal();tripEdit('',{driverId:${escapeArg(id)}})`,'btn-sm btn-primary','plus')));
 }
+const monthName=m=>{const [y,mo]=String(m).split('-').map(Number);return y&&mo?new Date(y,mo-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):m;};
 const tripChip=t=>(t.priority==='Urgent'&&!['Delivered','Cancelled'].includes(t.status)?statusChip('bad','Urgent')+' ':'')+
   statusChip({Next:'neutral','On the way':'info',Delivered:'ok',Cancelled:'bad'}[t.status]||'neutral',t.status);
 const Drv={
@@ -7461,10 +7598,10 @@ function driversPage(){
           ${d.phone?`<div class="o-card-line">${ic('phone')}${esc(d.phone)}</div>`:''}
           <div class="o-card-tags">${papersChip(d)}<span class="o-tag">${trips.length} trip${trips.length===1?'':'s'} · ${esc(nfmt(tripKm(trips),0))} km</span></div>
           <div class="o-card-line o-muted">${esc(where.text)}</div></div>`};
-    }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',empty:'Add your drivers: name, phone, vehicle and official papers.',
-      list:{columns:['Driver','Type','Phone','Vehicle','Official papers','Trips','Distance','Where now'],
+    }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',empty:'Add your drivers: name, phone, plate number and documents.',
+      list:{columns:['Driver','Phone','Vehicle','Documents','Trips','Distance','Where now'],
         rows:drivers.map(d=>{const trips=driverTrips(d.id);return [`<div class="record-media co-media">${companyAvatar(d)}<div>${cell(d.name,d.code||'')}</div></div>`+openBtn(`driverView(${escapeArg(d.id)})`),
-          esc(d.kind||'—'),esc(d.phone||'—'),esc(vehicleLabel(d)||'—'),papersChip(d),esc(trips.length),esc(nfmt(tripKm(trips),1)+' km'),esc(driverWhere(d).text)];})}});
+          esc(d.phone||'—'),esc(vehicleLabel(d)||'—'),papersChip(d),esc(trips.length),esc(nfmt(tripKm(trips),1)+' km'),esc(driverWhere(d).text)];})}});
 }
 /* ---------------- Deliveries (operations): created from confirmed sales orders and dispatch jobs ----------------
    The employee only assigns a driver and the km; customer, site, map and items come from the order.
@@ -7505,6 +7642,7 @@ function assignDelivery(kind,docId,tripId=''){
     ${select('Driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),old?.driverId||'',false,'Choose a driver…')}
     ${input('Vehicle','vehicle',old?.vehicle||'',{extra:'placeholder="Filled from the driver"'})}
     ${input('Distance (km)','km',old?.km||'',{type:'number',extra:'min="0" step="0.1" placeholder="e.g. 38"'})}
+    ${input('Price (AED)','price',old?.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'})}
     ${input('Trip date','date',old?.date||todayISO(),{type:'date'})}
     ${kind==='sale'?select('Ship from','fromLocation',locOptions(),old?.fromLocation||bestSource(info.items),false,'Choose the store'):''}
     ${select('Priority','priority',same(['Normal','Urgent']),old?.priority||'Normal',false)}
@@ -7520,7 +7658,10 @@ function assignDelivery(kind,docId,tripId=''){
       checkTripDriver(get(s,'drivers',driverId),old?.status||'Next',old?.status);
       loc(s,fromLocation);
       const i=deliveryInfo(kind,d,s), date=valOf(f,'date')||todayISO();
+      const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
+      need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
       add(s.trips,{...old,id:tripId||key(),no:old?.no||nextTripNo(s,date),date,driverId,vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
+        price:Math.round(price*100)/100,toLocation:kind==='job'?d.destination:(d.siteId||''),
         priority:valOf(f,'priority')||'Normal',[kind==='job'?'jobId':'salesId']:docId,customerId:i.customerId,customerName:i.customerName,
         project:old?.project||i.project,from:locName(s,fromLocation),fromLocation,location:old?.location||i.location,mapUrl:old?.mapUrl||i.mapUrl,
         system:old?.system||'',description:old?.description||i.description,status:old?.status||'Next',
@@ -7973,22 +8114,22 @@ async function trackPDF(){
   const heading=(text,y)=>{doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(text,40,y);};
   const opts={margin:{top:74,bottom:45,left:40,right:40},styles:{fontSize:8,overflow:'linebreak'},headStyles:{fillColor:[30,35,43]},didDrawPage:drawBrand};
   // the code is a small line inside the picture box; items without a photo keep it in the name
-  const photo=k=>({content:'',image:pics.get(k),imageSize:140,caption:item(state,k)?.code||''});
+  const photo=k=>({content:'',image:pics.get(k),imageSize:60,caption:item(state,k)?.code||''});
   const name=k=>{const it=item(state,k);return [pics.get(k)?'':it?.code,it?.name].filter(Boolean).join(' · ');};
   const unit=k=>item(state,k)?.unit||'';
   const room=y=>{if(y>doc.internal.pageSize.getHeight()-120){doc.addPage();drawBrand();return 96;}return y;};
   const balances=stockRows(state);
   heading('Where every item is now',150);
-  doc.autoTable({...opts,startY:158,widths:[.19,.25,.1,.1,.36],head:[['Photo','Item','Type','On hand','Locations']],
+  doc.autoTable({...opts,startY:158,widths:[.14,.3,.1,.12,.34],head:[['Photo','Item','Type','On hand','Locations']],
     body:skus.map(k=>{const here=balances.filter(b=>b.sku===k).sort((a,b)=>b.qty-a.qty), total=here.reduce((n,b)=>n+b.qty,0);
       return [photo(k),name(k),skuKind(k),{content:qfmt(total,unit(k)),styles:{fontStyle:'bold'}},
         here.length?here.map(b=>locName(state,b.location)+': '+qfmt(b.qty,unit(k))).join(String.fromCharCode(10)):'Not held anywhere'];})});
   let y=room(doc.lastAutoTable.finalY+26);
-  doc.autoTable({...opts,title:'Summary by month · from where to where',startY:y+8,widths:[.09,.19,.15,.06,.08,.08,.35],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
+  doc.autoTable({...opts,title:'Summary by month · from where to where',startY:y+8,widths:[.11,.14,.17,.07,.1,.1,.31],head:[['Month','Photo','Item','Moves','In','Out','From -> To (quantity)']],
     body:routeGroups(rows,'month',true,r=>r.l.delta>0).sort(byItemCode(g=>g.sku)).map(g=>[g.name,photo(g.sku),name(g.sku),String(g.moves.size),
       g.a?qfmt(g.a,unit(g.sku)):'—',g.b?qfmt(g.b,unit(g.sku)):'—',routeText(g.routes,unit(g.sku))])});
   y=room(doc.lastAutoTable.finalY+26);
-  doc.autoTable({...opts,title:'Every movement · '+rows.length+' lines',startY:y+8,widths:[.08,.19,.1,.07,.1,.1,.07,.07,.07,.08,.07],
+  doc.autoTable({...opts,title:'Every movement · '+rows.length+' lines',startY:y+8,widths:[.08,.13,.11,.08,.1,.1,.08,.08,.08,.09,.07],
     head:[['When','Photo','Item','Movement','From','To','Change','Balance there','Trip / driver','Reference','By']],
     body:rows.slice().sort(byItemCode(r=>r.l.sku)).map(r=>[stamp(r.e.at),photo(r.l.sku),name(r.l.sku),evType(r.e.type),r.from,r.to,
       {content:(r.l.delta>0?'+':'')+qfmt(r.l.delta,unit(r.l.sku)),styles:{textColor:r.l.delta<0?[180,30,30]:[20,120,60],fontStyle:'bold'}},
@@ -8135,13 +8276,13 @@ function reportRange(btn){
 async function reportStart(docTitle,title,sub,picSrc,period){
   if(!PDFR._ok())return null;
   await PDFR._prepare();
-  const pic=picSrc?await pdfPicture(picSrc,800):null, B=200;
+  const pic=picSrc?await pdfPicture(picSrc,600):null, B=110;
   const doc=PDFR._doc('landscape'), drawBrand=PDFR._hf(doc,docTitle);
   drawBrand();
   let x=40;
   let top=158;
   // big picture at the top left: up to 300 wide and 150 high, so long items stay wide
-  if(pic){const k=Math.min(420/pic.w,B/pic.h),w=pic.w*k,h=pic.h*k;try{doc.addImage(pic.data,'JPEG',40,72,w,h);x=40+Math.max(w,0)+18;top=Math.max(158,72+Math.max(h,52)+24);}catch(e){}}
+  if(pic){const k=Math.min(240/pic.w,B/pic.h),w=pic.w*k,h=pic.h*k;try{doc.addImage(pic.data,'JPEG',40,72,w,h);x=40+Math.max(w,0)+18;top=Math.max(158,72+Math.max(h,52)+24);}catch(e){}}
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(title,x,92);
   doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.setTextColor(90);doc.text(sub,x,108);
   doc.setFont('helvetica','bold');doc.setTextColor(30,35,43);doc.text('Report period: '+period,x,124);
@@ -8225,16 +8366,16 @@ async function companyReport(type,id,fmt,btn){
   const {doc,opts,heading,room,top}=P;
   const skus=[...new Set([...items.map(([k])=>k),...holding.map(h=>h.sku),...rows.map(x=>x.l.sku)])];
   const pics=new Map(await Promise.all(skus.map(async k=>[k,await pdfPicture(itemPicture(state,k),600)])));
-  const photo=k=>({content:'',image:pics.get(k),imageSize:140,caption:item(state,k)?.code||''});
+  const photo=k=>({content:'',image:pics.get(k),imageSize:60,caption:item(state,k)?.code||''});
   const pdfName=k=>{const it=item(state,k);return [pics.get(k)?'':it?.code,it?.name].filter(Boolean).join(' · ');};
   heading('Summary for this period',top);
-  doc.autoTable({...opts,startY:top+8,widths:[.19,.31,.25,.25],head:[['Photo','Item',toWord,fromWord]],
+  doc.autoTable({...opts,startY:top+8,widths:[.14,.36,.25,.25],head:[['Photo','Item',toWord,fromWord]],
     body:items.length?items.map(([k,p])=>[photo(k),pdfName(k),p.to?qfmt(p.to,unit(k)):'—',p.from?qfmt(p.from,unit(k)):'—']):[['','Nothing moved with them in this period','','']]});
   let y=room(doc.lastAutoTable.finalY+24);
-  doc.autoTable({...opts,title:'Held at their sites '+endLabel,startY:y+8,widths:[.19,.31,.3,.2],head:[['Photo','Item','Location','Balance']],
+  doc.autoTable({...opts,title:'Held at their sites '+endLabel,startY:y+8,widths:[.14,.36,.3,.2],head:[['Photo','Item','Location','Balance']],
     body:holding.length?holding.map(h=>[photo(h.sku),pdfName(h.sku),locName(state,h.location),{content:qfmt(h.q,unit(h.sku)),styles:{fontStyle:'bold'}}]):[['','Nothing held at their sites','','—']]});
   y=room(doc.lastAutoTable.finalY+24);
-  doc.autoTable({...opts,title:'Movements · '+rows.length,startY:y+8,widths:[.08,.19,.13,.12,.12,.12,.08,.16],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
+  doc.autoTable({...opts,title:'Movements · '+rows.length,startY:y+8,widths:[.09,.14,.15,.13,.12,.12,.09,.16],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
     body:rows.length?rows.map(x=>[stamp(x.e.at),photo(x.l.sku),pdfName(x.l.sku),moveLabel(x.e,x.l),x.from,x.to,
       {content:qfmt(Math.abs(x.l.delta),unit(x.l.sku)),styles:{fontStyle:'bold'}},reportRef(x)]):[['—','','No movements in this period','','','','','']]});
   doc.save('AMBS_'+String(r.code||r.name).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');
@@ -8354,10 +8495,10 @@ function wireGlobalSearch(){
   const draw=()=>{
     const words=searchKey(input.value).split(' ').filter(Boolean);
     if(!words.length){close();return;}
-    const {menus,records}=searchIndex();
-    const m=menus.filter(e=>searchMatch(e,words)), r=records.filter(e=>searchMatch(e,words)).slice(0,8);
+    const {menus}=searchIndex();
+    const m=menus.filter(e=>searchMatch(e,words)), r=[];
     items=[...m,...r];active=0;
-    if(!items.length){box.innerHTML='<div class="o-gs-empty">No menu or record matches “'+esc(input.value)+'”</div>';box.hidden=false;return;}
+    if(!items.length){box.innerHTML='<div class="o-gs-empty">No menu matches “'+esc(input.value)+'”</div>';box.hidden=false;return;}
     const row=(e,i)=>`<div class="o-gs-item${i===active?' on':''}" role="option" data-i="${i}">${e.kind==='menu'?ic('grid'):ic('search')}
       <span>${e.path.map((p,j)=>j===e.path.length-1?`<span class="o-gs-last">${markWords(p,words)}</span>`:markWords(p,words)).join('<span class="o-gs-sep"> / </span>')}</span></div>`;
     box.innerHTML=(m.length?'<div class="o-gs-head">Menus</div>'+m.map((e,i)=>row(e,i)).join(''):'')+
@@ -8385,6 +8526,248 @@ window.addEventListener('keydown',e=>{
   }
 });
 
+/* ---------------- PDF viewer: every PDF opens here first. Download / open in a tab / (driver sheet) copy text & WhatsApp ---------------- */
+const PdfView={
+  open(doc,name,saveFile){
+    let url='';try{url=URL.createObjectURL(doc.output('blob'));}catch(e){saveFile(name);return;}
+    this.close();
+    const share=doc._share||null;
+    const el=document.createElement('div');el.className='pdfv';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','PDF · '+name);
+    el.innerHTML=`<div class="pdfv-card"><div class="pdfv-bar"><b class="pdfv-name">${ic('pdf')}${esc(name)}</b><span class="pdfv-acts">
+        ${share?`<button type="button" class="btn btn-sm" data-a="copy">${ic('copy')}Copy text</button>
+          <button type="button" class="btn btn-sm pdfv-wa" data-a="wa">WhatsApp</button>
+          ${navigator.canShare?`<button type="button" class="btn btn-sm" data-a="share">Share PDF</button>`:''}`:''}
+        <button type="button" class="btn btn-sm" data-a="tab">Open in new tab</button>
+        <button type="button" class="btn btn-sm btn-primary" data-a="dl">${ic('download')}Download PDF</button>
+        <button type="button" class="btn btn-sm pdfv-x" data-a="x" aria-label="Close">${ic('x')}</button></span></div>
+      <iframe class="pdfv-frame" title="${esc(name)}" src="${url}#view=FitH"></iframe></div>`;
+    document.body.append(el);document.body.classList.add('pdfv-open');
+    this.el=el;this.url=url;
+    el.addEventListener('click',async e=>{
+      if(e.target===el)return this.close();
+      const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+      if(a==='x')this.close();
+      if(a==='dl'){saveFile(name);toast('PDF saved to Downloads: '+name,'ok');}
+      if(a==='tab')window.open(url,'_blank');
+      if(a==='copy'){try{await navigator.clipboard.writeText(share.text);toast('Text copied — paste it in WhatsApp.','ok');}
+        catch{prompt('Copy this text:',share.text);}}
+      if(a==='wa'){const phone=String(share.phone||'').replace(/\D/g,'');
+        window.open('https://wa.me/'+(phone?phone:'')+'?text='+encodeURIComponent(share.text),'_blank');}
+      if(a==='share'){try{const file=new File([doc.output('blob')],name,{type:'application/pdf'});
+          if(navigator.canShare({files:[file]}))await navigator.share({files:[file],text:share.text,title:name});else throw 0;}
+        catch(err){if(err?.name!=='AbortError')toast('Sharing a file is not supported here — use Download, then send it.','warn');}}
+    });
+  },
+  close(){if(!this.el)return;this.el.remove();this.el=null;document.body.classList.remove('pdfv-open');
+    const u=this.url;setTimeout(()=>URL.revokeObjectURL(u),60000);}
+};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&PdfView.el){e.preventDefault();e.stopImmediatePropagation();PdfView.close();}},true);
+
+/* ---------------- Driver route sheet: only where from -> where to, the addresses, map links and the distance.
+   Black and white (prints on any printer). Copy text / WhatsApp in the viewer to send it to the driver. ---------------- */
+function tripEnds(t){
+  const fromLoc=get(state,'locations',t.fromLocation), toLoc=get(state,'locations',t.toLocation);
+  const side=(loc,fallback)=>{
+    if(loc){const c=locationCompany(state,loc);
+      if(c)return {kind:COMPANY_KIND[c.type]||'Company',name:c.row.name};
+      return {kind:'AMBS',name:locName(state,loc.id)};}
+    return fallback;
+  };
+  const vendorTrip=!!t.receiptId, customerTrip=!!(t.jobId||t.salesId||t.customerId&&!vendorTrip);
+  const from=side(fromLoc,vendorTrip?{kind:'Vendor',name:t.customerName||t.from||'Vendor'}:{kind:'AMBS',name:t.from||'AMBS store'});
+  const to=side(toLoc,customerTrip?{kind:'Customer',name:t.customerName||t.location||'Customer'}:{kind:'AMBS',name:t.location||'—'});
+  const fromAddr=[fromLoc?.address,fromLoc?.city].filter(uniqText).join(', ')||(t.from&&t.from!==from.name?t.from:'');
+  const toAddr=t.location&&t.location!==to.name?t.location:[toLoc?.address,toLoc?.city].filter(uniqText).join(', ');
+  return {from:{...from,address:fromAddr,map:t.fromMapUrl||(fromLoc?mapsLink(fromLoc):'')},
+    to:{...to,address:toAddr,map:t.mapUrl||(toLoc?mapsLink(toLoc):'')}};
+}
+const AMBS_KIND=k=>k==='AMBS'?'AM':k;
+function driverSheetText(t){
+  const d=get(state,'drivers',t.driverId), {from,to}=tripEnds(t);
+  return [`*${SET.company||'AMBS'} · Trip ${t.no}* · ${fmtDate(t.date)}`,
+    `Route: ${AMBS_KIND(from.kind)} → ${AMBS_KIND(to.kind)}`,
+    d?`Driver: ${d.name}${t.vehicle?' · '+t.vehicle:''}`:'',
+    '',`*FROM:* ${from.name}`,from.address?from.address:'',from.map?'Map: '+from.map:'',
+    '',`*TO:* ${to.name}`,to.address?to.address:'',to.map?'Map: '+to.map:'',
+    '',`*Distance:* ${t.km?nfmt(t.km,1)+' km':'not set'}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim();
+}
+function driverSheetPDF(id){
+  if(!PDFR._ok())return;
+  const t=get(state,'trips',id);if(!t)return;
+  const d=get(state,'drivers',t.driverId), {from,to}=tripEnds(t);
+  const doc=PDFR._doc(), W=doc.internal.pageSize.getWidth();
+  doc.setTextColor(0);doc.setDrawColor(0);
+  doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(SET.company||'AMBS',40,52);
+  doc.setFontSize(10);doc.text('DRIVER ROUTE SHEET',W-40,52,{align:'right'});
+  doc.setLineWidth(1.2);doc.line(40,62,W-40,62);
+  doc.setFontSize(20);doc.text('Trip '+String(t.no||''),40,96);
+  doc.setFont('helvetica','normal');doc.setFontSize(10.5);
+  doc.text([fmtDate(t.date),d?d.name+(d.phone?' · '+d.phone:''):'',t.vehicle||''].filter(Boolean).join('   ·   '),40,114);
+  doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('Route: '+AMBS_KIND(from.kind)+'  ->  '+AMBS_KIND(to.kind),40,140);
+  let y=160;
+  const block=(title,p)=>{
+    doc.setLineWidth(.8);doc.rect(40,y,W-80,104);
+    doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(title+' · '+p.kind.toUpperCase(),52,y+18);
+    doc.setFontSize(14);const name=doc.splitTextToSize(p.name||'—',W-104);doc.text(name.slice(0,2),52,y+38);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);
+    const addr=doc.splitTextToSize(p.address||'',W-104).slice(0,2);if(addr.length)doc.text(addr,52,y+38+name.slice(0,2).length*15);
+    if(p.map){doc.setFont('helvetica','bold');doc.textWithLink('Open location in Google Maps',52,y+92,{url:p.map});
+      doc.setLineWidth(.4);doc.line(52,y+94,52+doc.getTextWidth('Open location in Google Maps'),y+94);}
+    else{doc.setFont('helvetica','italic');doc.text('No map link saved',52,y+92);}
+    y+=118;
+  };
+  block('FROM',from);
+  doc.setLineWidth(1.4);doc.line(W/2,y-12,W/2,y+2);doc.triangle(W/2-5,y+1,W/2+5,y+1,W/2,y+9,'F');y+=14;
+  block('TO',to);
+  doc.setLineWidth(1.2);doc.rect(40,y,W-80,44);
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('DISTANCE',52,y+27);
+  doc.setFontSize(18);doc.text(t.km?nfmt(t.km,1)+' km':'—',W-52,y+29,{align:'right'});
+  doc._share={text:driverSheetText(t),phone:d?.phone||''};
+  doc.save('AMBS_Driver_Route_'+String(t.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
+}
+
+/* ---------------- Odoo-style search: type, pick "Search <field> for: …" (Enter = first), the choice becomes a facet.
+   Several values of one field = OR, different facets = AND. Backspace on an empty box removes the last facet. ---------------- */
+const OSearch={
+  heads(card){
+    const ths=[...(card.querySelector('.tbl thead tr')?.children||[])];
+    return ths.map((th,i)=>[th.textContent.trim(),i]).filter(([h])=>h&&!/^(actions?|picture|photo|map)$/i.test(h));
+  },
+  tokens(v){return searchKey(v).split(' ').filter(Boolean);},
+  match(value,text){
+    const t=searchKey(text), words=t.split(' ');
+    return this.tokens(value).every(token=>t.includes(token)||words.some(w=>w.startsWith(token)||(token.length>=4&&searchDistance(token,w)<=(token.length>=8?2:1))));
+  },
+  rowPass(tr,facets){
+    return facets.every(f=>f.values.some(v=>this.match(v,f.col<0?(tr.dataset.search||tr.textContent):cellText(tr.children[f.col])+' '+(tr.children[f.col]?.textContent||''))));
+  },
+  wire(root){
+    const inputs=root.matches?.('.search input.inp')?[root]:[...(root.querySelectorAll?.('.search input.inp')||[])];
+    for(const input of inputs){
+      const card=input.closest('.card');
+      if(!card||input.dataset.osearch||input.closest('form,.pp-search'))continue;
+      input.dataset.osearch='1';input.removeAttribute('oninput');input.setAttribute('autocomplete','off');
+      const box=input.closest('.search');box.classList.add('o-osearch');
+      const chips=document.createElement('span');chips.className='o-chips';input.before(chips);
+      const drop=document.createElement('div');drop.className='o-sdrop';drop.hidden=true;drop.setAttribute('role','listbox');box.append(drop);
+      const ls=listState(card);ls.facets=ls.facets||[];
+      let active=0, options=[];
+      const draw=()=>{
+        const q=input.value.trim();
+        if(!q){drop.hidden=true;return;}
+        options=[['All',-1],...this.heads(card)];
+        drop.innerHTML=options.map(([h],i)=>`<div class="o-sopt${i===active?' on':''}" data-i="${i}" role="option">Search <b>${esc(h)}</b> for: <i>${esc(q)}</i></div>`).join('');
+        drop.hidden=false;
+      };
+      const renderChips=()=>{
+        chips.innerHTML=ls.facets.map((f,i)=>`<span class="o-chip"><b>${esc(f.label)}</b>${f.values.map(v=>esc(v)).join(' <em>or</em> ')}<button type="button" data-x="${i}" aria-label="Remove filter">×</button></span>`).join('');
+        input.placeholder=ls.facets.length?'':(input.dataset.ph||(input.dataset.ph=input.getAttribute('placeholder')||'Search…'));
+      };
+      const apply=()=>{renderChips();this.apply(card);};
+      const choose=i=>{
+        const q=input.value.trim();if(!q)return;const [label,col]=options[i]||['All',-1];
+        const f=ls.facets.find(x=>x.col===col);
+        if(f){if(!f.values.includes(q))f.values.push(q);}else ls.facets.push({col,label,values:[q]});
+        input.value='';drop.hidden=true;active=0;ls.page=0;apply();
+      };
+      input.dataset.ph=input.getAttribute('placeholder')||'Search…';
+      input.addEventListener('input',()=>{active=0;draw();});
+      input.addEventListener('keydown',e=>{
+        if(e.key==='ArrowDown'&&!drop.hidden){e.preventDefault();active=(active+1)%options.length;draw();}
+        else if(e.key==='ArrowUp'&&!drop.hidden){e.preventDefault();active=(active-1+options.length)%options.length;draw();}
+        else if(e.key==='Enter'){e.preventDefault();if(input.value.trim())choose(active);}
+        else if(e.key==='Backspace'&&!input.value&&ls.facets.length){ls.facets.pop();ls.page=0;apply();}
+        else if(e.key==='Escape'){if(!drop.hidden||input.value){e.stopPropagation();input.value='';drop.hidden=true;}else input.blur();}
+      });
+      input.addEventListener('blur',()=>setTimeout(()=>{drop.hidden=true;},150));
+      drop.addEventListener('mousedown',e=>{const o=e.target.closest('.o-sopt');if(o){e.preventDefault();choose(+o.dataset.i);}});
+      chips.addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(x){ls.facets.splice(+x.dataset.x,1);ls.page=0;apply();input.focus();}});
+      box.addEventListener('click',e=>{if(e.target===box||e.target===chips)input.focus();});
+      renderChips();
+    }
+  },
+  apply(card){
+    const ls=listState(card), facets=ls.facets||[];
+    if(card.querySelector('.tbl tbody'))applyList(card);
+    const cards=[...card.querySelectorAll('.o-card')];
+    if(cards.length){
+      const rows=dataRows(card), byRow=rows.length===cards.length;
+      let n=0;
+      cards.forEach((c,i)=>{c.hidden=!(byRow?this.rowPass(rows[i],facets):this.rowPass(c,facets.filter(f=>f.col<0)));if(!c.hidden)n++;});
+      const legend=card.querySelector('.pill-legend');
+      if(legend&&!card.classList.contains('is-list'))legend.textContent=facets.length?`${n} matches`:`${n} ${card.dataset.noun||'records'}`;
+    }
+  },
+  /* tables without a search box (panels on record pages, operation lists…) get one */
+  addBoxes(root){
+    const tables=root.matches?.('.tbl')?[root]:[...(root.querySelectorAll?.('.tbl')||[])];
+    for(const tbl of tables){
+      if(!tbl.closest('#view')||tbl.closest('form,.o-listview,.pp-table')||tbl.dataset.sbox)continue;
+      tbl.dataset.sbox='1';
+      const card=tbl.closest('.card');
+      if(!card||card.querySelector('.search')||card.querySelectorAll('.tbl').length!==1)continue;
+      if(dataRows(card).length<2)continue;
+      const bar=document.createElement('div');bar.className='toolbar o-auto-search';
+      bar.innerHTML=`<div class="search">${ic('search')}<input class="inp" aria-label="Search this table" placeholder="Search…"></div><span class="pill-legend">${dataRows(card).length} records</span>`;
+      card.dataset.noun=card.dataset.noun||'records';
+      (tbl.closest('.tbl-wrap')||tbl).before(bar);
+      this.wire(bar);
+    }
+  }
+};
+
+/* ---------------- Home: Odoo-style apps screen after signing in ---------------- */
+function homeGroups(){
+  const groups=isOwner()?OWNER_GROUPS:canSeeOwner()?[...GROUPS,['Owner view',OWNER_GROUPS[0][1]]]:GROUPS;
+  return groups.map(([g,rows])=>[g,rows.filter(([r])=>r!=='home')]);
+}
+function homePage(){
+  const apps=homeGroups().flatMap(([g,rows])=>rows.map(([r,i])=>({r,i,g})));
+  return `<div class="o-home"><div class="o-home-search"><div class="search">${ic('search')}<input id="home-search" class="inp" autocomplete="off" spellcheck="false"
+      placeholder="Search apps… (just start typing)" aria-label="Search apps"></div></div>
+    <div class="o-apps" id="o-apps">${apps.map((a,k)=>`<a href="#/${a.r}" class="o-app" data-k="${k}" data-search="${esc(TITLES[a.r]+' '+a.g)}"
+      onclick="event.preventDefault();App.go('${a.r}')"><span class="o-app-ic">${ic(a.i)}</span><span class="o-app-name">${esc(TITLES[a.r])}</span></a>`).join('')}</div>
+    <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
+}
+function wireHome(){
+  const input=$('#home-search');if(!input)return;
+  const tiles=[...document.querySelectorAll('#o-apps .o-app')];
+  let active=-1;
+  const filter=()=>{
+    const q=input.value.trim();let first=-1;
+    tiles.forEach((t,i)=>{const ok=!q||OSearch.match(q,t.dataset.search);t.hidden=!ok;if(ok&&first<0)first=i;});
+    active=q?first:-1;tiles.forEach((t,i)=>t.classList.toggle('on',i===active));
+  };
+  input.addEventListener('input',filter);
+  input.addEventListener('keydown',e=>{
+    const vis=tiles.filter(t=>!t.hidden);
+    if(e.key==='Enter'){e.preventDefault();(tiles[active]||vis[0])?.click();}
+    if(['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.key)&&vis.length){e.preventDefault();
+      let j=vis.indexOf(tiles[active]);j=(j+(e.key==='ArrowRight'||e.key==='ArrowDown'?1:-1)+vis.length)%vis.length;
+      active=tiles.indexOf(vis[j]);tiles.forEach((t,i)=>t.classList.toggle('on',i===active));}
+    if(e.key==='Escape'){input.value='';filter();}
+  });
+}
+
+/* ---------------- Type anywhere to search (like Odoo): when nothing is focused, typed letters go to the page's search box ---------------- */
+function pageSearchInput(){
+  if(App.route==='home')return $('#home-search');
+  const list=[...document.querySelectorAll('#view .search input.inp')].filter(i=>i.offsetParent!==null&&!i.closest('form'));
+  return list[0]||$('#o-gsearch-input');
+}
+document.addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+  if(e.key.length!==1||e.key===' '&&!document.activeElement?.closest?.('.search'))return;
+  if(_modalStack||PdfView.el||$('.m-more'))return;
+  const a=document.activeElement;
+  // a clicked button or link keeps focus, that is fine; only real typing fields keep their letters
+  if(a&&a!==document.body&&a.closest?.('input,textarea,select,[contenteditable]'))return;
+  if(document.querySelector('#view form'))return;
+  if(e.key==='/')return;
+  const input=pageSearchInput();if(!input)return;
+  e.preventDefault();input.focus();input.value+=e.key;input.dispatchEvent(new Event('input',{bubbles:true}));
+});
+
 const App={
   route:'dashboard',record:null,
   go(r){
@@ -8402,7 +8785,7 @@ const App={
     const selected=['market','steel','prodcalc','prodcalc-new','nesting'].includes(this.route)?'tools':this.route;
     const ownerMenu=isOwner();
     const groups=ownerMenu?OWNER_GROUPS:canSeeOwner()?[...GROUPS,['Owner view',OWNER_GROUPS[0][1]]]:GROUPS;
-    return `<div class="o-side"><button type="button" class="o-brand o-side-brand" onclick="App.go('${ownerMenu?'owner':'dashboard'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
+    return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
       <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows])=>`<div class="o-side-group"><div class="o-side-head">${esc(group)}</div>
         ${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
           onclick="event.preventDefault();App.go('${r}')">${ic(i)}<span>${esc(TITLES[r])}</span></a>`).join('')}</div>`).join('')}</nav>
@@ -8419,10 +8802,11 @@ const App={
       <button type="button" class="m-logo" aria-label="Home" onclick="Mobile.go('${isOwner()?'owner':'dashboard'}')">AM</button>
       <div class="m-title" id="m-title" aria-live="polite">${esc(TITLES[this.route]||'AMBS')}</div>
       <button type="button" class="m-icon m-search-btn" aria-label="Search" onclick="Mobile.search(true)">${ic('search')}</button>
+      <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('${isOwner()?'owner':'home'}')">${ic('grid')}</button>
       <button type="button" id="nav-toggle" class="o-nav-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"
         onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${ic('list')}</button>
       <div class="o-gsearch" role="search">${ic('search')}<input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false"
-        placeholder="Search menus and records…" aria-label="Search menus and records" aria-controls="o-gs-results"><kbd>/</kbd>
+        placeholder="Search menus… (Customers, Vendors, Dashboard…)" aria-label="Search menus" aria-controls="o-gs-results"><kbd>/</kbd>
         <div class="o-gs-results" id="o-gs-results" role="listbox" hidden></div></div>
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
@@ -8445,7 +8829,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,movement:inventoryPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
@@ -8464,6 +8848,8 @@ const App={
       finally{this.recordRendering=false;}
     }
     document.body.classList.toggle('o-record',!!this.record);
+    document.body.classList.toggle('o-home-on',this.route==='home'&&!this.record);
+    if(this.route==='home'&&!this.record)wireHome();
     if(!this.record&&!utility&&!isOwner()){
       const bar=Drafts.bar(this.route);
       if(bar){const head=view.querySelector(':scope > .view-head,:scope > .o-cp');head?head.insertAdjacentHTML('afterend',bar):view.insertAdjacentHTML('afterbegin',bar);}
@@ -8486,7 +8872,7 @@ const Mobile={
   on(){return this.query.matches;},
   tabs(){
     return isOwner()?[['owner','grid','Overview'],['team','users','Team'],['items','box','Items'],['tracking','route','Tracking']]:
-      [['dashboard','dashboard','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
+      [['home','grid','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
   },
   tabbar(){
     let bar=$('#m-tabbar');
@@ -8922,10 +9308,9 @@ function dataRows(card){return [...card.querySelectorAll('.tbl tbody tr')].filte
 function applyList(card){
   const ls=listState(card), tbody=card.querySelector('.tbl tbody');if(!tbody)return;
   tbody.querySelectorAll('tr.o-group').forEach(g=>g.remove());
-  const rows=dataRows(card), query=searchKey(ls.q).split(' ').filter(Boolean);
+  const rows=dataRows(card), query=ls.facets||[];
   let shown=rows.filter(tr=>{
-    const text=searchKey(tr.dataset.search||tr.textContent), words=text.split(' ');
-    const okQ=query.every(token=>text.includes(token)||words.some(word=>word.startsWith(token)||(token.length>=4&&searchDistance(token,word)<=(token.length>=8?2:1))));
+    const okQ=OSearch.rowPass(tr,query);
     const okS=!ls.status||card._statusCol==null||cellText(tr.children[card._statusCol])===ls.status;
     return okQ&&okS;
   });
@@ -9044,7 +9429,7 @@ function floatPlace(input){
 // re-measure when a hidden tab or a resized window shows fields
 document.addEventListener('focusin',e=>{if(e.target?.parentElement?.classList?.contains('fl-box'))floatPlace(e.target);});
 window.addEventListener('resize',()=>document.querySelectorAll('.fl-box>input').forEach(floatPlace));
-new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);enhanceTables(n);floatLabels(n);}})
+new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);floatLabels(n);}})
   .observe(document.documentElement,{childList:true,subtree:true});
 // small screens: tapping outside the open sidebar closes it
 document.addEventListener('click',e=>{
@@ -9053,6 +9438,7 @@ document.addEventListener('click',e=>{
 window.addEventListener('DOMContentLoaded',()=>CLOUD.start());
 window.addEventListener('hashchange',()=>{
   const r=location.hash.slice(2);
+  if(state&&r.startsWith('trip/')){const t=get(state,'trips',decodeURIComponent(r.slice(5)));if(t){App.go('deliveries');tripView(t.id);}return;}
   if(state&&TITLES[r]&&App.route!==r)App.go(r);
 });
 window.addEventListener('keydown',e=>{

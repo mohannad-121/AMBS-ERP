@@ -27,7 +27,7 @@ Keywords: vendor, supplier renamed, driver, delivery, trip, papers, tracking, li
 - **Processing companies** have a **Their work** field (e.g. Powder coating, Galvanizing — pick a suggestion or type it).
 - **Raw materials**: the form starts with **Material name**, followed by code, category and a **Material photo** box. You can also click the material's picture (small **+**) in the list or on its page to upload or replace the photo straight away. **Parts** and **Products** work the same way: a **Part photo** / **Product photo** box in the form, and a clickable picture in the list and on the record page. Safety / minimum stock and the Archive button were removed.
 - **Bills of Materials**: **Create BOM** opens a large window with a search box and the full list, each item shown with its photo — type part of a name or code to narrow it down. Item search boxes elsewhere (BOM lines, sales, stock) also show photos. Click a BOM row to see what is inside. In the BOM form there is no "Add line" button: it opens with one line, and the next line appears by itself only after the current one is complete (raw material + formula, or part + quantity); empty lines are ignored.
-- **Drivers & Deliveries** (`#/drivers`): add drivers with code (D-001 …), phone, driver type, vehicle type, vehicle plate number and — at the bottom of the form — the **Official papers checked and on file** box. (Licence and Mulkiya expiry dates were removed.) **A trip cannot be created, started or delivered with a driver whose papers box is not ticked.** Each trip has a packing number (PL2026-11-001), customer, project, system, short description, from / delivery location, distance in km, priority, status (Next → On the way → Delivered), delivery date and signed delivery note status. Export everything with **PDF** or **Excel** (Excel has a Deliveries sheet and a Drivers sheet); each driver's page has its own PDF / Excel under **⚙ Actions**.
+- **Drivers & Deliveries** (`#/drivers`): add drivers with code (D-001 …), phone, vehicle plate number, photo and three **document attachments** — **Driving licence**, **Mulkiya** and **Emirates ID** (a photo or a PDF of each). (Driver type, vehicle type and the papers tick box were removed in Dec 2026.) **A trip cannot be created, started or delivered with a driver whose documents are not all attached.** Each trip has a packing number (PL2026-11-001), customer, project, system, short description, from / delivery location, distance in km, priority, status (Next → On the way → Delivered), delivery date and signed delivery note status. Export everything with **PDF** or **Excel** (Excel has a Deliveries sheet and a Drivers sheet); each driver's page has its own PDF / Excel under **⚙ Actions**.
 - **Live Tracking** (`#/tracking`): every movement reads **From → To** (vendor → store, store → store, store → production, store → customer site with a 📍 map pin) with the **trip and driver** that carried it; a **Waiting to be delivered** panel lists open dispatch jobs and sales orders per item with from → to and the assigned trip (or an **Assign driver** button). The **Movement feed** is a timeline grouped by day: one card per movement (a transfer shows once, not as an out line and an in line), coloured by kind — green *stock in*, orange *stock out*, blue *moved*, purple *production*, amber *correction* — with the item, quantity, from → to (or *at* a location), the balance left there, the reference, the trip and who did it. Click an item name to track it. Also: where every item is now (click a row to track it), filters for item type, location, movement type and dates, a **Track** timeline per item, and an Excel export. Dashboard, Live Tracking and Drivers refresh themselves every 30 seconds.
 - **Dashboard**: live KPI cards, stock movements over 14 days, deliveries by status and per driver, where stock is held, most moved items, the live movement feed and deliveries to watch.
 
@@ -36,8 +36,9 @@ Keywords: master data, data entry, operations, deliveries, assign driver, to del
 
 - **Overview**: Dashboard, Live Tracking, Customers, Vendors, Drivers, Processing Companies.
 - **Master Data** (typed once, changed rarely): Raw Materials, Parts, Products, Bills of Materials. Store locations are in Settings & Data.
-- **Operations** (daily work, almost no typing): Sales Orders, Purchasing, Production, Inventory & Stock Movements, Packing & Dispatch, **Deliveries**.
-- **Inventory & Stock Movements** (`#/movement`): the balance table is **sorted by item code** (Part-002 before Part-010, then by location), and so is the **Stock movements PDF** (every section: where each item is now, the monthly summary and every movement — newest first within each item); click any row of it (Item / SKU · Custody location · Physical balance) to open that item's details — its picture, where it is now, the balance over time and every movement, with PDF / Excel by dates. The details page also has **Transfer**, **Adjust** and **Count** buttons that open the stock form with that item and the location holding most of it already filled in; after you confirm, the new movement shows in the item's PDF / Excel report.
+- **Operations** (daily work, almost no typing): Sales Orders, Purchasing, Production, **Inventory**, **Stock Movements**, Packing & Dispatch, **Deliveries**.
+- **Inventory** (`#/inventory`) shows how much of every item we have and where; **Stock Movements** (`#/movement`) shows every movement (receipts, transfers, adjustments, counts, deliveries). Both have **Transfer Stock**, **Stock Adjustment** and **Stock Check**.
+- **Inventory** (`#/inventory`): the balance table is **sorted by item code** (Part-002 before Part-010, then by location), and so is the **Stock movements PDF** (every section: where each item is now, the monthly summary and every movement — newest first within each item); click any row of it (Item / SKU · Custody location · Physical balance) to open that item's details — its picture, where it is now, the balance over time and every movement, with PDF / Excel by dates. The details page also has **Transfer**, **Adjust** and **Count** buttons that open the stock form with that item and the location holding most of it already filled in; after you confirm, the new movement shows in the item's PDF / Excel report.
 - **Deliveries are not typed in.** When a sales order is **confirmed** or a dispatch job is saved, it appears in **Operations → Deliveries → To deliver** with the customer, delivery address, map and items already filled.
 - Click **Assign driver**: choose the driver (blocked if papers are missing), the km, and for sales orders the store it ships from. That creates the trip.
 - On the trip click **Start**, then **Delivered** — Delivered also takes the goods out of stock and closes the order. No separate "record delivery" step is needed.
@@ -151,20 +152,19 @@ Check: the parts went down by (5 × parts per kit); Live Tracking shows *Main St
 Keywords: add driver, new driver, driver form, truck driver, vehicle, licence, license, mulkiya, papers, driver photo, سائق, اضافة سائق, رخصة
 
 1. **Overview → Drivers** (`#/drivers`) → **New**.
-2. Fill **Driver name**, **Phone number** (+971 is already there), **Driver type** (AMBS driver, Outside driver, Client pickup), **Vehicle type** (1-ton, 3-ton, 5-ton, 7-ton or 10-ton truck, flatbed trailer — or type another).
-3. **Code** (press Tab for the next D-00x), **Vehicle plate number** (e.g. Dubai A 12345 — printed on trips and packing lists with the vehicle type), optional **Driver photo** and **Notes**.
-4. At the bottom, tick **Official papers checked and on file** only after you have seen the licence and Mulkiya.
-5. **Save driver**.
+2. Fill **Driver name**, **Phone number** (+971 is already there), **Code** (press Tab for the next D-00x), **Vehicle plate number** (e.g. Dubai A 12345), optional **Driver photo** and **Notes**.
+3. Under **Documents (photo or PDF)** attach the **Driving licence**, **Mulkiya (vehicle registration)** and **Emirates ID** — a phone photo or a PDF up to 700 KB each. To replace one, choose a new file; to delete one, tick **Remove this attachment**.
+4. **Save driver**.
 
-The driver card shows the photo, vehicle, papers status (✓ OK or the problem) and where the driver is now (*At base* or *On the way → customer*). Click the card for the driver's page: trips, km, papers and **⚙ Actions → PDF / Excel / Delete**. **New trip** is on the page when papers are OK.
+The driver card shows the photo, plate number, documents status (✓ Papers OK, or which document is missing) and where the driver is now. Click the card for the driver's page: the **Trips** tab comes first — choose a **Month** to see that month's trips, km and trip prices; every trip row opens the trip; **Price (AED)** can be typed straight into the table (saved when you leave the box). The **Driver details** tab shows the code, phone, plate number and the three documents (click one to open it). **⚙ Actions → PDF / Excel** export the trips of the chosen month.
 
 ## Driver papers rule (why a driver is blocked) 🛂
 Keywords: blocked driver, papers missing, expired licence, cannot assign driver, driver not allowed, papers expired, no papers, cannot start trip, السائق ممنوع, اوراق ناقصة
 
 A driver can only be given a trip when **all** of these are true:
-- **Official papers checked and on file** is ticked (expiry dates are no longer entered).
+- the **Driving licence**, **Mulkiya** and **Emirates ID** are all attached (drivers saved earlier with the old "papers on file" tick keep working until their documents are uploaded).
 
-Otherwise **Assign driver**, **Start trip** and **Delivered** are refused with a message naming the problem (e.g. "papers not on file", "licence expired"). Fix it: open the driver → **Edit** → update the dates / tick the box → **Save**. The Dashboard card **Driver papers** counts drivers with problems.
+Otherwise **Assign driver**, **Start trip** and **Delivered** are refused with a message naming the problem (e.g. "papers not on file", "licence expired"). Fix it: open the driver → **Edit** → attach the missing document(s) → **Save**. The Dashboard card **Driver papers** counts drivers with problems.
 
 ## Deliveries page: what is waiting and what is on the road 📦
 Keywords: deliveries page, to deliver, waiting for driver, ready to leave, on the road, delivery trips, trip list, filter trips, delivery status, التوصيلات
@@ -214,7 +214,7 @@ Keywords: export deliveries, delivery report, driver report, trips excel, trips 
 
 - **Deliveries → PDF / Excel**: the trips currently shown (use the filters first, e.g. a month or a driver). The PDF's **Items on this trip** column shows **every item** on each trip as a picture with its quantity under it (e.g. ×20). Items without a photo show as a grey box with their code. Trips without items (Other trip) stay blank. The driver's **⚙ Actions → PDF** looks the same. Excel has a **Deliveries** sheet and a **Drivers** sheet (papers, trips, km, status).
 - **Driver page → ⚙ Actions → PDF / Excel**: that driver's trips and papers.
-- PDFs open in a new tab and are saved to **Downloads**. Excel files go to **Downloads** (Ctrl+J); Excel may ask you to click **Enable Editing**.
+- PDFs open in the **PDF viewer** first; click **Download PDF** there to save it (or **Open in new tab**). Excel files go to **Downloads** (Ctrl+J); Excel may ask you to click **Enable Editing**.
 
 ## Live Tracking: where every item is and where it went 🛰️
 Keywords: live tracking, track item, where is my item, item history, from to, movement trail, who delivered, which driver, track, تتبع, وين البضاعة
@@ -251,7 +251,7 @@ The left sidebar has five groups:
 1. **Overview**: **Dashboard** (`#/dashboard`), **Live Tracking** (`#/tracking`).
 2. **Contacts & Products**: **Customers** (`#/customers`), **Vendors** (`#/suppliers`, previously called Suppliers), **Products** (`#/products`), **Bills of Materials** (`#/bom`).
 3. **Master Data**: **Raw Materials** (`#/materials`), **Parts** (`#/parts`), **Processing Companies** (`#/processors`).
-4. **Operations**: **Sales Orders** (`#/sales`), **Production** (`#/production`), **Purchasing** (`#/purchase`), **Inventory & Stock Movements** (`#/movement`), **Packing & Dispatch** (`#/dispatch`), **Drivers & Deliveries** (`#/drivers`).
+4. **Operations**: **Sales Orders** (`#/sales`), **Production** (`#/production`), **Purchasing** (`#/purchase`), **Inventory** / **Stock Movements** (`#/movement`), **Packing & Dispatch** (`#/dispatch`), **Drivers & Deliveries** (`#/drivers`).
 5. **System**: **Reports** (`#/reports`), **Tools** (`#/tools`), **Settings & Data** (`#/settings`).
 
 The Tools pages (Steel Weight Calculator `#/steel`, Market Sections `#/market`, Product Calculator `#/prodcalc`, Product Nesting `#/nesting`) highlight **Tools** in the sidebar. On a narrow screen or phone, the sidebar is hidden. Open it with the menu button at the top left of the top bar. Press **Escape** or tap outside it to close it.
@@ -445,7 +445,7 @@ To keep AMBS stock tracked at a customer's site, for example materials left on a
 4. Click **Save**.
 
 The site now appears in custody dropdowns as "Customer name / Site name". You can then:
-- **Transfer Stock** to it on **Inventory & Stock Movements**.
+- **Transfer Stock** to it on **Inventory** / **Stock Movements**.
 - Tick **Keep delivered stock tracked at customer site** on a dispatch job.
 
 You can't untick custody on a site that still has a balance or open operations: "This location is used by stock or an open operation." Move or reconcile the stock first.
@@ -456,7 +456,7 @@ Keywords: processing company, processor, send to galvanizing, galvanize, paintin
 **Once per company**: **Overview → Processing Companies → New** — Name, Code, Phone, Email, Address, Google Maps link → **Save**. AMBS creates its **Processing site** automatically; it holds AMBS stock.
 
 **Send the parts:**
-1. **Operations → Inventory & Stock Movements → Transfer Stock**.
+1. **Operations → Inventory → Transfer Stock**.
 2. **Item / SKU**: the part. **From location**: your store (e.g. Main Store · DIP). **To location**: *Company / Processing site*.
 3. **Quantity to transfer**, and the delivery note in **Reference / notes** (e.g. *DN-2001 for galvanizing*) → save.
 
@@ -505,7 +505,7 @@ Rules and messages:
 - "Activate the material before posting opening stock." appears if **Active** is unticked.
 - For count units such as PCS, the quantity must be whole: "Opening stock must be a whole number."
 
-After saving, the field is read-only. Later corrections use **Inventory & Stock Movements** → **Stock Check** or **Stock Adjustment** (`#/movement`). For opening stock of parts, products or variants, use **Stock Adjustment** or **Stock Check**.
+After saving, the field is read-only. Later corrections use **Inventory** / **Stock Movements** → **Stock Check** or **Stock Adjustment** (`#/movement`). For opening stock of parts, products or variants, use **Stock Adjustment** or **Stock Check**.
 
 ## Raw Materials list columns and stock status
 Keywords: on hand, safety stock, low stock, watch, on order, available after, material status, min stock, نقص المخزون
@@ -834,13 +834,13 @@ Errors:
 - "This purchase already has a receipt with that reference."
 - "Received component quantity must be a whole number."
 
-## Inventory & Stock Movements page
+## Inventory and Stock Movements pages
 Keywords: inventory, stock, balance, stock movements, ledger, where is stock, مخزون, رصيد, حركة المخزون
 
-**Inventory & Stock Movements** (`#/movement`) is the stock control centre:
+They are two pages (Dec 2026):
 
-- The top table lists every **Item / SKU** with its **Custody location** and **Physical balance**. Only non-zero balances are shown, and the table is searchable.
-- **Movement history** lists every stock event with Date, Event, Items / SKUs, Location (A → B for transfers), Change, Related company / site and Reference. Click a row to open the movement.
+- **Inventory** (`#/inventory`) lists every item with its **Code**, picture, **Type**, **Custody location** and **Physical balance** (only non-zero balances, sorted by code, searchable). Click a row for the item's details.
+- **Stock Movements** (`#/movement`) → **Movement history** lists every stock event with Date, Event, Items / SKUs, Location (A → B for transfers), Change, Related company / site and Reference. Click a row to open the movement.
 
 Buttons at the top right:
 - **Transfer Stock**: move stock between custody locations.
@@ -852,7 +852,7 @@ Each form shows a live note such as "Available X at [location] · after: Y". The
 ## Transfer stock between locations
 Keywords: transfer, move stock, relocate, send to site, نقل مخزون, تحويل
 
-1. On **Inventory & Stock Movements** (`#/movement`), click **Transfer Stock**.
+1. On **Inventory** / **Stock Movements** (`#/movement`), click **Transfer Stock**.
 2. Pick the **Item / SKU**. Parts with variants must use the variant SKU.
 3. Choose the **From location** and **To location**. Both must be custody locations and must differ.
 4. Optionally choose **Related company (optional)** and **Related company site (optional)**. A site owned by one company is linked automatically.
@@ -879,7 +879,7 @@ Keywords: adjustment, write off, damage, scrap, add stock, remove stock, correct
 
 Use an adjustment for damage, losses, found stock, or to load opening stock of parts or products.
 
-1. On **Inventory & Stock Movements** (`#/movement`), click **Stock Adjustment**.
+1. On **Inventory** / **Stock Movements** (`#/movement`), click **Stock Adjustment**.
 2. Pick the **Item / SKU** and **Custody location**.
 3. Enter **Adjustment (+ or −)**: a positive number adds stock, a negative number removes it.
 4. Enter **Reason for adjustment** (required).
@@ -897,7 +897,7 @@ The adjustment is recorded with the operator name from the Company profile and c
 ## Physical stock check (stock count)
 Keywords: stock count, stock take, physical count, cycle count, reconcile, inventory count, جرد
 
-1. On **Inventory & Stock Movements** (`#/movement`), click **Stock Check**.
+1. On **Inventory** / **Stock Movements** (`#/movement`), click **Stock Check**.
 2. Pick the **Item / SKU** and **Custody location**. The note shows the current system balance.
 3. Enter the counted quantity in **Physical count** (0 or more).
 4. Enter **Reason / count reference**, for example "Monthly count Nov".
@@ -914,7 +914,7 @@ Keywords: ledger, history, audit, movement log, undo movement, delete movement, 
 
 Every stock change is an **event** in the ledger: Opening stock, Supplier receipt, Production completion, Transfer Stock, Record Stock Adjustment, Physical Stock Check, Customer delivery and Verified legacy opening.
 
-- View the ledger on **Inventory & Stock Movements** → **Movement history** (`#/movement`) or **Reports** → **Movement ledger** (`#/reports`).
+- View the ledger on **Inventory** / **Stock Movements** → **Movement history** (`#/movement`) or **Reports** → **Movement ledger** (`#/reports`).
 - Opening a movement shows when and by whom it was recorded (the **Operator name** from the Company profile), the reference, related company, site and document, and each line's change and current balance. It has links such as **Open purchase**, **Open order** or **Open dispatch**; **PDF** is under **⚙ Actions**.
 - Events **cannot be edited or deleted**. Correct mistakes with a new **Stock Adjustment** or **Stock Check**. Operations with posted stock (completed orders, purchases with receipts, jobs with deliveries) can't be deleted either.
 
@@ -953,7 +953,7 @@ Keywords: deliver sales order, ship order, send to customer, partial delivery, g
 3. For each line, enter the quantity delivered now (up to the outstanding quantity). Leave 0 for lines not shipped yet.
 4. Click **Confirm Delivery**.
 
-The stock is deducted from that location immediately and a **Sales delivery** movement appears in **Inventory & Stock Movements**. The order becomes **Partially delivered** or **Delivered**.
+The stock is deducted from that location immediately and a **Sales delivery** movement appears in **Inventory** / **Stock Movements**. The order becomes **Partially delivered** or **Delivered**.
 
 Errors:
 - "Insufficient stock for … at …": receive or transfer stock to that location first.
@@ -1067,7 +1067,7 @@ Keywords: product stock, finished goods, produce product, assemble product, make
 Production orders manufacture **parts** only, and production plans never post stock. There is no "assemble product" transaction. You have two options:
 
 1. **Usual way: dispatch from parts.** Keep the parts in stock (purchased, received or manufactured) and use **Pack from parts** on the dispatch job. The parts are deducted on delivery, and no product stock is needed.
-2. **Hold finished products as stock.** Record them with **Inventory & Stock Movements** → **Stock Adjustment** (a positive quantity with a reason) or **Stock Check** (`#/movement`). Then use **Finished stock** fulfilment on dispatch.
+2. **Hold finished products as stock.** Record them with **Inventory** / **Stock Movements** → **Stock Adjustment** (a positive quantity with a reason) or **Stock Check** (`#/movement`). Then use **Finished stock** fulfilment on dispatch.
 
 Note that option 2 doesn't consume the parts automatically. If you assemble kits physically, also record negative adjustments for the parts used, so the part balances stay correct.
 
@@ -1272,7 +1272,7 @@ Full message: "Insufficient stock for [item] at [location]. Available [qty] [uni
 The app never allows a balance below zero at any location. It appears on transfers, negative adjustments, production order completion (raw materials) and delivery confirmation (parts or products).
 
 How to fix it:
-1. Check the balance per location on **Inventory & Stock Movements** (`#/movement`). The stock may be at a **different location**. Use **Transfer Stock**.
+1. Check the balance per location on **Inventory** / **Stock Movements** (`#/movement`). The stock may be at a **different location**. Use **Transfer Stock**.
 2. Make sure you picked the right **SKU**. For parts with variants, stock is per variant (size or color).
 3. Receive pending purchases (**Purchasing** → open the purchase → **Receive**) or complete production orders.
 4. If the physical stock really exists, record a **Stock Check** with the counted quantity.
@@ -1396,3 +1396,18 @@ Keywords: notification, bell, reminder, alert, voice, sound, unsaved draft, cont
 - Browsers only allow sound after you click somewhere on the page once. A reminder that arrived before that is spoken on your first click.
 - No sound? Check the computer volume, and that the browser tab is not muted (right-click the tab → Unmute site).
 - **Remind me now** in the bell list plays the reminder straight away (useful to test the sound).
+
+
+## Odoo-style look, search and PDF viewer (Dec 2026)
+Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewer, view pdf, download pdf, whatsapp, driver route sheet, copy text, quick add address, add contact, stock adjustment part, بحث, واتساب
+
+- **Home** (`#/home`): after signing in you land on the **apps screen** — a search box at the top and every menu (Dashboard, Customers, Vendors, Drivers, Inventory …) as a tile. Just start typing (no need to click the box) to filter the apps; **Enter** opens the first one, arrow keys move between them. The **AM** logo (top left of the menu) and the **⊞ apps** button in the top bar bring you back to Home.
+- **Top search bar**: searches **menus only** (Customers, Vendors, Dashboard …), not records. Press **/** or **Ctrl+K** to jump to it.
+- **Type anywhere to search**: on any list page, when you are not typing in a box, just start typing — the letters go into the page's search box.
+- **Search like Odoo**: type in a list's search box → a menu shows **Search All for: …**, **Search Name for: …**, **Search Phone for: …** (one line per column). **Enter** picks the first line (or use ↑ ↓). The choice becomes a **filter chip** (e.g. `Name  aroma ×`). Add more chips to narrow down: two values of the same field = either one (OR), different fields = both (AND). **Backspace** in the empty box removes the last chip; **×** removes one chip. Every table in the website has a search box (driver trips, movements, panels on record pages …).
+- **PDFs**: every PDF is **A4 vertical** and opens in the **PDF viewer** first: look at it, then **Download PDF**, **Open in new tab**, or close it (Esc). Pictures in PDFs are smaller; the **packing list fits on at most 2 pages** (pictures shrink when there are many lines).
+- **Driver route sheet** (open a trip → **Driver route sheet**): a black-and-white page with only **From** (name, address, Google Maps link) → **To** (name, address, map link), the route type (AM → Customer, Customer → AM, AM → Vendor, Vendor → AM) and the **distance**. In the viewer: **Copy text** (paste it in WhatsApp), **WhatsApp** (opens WhatsApp to the driver's number with the text), **Share PDF** (phones: send the PDF file to WhatsApp).
+- **Driver PDF** (driver page → ⚙ Actions → PDF): each trip has its own **From** and **To** columns, km, **Price (AED)** and status; the **Packing No.** is a link that opens that trip on the website.
+- **Customers / Vendors**: on the company page, next to **Contact people** and **Delivery addresses** (vendors: **Factory addresses**) there is **+ Add contact** / **+ Add delivery address** (**+ Add factory address**) and an **Edit** button on each line — no need to edit the whole record.
+- **Parts**: every part card, list row and part page has a **Stock adjustment** button; it opens the stock adjustment with that part and the location holding most of it already filled in.
+- **Trip price**: each trip has **Price (AED)** (trip form, Assign driver form, or typed in the driver's trips table).
