@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1306';
+const AMBS_VERSION='2026.12.02-1309';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6150,52 +6150,23 @@ const Dsp={
     return state.jobs.filter(j=>(!f.status||j.status===f.status)&&(!q||searchKey([j.no,j.name,get(state,'customers',j.customerId)?.name,
       j.destinationSnapshot?.name,labelOf(state,j.productId),locName(state,j.location)].join(' ')).includes(q))).sort(dateSort);
   },
+  /* one simple row per job: when, job, customer, item, how much is delivered, driver, status */
   results(){
-    const rows=this.filtered(), count=st=>rows.filter(j=>j.status===st).length;
-    return `<div class="trk-summary tl-sum">${[['Jobs',rows.length],['Open',count('Open'),'tl-c-next'],['Partly delivered',count('Partially delivered'),'tl-c-road'],
-        ['Delivered',count('Delivered'),'tl-c-done']].map(([k,v,c])=>`<span>${esc(k)} <b class="${c||''}">${esc(v)}</b></span>`).join('')}
-      <div class="tl-legend">${[['next','Open'],['road','Partly delivered'],['done','Delivered'],['cancel','Cancelled']].map(([k,t])=>`<span class="tl-${k}"><i></i>${t}</span>`).join('')}</div></div>`+
-      `<div class="tl-feed">${jobTimeline(rows)}</div>`;
+    const rows=this.filtered();
+    if(!rows.length)return `<p class="tl-empty">${state.jobs.length?'No dispatch jobs match.':'No dispatch jobs yet. Click New to pack a product for a customer.'}</p>`;
+    return table(['Date','Job','Customer','Item','Delivered','Driver','Status',''],rows.map(j=>{
+      const args=escapeArg(j.id), it=item(state,j.productId), customer=get(state,'customers',j.customerId);
+      const site=get(state,'locations',j.destination)||j.destinationSnapshot||{};
+      const trip=state.trips.find(t=>t.jobId===j.id&&t.status!=='Cancelled'), driver=trip&&get(state,'drivers',trip.driverId)?.name;
+      const open=['Open','Partially delivered'].includes(j.status), pct=j.qty?Math.round(j.delivered/j.qty*100):0;
+      return [esc(fmtDate(j.at)),cell(j.no,j.name)+openBtn(`dispatchView(${args})`),cell(customer?.name||'—',site.name&&site.name!==customer?.name?site.name:''),
+        `<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}${cell(it?.name||'—',it?.code||'')}</div>`,
+        `<div class="dsp-qty"><b>${esc(j.delivered)} / ${esc(j.qty)}</b> <span class="sub">${esc(it?.unit||'')}</span><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
+        driver?esc(driver):open?button('Assign driver',`assignDelivery('job',${args})`,'btn-sm btn-primary'):'—',
+        chip(j.status),button('Packing list',`packingListPDF('job',${args})`,'btn-sm','pdf')];
+    }),'No dispatch jobs.',rows.map(j=>[j.no,j.name,get(state,'customers',j.customerId)?.name,labelOf(state,j.productId)].join(' ')));
   }
 };
-const JOB_KIND={'Open':['next','box','Open'],'Partially delivered':['road','truck','Partly delivered'],'Delivered':['done','ok','Delivered'],'Cancelled':['cancel','x','Cancelled']};
-function jobTimeline(jobs){
-  if(!jobs.length)return `<p class="tl-empty">${state.jobs.length?'No dispatch jobs match.':'No dispatch jobs yet. Click New to pack a product for a customer.'}</p>`;
-  let day='',html='';
-  for(const j of jobs){
-    const d=String(j.at||'').slice(0,10);
-    if(d!==day){if(day)html+='</div>';day=d;html+=`<div class="tl-day"><div class="tl-date">${esc(d?feedDay(d):'No date')}</div>`;}
-    html+=jobEntry(j);
-  }
-  return html+'</div>';
-}
-function jobEntry(j){
-  const [kind,icon,title]=JOB_KIND[j.status]||['next','box',j.status];
-  const args=escapeArg(j.id), it=item(state,j.productId), customer=get(state,'customers',j.customerId);
-  const site=get(state,'locations',j.destination)||j.destinationSnapshot||{};
-  const trip=state.trips.find(t=>t.jobId===j.id&&t.status!=='Cancelled'), driver=trip&&get(state,'drivers',trip.driverId)?.name;
-  const open=['Open','Partially delivered'].includes(j.status), pct=j.qty?Math.round(j.delivered/j.qty*100):0;
-  const at=j.at&&/T/.test(j.at)?new Date(j.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
-  const acts=[open&&!trip?button('Assign driver',`assignDelivery('job',${args})`,'btn-sm btn-primary'):'',
-    button('Packing list',`packingListPDF('job',${args})`,'btn-sm','pdf'),small('Open',`dispatchView(${args})`)].filter(Boolean).join('');
-  return `<div class="tl-entry tl-${kind}">
-    <div class="tl-time">${esc(at)}</div>
-    <div class="tl-dot">${ic(icon)}</div>
-    <div class="tl-body"><div class="tl-head"><b>${esc(title)}</b>
-        <button type="button" class="tl-no" onclick="dispatchView(${args})">${esc(j.no)}</button>
-        ${j.name?`<span class="tl-ref">${esc(j.name)}</span>`:''}
-        <span class="tl-route"><span>${esc(locName(state,j.location))}</span><b>→</b><span>${esc([customer?.name,site.name].filter(Boolean).join(' · ')||'—')}</span>${mapBtn(mapsLink(site))}</span></div>
-      <div class="tl-lines"><div class="tl-line">
-        <button type="button" class="tl-item-name" onclick="trackItem(${escapeArg(j.productId)})" title="Track this item">${recordPicture(it||{})}
-          <span><b>${esc(it?.name||'—')}</b><small>${esc(it?.code||'')} · ${esc(j.finished?(get(state,'products',j.productId)?'Finished stock':'From stock'):'Packed from '+j.parts.length+' part'+(j.parts.length===1?'':'s'))}</small></span></button>
-        <span class="tl-qty tl-q-move">${esc(j.qty)} ${esc(it?.unit||'')}</span>
-        <span class="tl-bal">${esc(j.delivered)} delivered · ${esc(j.qty-j.delivered)} left</span></div></div>
-      <div class="tl-progress" title="${pct}% delivered"><i style="width:${pct}%"></i></div>
-      <div class="tl-meta">${trip?`<button type="button" class="tl-tag tl-tag-link" onclick="tripView(${escapeArg(trip.id)})">${ic('truck')}${esc(trip.no)}${driver?' · '+esc(driver):''} · ${esc(trip.status)}</button>`:
-          open?`<span class="tl-tag">${ic('alert')}No driver yet</span>`:''}
-        ${j.trackAtDestination?`<span class="tl-tag">${ic('pin')}Tracked at customer site</span>`:''}
-        <span class="tl-acts">${acts}</span></div></div></div>`;
-}
 function dispatchPage(){
   const f=Dsp.f, opt=(rows,sel,all)=>`<option value="">${esc(all)}</option>`+rows.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
   return head('Operations',TITLES.dispatch,button('New','dispatchEdit()','btn-primary'))+
