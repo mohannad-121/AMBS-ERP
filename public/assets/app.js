@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1352';
+const AMBS_VERSION='2026.12.02-1407';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8441,7 +8441,7 @@ function trackItem(id){
     <div class="co-hero-sub">${esc(it.code)} · ${esc(skuKind(id))} · on hand <b>${esc(qfmt(total,it.unit))}</b></div></div></div>`+
     panel('Report by dates',reportBar(fmt=>`itemReport(${escapeArg(id)},'${fmt}',this)`))+
     (points.length>1?panel('Total balance over time',`<div class="card-body">${sparkline(points)}<div class="viz-x"><span>${esc(fmtDate(rows[0].e.at.slice(0,10)))}</span><span style="margin-left:auto">Today</span></div></div>`):'')+
-    panel('Where it is now',hbars(here.sort((a,b)=>b.qty-a.qty).map(b=>({label:locName(state,b.location),value:b.qty,tip:locName(state,b.location)+': '+qfmt(b.qty,it.unit)})),
+    panel('Stock balance',hbars(here.sort((a,b)=>b.qty-a.qty).map(b=>({label:locName(state,b.location),value:b.qty,tip:locName(state,b.location)+': '+qfmt(b.qty,it.unit)})),
       {empty:'Not held at any location.',fmt:v=>qfmt(v,it.unit)}))+
     panel('Movements by period',itemActivity(rows,it.unit))+
     (pendingDeliveries(id).length?panel('Waiting to be delivered',pendingTable(pendingDeliveries(id),false)):'')+
@@ -8540,7 +8540,6 @@ const reportRef=r=>[r.e.note||eventLinks(state,r.e).document,r.trip?'Trip '+r.tr
 async function itemReport(id,fmt,btn){
   let range;try{range=reportRange(btn);}catch(e){return toast(e.message,'warn');}
   const it=item(state,id), u=it?.unit||'', d=itemReportData(id,range), n=x=>Number(x.toFixed(6));
-  const endLabel=range.to?'on '+fmtDate(range.to):'now';
   if(fmt==='xlsx')return XLSX.save('AMBS_'+(it.code||id)+'_'+(range.from||'start')+'_to_'+(range.to||todayISO()),[
     {name:'Summary',columns:['Item code','Item','Unit','From date','To date','Balance at start','Came in','Went out','Left at the end'],
       rows:[[it.code,it.name,u,range.from||'',range.to||todayISO(),n(d.start),n(d.inQty),n(d.outQty),n(d.left)]]},
@@ -8556,10 +8555,10 @@ async function itemReport(id,fmt,btn){
     body:[[qfmt(d.start,u),{content:d.inQty?'+'+qfmt(d.inQty,u):'—',styles:greenRed(d.inQty)},{content:d.outQty?'-'+qfmt(d.outQty,u):'—',styles:greenRed(-d.outQty)},
       {content:qfmt(d.left,u),styles:{fontStyle:'bold'}}]]});
   let y=room(doc.lastAutoTable.finalY+24);
-  doc.autoTable({...opts,title:'Where it is '+endLabel,startY:y+8,head:[['Location','Balance']],
+  doc.autoTable({...opts,title:'Stock balance'+(range.to?' on '+fmtDate(range.to):''),startY:y+8,head:[['Location','Balance']],
     body:d.where.length?d.where.map(([l,q])=>[locName(state,l),{content:qfmt(q,u),styles:{fontStyle:'bold'}}]):[['Not held at any location','—']]});
   y=room(doc.lastAutoTable.finalY+24);
-  doc.autoTable({...opts,title:'Movements · '+d.rows.length,startY:y+8,widths:[.11,.15,.17,.17,.09,.1,.21],head:[['Date','What happened','From','To','Quantity','Balance left','Reference']],
+  doc.autoTable({...opts,title:'Movements',startY:y+8,widths:[.11,.15,.17,.17,.09,.1,.21],head:[['Date','What happened','From','To','Quantity','Balance left','Reference']],
     body:d.rows.length?d.rows.map(x=>[stamp(x.r.e.at),x.label,x.from,x.to,{content:x.move?signed(x.qty,u):qfmt(x.qty,u),styles:greenRed(x.move)},qfmt(x.bal,u),reportRef(x.r)]):
       [['—','No movements in this period','','','','','']]});
   doc.save('AMBS_'+String(it.code||id).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');
@@ -8596,7 +8595,7 @@ async function companyReport(type,id,fmt,btn){
   doc.autoTable({...opts,title:'Held at their sites '+endLabel,startY:y+8,widths:[.14,.36,.3,.2],head:[['Photo','Item','Location','Balance']],
     body:holding.length?holding.map(h=>[photo(h.sku),pdfName(h.sku),locName(state,h.location),{content:qfmt(h.q,unit(h.sku)),styles:{fontStyle:'bold'}}]):[['','Nothing held at their sites','','—']]});
   y=room(doc.lastAutoTable.finalY+24);
-  doc.autoTable({...opts,title:'Movements · '+rows.length,startY:y+8,widths:[.09,.14,.15,.13,.12,.12,.09,.16],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
+  doc.autoTable({...opts,title:'Movements',startY:y+8,widths:[.09,.14,.15,.13,.12,.12,.09,.16],head:[['Date','Photo','Item','What happened','From','To','Quantity','Reference']],
     body:rows.length?rows.map(x=>[stamp(x.e.at),photo(x.l.sku),pdfName(x.l.sku),moveLabel(x.e,x.l),x.from,x.to,
       {content:qfmt(Math.abs(x.l.delta),unit(x.l.sku)),styles:{fontStyle:'bold'}},reportRef(x)]):[['—','','No movements in this period','','','','','']]});
   doc.save('AMBS_'+String(r.code||r.name).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');
