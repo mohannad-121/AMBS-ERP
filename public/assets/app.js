@@ -10,6 +10,7 @@ const IP = {
   dashboard:'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   box:'M21 8l-9-5-9 5v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8',
   bell:'M6 9a6 6 0 1112 0c0 6 2.5 8 2.5 8h-17S6 15 6 9zM10 20.5a2.2 2.2 0 004 0',
+  history:'M3.5 12a8.5 8.5 0 102.5-6M3 3v4h4M12 7.5V12l3 2',
   cube:'M12 2l9 5v10l-9 5-9-5V7l9-5zm0 2.3L5 8v8l7 3.9L19 16V8l-7-3.7z',
   bom:'M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 0h6v6h-6v-6z',
   plan:'M9 2h6a1 1 0 011 1v1h2a2 2 0 012 2v13a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2V3a1 1 0 011-1zm0 4h6V4H9v2z',
@@ -3261,7 +3262,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1241';
+const AMBS_VERSION='2026.12.02-1243';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3366,10 +3367,27 @@ function recordHistory(rec){
   if(ref.table==='customers')for(const o of state.sales.filter(o=>o.customerId===id))push(o.at,'Sales order '+o.no+' created');
   if(ref.table==='suppliers')for(const o of state.purchases.filter(o=>o.supplierId===id))push(o.at,'Purchase '+o.no+' created');
   out.sort((x,y)=>String(y.at).localeCompare(String(x.at)));
-  return `<aside class="o-chatter"><div class="o-chatter-head">History</div>${out.length?out.slice(0,40).map(m=>`<div class="o-msg">
+  return `${out.length?out.slice(0,40).map(m=>`<div class="o-msg">
     <span class="o-msg-avatar">${esc(initials(m.by||'System'))}</span><div><div class="o-msg-meta"><b>${esc(m.by||'System')}</b> · ${esc(stamp(m.at.length<=10?m.at+'T12:00:00':m.at))}</div>
-    <div class="o-msg-text">${esc(m.text)}</div></div></div>`).join(''):'<div class="o-msg-empty">Nothing recorded yet.</div>'}</aside>`;
+    <div class="o-msg-text">${esc(m.text)}</div></div></div>`).join(''):'<div class="o-msg-empty">Nothing recorded yet.</div>'}`;
 }
+/* History: a top-bar button (next to the bell) opens the open record's log in a small panel instead of a column on every page */
+var Hist={
+  toggle(open){
+    let box=$('#o-history');
+    if(open===undefined)open=!box;
+    if(!open){box?.remove();if(this.outside)document.removeEventListener('pointerdown',this.outside,true);return;}
+    Notify.toggle(false);
+    if(!box){
+      box=document.createElement('div');box.id='o-history';box.className='ntf-panel';
+      box.setAttribute('role','dialog');box.setAttribute('aria-label','History');document.body.append(box);
+      this.outside=e=>{if(!e.target.closest('#o-history,#o-hist-btn'))this.toggle(false);};
+      document.addEventListener('pointerdown',this.outside,true);
+    }
+    box.innerHTML=`<div class="ntf-head"><b>${ic('history')} History${App.recordTitle&&App.record?' · '+esc(App.recordTitle):''}</b><button type="button" class="ntf-x" onclick="Hist.toggle(false)" aria-label="Close">×</button></div>
+      <div class="ntf-body o-hist-body">${recordRef(App.record)?recordHistory(App.record):'<p class="ntf-none">Open a record (a customer, trip, order…) to see its history.</p>'}</div>`;
+  }
+};
 /* joins name / address / city without repeating the same text (a site is often named after its address) */
 const uniqText=(x,i,a)=>!!x&&a.indexOf(x)===i;
 const dateSort=(a,b)=>(b.at||'').localeCompare(a.at||'');
@@ -3541,11 +3559,11 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page}={}){
 }
 function infoModal(title,body,footer=''){
   if(typeof App!=='undefined'&&App.recordRendering){
-    const view=$('#view'), history=recordHistory(App.record);
+    const view=$('#view');
     App.recordTitle=title;
     view.innerHTML=`<div class="o-cp o-cp-record"><div class="o-bc">${crumbParent()}<button type="button" class="o-bc-link" onclick="App.back()">${esc(TITLES[App.route]||'Back')}</button>
       <span class="o-bc-sep">/</span><span class="o-bc-cur">${esc(title)}</span></div><div class="o-cp-actions">${footer}</div></div>
-      <div class="o-form-wrap"><div class="o-sheet erp-modal-body">${body}</div>${history}</div>`;
+      <div class="o-form-wrap"><div class="o-sheet erp-modal-body">${body}</div></div>`;
     const sheet=$('.o-sheet',view), header=$(':scope > .o-form-header',sheet);
     if(header)view.querySelector('.o-form-wrap').before(header);
     makeNotebook(sheet);
@@ -8894,6 +8912,7 @@ const App={
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
         ${isOwner()?'':`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${ic('bell')}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
+        <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${ic('history')}</button>
         <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${ic('refresh')}</button>
         ${CLOUD.demo?'':'<button class="o-nav-btn" onclick="CLOUD.signOut()">Sign out</button>'}
         <div class="clock" id="clock"></div>
@@ -8909,6 +8928,7 @@ const App={
   },
   leaveForm(){this.editing=false;this.render();window.scrollTo(0,0);},
   render(){
+    Hist.toggle(false);
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
@@ -9374,6 +9394,17 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
 }
 /* Odoo-style lists: click anywhere on a row to open it. The row's own "View" button is hidden. */
 const ROW_OPEN=/^(?:closeModal\(\);)?(?:recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView)\(/;
+/* any quantity shown on its own as "-2 PCS" / "+5" turns red / green */
+const SIGNED_QTY=/^([+\-−])\s?\d[\d,]*(\.\d+)?(\s?[A-Za-z%²³]{1,8})?$/;
+function signColor(root){
+  const els=root.matches?.('td,span,b,strong,small,em,div')?[root]:[];
+  els.push(...(root.querySelectorAll?.('td,span,b,strong,small,em,div')||[]));
+  for(const el of els){
+    if(el.childElementCount||el.closest('input,textarea,select,.o-gsearch,.ntf-panel'))continue;
+    const m=el.textContent.trim().match(SIGNED_QTY);
+    if(m)el.classList.add(m[1]==='+'?'q-pos':'q-neg');
+  }
+}
 function enhanceRows(root){
   root.querySelectorAll?.('tbody tr:not([data-open])').forEach(tr=>{
     const b=[...tr.querySelectorAll('button[onclick]')].find(x=>ROW_OPEN.test(x.getAttribute('onclick'))&&/^(View|Track|Open)\b/.test(x.textContent.trim()));
@@ -9512,7 +9543,7 @@ function floatPlace(input){
 // re-measure when a hidden tab or a resized window shows fields
 document.addEventListener('focusin',e=>{if(e.target?.parentElement?.classList?.contains('fl-box'))floatPlace(e.target);});
 window.addEventListener('resize',()=>document.querySelectorAll('.fl-box>input').forEach(floatPlace));
-new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);}})
+new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);signColor(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);}})
   .observe(document.documentElement,{childList:true,subtree:true});
 // small screens: tapping outside the open sidebar closes it
 document.addEventListener('click',e=>{
