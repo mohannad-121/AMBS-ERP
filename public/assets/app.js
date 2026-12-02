@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1256';
+const AMBS_VERSION='2026.12.02-1302';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4425,27 +4425,28 @@ function waText(raw){
 }
 const WA_LOGO='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#25D366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/><path fill="#fff" d="M9 7.2c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.4 0 .6l-.5.7c-.1.2-.2.3 0 .6.4.7 1 1.4 1.6 1.9.7.6 1.4 1 2 1.2.2.1.4.1.6-.1l.8-1c.2-.2.4-.2.6-.1l1.8.9c.3.1.4.2.4.4 0 .5-.1 1.2-.6 1.7-.6.6-1.5.9-2.3.8-1.3-.2-2.8-.8-4.2-2.1-1.3-1.2-2.2-2.7-2.5-4-.2-.9 0-2.2.4-3z"/></svg>';
 function whatsappField(value){
-  return field('WhatsApp',`<div class="wa-in"><span class="wa-logo" title="WhatsApp">${WA_LOGO}</span>
-    <input class="inp" name="whatsapp" value="${esc(value||'')}" placeholder="https://wa.me/971501234567" autocomplete="off" aria-label="WhatsApp link">
-    <button type="button" class="btn btn-sm wa-gen" data-wa-gen title="Build the link from the phone number">Generate</button>
-    <a class="wa-test" data-wa-test target="_blank" rel="noopener" title="Open this chat in WhatsApp" hidden>Test</a></div>`);
+  // same look as the phone box (logo where +971 is), the small Generate button sits outside on the right
+  return field('WhatsApp',`<div class="wa-row"><div class="phone-in wa-in"><span class="phone-cc wa-logo" title="WhatsApp">${WA_LOGO}</span>
+    <input class="inp" name="whatsapp" value="${esc(value||'')}" autocomplete="off" spellcheck="false" aria-label="WhatsApp link"></div>
+    <button type="button" class="btn btn-sm wa-gen" data-wa-gen title="Build the WhatsApp link from the phone number">Generate</button></div>
+    <div class="wa-note" data-wa-note hidden>${ic('ok')}<span>Link ready</span><a data-wa-test target="_blank" rel="noopener">Open chat ↗</a></div>`);
 }
 /* Generate fills https://wa.me/<number> from the phone box; while the WhatsApp box was filled by us it follows the phone as you type */
 function wireWhatsapp(form){
   const phone=form.elements.phone, wa=form.elements.whatsapp;if(!phone||!wa)return;
-  const box=wa.closest('.wa-in'), test=box.querySelector('[data-wa-test]');
+  const fieldEl=wa.closest('.field'), note=fieldEl.querySelector('[data-wa-note]'), test=note.querySelector('[data-wa-test]');
   const fromPhone=()=>{const d=waDigits(phone.value);return d.length>=8?'https://wa.me/'+d:'';};
-  const showTest=()=>{const d=waDigits(wa.value);test.hidden=!(d.length>=8);if(!test.hidden)test.href='https://wa.me/'+d;};
-  box.querySelector('[data-wa-gen]').addEventListener('click',()=>{
+  const showNote=()=>{const d=waDigits(wa.value);note.hidden=!/^\d{8,15}$/.test(d);if(!note.hidden)test.href='https://wa.me/'+d;};
+  fieldEl.querySelector('[data-wa-gen]').addEventListener('click',()=>{
     const v=fromPhone();
     if(!v){toast('Enter the phone number first.','warn');phone.focus();return;}
-    wa.value=v;wa.dataset.auto='1';showTest();wa.dispatchEvent(new Event('input',{bubbles:true}));
+    wa.value=v;wa.dataset.auto='1';wa.dispatchEvent(new Event('input',{bubbles:true}));showNote();
   });
-  phone.addEventListener('input',()=>{if(wa.dataset.auto){wa.value=fromPhone();showTest();}});
-  wa.addEventListener('input',e=>{if(e.isTrusted)delete wa.dataset.auto;showTest();});
+  phone.addEventListener('input',()=>{if(wa.dataset.auto){wa.value=fromPhone();wa.dispatchEvent(new Event('input',{bubbles:true}));showNote();}});
+  wa.addEventListener('input',e=>{if(e.isTrusted)delete wa.dataset.auto;showNote();});
   // a plain number typed or pasted into the WhatsApp box becomes the link when you leave it
-  wa.addEventListener('blur',()=>{const d=waDigits(wa.value);if(wa.value.trim()&&/^\d{8,15}$/.test(d)){wa.value='https://wa.me/'+d;showTest();}});
-  showTest();
+  wa.addEventListener('blur',()=>{const d=waDigits(wa.value);if(wa.value.trim()&&/^\d{8,15}$/.test(d)){wa.value='https://wa.me/'+d;showNote();}});
+  showNote();
 }
 const waButton=url=>url?`<a class="wa-link" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${WA_LOGO}<span>${esc(url.replace('https://',''))}</span></a>`:'';
 function readPhone(form,name){return phoneText(valOf(form,name));}

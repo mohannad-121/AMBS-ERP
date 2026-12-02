@@ -2006,15 +2006,17 @@ body.pdfv-open{overflow:hidden}
 /* signed quantities */
 .q-neg{color:#b42318!important;font-weight:600}.q-pos{color:#067647!important;font-weight:600}
 
-/* WhatsApp field: logo | link | Generate */
-.wa-in{display:flex;align-items:stretch;border:1px solid var(--o-border,#dee2e6);border-radius:8px;background:#fff;overflow:hidden}
-.wa-in:focus-within{border-color:#25D366;box-shadow:0 0 0 3px rgba(37,211,102,.15)}
-.wa-in .wa-logo{display:flex;align-items:center;justify-content:center;padding:0 12px;background:#f3fbf6;border-right:1px solid var(--o-border,#dee2e6)}
-.wa-in .wa-logo svg{width:22px;height:22px}
-.wa-in .inp{flex:1;min-width:0;border:0!important;box-shadow:none!important;border-radius:0}
-.wa-in .wa-gen{margin:6px;border-radius:6px;background:#25D366;border-color:#25D366;color:#fff;font-weight:600}
-.wa-in .wa-gen:hover{background:#1ebe5a}
-.wa-in .wa-test{display:flex;align-items:center;padding:0 10px 0 2px;color:#128C7E;font-size:12.5px;font-weight:600;text-decoration:none}
-.wa-in .wa-test[hidden]{display:none}
+/* WhatsApp field: [logo | link] (looks like the phone box)  [Generate] outside on the right */
+.wa-row{display:flex;align-items:center;gap:8px}
+.wa-row .wa-in{flex:1;min-width:0;margin-top:0}
+.wa-in .wa-logo{background:#effaf3!important;padding:0 11px}
+.wa-in .wa-logo svg{width:20px;height:20px;display:block}
+.wa-in .inp{font-variant-numeric:tabular-nums}
+.wa-row .wa-gen{flex:none;height:32px;padding:0 12px;font-size:12.5px;font-weight:600;border-radius:6px;background:#fff;color:#128C7E;border:1px solid #25D366}
+.wa-row .wa-gen:hover{background:#25D366;color:#fff}
+.wa-note{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:12px;color:#067647}
+.wa-note[hidden]{display:none}
+.wa-note svg{width:13px;height:13px}
+.wa-note a{margin-left:4px;color:#128C7E;font-weight:600;text-decoration:none}.wa-note a:hover{text-decoration:underline}
 .wa-link{display:inline-flex;align-items:center;gap:6px;color:#128C7E;text-decoration:none;font-weight:500}
 .wa-link svg{width:16px;height:16px;flex:none}.wa-link:hover{text-decoration:underline}
