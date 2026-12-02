@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1236';
+const AMBS_VERSION='2026.12.02-1238';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4615,8 +4615,11 @@ function companyView(type,id){
     (type==='customers'?section('co-sales',panel('Sales orders',table(['Order','Order date','Requested','Delivered','Value (AED)','Status',''],sales.map(o=>[
       cell(o.no,o.reference),esc(fmtDate(o.date)),esc(o.due?fmtDate(o.due):'—'),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(o.status),
       openBtn(`salesView(${escapeArg(o.id)})`)]),'No sales orders yet.'))):'')+
-    (type==='customers'&&jobs.length?section('co-jobs',panel('Dispatch jobs',table(['Job','Product','Delivered','Status'],jobs.map(j=>[
-      cell(j.no,j.name)+openBtn(`dispatchView(${escapeArg(j.id)})`),esc(labelOf(state,j.productId)),esc(j.delivered+' / '+j.qty),chip(j.status)])))):'')+
+    (type==='customers'&&jobs.length?section('co-jobs',panel('Dispatch jobs',table(['Job','Items & quantities','Delivered','Status'],jobs.map(j=>[
+      cell(j.no,j.name)+openBtn(`dispatchView(${escapeArg(j.id)})`),
+      // the product on top, then (for packed jobs) every part packed into it
+      itemLinesCell([{sku:j.productId,qty:j.qty,lead:true},...(j.finished?[]:j.parts.map(p=>({sku:p.sku,qty:p.qty})))],`dispatchView(${escapeArg(j.id)})`),
+      `<span class="mv-date">${esc(j.delivered+' / '+j.qty)}<small>${esc(j.qty?Math.round(j.delivered/j.qty*100)+'% delivered':'')}</small></span>`,chip(j.status)])))):'')+
     (type==='customers'?section('co-trips',panel('Deliveries',table(['Trip','Date','Driver','Deliver to','Km','Status'],
       state.trips.filter(t=>t.customerId===id).sort((x,y)=>String(y.date).localeCompare(String(x.date))).map(t=>[
         cell(t.no,t.description)+openBtn(`tripView(${escapeArg(t.id)})`),esc(fmtDate(t.date)),esc(get(state,'drivers',t.driverId)?.name||'—'),
@@ -5686,14 +5689,16 @@ function eventView(id){
       linked.sale?small('Open sales order',`closeModal();salesView(${escapeArg(linked.sale.id)})`):'',
       button('Download PDF',`recordPDF('events',${escapeArg(id)})`,'btn-sm','pdf')));
 }
-/* one movement's items as a readable list: code, name and the signed quantity on each line; long lists fold after 4 */
-function eventLinesCell(e){
-  const lines=e.lines.map(l=>{const it=item(state,l.sku),unit=it?.unit||'';
-    const qty=`${l.delta>0?'+':''}${qfmt(l.delta,unit)}`, cls=l.delta<0?'out':l.delta>0?'in':'';
-    return `<li><span class="mv-item">${it?.code?`<span class="mv-code">${esc(it.code)}</span>`:''}${esc(it?.name||labelOf(state,l.sku))}</span><b class="mv-qty ${cls}">${esc(qty)}</b></li>`;});
+/* items as a readable list: code, name and quantity on each line; long lists fold after 4 into a "+ N more" link.
+   rows: [{sku, qty, signed?, lead?}] — signed shows +/− in green/red, lead makes the line stand out (e.g. the packed product) */
+function itemLinesCell(rows,moreAction=''){
+  const lines=rows.map(r=>{const it=item(state,r.sku),unit=it?.unit||'';
+    const qty=`${r.signed&&r.qty>0?'+':''}${qfmt(r.qty,unit)}`, cls=r.signed?(r.qty<0?'out':r.qty>0?'in':''):'';
+    return `<li${r.lead?' class="mv-lead"':''}><span class="mv-item">${it?.code?`<span class="mv-code">${esc(it.code)}</span>`:''}${esc(it?.name||labelOf(state,r.sku))}</span><b class="mv-qty ${cls}">${esc(qty)}</b></li>`;});
   const shown=lines.slice(0,4), more=lines.length-shown.length;
-  return `<ul class="mv-lines">${shown.join('')}</ul>`+(more>0?`<button type="button" class="mv-more" onclick="eventView(${escapeArg(e.id)})">+ ${more} more item${more===1?'':'s'}</button>`:'');
+  return `<ul class="mv-lines">${shown.join('')}</ul>`+(more>0?`<button type="button" class="mv-more"${moreAction?` onclick="${moreAction}"`:''}>+ ${more} more item${more===1?'':'s'}</button>`:'');
 }
+const eventLinesCell=e=>itemLinesCell(e.lines.map(l=>({sku:l.sku,qty:l.delta,signed:true})),`eventView(${escapeArg(e.id)})`);
 function eventsTable(events=state.events){
   return table(['Date','Event','Items & quantities','Location','Related company / site','Reference','Actions'],events.slice().sort(dateSort).map(e=>{
     const linked=eventLinks(state,e);
