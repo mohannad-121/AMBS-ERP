@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1234';
+const AMBS_VERSION='2026.12.02-1236';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5686,16 +5686,23 @@ function eventView(id){
       linked.sale?small('Open sales order',`closeModal();salesView(${escapeArg(linked.sale.id)})`):'',
       button('Download PDF',`recordPDF('events',${escapeArg(id)})`,'btn-sm','pdf')));
 }
+/* one movement's items as a readable list: code, name and the signed quantity on each line; long lists fold after 4 */
+function eventLinesCell(e){
+  const lines=e.lines.map(l=>{const it=item(state,l.sku),unit=it?.unit||'';
+    const qty=`${l.delta>0?'+':''}${qfmt(l.delta,unit)}`, cls=l.delta<0?'out':l.delta>0?'in':'';
+    return `<li><span class="mv-item">${it?.code?`<span class="mv-code">${esc(it.code)}</span>`:''}${esc(it?.name||labelOf(state,l.sku))}</span><b class="mv-qty ${cls}">${esc(qty)}</b></li>`;});
+  const shown=lines.slice(0,4), more=lines.length-shown.length;
+  return `<ul class="mv-lines">${shown.join('')}</ul>`+(more>0?`<button type="button" class="mv-more" onclick="eventView(${escapeArg(e.id)})">+ ${more} more item${more===1?'':'s'}</button>`:'');
+}
 function eventsTable(events=state.events){
-  return table(['Date','Event','Items / SKUs','Location','Change','Related company / site','Reference','Actions'],events.slice().sort(dateSort).map(e=>{
+  return table(['Date','Event','Items & quantities','Location','Related company / site','Reference','Actions'],events.slice().sort(dateSort).map(e=>{
     const linked=eventLinks(state,e);
     return [
-    esc(stamp(e.at)),esc(evType(e.type)),esc([...new Set(e.lines.map(l=>labelOf(state,l.sku)))].join(', ')),
+    `<span class="mv-date">${esc(fmtDate(e.at))}<small>${esc(stamp(e.at).slice(fmtDate(e.at).length).trim())}</small></span>`,esc(evType(e.type)),eventLinesCell(e),
     esc(e.lines.length===2&&e.type==='Transfer Stock'?e.lines.map(l=>locName(state,l.location)).join(' → '):
       [...new Set(e.lines.map(l=>locName(state,l.location)))].join(', ')),
-      esc(e.lines.map(l=>(l.delta>0?'+':'')+qfmt(l.delta,item(state,l.sku)?.unit)).join(', ')),
-      esc([linked.company,linked.site,linked.processor,linked.processingSite].filter(Boolean).join(' / ')),
-      esc(e.note),small('View',`eventView(${escapeArg(e.id)})`)
+      [linked.company,linked.site,linked.processor,linked.processingSite].filter(Boolean).map(esc).join('<br>'),
+      String(e.note||'').split(' · ').filter(Boolean).map(x=>`<span class="mv-ref">${esc(x)}</span>`).join(''),small('View',`eventView(${escapeArg(e.id)})`)
     ];
   }));
 }
@@ -8478,7 +8485,7 @@ function searchIndex(){
     pic:()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),
     go:isOwner()&&!OWNER_ROUTES.has(type)?()=>{App.go('items');trackItem(r.id);}:()=>{App.go(type);masterView(type,r.id);}})));
   if(!isOwner())for(const d of state.drivers)records.push({kind:'record',path:['Drivers',d.name],extra:d.phone||'',pic:()=>companyAvatar(d,''),go:()=>{App.go('drivers');driverView(d.id);}});
-  for(const t of state.trips)records.push({kind:'record',path:['Trips',t.no+(t.customerName?' · '+t.customerName:'')],extra:[t.project,t.location].join(' '),go:()=>{App.go('deliveries');tripView(t.id);}});
+  for(const t of state.trips)records.push({kind:'record',path:['Trips',t.no+(t.customerName?' · '+t.customerName:'')],pic:()=>ic('truck'),extra:[t.project,t.location].join(' '),go:()=>{App.go('deliveries');tripView(t.id);}});
   return {menus,records};
 }
 function searchMatch(entry,words){
