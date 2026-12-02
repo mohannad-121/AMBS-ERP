@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1249';
+const AMBS_VERSION='2026.12.02-1256';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4404,6 +4404,50 @@ function phoneField(title,name,value){
   return field(title,`<div class="phone-in"><span class="phone-cc">+971</span><input class="inp" name="${name}" type="tel" inputmode="tel"
     value="${esc(uaeLocal(value))}" placeholder="50 123 4567" autocomplete="off" aria-label="${esc(title)}"></div>`);
 }
+/* WhatsApp: a wa.me link built from a phone number. Understands "+971 50 334 9693", "0503349693", "00971…", "50 334 9693"
+   (UAE numbers get 971 in front) or a full international number / an existing wa.me link. */
+function waDigits(raw){
+  let x=String(raw||'').trim();
+  const m=x.match(/wa\.me\/(\+?[\d\s-]+)/i);if(m)x=m[1];
+  const plus=x.startsWith('+');let d=x.replace(/\D/g,'');
+  if(!d)return '';
+  if(d.startsWith('00'))return d.slice(2);
+  if(plus||d.startsWith('971'))return d;
+  if(/^05\d{8}$/.test(d)||/^0[2-9]\d{7}$/.test(d))return '971'+d.slice(1);   // local UAE format with the leading 0
+  if(/^5\d{8}$/.test(d)||/^[2-9]\d{7}$/.test(d))return '971'+d;               // UAE number typed after the +971 box
+  return d;
+}
+function waText(raw){
+  if(!String(raw||'').trim())return '';
+  const d=waDigits(raw);
+  need(/^\d{8,15}$/.test(d),'Enter a WhatsApp number or link, e.g. +971 50 123 4567 or https://wa.me/971501234567.');
+  return 'https://wa.me/'+d;
+}
+const WA_LOGO='<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#25D366" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"/><path fill="#fff" d="M9 7.2c.2-.4.4-.4.6-.4h.5c.2 0 .4 0 .6.5l.8 1.9c.1.2.1.4 0 .6l-.5.7c-.1.2-.2.3 0 .6.4.7 1 1.4 1.6 1.9.7.6 1.4 1 2 1.2.2.1.4.1.6-.1l.8-1c.2-.2.4-.2.6-.1l1.8.9c.3.1.4.2.4.4 0 .5-.1 1.2-.6 1.7-.6.6-1.5.9-2.3.8-1.3-.2-2.8-.8-4.2-2.1-1.3-1.2-2.2-2.7-2.5-4-.2-.9 0-2.2.4-3z"/></svg>';
+function whatsappField(value){
+  return field('WhatsApp',`<div class="wa-in"><span class="wa-logo" title="WhatsApp">${WA_LOGO}</span>
+    <input class="inp" name="whatsapp" value="${esc(value||'')}" placeholder="https://wa.me/971501234567" autocomplete="off" aria-label="WhatsApp link">
+    <button type="button" class="btn btn-sm wa-gen" data-wa-gen title="Build the link from the phone number">Generate</button>
+    <a class="wa-test" data-wa-test target="_blank" rel="noopener" title="Open this chat in WhatsApp" hidden>Test</a></div>`);
+}
+/* Generate fills https://wa.me/<number> from the phone box; while the WhatsApp box was filled by us it follows the phone as you type */
+function wireWhatsapp(form){
+  const phone=form.elements.phone, wa=form.elements.whatsapp;if(!phone||!wa)return;
+  const box=wa.closest('.wa-in'), test=box.querySelector('[data-wa-test]');
+  const fromPhone=()=>{const d=waDigits(phone.value);return d.length>=8?'https://wa.me/'+d:'';};
+  const showTest=()=>{const d=waDigits(wa.value);test.hidden=!(d.length>=8);if(!test.hidden)test.href='https://wa.me/'+d;};
+  box.querySelector('[data-wa-gen]').addEventListener('click',()=>{
+    const v=fromPhone();
+    if(!v){toast('Enter the phone number first.','warn');phone.focus();return;}
+    wa.value=v;wa.dataset.auto='1';showTest();wa.dispatchEvent(new Event('input',{bubbles:true}));
+  });
+  phone.addEventListener('input',()=>{if(wa.dataset.auto){wa.value=fromPhone();showTest();}});
+  wa.addEventListener('input',e=>{if(e.isTrusted)delete wa.dataset.auto;showTest();});
+  // a plain number typed or pasted into the WhatsApp box becomes the link when you leave it
+  wa.addEventListener('blur',()=>{const d=waDigits(wa.value);if(wa.value.trim()&&/^\d{8,15}$/.test(d)){wa.value='https://wa.me/'+d;showTest();}});
+  showTest();
+}
+const waButton=url=>url?`<a class="wa-link" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${WA_LOGO}<span>${esc(url.replace('https://',''))}</span></a>`:'';
 function readPhone(form,name){return phoneText(valOf(form,name));}
 function phoneText(raw){
   raw=String(raw||'').trim();
@@ -6938,7 +6982,8 @@ function validateState(s){
     typeof j.destinationSnapshot?.name==='string'&&(j.trackAtDestination==null||typeof j.trackAtDestination==='boolean')&&
     (!j.trackAtDestination||j.location!==j.destination)&&
     ['Open','Partially delivered','Delivered','Cancelled'].includes(j.status),'Invalid dispatch job.');
-  for(const d of s.drivers)need(typeof d.name==='string'&&d.name.trim()&&typeof d.hasPapers==='boolean'&&(!d.image||validImage(d.image)),'Invalid driver.');
+  for(const d of s.drivers)need(typeof d.name==='string'&&d.name.trim()&&typeof d.hasPapers==='boolean'&&(!d.image||validImage(d.image))&&
+    (!d.whatsapp||/^https:\/\/wa\.me\/\d{8,15}$/.test(d.whatsapp)),'Invalid driver.');
   for(const t of s.trips)need(typeof t.no==='string'&&get(s,'drivers',t.driverId)&&(!t.customerId||get(s,'customers',t.customerId))&&
     (!t.jobId||get(s,'jobs',t.jobId))&&(!t.salesId||get(s,'sales',t.salesId))&&Number.isFinite(t.km)&&t.km>=0&&
     ['Next','On the way','Delivered','Cancelled'].includes(t.status),'Invalid delivery trip.');
@@ -7238,7 +7283,7 @@ function driverEdit(id){
   const form=formModal((old?'Edit':'Add')+' driver',`<div class="form-grid driver-form">
     ${nameCodeRow(input('Driver name','name',d.name,{extra:'placeholder="e.g. Shabir Ahmad"'}),codeField('drivers',old))}
     ${phoneField('Phone number','phone',d.phone)}
-    ${input('Vehicle plate number','plateNo',d.plateNo,{extra:'placeholder="e.g. Dubai A 12345"'})}
+    ${whatsappField(d.whatsapp)}
     ${imageField(d.image,'Driver photo')}
     ${input('Notes','notes',d.notes,{full:true,extra:'placeholder="Optional"'})}
     <div class="field full"><h4 class="erp-sub-head">${ic('idcard')} Documents (photo or PDF)</h4>
@@ -7252,7 +7297,7 @@ function driverEdit(id){
       else if(checked(f,'rm_'+k))delete docs[k];
     }
     const data={...old,id:id||key(),code:valOf(f,'code'),name:valOf(f,'name'),phone:readPhone(f,'phone'),
-      plateNo:valOf(f,'plateNo'),docs,notes:valOf(f,'notes'),active:old?.active!==false};
+      whatsapp:waText(valOf(f,'whatsapp')),docs,notes:valOf(f,'notes'),active:old?.active!==false};
     delete data.licenseExpiry;delete data.vehicleExpiry;
     // papers are on file when all three documents are attached (an older "papers on file" tick still counts until then)
     data.hasPapers=driverDocsDone(data)||(!!old?.hasPapers&&!DRIVER_DOCS.some(([k])=>old?.docs?.[k]));
@@ -7267,6 +7312,7 @@ function driverEdit(id){
     const issues=papersIssues(data);
     return issues.length?'Saved — this driver cannot deliver yet: '+issues[0]+'.':'Driver saved.';
   },{text:old?'Save changes':'Save driver'});
+  wireWhatsapp(form);
   return form;
 }
 /* trip price (AED): typed straight into the driver's trips table */
@@ -7576,7 +7622,7 @@ function driverView(id){
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
     panel('Trips · '+trips.length+(month?' · '+monthName(month):''),filter+tripTable)+
-    panel('Driver details',`<div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['Vehicle plate number',esc(d.plateNo||'—')],...docs]
+    panel('Driver details',`<div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['WhatsApp',waButton(d.whatsapp)||'—'],...docs]
       .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`)+(d.notes?note(d.notes):''),
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
@@ -7660,6 +7706,7 @@ function driversPage(){
         html:`${companyAvatar(d,'co-avatar-md')}<div class="o-card-main"><div class="o-card-title">${esc(d.name)}</div>
           <div class="o-card-line">${esc(vehicleLabel(d)||d.kind||'')}</div>
           ${d.phone?`<div class="o-card-line">${ic('phone')}${esc(d.phone)}</div>`:''}
+          ${d.whatsapp?`<div class="o-card-line">${waButton(d.whatsapp)}</div>`:''}
           <div class="o-card-tags">${papersChip(d)}<span class="o-tag">${trips.length} trip${trips.length===1?'':'s'} · ${esc(nfmt(tripKm(trips),0))} km</span></div>
           <div class="o-card-line o-muted">${esc(where.text)}</div></div>`};
     }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',empty:'Add your drivers: name, phone, plate number and documents.',
