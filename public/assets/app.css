@@ -2061,3 +2061,8 @@ body.pdfv-open{overflow:hidden}
 
 .mv-tab-bad{border-color:#f5c2c0;color:#b42318}.mv-tab-bad.on{background:#b42318;border-color:#b42318;color:#fff}
 .sales-late small{font-weight:600}
+
+/* Deliveries page */
+.dlv-filters{display:flex;gap:8px;margin-left:auto}.dlv-filters .sel,.dlv-filters .inp{height:32px;max-width:200px}
+.dlv-km{margin-left:auto;align-self:center;color:#6c757d;font-size:12.5px}
+#dlv-queue{margin-bottom:16px}
