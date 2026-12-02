@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.01-2224';
+const AMBS_VERSION='2026.12.02-1229';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8672,7 +8672,10 @@ const OSearch={
       if(el.classList.contains('o-card')){title=el.querySelector('.o-card-title')?.textContent.trim()||'';sub=el.querySelector('.o-card-line')?.textContent.trim()||'';}
       else{const cells=[...el.children].map(td=>{const c=td.cloneNode(true);c.querySelectorAll('button,input,select,.o-open').forEach(x=>x.remove());return c.textContent.replace(/\s+/g,' ').trim();}).filter(Boolean);
         title=cells[0]||'';sub=cells.slice(1,3).join(' · ');}
-      if(title)out.push({title,sub,el});
+      // the record's own photo (or initials badge), shrunk to fit the suggestion row
+      const pic=el.querySelector('img.thumb,.co-avatar,.thumb-ph')?.cloneNode(true);
+      if(pic){pic.removeAttribute('style');pic.classList.remove('co-avatar-sm','co-avatar-md','thumb-kanban');}
+      if(title)out.push({title,sub,el,pic:pic?.outerHTML||''});
     }
     return out;
   },
@@ -8689,19 +8692,20 @@ const OSearch={
       const chips=document.createElement('span');chips.className='o-chips';input.before(chips);
       const drop=document.createElement('div');drop.className='o-sdrop';drop.hidden=true;drop.setAttribute('role','listbox');box.append(drop);
       const ls=listState(card);ls.facets=ls.facets||[];
-      let active=0, options=[];
+      let active=-1, options=[];
       const draw=()=>{
         const q=input.value.trim();
         if(!q){drop.hidden=true;return;}
         const fields=[['All',-1],...this.heads(card).slice(0,4)].map(([label,col])=>({kind:'field',label,col}));
         const recs=this.suggest(card,q).map(r=>({kind:'rec',...r}));
-        options=[...fields,...recs];
-        if(active>=options.length)active=0;
+        // matching records first (with their photo); Enter still defaults to "Search All"
+        options=[...recs,...fields];
+        if(active<0||active>=options.length)active=recs.length;
         const row=(o,i)=>o.kind==='field'?`<div class="o-sopt${i===active?' on':''}" data-i="${i}" role="option">Search <b>${esc(o.label)}</b> for: <i>${esc(q)}</i></div>`:
-          `<div class="o-sopt o-ssug${i===active?' on':''}" data-i="${i}" role="option">${ic('search')}<span>${markWords(o.title,this.tokens(q))}</span>${o.sub?`<small>${esc(o.sub)}</small>`:''}</div>`;
-        drop.innerHTML=fields.map((o,i)=>row(o,i)).join('')+
-          (recs.length?`<div class="o-shead">Suggestions · ${recs.length===8?'first 8':recs.length} match${recs.length===1?'':'es'}</div>`+recs.map((o,i)=>row(o,i+fields.length)).join(''):
-            '<div class="o-shead">No record matches</div>');
+          `<div class="o-sopt o-ssug${i===active?' on':''}" data-i="${i}" role="option"><span class="o-ssug-pic">${o.pic||ic('search')}</span><span>${markWords(o.title,this.tokens(q))}</span>${o.sub?`<small>${esc(o.sub)}</small>`:''}</div>`;
+        drop.innerHTML=(recs.length?`<div class="o-shead">Suggestions · ${recs.length===8?'first 8':recs.length} match${recs.length===1?'':'es'}</div>`+recs.map((o,i)=>row(o,i)).join(''):
+            '<div class="o-shead">No record matches</div>')+
+          '<div class="o-shead">Filter</div>'+fields.map((o,i)=>row(o,i+recs.length)).join('');
         drop.hidden=false;
       };
       const renderChips=()=>{
@@ -8712,15 +8716,15 @@ const OSearch={
       const choose=i=>{
         const q=input.value.trim();if(!q)return;const o=options[i]||{kind:'field',label:'All',col:-1};
         // a suggested record opens straight away
-        if(o.kind==='rec'){input.value='';ls.live='';drop.hidden=true;active=0;o.el.click();return;}
+        if(o.kind==='rec'){input.value='';ls.live='';drop.hidden=true;active=-1;o.el.click();return;}
         const {label,col}=o;
         const f=ls.facets.find(x=>x.col===col);
         if(f){if(!f.values.includes(q))f.values.push(q);}else ls.facets.push({col,label,values:[q]});
-        input.value='';ls.live='';drop.hidden=true;active=0;ls.page=0;apply();
+        input.value='';ls.live='';drop.hidden=true;active=-1;ls.page=0;apply();
       };
       input.dataset.ph=input.getAttribute('placeholder')||'Search…';
       let timer=0;
-      input.addEventListener('input',()=>{active=0;draw();clearTimeout(timer);
+      input.addEventListener('input',()=>{active=-1;draw();clearTimeout(timer);
         timer=setTimeout(()=>{ls.live=input.value.trim();ls.page=0;this.apply(card);},120);});
       input.addEventListener('keydown',e=>{
         if(e.key==='ArrowDown'&&!drop.hidden){e.preventDefault();active=(active+1)%options.length;draw();}
