@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1331';
+const AMBS_VERSION='2026.12.02-1335';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5217,18 +5217,42 @@ function recipeView(type,id){
     actionGroup(button('Edit BOM',`closeModal();recipeEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
       dangerSmall('Delete BOM',`deleteRecipe(${escapeArg(id)})`)));
 }
+/* Bills of Materials: what each part / product is made of — tabs for parts, products, missing and needs-review */
+const BOM_TABS=[['','All'],['parts','Parts'],['products','Products'],['missing','No BOM yet'],['review','Needs review']];
+const Bom={tab:'',set(t){this.tab=t;const box=$('#bom-list');if(box)box.outerHTML=bomList();}};
+const bomState=r=>{const recipe=get(state,'recipes',r.id);return recipe?(recipe.approved?'Approved':'Review required'):'Missing';};
+function bomList(){
+  const all=[...state.parts.filter(x=>x.active!==false).map(x=>['parts',x]),...state.products.filter(x=>x.active!==false).map(x=>['products',x])];
+  const pass=(t,[type,r])=>!t||(t==='missing'?bomState(r)==='Missing':t==='review'?bomState(r)==='Review required':type===t);
+  const count=t=>all.filter(x=>pass(t,x)).length;
+  const tabs=BOM_TABS.filter(([t])=>!t||count(t)||t===Bom.tab).map(([t,l])=>`<button type="button" class="mv-tab${t==='missing'||t==='review'?' mv-tab-bad':''}${Bom.tab===t?' on':''}" onclick="Bom.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const rows=all.filter(x=>pass(Bom.tab,x)).sort((a,b)=>String(a[1].code).localeCompare(String(b[1].code),undefined,{numeric:true}));
+  return `<section class="card erp-table" id="bom-list"><div class="card-head"><div class="card-title">Bills of materials</div></div>
+    <div class="mv-tabs">${tabs}</div>
+    ${table(['Item','Type','Made of','Sizes / colors','Status',''],rows.map(([type,r])=>{
+      const recipe=get(state,'recipes',r.id), isPart=type==='parts', t=escapeArg(type), id=escapeArg(r.id);
+      const variants=isPart?current(state,'variants').filter(v=>v.partId===r.id):(recipe?.lines||[]).map(l=>get(state,'variants',l.variantId)).filter(Boolean);
+      const opts=name=>r[name]||[...new Set(variants.map(v=>v[name]).filter(Boolean))].join(', ');
+      const sizes=[opts('size'),opts('color')].filter(Boolean).join(' · ');
+      const made=recipe?itemLinesCell(recipe.lines.map(l=>isPart?{sku:l.sku,text:[l.formula,item(state,l.sku)?.unit||l.unit].filter(Boolean).join(' ')+(+l.wastage?` +${l.wastage}%`:'')}:
+          {sku:l.variantId||l.partId,qty:l.count}),`recipeView(${t},${id})`):'<span class="sub">Not set up yet</span>';
+      return [`<div class="dsp-item">${recordPicture(r,'thumb-sm')}${cell(r.name,r.code)}</div>`+openBtn(`${recipe?'recipeView':'recipeEdit'}(${t},${id})`),
+        `<span class="inv-kind">${isPart?'Part · from raw materials':'Product · from parts'}</span>`,made,
+        sizes?esc(sizes):'<span class="sub">—</span>',chip(bomState(r)),
+        `<div class="inv-acts">${recipe?button('Edit',`recipeEdit(${t},${id})`,'btn-sm','edit'):button('Create BOM',`recipeEdit(${t},${id})`,'btn-sm btn-primary','plus')}</div>`];
+    }),Bom.tab?'Nothing here.':'No parts or products yet.',rows.map(([,r])=>[r.code,r.name].join(' ')))}</section>`;
+}
 function recipePage(){
-  const rows=[...state.parts.map(x=>['parts',x]),...state.products.map(x=>['products',x])];
-  return head('Master Data',TITLES.bom,button('New','createBOM()','btn-primary'))+
-    searchableTable(['Owner','Recipe type','Sizes','Colors','Lines','Status'],rows.map(([type,r])=>{
-      const recipe=get(state,'recipes',r.id), isPart=type==='parts';
-      const variants=isPart?current(state,'variants').filter(v=>v.partId===r.id):
-        (recipe?.lines||[]).map(l=>get(state,'variants',l.variantId)).filter(Boolean);
-      const options=name=>r[name]||[...new Set(variants.map(v=>v[name]).filter(Boolean))].join(', ')||'—';
-      return [cell(r.name,r.code)+openBtn(`${recipe?'recipeView':'recipeEdit'}(${escapeArg(type)},${escapeArg(r.id)})`),
-        esc(isPart?'Part → Raw Materials':'Product → Parts'),esc(options('size')),esc(options('color')),
-        String(recipe?.lines.length||0),chip(recipe?(recipe.approved?'Approved':'Review required'):'Missing')];
-    }));
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  const live=[...state.parts,...state.products].filter(x=>x.active!==false);
+  const missing=live.filter(r=>bomState(r)==='Missing').length, review=live.filter(r=>bomState(r)==='Review required').length;
+  const jump=t=>`Bom.set('${t}');document.getElementById('bom-list')?.scrollIntoView({behavior:'smooth'})`;
+  return head('Master Data',TITLES.bom)+
+    `<div class="mv-acts">${act('plus','New BOM','Say what a part or product is made of.','createBOM()')}
+      ${act('alert','No BOM yet',missing?missing+' item'+(missing===1?' has':'s have')+' no BOM — click to see them.':'Every part and product has a BOM.',jump('missing'))}
+      ${act('check','Needs review',review?review+' BOM'+(review===1?' needs':'s need')+' checking before use — click to see them.':'All BOMs are approved.',jump('review'))}</div>`+
+    bomList();
 }
 function bomVariantOptions(partId,selected=''){
   return choiceOptions(pair(current(state,'variants').filter(v=>v.partId===partId)),selected,'Select during planning / dispatch');
@@ -5811,7 +5835,7 @@ function eventView(id){
    rows: [{sku, qty, signed?, lead?}] — signed shows +/− in green/red, lead makes the line stand out (e.g. the packed product) */
 function itemLinesCell(rows,moreAction=''){
   const lines=rows.map(r=>{const it=item(state,r.sku),unit=it?.unit||'';
-    const qty=`${r.signed&&r.qty>0?'+':''}${qfmt(r.qty,unit)}`, cls=r.signed?(r.qty<0?'out':r.qty>0?'in':''):'';
+    const qty=r.text!=null?r.text:`${r.signed&&r.qty>0?'+':''}${qfmt(r.qty,unit)}`, cls=r.signed?(r.qty<0?'out':r.qty>0?'in':''):'';
     return `<li${r.lead?' class="mv-lead"':''}><span class="mv-item">${it?.code?`<span class="mv-code">${esc(it.code)}</span>`:''}${esc(it?.name||labelOf(state,r.sku))}</span><b class="mv-qty ${cls}">${esc(qty)}</b></li>`;});
   const shown=lines.slice(0,4), more=lines.length-shown.length;
   return `<ul class="mv-lines">${shown.join('')}</ul>`+(more>0?`<button type="button" class="mv-more"${moreAction?` onclick="${moreAction}"`:''}>+ ${more} more item${more===1?'':'s'}</button>`:'');
