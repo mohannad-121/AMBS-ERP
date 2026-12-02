@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1341';
+const AMBS_VERSION='2026.12.02-1342';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5243,19 +5243,20 @@ function bomList(){
   const count=t=>all.filter(x=>pass(t,x)).length;
   const tabs=BOM_TABS.filter(([t])=>!t||count(t)||t===Bom.tab).map(([t,l])=>`<button type="button" class="mv-tab${t==='missing'||t==='review'?' mv-tab-bad':''}${Bom.tab===t?' on':''}" onclick="Bom.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
   const rows=all.filter(x=>pass(Bom.tab,x)).sort((a,b)=>String(a[1].code).localeCompare(String(b[1].code),undefined,{numeric:true}));
-  return `<section class="card erp-table" id="bom-list"><div class="card-head"><div class="card-title">Bills of materials</div></div>
+  return `<section class="card erp-table bom-card" id="bom-list"><div class="card-head"><div class="card-title">Bills of materials</div></div>
     <div class="mv-tabs">${tabs}</div>
-    ${table(['Item','Type','Made of','Sizes / colors','Status',''],rows.map(([type,r])=>{
+    ${table(['Item','Made of','Status',''],rows.map(([type,r])=>{
       const recipe=get(state,'recipes',r.id), isPart=type==='parts', t=escapeArg(type), id=escapeArg(r.id);
       const variants=isPart?current(state,'variants').filter(v=>v.partId===r.id):(recipe?.lines||[]).map(l=>get(state,'variants',l.variantId)).filter(Boolean);
       const opts=name=>r[name]||[...new Set(variants.map(v=>v[name]).filter(Boolean))].join(', ');
       const sizes=[opts('size'),opts('color')].filter(Boolean).join(' · ');
       const made=recipe?itemLinesCell(recipe.lines.map(l=>isPart?{sku:l.sku,text:[l.formula,item(state,l.sku)?.unit||l.unit].filter(Boolean).join(' ')+(+l.wastage?` +${l.wastage}%`:'')}:
-          {sku:l.variantId||l.partId,qty:l.count}),`recipeView(${t},${id})`):'<span class="sub">Not set up yet</span>';
-      return [`<div class="dsp-item">${recordPicture(r,'thumb-sm')}${cell(r.name,r.code)}</div>`+openBtn(`${recipe?'recipeView':'recipeEdit'}(${t},${id})`),
-        `<span class="inv-kind">${isPart?'Part · from raw materials':'Product · from parts'}</span>`,made,
-        sizes?esc(sizes):'<span class="sub">—</span>',chip(bomState(r)),
-        `<div class="inv-acts">${recipe?button('Edit',`recipeEdit(${t},${id})`,'btn-sm','edit'):button('Create BOM',`recipeEdit(${t},${id})`,'btn-sm btn-primary','plus')}</div>`];
+          {sku:l.variantId||l.partId,qty:l.count}),`recipeView(${t},${id})`,3):'<span class="sub">Not set up yet</span>';
+      return [`<div class="bom-item">${recordPicture(r,'thumb-sm')}<div><b>${esc(r.name)}</b>
+          <small>${esc(r.code)} · <span class="bom-kind" title="${isPart?'Made from raw materials':'Made from parts'}">${isPart?'Part':'Product'}</span>${sizes?' · '+esc(sizes):''}</small></div></div>`+
+          openBtn(`${recipe?'recipeView':'recipeEdit'}(${t},${id})`),
+        made,chip(bomState(r)),
+        recipe?button('Edit',`recipeEdit(${t},${id})`,'btn-sm','edit'):button('Create',`recipeEdit(${t},${id})`,'btn-sm btn-primary','plus')];
     }),Bom.tab?'Nothing here.':'No parts or products yet.',rows.map(([,r])=>[r.code,r.name].join(' ')))}</section>`;
 }
 function recipePage(){
@@ -5849,11 +5850,11 @@ function eventView(id){
 }
 /* items as a readable list: code, name and quantity on each line; long lists fold after 4 into a "+ N more" link.
    rows: [{sku, qty, signed?, lead?}] — signed shows +/− in green/red, lead makes the line stand out (e.g. the packed product) */
-function itemLinesCell(rows,moreAction=''){
+function itemLinesCell(rows,moreAction='',max=4){
   const lines=rows.map(r=>{const it=item(state,r.sku),unit=it?.unit||'';
     const qty=r.text!=null?r.text:`${r.signed&&r.qty>0?'+':''}${qfmt(r.qty,unit)}`, cls=r.signed?(r.qty<0?'out':r.qty>0?'in':''):'';
     return `<li${r.lead?' class="mv-lead"':''}><span class="mv-item">${it?.code?`<span class="mv-code">${esc(it.code)}</span>`:''}${esc(it?.name||labelOf(state,r.sku))}</span><b class="mv-qty ${cls}">${esc(qty)}</b></li>`;});
-  const shown=lines.slice(0,4), more=lines.length-shown.length;
+  const shown=lines.slice(0,max), more=lines.length-shown.length;
   return `<ul class="mv-lines">${shown.join('')}</ul>`+(more>0?`<button type="button" class="mv-more"${moreAction?` onclick="${moreAction}"`:''}>+ ${more} more item${more===1?'':'s'}</button>`:'');
 }
 const eventLinesCell=e=>itemLinesCell(e.lines.map(l=>({sku:l.sku,qty:l.delta,signed:true})),`eventView(${escapeArg(e.id)})`);
