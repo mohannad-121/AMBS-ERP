@@ -2058,3 +2058,6 @@ body.pdfv-open{overflow:hidden}
 .inv-total small{font-size:12px;font-weight:500;color:#8a929a;margin-left:4px}
 .inv-total.low{color:#b42318}
 .inv-acts{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}
+
+.mv-tab-bad{border-color:#f5c2c0;color:#b42318}.mv-tab-bad.on{background:#b42318;border-color:#b42318;color:#fff}
+.sales-late small{font-weight:600}
