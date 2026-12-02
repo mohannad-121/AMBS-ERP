@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1315';
+const AMBS_VERSION='2026.12.02-1317';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5807,23 +5807,54 @@ function byItemCode(skuOf,then=()=>''){
   const opt={numeric:true,sensitivity:'base'}, code=k=>item(state,k)?.code||labelOf(state,k)||'';
   return (a,b)=>code(skuOf(a)).localeCompare(code(skuOf(b)),undefined,opt)||String(then(a)).localeCompare(String(then(b)),undefined,opt);
 }
-const stockButtons=()=>[button('Transfer Stock',"inventoryForm('transfer')",'btn-primary','swap'),
-    button('Stock Adjustment',"inventoryForm('adjust')",'','plus'),button('Stock Check',"inventoryForm('count')",'','check')];
 /* Inventory: how much of every item we have, and where */
 /* stock adjustment for one item, opened at the location holding most of it */
 function quickAdjust(sku){
   const at=stockRows(state).filter(b=>b.sku===sku).sort((a,b)=>b.qty-a.qty)[0]?.location||custody()[0]?.id||'';
   inventoryForm('adjust',{sku,location:at});
 }
+/* the three stock actions as explained cards (Inventory and Stock Movements pages) */
+function stockActionCards(){
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  return `<div class="mv-acts">${act('swap','Move stock','Send items from one location to another.',"inventoryForm('transfer')")}
+    ${act('plus','Correct a quantity','Add or remove stock when a number is wrong (damaged, lost, found).',"inventoryForm('adjust')")}
+    ${act('check','Count stock','Enter what you counted on the shelf — the difference is fixed for you.',"inventoryForm('count')")}</div>`;
+}
+/* Inventory: one row per item — its total and where it is — with type tabs, a location filter and quick Move / Correct buttons */
+const INV_TABS=[['','All items'],['Raw material','Raw materials'],['Part','Parts'],['Part variant','Part variants'],['Product','Products']];
+const Inv={kind:'',loc:'',set(k,v){this[k]=v;const box=$('#inv-stock');if(box)box.outerHTML=invStock();}};
+function invStock(){
+  const balances=stockRows(state).filter(b=>Math.abs(b.qty)>EPS), bySku=new Map();
+  for(const b of balances){if(!bySku.has(b.sku))bySku.set(b.sku,[]);bySku.get(b.sku).push(b);}
+  let items=[...bySku.keys()].sort(byItemCode(x=>x));
+  const count=k=>items.filter(id=>!k||skuKind(id)===k).length;
+  const tabs=INV_TABS.filter(([k])=>!k||count(k)).map(([k,l])=>`<button type="button" class="mv-tab${Inv.kind===k?' on':''}" onclick="Inv.set('kind','${k}')">${esc(l)} <b>${count(k)}</b></button>`).join('');
+  const locs=[...new Set(balances.map(b=>b.location))].map(id=>[id,locName(state,id)]).sort((a,b)=>a[1].localeCompare(b[1]));
+  if(Inv.loc&&!locs.some(([id])=>id===Inv.loc))Inv.loc='';
+  items=items.filter(id=>(!Inv.kind||skuKind(id)===Inv.kind)&&(!Inv.loc||bySku.get(id).some(b=>b.location===Inv.loc)));
+  const rows=items.map(id=>{
+    const it=item(state,id), unit=it?.unit||'', here=bySku.get(id).sort((a,b)=>b.qty-a.qty);
+    const shown=Inv.loc?here.filter(b=>b.location===Inv.loc):here, total=shown.reduce((n,b)=>n+b.qty,0), main=shown[0]?.location||'';
+    const where=here.slice(0,3).map(b=>`<span class="inv-loc${b.location===Inv.loc?' on':''}">${ic('pin')}${esc(locName(state,b.location))} <b>${esc(qfmt(b.qty))}</b></span>`).join('')+
+      (here.length>3?`<span class="sub">+${here.length-3} more</span>`:'');
+    return [`<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}${cell(it?.name||labelOf(state,id),it?.code||'')}</div>`+openBtn(`trackItem(${escapeArg(id)})`),
+      `<span class="inv-kind">${esc(skuKind(id))}</span>`,`<div class="inv-where">${where}</div>`,
+      `<span class="inv-total${total<=EPS?' low':''}">${esc(qfmt(total))}<small>${esc(unit)}</small></span>`,
+      `<div class="inv-acts">${button('Move',`inventoryForm('transfer',{sku:${escapeArg(id)},location:${escapeArg(main)}})`,'btn-sm','swap')}
+        ${button('Correct',`inventoryForm('adjust',{sku:${escapeArg(id)},location:${escapeArg(main)}})`,'btn-sm','plus')}</div>`];
+  });
+  return `<section class="card erp-table" id="inv-stock"><div class="card-head"><div class="card-title">Stock on hand</div>
+      <select class="sel inv-locsel" aria-label="Location" onchange="Inv.set('loc',this.value)"><option value="">All locations</option>
+        ${locs.map(([id,n])=>`<option value="${esc(id)}"${id===Inv.loc?' selected':''}>${esc(n)}</option>`).join('')}</select></div>
+    <div class="mv-tabs">${tabs}</div>
+    ${table(['Item','Type','Where it is',Inv.loc?'On hand here':'Total on hand',''],rows,
+      bySku.size?'Nothing matches these filters.':'No stock yet. Receive a purchase or use “Correct a quantity” to add opening stock.',
+      items.map(id=>labelOf(state,id)+' '+bySku.get(id).map(b=>locName(state,b.location)).join(' ')))}</section>`;
+}
 function inventoryPage(){
-  const rows=stockRows(state).sort(byItemCode(r=>r.sku,r=>locName(state,r.location)));
-  return head('Operations',TITLES.inventory,...stockButtons())+
-    // each balance row opens the item's details: where it is, every movement and the balance over time
-    searchableTable(['Code','Item / SKU','Type','Custody location','Physical balance',''],rows.map(r=>{const it=item(state,r.sku);return [
-        esc(it?.code||'—'),`<div class="record-media">${recordPicture(it||{})}<div>${esc(it?.name||labelOf(state,r.sku))}</div></div>`,esc(skuKind(r.sku)),
-        esc(locName(state,r.location)),`<strong class="num">${esc(qfmt(r.qty,it?.unit))}</strong>`,openBtn(`trackItem(${escapeArg(r.sku)})`)];}),
-      'Record a receipt, opening adjustment or stock count to begin.',rows.map(r=>labelOf(state,r.sku)+' '+locName(state,r.location)),
-      {placeholder:'Search items, codes or locations…',noun:'balances'})+legacySection('stockChecks','Legacy stock checks');
+  const old=legacy.stockChecks?.length?`<details class="mv-legacy"><summary>Old stock checks from the previous system (${legacy.stockChecks.length})</summary>${legacySection('stockChecks','Legacy stock checks')}</details>`:'';
+  return head('Operations',TITLES.inventory)+stockActionCards()+invStock()+old;
 }
 /* Stock Movements: every receipt, transfer, adjustment, count and delivery */
 /* Stock Movements: three plain actions on top, then one history list with simple filters (in / out / moved / made / corrections) */
@@ -5850,14 +5881,9 @@ function mvHistory(){
     }),Mv.kind?'No movements of this kind yet.':'No stock movements yet. Use the buttons above to move, correct or count stock.')}</section>`;
 }
 function movementsPage(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
-    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const old=legacy.movements?.length?`<details class="mv-legacy"><summary>Old records from the previous system (${legacy.movements.length})</summary>${legacySection('movements','Legacy movements')}</details>`:'';
   return head('Operations',TITLES.movement)+
-    `<div class="mv-acts">${act('swap','Move stock','Send items from one location to another.',"inventoryForm('transfer')")}
-      ${act('plus','Correct a quantity','Add or remove stock when a number is wrong (damaged, lost, found).',"inventoryForm('adjust')")}
-      ${act('check','Count stock','Enter what you counted on the shelf — the difference is fixed for you.',"inventoryForm('count')")}</div>`+
-    mvHistory()+old;
+    stockActionCards()+mvHistory()+old;
 }
 const PR={
   newFor(sku,count){App.go('purchase');purchaseEdit('',{sku,qty:count});}

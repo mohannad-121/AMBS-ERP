@@ -2046,3 +2046,15 @@ body.pdfv-open{overflow:hidden}
 .mv-k-move>svg{background:#e8f0fe;color:#1d4ed8}.mv-k-make>svg{background:#f3e8ff;color:#7e22ce}.mv-k-fix>svg{background:#fff4e5;color:#b45309}
 .mv-route{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}.mv-route b{color:#1d4ed8}
 .mv-legacy{margin-top:16px}.mv-legacy summary{cursor:pointer;color:#6c757d;font-size:13px;padding:6px 2px}
+
+/* Inventory page */
+.inv-locsel{margin-left:auto;max-width:260px}
+.inv-kind{display:inline-block;padding:2px 8px;border-radius:999px;background:#f1f3f5;color:#495057;font-size:12px;white-space:nowrap}
+.inv-where{display:flex;flex-wrap:wrap;gap:6px;max-width:420px}
+.inv-loc{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:1px solid #e5e7eb;border-radius:6px;font-size:12.5px;white-space:nowrap;background:#fff}
+.inv-loc svg{width:12px;height:12px;color:#8a929a}.inv-loc b{font-variant-numeric:tabular-nums}
+.inv-loc.on{border-color:var(--red);background:#fdecec}
+.inv-total{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inv-total small{font-size:12px;font-weight:500;color:#8a929a;margin-left:4px}
+.inv-total.low{color:#b42318}
+.inv-acts{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}
