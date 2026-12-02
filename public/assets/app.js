@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1323';
+const AMBS_VERSION='2026.12.02-1325';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7710,60 +7710,37 @@ const Drv={
         get(state,'drivers',t.driverId)?.name].join(' ')).includes(q)))
       .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||String(b.no).localeCompare(String(a.no)));
   },
-  set(name,value){this.f[name]=value;const box=$('#trip-results');if(box)box.innerHTML=this.results();},
-  results(){
-    const rows=this.filtered();
-    const count=st=>rows.filter(t=>t.status===st).length;
-    return `<div class="trk-summary tl-sum">${[['Trips',rows.length],['Ready to leave',count('Next'),'tl-c-next'],['On the road',count('On the way'),'tl-c-road'],
-        ['Delivered',count('Delivered'),'tl-c-done'],['Distance',nfmt(tripKm(rows),1)+' km']]
-      .map(([k,v,c])=>`<span>${esc(k)} <b class="${c||''}">${esc(v)}</b></span>`).join('')}
-      <div class="tl-legend">${[['next','Ready to leave'],['road','On the road'],['done','Delivered'],['cancel','Cancelled']].map(([k,t])=>`<span class="tl-${k}"><i></i>${t}</span>`).join('')}</div></div>`+
-      `<div class="tl-feed">${tripTimeline(rows)}</div>`;
-  }
+  set(name,value){this.f[name]=value;const box=$('#dlv-trips');if(box)box.outerHTML=dlvTrips();},
+  results(){return dlvTrips();}
 };
-/* Delivery trips as a timeline: grouped by trip date, one card per trip, coloured by status. */
-const TRIP_KIND={'Next':['next','truck','Ready to leave'],'On the way':['road','route','On the road'],'Delivered':['done','ok','Delivered'],'Cancelled':['cancel','x','Cancelled']};
-function tripTimeline(trips){
-  if(!trips.length)return '<p class="tl-empty">No trips match. Create a delivery trip to start tracking.</p>';
-  let day='',html='';
-  for(const t of trips){
-    const d=String(t.date||t.at||'').slice(0,10);
-    if(d!==day){if(day)html+='</div>';day=d;html+=`<div class="tl-day"><div class="tl-date">${esc(d?feedDay(d):'No date')}</div>`;}
-    html+=tripEntry(t);
-  }
-  return html+'</div>';
-}
-function tripEntry(t){
-  const [kind,icon,title]=TRIP_KIND[t.status]||['next','truck',t.status];
-  const d=get(state,'drivers',t.driverId), args=escapeArg(t.id);
-  const hhmm=x=>x&&/T/.test(x)?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
-  const time=t.status==='Delivered'?hhmm(t.deliveredTime):t.status==='On the way'?hhmm(t.departedAt):'';
-  let items=[];try{items=tripLines(t);}catch{}
-  const lines=items.slice(0,3).map(l=>{const it=item(state,l.sku);return `<div class="tl-line">
-      <span class="tl-item-name">${recordPicture(it||{})}<span><b>${esc(it?.name||'—')}</b><small>${esc(it?.code||'')}</small></span></span>
-      <span class="tl-qty tl-q-move">${esc(qfmt(l.qty,it?.unit))}</span><span class="tl-bal"></span></div>`;}).join('')+
-    (items.length>3?`<div class="tl-more">+${items.length-3} more item${items.length-3>1?'s':''}</div>`:'')+
-    (!items.length&&t.description?`<div class="tl-desc">${esc(t.description)}</div>`:'');
-  const note=t.paperStatus==='Signed & returned'?['ok','Signed note returned']:t.paperStatus==='Missing'?['bad','Signed note missing']:['warn','Signed note pending'];
-  const acts=[t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm btn-primary'):'',
-    t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
-    t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?small('Mark note signed',`tripPapers(${args},'Signed & returned')`):'',
-    small('Open',`tripView(${args})`)].filter(Boolean).join('');
-  return `<div class="tl-entry tl-${kind}">
-    <div class="tl-time">${esc(time)}</div>
-    <div class="tl-dot">${ic(icon)}</div>
-    <div class="tl-body"><div class="tl-head"><b>${esc(title)}</b>
-        <button type="button" class="tl-no" onclick="tripView(${args})">${esc(t.no)}</button>
-        ${t.priority==='Urgent'?statusChip('bad','Urgent'):''}
-        <span class="tl-route"><span>${esc(t.from||'AMBS store')}</span><b>→</b><span>${esc(t.location||t.customerName||'—')}</span>${mapBtn(t.mapUrl)}</span>
-        ${t.km?`<span class="tl-km">${esc(nfmt(t.km,1))} km</span>`:''}</div>
-      <div class="tl-who">${t.customerName?`<span>${ic('users')}<b>${esc(t.customerName)}</b>${t.project?' · '+esc(t.project):''}</span>`:''}
-        ${d?`<button type="button" class="tl-who-btn" onclick="driverView(${escapeArg(d.id)})">${ic('driver')}<b>${esc(d.name)}</b>${t.vehicle?' · '+esc(t.vehicle):''}</button>${papersOk(d)?'':statusChip('bad','Papers')}`:''}</div>
-      ${lines?`<div class="tl-lines">${lines}</div>`:''}
-      <div class="tl-meta">${t.status==='Delivered'?statusChip(note[0],note[1]):''}
-        ${t.deliveredAt&&t.status==='Delivered'?`<span class="tl-tag">${ic('cal')}Delivered ${esc(fmtDate(t.deliveredAt))}</span>`:''}
-        ${t.system?`<span class="tl-tag">${esc(t.system)}</span>`:''}
-        <span class="tl-acts">${acts}</span></div></div></div>`;
+/* one plain row per trip: date, trip, customer, driver, items, where to, status and the next step */
+const DLV_TABS=[['','All'],['Next','Ready to leave'],['On the way','On the road'],['Delivered','Delivered'],['Cancelled','Cancelled']];
+function dlvTrips(){
+  const f=Drv.f, status=f.status; f.status='';
+  const base=Drv.filtered(); f.status=status;
+  const count=st=>st?base.filter(t=>t.status===st).length:base.length;
+  const tabs=DLV_TABS.filter(([k])=>!k||count(k)||k===status).map(([k,l])=>`<button type="button" class="mv-tab${status===k?' on':''}" onclick="Drv.set('status','${k}')">${esc(l)} <b>${count(k)}</b></button>`).join('');
+  const rows=base.filter(t=>!status||t.status===status);
+  const drivers=state.drivers.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  return `<section class="card erp-table" id="dlv-trips"><div class="card-head"><div class="card-title">Delivery trips</div>
+      <div class="dlv-filters"><select class="sel" aria-label="Driver" onchange="Drv.set('driver',this.value)"><option value="">All drivers</option>
+        ${drivers.map(d=>`<option value="${esc(d.id)}"${d.id===f.driver?' selected':''}>${esc(d.name)}</option>`).join('')}</select>
+      <input class="inp" type="month" aria-label="Month" value="${esc(f.month)}" onchange="Drv.set('month',this.value)"></div></div>
+    <div class="mv-tabs">${tabs}<span class="dlv-km">${esc(nfmt(tripKm(rows),1))} km</span></div>
+    ${table(['Date','Trip','Customer','Driver','Items','Deliver to','Status',''],rows.map(t=>{
+      const d=get(state,'drivers',t.driverId), args=escapeArg(t.id);
+      let items=[];try{items=tripLines(t);}catch{}
+      const next=t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm btn-primary','truck'):
+        t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary','ok'):
+        t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?button('Note signed',`tripPapers(${args},'Signed & returned')`,'btn-sm','check'):'';
+      return [`<span class="mv-date">${esc(fmtDate(t.date))}</span>`,cell(t.no,t.project||'')+openBtn(`tripView(${args})`),
+        esc(t.customerName||'—'),
+        d?`<div class="dsp-item">${companyAvatar(d,'')}${cell(d.name,t.vehicle||'')}</div>`:'<span class="sub">—</span>',
+        items.length?itemLinesCell(items.map(l=>({sku:l.sku,qty:l.qty})),`tripView(${args})`):`<span class="sub">${esc(t.description||'—')}</span>`,
+        `<div class="addr-cell"><span>${esc(t.location||'—')}${t.km?`<small class="sub"> · ${esc(nfmt(t.km,1))} km</small>`:''}</span>${mapBtn(t.mapUrl)}</div>`,
+        tripChip(t)+(t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?`<div class="sub">${t.paperStatus==='Missing'?'Signed note missing':'Signed note pending'}</div>`:''),
+        `<div class="inv-acts">${next}</div>`];
+    }),'No trips match.',rows.map(t=>[t.no,t.customerName,t.project,t.location,get(state,'drivers',t.driverId)?.name].join(' ')))}</section>`;
 }
 function driversPage(){
   const drivers=state.drivers.slice().sort((a,b)=>a.name.localeCompare(b.name));
@@ -7896,30 +7873,22 @@ function postSalesDelivery(s,r,location,ref){
 }
 function deliveriesPage(){
   Live.start();
-  const queue=deliveryQueue(), month=state.trips.filter(t=>monthKey(t.date)===thisMonth()&&t.status!=='Cancelled');
-  const moving=state.trips.filter(t=>t.status==='On the way'), ready=state.trips.filter(t=>t.status==='Next');
-  const drivers=state.drivers.slice().sort((a,b)=>a.name.localeCompare(b.name));
-  const f=Drv.f, opt=(rows,sel,all)=>`<option value="">${esc(all)}</option>`+rows.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
-  return head('Operations',TITLES.deliveries,button('PDF',"exportDeliveries('pdf')",'','pdf'),button('Excel',"exportDeliveries('xlsx')",'','xls'),
-      button('Other trip','tripEdit()'))+
-    '<div class="trk-scope">'+kpiRow([['alert','To deliver',queue.length,queue.length?'Waiting for a driver':'Nothing waiting',queue.length?'k-red':'k-ok'],
-      ['truck','Ready to leave',ready.length,'Driver assigned','k-ink'],
-      ['route','On the road',moving.length,moving.length?moving.map(t=>get(state,'drivers',t.driverId)?.name).filter(Boolean).slice(0,2).join(', '):'Nothing moving','k-yellow'],
-      ['pulse','This month',month.length+' trips',nfmt(tripKm(month),1)+' km driven','k-ok']])+
-    panel('To deliver · confirmed orders waiting for a driver',table(['Order','Customer','Deliver to','Items','Requested',''],queue.map(({kind,doc})=>{
-      const i=deliveryInfo(kind,doc);
-      return [cell(doc.no,kind==='job'?'Dispatch job':'Sales order')+openBtn(kind==='job'?`dispatchView(${escapeArg(doc.id)})`:`salesView(${escapeArg(doc.id)})`),
-        esc(i.customerName||'—'),`<div class="addr-cell"><span>${esc(i.location||'—')}</span>${mapBtn(i.mapUrl)}</div>`,esc(i.description||'—'),
-        esc(doc.due?fmtDate(doc.due):'—'),button('Assign driver',`assignDelivery('${kind}',${escapeArg(doc.id)})`,'btn-sm btn-primary')];
-    }),'Nothing to deliver. Confirmed sales orders and dispatch jobs appear here automatically.'))+
-    `<section class="card erp-table"><div class="card-head"><div class="card-title">Delivery trips</div></div>
-      <div class="toolbar trip-filters"><div class="search">${ic('search')}<input class="inp" aria-label="Search trips" placeholder="Search packing no., customer, driver…"
-        value="${esc(f.q)}" oninput="Drv.set('q',this.value)"></div>
-        <select class="sel" aria-label="Driver" onchange="Drv.set('driver',this.value)">${opt(drivers.map(d=>[d.id,d.name]),f.driver,'All drivers')}</select>
-        <select class="sel" aria-label="Status" onchange="Drv.set('status',this.value)">${opt(same(TRIP_STATUS),f.status,'All statuses')}</select>
-        <select class="sel" aria-label="Priority" onchange="Drv.set('priority',this.value)">${opt(same(['Normal','Urgent']),f.priority,'Any priority')}</select>
-        <input class="inp" type="month" aria-label="Month" value="${esc(f.month)}" onchange="Drv.set('month',this.value)"></div>
-      <div id="trip-results" class="card-body-flush">${Drv.results()}</div></section></div>`;
+  const queue=deliveryQueue(), moving=state.trips.filter(t=>t.status==='On the way').length;
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  return head('Operations',TITLES.deliveries,button('PDF',"exportDeliveries('pdf')",'btn-sm','pdf'),button('Excel',"exportDeliveries('xlsx')",'btn-sm','xls'))+
+    `<div class="mv-acts">${act('truck','Assign a driver',queue.length?queue.length+' order'+(queue.length===1?' is':'s are')+' waiting for a driver — click to see them.':'Nothing is waiting for a driver.',
+        "document.getElementById('dlv-queue')?.scrollIntoView({behavior:'smooth'})")}
+      ${act('plus','Other trip','Send a driver on a trip that is not for an order (pickup, errand…).','tripEdit()')}
+      ${act('route','Live tracking',moving?moving+' driver'+(moving===1?' is':'s are')+' on the road now.':'See where every driver is.',"App.go('tracking')")}</div>`+
+    (queue.length?`<section class="card erp-table" id="dlv-queue"><div class="card-head"><div class="card-title">Waiting for a driver</div></div>`+
+      table(['Order','Customer','Deliver to','Items','Deliver by',''],queue.map(({kind,doc})=>{
+        const i=deliveryInfo(kind,doc), lines=kind==='job'?[{sku:doc.productId,qty:doc.qty-doc.delivered}]:doc.lines.map(l=>({sku:l.sku,qty:l.qty-l.delivered})).filter(l=>l.qty>EPS);
+        return [cell(doc.no,kind==='job'?'Dispatch job':'Sales order')+openBtn(kind==='job'?`dispatchView(${escapeArg(doc.id)})`:`salesView(${escapeArg(doc.id)})`),
+          esc(i.customerName||'—'),`<div class="addr-cell"><span>${esc(i.location||'—')}</span>${mapBtn(i.mapUrl)}</div>`,itemLinesCell(lines),
+          esc(doc.due?fmtDate(doc.due):'—'),button('Assign driver',`assignDelivery('${kind}',${escapeArg(doc.id)})`,'btn-sm btn-primary','truck')];
+      }))+'</section>':'')+
+    dlvTrips();
 }
 
 
