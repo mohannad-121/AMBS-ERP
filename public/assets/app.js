@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1342';
+const AMBS_VERSION='2026.12.02-1345';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5927,24 +5927,27 @@ function inventoryPage(){
 /* Stock Movements: every receipt, transfer, adjustment, count and delivery */
 /* Stock Movements: three plain actions on top, then one history list with simple filters (in / out / moved / made / corrections) */
 const MV_TABS=[['','All'],['in','Stock in'],['out','Stock out'],['move','Moved'],['make','Production'],['fix','Corrections']];
+/* one line of text that ends in "…" when it does not fit; the full text shows on hover */
+const one=t=>t?`<span class="one" title="${esc(t)}">${esc(t)}</span>`:'';
 const mvKind=e=>(FEED_KIND[e.type]||['fix'])[0];
 const Mv={kind:'',set(k){this.kind=k;const box=$('#mv-history');if(box){box.outerHTML=mvHistory();}}};
 function mvHistory(){
   const all=state.events, rows=all.filter(e=>!Mv.kind||mvKind(e)===Mv.kind).slice().sort(dateSort);
   const tabs=MV_TABS.map(([k,l])=>{const n=k?all.filter(e=>mvKind(e)===k).length:all.length;
     return `<button type="button" class="mv-tab mv-k-${k||'all'}${Mv.kind===k?' on':''}" onclick="Mv.set('${k}')">${esc(l)} <b>${n}</b></button>`;}).join('');
-  return `<section class="card erp-table" id="mv-history"><div class="card-head"><div class="card-title">History</div></div>
+  return `<section class="card erp-table mv-card" id="mv-history"><div class="card-head"><div class="card-title">History</div></div>
     <div class="mv-tabs" role="tablist">${tabs}</div>
     ${table(['Date','What happened','Items & quantities','Where','Company','Reference',''],rows.map(e=>{
       const [kind,icon,title]=FEED_KIND[e.type]||['fix','pulse',evType(e.type)], linked=eventLinks(state,e);
       const locs=[...new Set(e.lines.map(l=>locName(state,l.location)))];
       const where=kind==='move'&&e.lines.length===2?`<span class="mv-route">${esc(locName(state,(e.lines.find(l=>l.delta<0)||e.lines[0]).location))}<b>→</b>${esc(locName(state,(e.lines.find(l=>l.delta>0)||e.lines[1]).location))}</span>`:
         esc(locs.join(', '));
-      return [`<span class="mv-date">${esc(fmtDate(e.at))}<small>${esc(stamp(e.at).slice(fmtDate(e.at).length).trim())}</small></span>`,
-        `<span class="mv-what mv-k-${kind}">${ic(icon)}<span>${esc(title)}${e.by?`<small>by ${esc(e.by)}</small>`:''}</span></span>`,
-        eventLinesCell(e),where,
-        [linked.company,linked.site].filter(Boolean).map(esc).join('<br>')||'<span class="sub">—</span>',
-        String(e.note||'').split(' · ').filter(Boolean).map(x=>`<span class="mv-ref">${esc(x)}</span>`).join('')||'<span class="sub">—</span>',
+      const time=stamp(e.at).slice(fmtDate(e.at).length).trim();
+      return [one(fmtDate(e.at)+(time?' · '+time:'')),
+        `<span class="mv-what mv-k-${kind}" title="${esc(title+(e.by?' · by '+e.by:''))}">${ic(icon)}<span class="one">${esc(title)}</span></span>`,
+        eventLinesCell(e),`<span class="one" title="${esc(kind==='move'?'':locs.join(', '))}">${where}</span>`,
+        one([linked.company,linked.site].filter(Boolean).join(' · '))||'<span class="sub">—</span>',
+        one(String(e.note||'').split(' · ').filter(Boolean).join(' · '))||'<span class="sub">—</span>',
         small('View',`eventView(${escapeArg(e.id)})`)];
     }),Mv.kind?'No movements of this kind yet.':'No stock movements yet. Use the buttons above to move, correct or count stock.')}</section>`;
 }
