@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1238';
+const AMBS_VERSION='2026.12.02-1241';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4610,7 +4610,7 @@ function companyView(type,id){
       `<strong>${esc(c.name)}</strong>`,esc(c.job||'—'),c.phone?link('tel:'+c.phone.replace(/[^\d+]/g,''),c.phone):'—',c.email?link('mailto:'+c.email,c.email):'—']),
       'No contact people yet. Click Edit → Contacts to add them.'))))+
     (simple&&!sites.length?'':section('co-locations',panel('Locations',table(['Name','Address','City','Holds AMBS stock','Status','Map'],sites.map(l=>[
-      esc(l.name),esc(l.address),esc(l.city),l.stock?statusChip('ok','Yes'):'No',chip(l.active===false?'Archived':'Active'),mapAction(l)]),
+      esc(l.name)+openBtn(`locationPopup(${escapeArg(l.id)})`),esc(l.address),esc(l.city),l.stock?statusChip('ok','Yes'):'No',chip(l.active===false?'Archived':'Active'),mapAction(l)]),
       'No locations yet. Click Edit → Locations to add sites.'))))+
     (type==='customers'?section('co-sales',panel('Sales orders',table(['Order','Order date','Requested','Delivered','Value (AED)','Status',''],sales.map(o=>[
       cell(o.no,o.reference),esc(fmtDate(o.date)),esc(o.due?fmtDate(o.due):'—'),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(o.status),
@@ -6782,6 +6782,8 @@ function locationView(id){
       owner?'':small(location.active===false?'Restore':'Archive',`custodyArchive(${escapeArg(id)})`),
       dangerSmall('Delete',`deleteLocation(${escapeArg(id)})`))+mapAction(location));
 }
+/* a location's details in a dialog over the current page (no page change) */
+function locationPopup(id){(window.locationView.orig||locationView)(id);}
 function settingsPage(){
   return head('System','Settings & Data',button('Add Custody Location','locationEdit()','btn-primary','plus'))+
     `<div class="settings-grid">
@@ -9371,7 +9373,7 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
   window[fn].orig=orig;
 }
 /* Odoo-style lists: click anywhere on a row to open it. The row's own "View" button is hidden. */
-const ROW_OPEN=/^(?:closeModal\(\);)?(?:recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|variantsView)\(/;
+const ROW_OPEN=/^(?:closeModal\(\);)?(?:recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView)\(/;
 function enhanceRows(root){
   root.querySelectorAll?.('tbody tr:not([data-open])').forEach(tr=>{
     const b=[...tr.querySelectorAll('button[onclick]')].find(x=>ROW_OPEN.test(x.getAttribute('onclick'))&&/^(View|Track|Open)\b/.test(x.textContent.trim()));
