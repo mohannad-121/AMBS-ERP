@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1318';
+const AMBS_VERSION='2026.12.02-1323';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6390,24 +6390,45 @@ function salesView(id){
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
       o.lines.every(l=>l.delivered===0)?dangerSmall('Delete',`deleteOperation('sales',${escapeArg(id)})`):''));
 }
+/* Sales orders: explained actions, status tabs, one plain row per order with items, delivery progress, value and the next step */
+const SAL_TABS=[['','All'],['Draft','Draft'],['Confirmed','To deliver'],['Partially delivered','Partly delivered'],['Delivered','Delivered'],['Cancelled','Cancelled']];
+const Sal={tab:'',set(t){this.tab=t;const box=$('#sal-list');if(box)box.outerHTML=salList();}};
+const salLate=o=>SALES_OPEN.includes(o.status)&&o.due&&o.due<todayISO();
+function salList(){
+  const all=state.sales.slice().sort(dateSort);
+  const count=t=>t==='late'?all.filter(salLate).length:t?all.filter(o=>o.status===t).length:all.length;
+  const tabs=[...SAL_TABS,['late','Late']].filter(([t])=>!t||count(t)||t===Sal.tab)
+    .map(([t,l])=>`<button type="button" class="mv-tab${t==='late'?' mv-tab-bad':''}${Sal.tab===t?' on':''}" onclick="Sal.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const rows=all.filter(o=>!Sal.tab||(Sal.tab==='late'?salLate(o):o.status===Sal.tab));
+  return `<section class="card erp-table" id="sal-list"><div class="card-head"><div class="card-title">Sales orders</div></div>
+    <div class="mv-tabs">${tabs}</div>
+    ${table(['Date','Order','Customer','Items','Delivered','Deliver by','Value (AED)','Status',''],rows.map(o=>{
+      const args=escapeArg(o.id), c=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
+      const total=salesTotal(o), pct=salesProgress(o), trip=activeTrip('salesId',o.id), open=['Confirmed','Partially delivered'].includes(o.status);
+      const next=o.status==='Draft'?button('Confirm',`salesStatus(${args},'Confirmed')`,'btn-sm'):
+        open&&!trip?button('Assign driver',`assignDelivery('sale',${args})`,'btn-sm btn-primary','truck'):
+        trip?button(trip.status,`tripView(${escapeArg(trip.id)})`,'btn-sm','truck'):'';
+      return [`<span class="mv-date">${esc(fmtDate(o.date))}</span>`,cell(o.no,o.reference||'')+openBtn(`salesView(${args})`),
+        `<div class="dsp-item">${c?companyAvatar(c,''):''}${cell(c?.name||'—',site?.name&&site.name!==c?.name?site.name:'')}</div>`,
+        itemLinesCell(o.lines.map(l=>({sku:l.sku,qty:l.qty})),`salesView(${args})`),
+        o.status==='Draft'||o.status==='Cancelled'&&!pct?'<span class="sub">—</span>':`<div class="dsp-qty"><b>${pct}%</b><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
+        o.due?(salLate(o)?`<span class="sales-late">${esc(fmtDate(o.due))}<small> late</small></span>`:esc(fmtDate(o.due))):'<span class="sub">—</span>',
+        total?`<b class="num">${esc(nfmt(total,2))}</b>`:'<span class="sub">—</span>',chip(o.status),`<div class="inv-acts">${next}</div>`];
+    }),Sal.tab?'No sales orders here.':'No sales orders yet. Click “New sales order” to record a customer order.',
+    rows.map(o=>[o.no,o.reference,get(state,'customers',o.customerId)?.name,...o.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
+}
 function salesPage(){
-  const orders=state.sales.slice().sort(dateSort);
-  const open=orders.filter(o=>SALES_OPEN.includes(o.status));
-  const due=open.filter(o=>o.due&&o.due<todayISO()).length;
-  const value=open.reduce((n,o)=>n+salesTotal(o),0);
-  return head('Operations',TITLES.sales,button('New','salesEdit()','btn-primary'))+
-    (due?note(due+' open order'+(due>1?'s are':' is')+' past the requested delivery date.','warn'):'')+
-    searchableTable(['Order','Customer / site','Order date','Requested','Lines','Delivered','Value (AED)','Status'],orders.map(o=>{
-      const late=SALES_OPEN.includes(o.status)&&o.due&&o.due<todayISO(), total=salesTotal(o), progress=salesProgress(o);
-      return [cell(o.no,o.reference),cell(get(state,'customers',o.customerId)?.name||'—',get(state,'locations',o.siteId)?.name||''),
-        esc(fmtDate(o.date)),late?`<span class="sales-late">${esc(fmtDate(o.due))}</span>`:esc(o.due?fmtDate(o.due):'—'),
-        esc(o.lines.length+(o.lines.length===1?' item':' items')),
-        `<div class="sales-progress" title="${progress}% delivered"><span style="width:${progress}%"></span></div><div class="sub">${progress}%</div>`,
-        esc(total?nfmt(total,2):'—'),chip(o.status)+openBtn(`salesView(${escapeArg(o.id)})`)];
-    }),'No sales orders yet. Click New Sales Order to record a customer order.',
-    orders.map(o=>[o.no,o.reference,get(state,'customers',o.customerId)?.name,o.status,...o.lines.map(l=>labelOf(state,l.sku))].join(' ')),
-    {placeholder:'Search by order, customer, item or status…',noun:'orders'})+
-    panel('Sales deliveries',eventsTable(state.events.filter(e=>e.type==='Sales delivery')));
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  const toDeliver=state.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)).length, late=state.sales.filter(salLate).length;
+  const deliveries=state.events.filter(e=>e.type==='Sales delivery');
+  return head('Operations',TITLES.sales)+
+    `<div class="mv-acts">${act('plus','New sales order','Record what a customer ordered and when they need it.','salesEdit()')}
+      ${act('truck','Deliver orders',toDeliver?toDeliver+' order'+(toDeliver===1?' is':'s are')+' waiting to be delivered'+(late?' — '+late+' late':'')+'.':'Nothing is waiting to be delivered.',
+        "Sal.set('Confirmed');document.getElementById('sal-list')?.scrollIntoView({behavior:'smooth'})")}
+      ${act('users','Customers','Open the customer list to add or edit a customer.',"App.go('customers')")}</div>`+
+    salList()+
+    (deliveries.length?`<details class="mv-legacy"><summary>Deliveries made for sales orders (${deliveries.length})</summary>${panel('Sales deliveries',eventsTable(deliveries))}</details>`:'');
 }
 
 /* Dashboard and offline reports */
