@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1302';
+const AMBS_VERSION='2026.12.02-1306';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6198,14 +6198,8 @@ function jobEntry(j){
 }
 function dispatchPage(){
   const f=Dsp.f, opt=(rows,sel,all)=>`<option value="">${esc(all)}</option>`+rows.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
-  const jobs=state.jobs, live=jobs.filter(j=>['Open','Partially delivered'].includes(j.status));
-  const noDriver=live.filter(j=>!state.trips.some(t=>t.jobId===j.id&&t.status!=='Cancelled')).length;
-  const month=jobs.filter(j=>j.status==='Delivered'&&monthKey(j.at)===thisMonth()).length;
   return head('Operations',TITLES.dispatch,button('New','dispatchEdit()','btn-primary'))+
-    '<div class="trk-scope">'+kpiRow([['box','Open jobs',live.length,live.length?live.reduce((n,j)=>n+j.qty-j.delivered,0)+' units still to deliver':'Nothing open','k-ink'],
-      ['alert','Without a driver',noDriver,noDriver?'Assign a driver to send them':'All have a driver',noDriver?'k-red':'k-ok','deliveries'],
-      ['truck','Partly delivered',jobs.filter(j=>j.status==='Partially delivered').length,'Rest still to go','k-yellow'],
-      ['ok','Delivered this month',month,'Jobs completed','k-ok']])+
+    '<div class="trk-scope">'+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Dispatch jobs</div></div>
       <div class="toolbar trip-filters"><div class="search">${ic('search')}<input class="inp" aria-label="Search dispatch jobs" placeholder="Search job no., reference, customer, item…"
         value="${esc(f.q)}" oninput="Dsp.set('q',this.value)"></div>
