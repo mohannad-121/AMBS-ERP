@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1345';
+const AMBS_VERSION='2026.12.02-1352';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4600,7 +4600,7 @@ function companySiteEdit(type,id,siteId=''){
       syncCompanySites(s,type,id,sites,{label:customer?'Delivery address':'Factory',delivery:customer});
     });
     return (old?'Address updated.':'Address added.');
-  },{text:old?'Save address':'Add address'});
+  },{text:old?'Save address':'Add address',page:false}); // a small popup over the company page
 }
 function companyContactEdit(type,id,index=-1){
   const r=get(state,type,id);if(!r)return;
@@ -4617,7 +4617,7 @@ function companyContactEdit(type,id,index=-1){
       row.positions=positions;row.position=positions[0]?.position||'';row.contactPhone=positions[0]?.phone||'';
     });
     return old?'Contact updated.':'Contact added.';
-  },{text:old?'Save contact':'Add contact'});
+  },{text:old?'Save contact':'Add contact',page:false}); // a small popup over the company page
 }
 
 function companyView(type,id){
