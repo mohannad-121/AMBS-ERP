@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1229';
+const AMBS_VERSION='2026.12.02-1230';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8650,7 +8650,7 @@ function driverSheetPDF(id){
   doc.save('AMBS_Driver_Route_'+String(t.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
 }
 
-/* ---------------- Odoo-style search: type, pick "Search <field> for: …" (Enter = first), the choice becomes a facet.
+/* ---------------- Odoo-style search: type, pick a suggested record or "Search <field> for: …" (Enter = top option), a field choice becomes a facet.
    Several values of one field = OR, different facets = AND. Backspace on an empty box removes the last facet. ---------------- */
 const OSearch={
   heads(card){
@@ -8698,9 +8698,9 @@ const OSearch={
         if(!q){drop.hidden=true;return;}
         const fields=[['All',-1],...this.heads(card).slice(0,4)].map(([label,col])=>({kind:'field',label,col}));
         const recs=this.suggest(card,q).map(r=>({kind:'rec',...r}));
-        // matching records first (with their photo); Enter still defaults to "Search All"
+        // matching records first (with their photo); Enter opens the top one, or runs "Search All" when nothing matches
         options=[...recs,...fields];
-        if(active<0||active>=options.length)active=recs.length;
+        if(active<0||active>=options.length)active=0;
         const row=(o,i)=>o.kind==='field'?`<div class="o-sopt${i===active?' on':''}" data-i="${i}" role="option">Search <b>${esc(o.label)}</b> for: <i>${esc(q)}</i></div>`:
           `<div class="o-sopt o-ssug${i===active?' on':''}" data-i="${i}" role="option"><span class="o-ssug-pic">${o.pic||ic('search')}</span><span>${markWords(o.title,this.tokens(q))}</span>${o.sub?`<small>${esc(o.sub)}</small>`:''}</div>`;
         drop.innerHTML=(recs.length?`<div class="o-shead">Suggestions · ${recs.length===8?'first 8':recs.length} match${recs.length===1?'':'es'}</div>`+recs.map((o,i)=>row(o,i)).join(''):
