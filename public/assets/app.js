@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1325';
+const AMBS_VERSION='2026.12.02-1331';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5581,21 +5581,48 @@ function orderTransition(id,status){
     o.status=status;
   },word);
 }
+/* Production: explained actions, status tabs, one plain row per order (part, progress, where, for whom) and the next step; plans below */
+const ordStatus=o=>o.status==='Released'&&o.received?'Partially received':o.status;
+const PRD_TABS=[['','All'],['Draft','Draft'],['Released','In production'],['Partially received','Partly received'],['Completed','Completed'],['Cancelled','Cancelled']];
+const Prd={tab:'',set(t){this.tab=t;const box=$('#prd-list');if(box)box.outerHTML=prdList();}};
+function prdList(){
+  const all=state.orders.slice().sort(dateSort), count=t=>t?all.filter(o=>ordStatus(o)===t).length:all.length;
+  const tabs=PRD_TABS.filter(([t])=>!t||count(t)||t===Prd.tab).map(([t,l])=>`<button type="button" class="mv-tab${Prd.tab===t?' on':''}" onclick="Prd.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const rows=all.filter(o=>!Prd.tab||ordStatus(o)===Prd.tab);
+  return `<section class="card erp-table" id="prd-list"><div class="card-head"><div class="card-title">Production orders</div></div>
+    <div class="mv-tabs">${tabs}</div>
+    ${table(['Date','Order','Part','Made / ordered','Made at','For customer','Processing vendor','Status',''],rows.map(o=>{
+      const args=escapeArg(o.id), it=item(state,o.sku), got=o.status==='Completed'&&o.received==null?o.qty:(o.received||0), pct=o.qty?Math.min(100,Math.round(got/o.qty*100)):0;
+      const next=o.status==='Draft'?button('Release',`orderTransition(${args},'Released')`,'btn-sm'):
+        o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,'btn-sm btn-primary','download'):'';
+      const customer=get(state,'customers',o.customerId), vendor=procOf(state,o.processorId);
+      return [`<span class="mv-date">${esc(fmtDate(o.at))}</span>`,cell(o.no,o.notes||'')+openBtn(`orderView(${args})`),
+        `<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}${cell(it?.name||labelOf(state,o.sku),it?.code||'')}</div>`,
+        `<div class="dsp-qty"><b>${esc(nfmt(got,0))} / ${esc(nfmt(o.qty,0))}</b> <span class="sub">${esc(it?.unit||'')}</span>${o.status==='Draft'||o.status==='Cancelled'?'':`<div class="dsp-bar"><i style="width:${pct}%"></i></div>`}</div>`,
+        esc(locName(state,o.location)),
+        customer?cell(customer.name,get(state,'locations',o.customerSiteId)?.name||''):'<span class="sub">—</span>',
+        vendor?cell(vendor.name,get(state,'locations',o.processorSiteId)?.name||''):'<span class="sub">—</span>',
+        chip(ordStatus(o)),`<div class="inv-acts">${next}</div>`];
+    }),Prd.tab?'No production orders here.':'No production orders yet. Click “New production order” to make parts.',
+    rows.map(o=>[o.no,o.notes,labelOf(state,o.sku),get(state,'customers',o.customerId)?.name,procOf(state,o.processorId)?.name].join(' ')))}</section>`;
+}
 function productionPage(){
-  return head('Operations','Production',button('New','orderEdit()','btn-primary'))+
-    panel('Production orders',table(['Order','Part / SKU','Qty','Fabrication location','Customer / site','Processor / site','Status'],state.orders.slice().sort(dateSort).map(o=>[
-      esc(o.no),esc(labelOf(state,o.sku)),esc(qfmt(o.qty,item(state,o.sku)?.unit)+(o.received&&o.status==='Released'?' · '+o.received+' received':'')),esc(locName(state,o.location)),
-      esc([get(state,'customers',o.customerId)?.name,get(state,'locations',o.customerSiteId)?.name].filter(Boolean).join(' / ')),
-      esc([procOf(state,o.processorId)?.name,get(state,'locations',o.processorSiteId)?.name].filter(Boolean).join(' / ')),
-      chip(o.status==='Released'&&o.received?'Partially received':o.status)+openBtn(`orderView(${escapeArg(o.id)})`)
-    ]),'No production orders yet. Click New to make parts.'))+
-    panel('Production plans',`<div class="card-body o-panel-link"><button type="button" class="link-btn" onclick="planEdit()">+ New production plan</button>
-      <span class="sub">Plan several products at once and reserve their raw materials.</span></div>`+
-      table(['Plan','Project','Location','Customer / site','Status'],state.plans.slice().sort(dateSort).map(p=>[
-      esc(p.no),esc(p.name),esc(locName(state,p.location)),
-      esc([get(state,'customers',p.customerId)?.name,get(state,'locations',p.customerSiteId)?.name].filter(Boolean).join(' / ')),
-      chip(p.status)+openBtn(`planView(${escapeArg(p.id)})`)
-    ]),'No production plans yet.'))+legacySection('plans','Legacy production plans');
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  const making=state.orders.filter(o=>o.status==='Released').length, plans=state.plans.slice().sort(dateSort);
+  return head('Operations','Production')+
+    `<div class="mv-acts">${act('wrench','New production order','Make one part from raw materials.','orderEdit()')}
+      ${act('plan','New production plan','Plan several products at once and reserve their raw materials.','planEdit()')}
+      ${act('download','Receive pieces',making?making+' order'+(making===1?' is':'s are')+' in production — click to see them.':'Nothing is in production right now.',
+        "Prd.set('Released');document.getElementById('prd-list')?.scrollIntoView({behavior:'smooth'})")}</div>`+
+    prdList()+
+    (plans.length?panel('Production plans',table(['Date','Plan','Products','Made at','For customer','Status'],plans.map(p=>{
+      const customer=get(state,'customers',p.customerId);
+      return [`<span class="mv-date">${esc(fmtDate(p.at))}</span>`,cell(p.no,p.name||'')+openBtn(`planView(${escapeArg(p.id)})`),
+        itemLinesCell((p.products||[]).map(l=>({sku:l.productId,qty:l.qty})),`planView(${escapeArg(p.id)})`),esc(locName(state,p.location)),
+        customer?cell(customer.name,get(state,'locations',p.customerSiteId)?.name||''):'<span class="sub">—</span>',chip(p.status)];
+    }))):'')+
+    (legacy.plans?.length?`<details class="mv-legacy"><summary>Old production plans from the previous system (${legacy.plans.length})</summary>${legacySection('plans','Legacy production plans')}</details>`:'');
 }
 
 /* Location-specific inventory and purchasing */
