@@ -1997,3 +1997,5 @@ body.pdfv-open{overflow:hidden}
 .mv-date{white-space:nowrap}.mv-date small{display:block;color:#8a929a;font-size:11.5px}
 .mv-ref{display:block;white-space:nowrap;font-variant-numeric:tabular-nums}
 .o-gs-item .o-ssug-pic>svg{width:18px;height:18px;color:var(--red)}
+.mv-lines li.mv-lead{border-bottom:1px solid #dee2e6}.mv-lead .mv-item{font-weight:600}
+.mv-lead+li,.mv-lead~li{padding-left:14px}
