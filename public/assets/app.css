@@ -2027,3 +2027,22 @@ body.pdfv-open{overflow:hidden}
 .dsp-qty{min-width:90px;white-space:nowrap}
 .dsp-bar{height:4px;margin-top:5px;background:#eef0f2;border-radius:2px;overflow:hidden}
 .dsp-bar i{display:block;height:100%;background:#16a34a}
+
+/* Stock Movements page: action cards, filter tabs, plain "what happened" badges */
+.mv-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:0 0 16px}
+.mv-act{display:flex;align-items:center;gap:14px;padding:14px 16px;text-align:left;background:#fff;border:1px solid var(--o-border,#dee2e6);border-radius:8px;cursor:pointer;font:inherit;color:inherit}
+.mv-act:hover{border-color:var(--red);box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.mv-act-ic{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#fdecec;color:var(--red)}
+.mv-act-ic svg{width:20px;height:20px}
+.mv-act b{display:block;font-size:14.5px}.mv-act small{display:block;color:#6c757d;font-size:12.5px;line-height:1.35;margin-top:2px}
+.mv-tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-bottom:1px solid var(--o-border-2,#eef0f2)}
+.mv-tab{border:1px solid #dee2e6;background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;cursor:pointer;color:#374151}
+.mv-tab b{font-weight:600;color:#8a929a;margin-left:2px}
+.mv-tab.on{background:#1f2937;border-color:#1f2937;color:#fff}.mv-tab.on b{color:#d1d5db}
+.mv-what{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;font-weight:600}
+.mv-what>svg{flex:none;width:26px;height:26px;padding:5px;border-radius:50%;box-sizing:border-box}
+.mv-what small{display:block;font-weight:400;color:#8a929a;font-size:11.5px}
+.mv-k-in>svg{background:#e7f6ec;color:#067647}.mv-k-out>svg{background:#fdecec;color:#b42318}
+.mv-k-move>svg{background:#e8f0fe;color:#1d4ed8}.mv-k-make>svg{background:#f3e8ff;color:#7e22ce}.mv-k-fix>svg{background:#fff4e5;color:#b45309}
+.mv-route{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}.mv-route b{color:#1d4ed8}
+.mv-legacy{margin-top:16px}.mv-legacy summary{cursor:pointer;color:#6c757d;font-size:13px;padding:6px 2px}
