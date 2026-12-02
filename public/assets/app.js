@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1317';
+const AMBS_VERSION='2026.12.02-1318';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6052,15 +6052,43 @@ function purchaseView(id){
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
 }
+/* Purchasing: explained actions, status tabs, one plain row per request with what was ordered, how much arrived and the next step */
+const purStatus=p=>p.status==='Ordered'&&p.lines.some(l=>l.received>0)?'Partially received':p.status;
+const PUR_TABS=[['','All'],['Draft','Draft'],['Ordered','Waiting for goods'],['Partially received','Partly received'],['Received','Received'],['Cancelled','Cancelled']];
+const Pur={tab:'',set(t){this.tab=t;const box=$('#pur-list');if(box)box.outerHTML=purList();}};
+function purList(){
+  const all=state.purchases.slice().sort(dateSort), count=t=>t?all.filter(p=>purStatus(p)===t).length:all.length;
+  const tabs=PUR_TABS.filter(([t])=>!t||count(t)||t===Pur.tab).map(([t,l])=>`<button type="button" class="mv-tab${Pur.tab===t?' on':''}" onclick="Pur.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const rows=all.filter(p=>!Pur.tab||purStatus(p)===Pur.tab);
+  return `<section class="card erp-table" id="pur-list"><div class="card-head"><div class="card-title">Purchase requests</div></div>
+    <div class="mv-tabs">${tabs}</div>
+    ${table(['Date','Request','Vendor','Items ordered','Received','Receive at','Status',''],rows.map(p=>{
+      const args=escapeArg(p.id), v=get(state,'suppliers',p.supplierId), site=get(state,'locations',p.supplierSiteId);
+      const ordered=p.lines.reduce((n,l)=>n+l.qty,0), got=p.lines.reduce((n,l)=>n+(l.received||0),0), pct=ordered?Math.min(100,Math.round(got/ordered*100)):0;
+      const next=p.status==='Draft'?button('Mark ordered',`purchaseStatus(${args},'Ordered')`,'btn-sm'):
+        p.status==='Ordered'?button('Receive',`receiptEdit(${args})`,'btn-sm btn-primary','download'):'';
+      return [`<span class="mv-date">${esc(fmtDate(p.at))}</span>`,cell(p.no,p.notes||'')+openBtn(`purchaseView(${args})`),
+        `<div class="dsp-item">${v?companyAvatar(v,''):''}${cell(v?.name||'—',site?.name||'')}</div>`,
+        itemLinesCell(p.lines.map(l=>({sku:l.sku,qty:l.qty})),`purchaseView(${args})`),
+        p.status==='Draft'||p.status==='Cancelled'&&!got?'<span class="sub">—</span>':
+          `<div class="dsp-qty"><b>${pct}%</b><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
+        esc(locName(state,p.location)),chip(purStatus(p)),`<div class="inv-acts">${next}</div>`];
+    }),Pur.tab?'No purchase requests here.':'No purchases yet. Click “New purchase request” to order from a vendor.',
+    rows.map(p=>[p.no,p.notes,get(state,'suppliers',p.supplierId)?.name,...p.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
+}
 function purchasingPage(){
-  return head('Operations','Purchasing',button('New','purchaseEdit()','btn-primary'))+
-    searchableTable(['Request','Vendor','Receiving location','Lines','Status'],state.purchases.slice().sort(dateSort).map(p=>[
-      esc(p.no),esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(locName(state,p.location)),esc(p.lines.length),
-      chip(p.status==='Ordered'&&p.lines.some(l=>l.received>0)?'Partially received':p.status)+openBtn(`purchaseView(${escapeArg(p.id)})`)
-    ]),'No purchases yet. Click New to request materials from a vendor.',
-    state.purchases.map(p=>[p.no,get(state,'suppliers',p.supplierId)?.name,p.status,...p.lines.map(l=>labelOf(state,l.sku))].join(' ')),
-    {placeholder:'Search purchases…',noun:'purchases'})+panel('Vendor receipts',eventsTable(state.events.filter(e=>e.type==='Supplier receipt')))+
-    legacySection('purchaseRequests','Legacy purchase requests')+legacySection('receipts','Legacy vendor receipts');
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  const waiting=state.purchases.filter(p=>p.status==='Ordered').length;
+  const oldRecs=(legacy.purchaseRequests?.length||0)+(legacy.receipts?.length||0);
+  const receipts=state.events.filter(e=>e.type==='Supplier receipt');
+  return head('Operations','Purchasing')+
+    `<div class="mv-acts">${act('plus','New purchase request','Choose a vendor and the items you want to order.','purchaseEdit()')}
+      ${act('download','Receive goods',waiting?waiting+' request'+(waiting===1?' is':'s are')+' waiting for goods — click to see them.':'Nothing is waiting for goods right now.',"Pur.set('Ordered');document.getElementById('pur-list')?.scrollIntoView({behavior:'smooth'})")}
+      ${act('warehouse','Vendors','Open the vendor list to add or edit a vendor.',"App.go('suppliers')")}</div>`+
+    purList()+
+    (receipts.length?`<details class="mv-legacy"><summary>Goods received from vendors (${receipts.length})</summary>${panel('Vendor receipts',eventsTable(receipts))}</details>`:'')+
+    (oldRecs?`<details class="mv-legacy"><summary>Old records from the previous system (${oldRecs})</summary>${legacySection('purchaseRequests','Legacy purchase requests')+legacySection('receipts','Legacy vendor receipts')}</details>`:'');
 }
 
 /* Packing and dispatch */
