@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1335';
+const AMBS_VERSION='2026.12.02-1341';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5028,36 +5028,52 @@ function filterTable(el){
   });
   card.querySelector('.pill-legend').textContent=query.length?`${matches} matches`:`${matches} ${card.dataset.noun||'records'}`;
 }
-function materialHealth(material,onHand){
-  if(onHand<=EPS)return {label:'Out of stock',kind:'bad',cell:'stock-low'};
-  return {label:'In stock',kind:'ok',cell:'stock-good'};
+/* Raw materials: explained actions, stock tabs + category filter, one plain row per material with where it is, what is on order and quick Order / Correct */
+const MAT_TABS=[['','All'],['in','In stock'],['out','Out of stock'],['order','On order'],['archived','Archived']];
+const Mat={tab:'',cat:'',set(k,v){this[k]=v;const box=$('#mat-list');if(box)box.outerHTML=matList();}};
+function matInfo(){
+  const balances=stockRows(state);
+  return state.materials.slice().sort((x,y)=>String(x.code).localeCompare(String(y.code),undefined,{numeric:true})).map(m=>{
+    const onHand=physical(state,m.id);
+    const onOrder=state.purchases.filter(p=>p.status==='Ordered').reduce((t,p)=>t+p.lines.filter(l=>l.sku===m.id).reduce((n,l)=>n+Math.max(0,l.qty-l.received),0),0);
+    return {m,onHand,onOrder,here:balances.filter(b=>b.sku===m.id&&Math.abs(b.qty)>EPS).sort((a,b)=>b.qty-a.qty),
+      vendors:state.suppliers.filter(v=>vendorSupplies(v).some(x=>x.sku===m.id))};
+  });
+}
+function matList(){
+  const all=matInfo();
+  const pass=(t,x)=>t==='archived'?x.m.active===false:x.m.active===false?false:!t||(t==='in'?x.onHand>EPS:t==='out'?x.onHand<=EPS:x.onOrder>EPS);
+  const count=t=>all.filter(x=>pass(t,x)&&(!Mat.cat||x.m.category===Mat.cat)).length;
+  const tabs=MAT_TABS.filter(([t])=>!t||count(t)||t===Mat.tab).map(([t,l])=>`<button type="button" class="mv-tab${t==='out'?' mv-tab-bad':''}${Mat.tab===t?' on':''}" onclick="Mat.set('tab','${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const cats=[...new Set(all.map(x=>x.m.category).filter(Boolean))].sort();
+  const rows=all.filter(x=>pass(Mat.tab,x)&&(!Mat.cat||x.m.category===Mat.cat));
+  return `<section class="card erp-table" id="mat-list"><div class="card-head"><div class="card-title">Raw materials</div>
+      ${cats.length?`<select class="sel inv-locsel" aria-label="Category" onchange="Mat.set('cat',this.value)"><option value="">All categories</option>
+        ${cats.map(c=>`<option${c===Mat.cat?' selected':''}>${esc(c)}</option>`).join('')}</select>`:''}</div>
+    <div class="mv-tabs">${tabs}</div>
+    ${table(['Material','Category','On hand','Where it is','On order','Vendors',''],rows.map(({m,onHand,onOrder,here,vendors})=>{
+      const id=escapeArg(m.id), main=escapeArg(here[0]?.location||'');
+      return [`<div class="dsp-item">${recordPicture(m,'thumb-sm')}${cell(m.name,[m.code,m.dimensions].filter(Boolean).join(' · '))}</div>`+openBtn(`masterView('materials',${id})`),
+        m.category?`<span class="inv-kind">${esc(m.category)}</span>`:'<span class="sub">—</span>',
+        `<span class="inv-total${onHand<=EPS?' low':''}">${esc(qfmt(onHand))}<small>${esc(m.unit)}</small></span>${m.bundle?`<div class="sub">${esc(qfmt(m.bundle))} per bundle</div>`:''}`,
+        here.length?`<div class="inv-where">${here.slice(0,2).map(b=>`<span class="inv-loc">${ic('pin')}${esc(locName(state,b.location))} <b>${esc(qfmt(b.qty))}</b></span>`).join('')}${here.length>2?`<span class="sub">+${here.length-2} more</span>`:''}</div>`:'<span class="sub">Nowhere</span>',
+        onOrder>EPS?`<b class="num">${esc(qfmt(onOrder))}</b> <span class="sub">${esc(m.unit)}</span>`:'<span class="sub">—</span>',
+        vendors.length?esc(vendors.slice(0,2).map(v=>v.name).join(', '))+(vendors.length>2?` <span class="sub">+${vendors.length-2}</span>`:''):'<span class="sub">—</span>',
+        m.active===false?'<span class="sub">Archived</span>':`<div class="inv-acts">${button('Order',`purchaseEdit('',{sku:${id}})`,'btn-sm'+(onHand<=EPS?' btn-primary':''),'cart')}
+          ${button('Correct',`inventoryForm('adjust',{sku:${id},location:${main}})`,'btn-sm','plus')}</div>`];
+    }),Mat.tab||Mat.cat?'No raw materials match.':'No raw materials yet. Click “New raw material” to add one.',
+    rows.map(({m,vendors})=>[m.code,m.name,m.category,m.dimensions,...vendors.map(v=>v.name)].filter(Boolean).join(' ')))}</section>`;
 }
 function materialPage(){
-  const rows=state.materials.slice().sort((x,y)=>x.name.localeCompare(y.name));
-  const info=rows.map(material=>{
-    const onHand=physical(state,material.id);
-    const onOrder=state.purchases.filter(p=>p.status==='Ordered').reduce((total,p)=>total+
-      p.lines.filter(line=>line.sku===material.id).reduce((sum,line)=>sum+Math.max(0,line.qty-line.received),0),0);
-    const vendors=state.suppliers.filter(v=>vendorSupplies(v).some(x=>x.sku===material.id));
-    return {material,onHand,onOrder,vendors,health:materialHealth(material,onHand),open:`masterView('materials',${escapeArg(material.id)})`};
-  });
-  return head('Master Data','Raw Materials',button('Stock report',"App.go('reports')",'','pdf'),
-    button('New',"masterEdit('materials')",'btn-primary'))+
-    kanban(info.map(({material:m,onHand,onOrder,vendors,health,open})=>({open,
-      search:[m.code,m.name,m.category,m.dimensions,m.unit,...vendors.map(v=>v.name)].filter(Boolean).join(' '),
-      html:`<span class="o-card-photo">${recordPicture(m,'thumb-kanban')}</span><div class="o-card-main"><div class="o-card-title">${esc(m.name)}</div>
-        <div class="o-card-line o-muted">${esc([m.code,m.category].filter(Boolean).join(' · '))}</div>
-        <div class="o-card-qty"><b>${esc(qfmt(onHand))}</b> ${esc(m.unit)} <span class="o-muted">on hand</span></div>
-        <div class="o-card-tags">${statusChip(health.kind,health.label)}${m.bundle?`<span class="o-tag">${esc(qfmt(m.bundle))} / bundle</span>`:''}
-          ${onOrder>EPS?`<span class="o-tag">${esc(qfmt(onOrder))} on order</span>`:''}${vendors.length?`<span class="o-tag">${vendors.length} vendor${vendors.length===1?'':'s'}</span>`:''}
-          ${m.active===false?'<span class="o-tag">Archived</span>':''}</div></div>`})),
-    {placeholder:'Search raw materials by name, code, category or vendor…',noun:'materials',empty:'Add your first raw material.',
-      list:{columns:['Code','Material','Category','Opening','On hand','Bundle','On order','Avail. after','Status'],
-        rows:info.map(({material:m,onHand,onOrder,health,open})=>[esc(m.code)+openBtn(open),
-          `<div class="record-media">${photoUploader('materials',m)}<div>${cell(m.name,m.dimensions||'')}</div></div>`,esc(m.category||'—'),
-          `<span class="num">${esc(qfmt(materialOpening(state,m.id)))}</span>`,`<strong class="num">${esc(qfmt(onHand))}</strong> <span class="sub">${esc(m.unit)}</span>`,
-          `<span class="num">${esc(qfmt(m.bundle??0))}</span>`,`<span class="num">${esc(qfmt(onOrder))}</span>`,
-          `<span class="num">${esc(qfmt(onHand+onOrder))}</span>`,statusChip(health.kind,health.label)])}});
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  const out=state.materials.filter(m=>m.active!==false&&physical(state,m.id)<=EPS).length;
+  return head('Master Data','Raw Materials',button('Stock report',"App.go('reports')",'btn-sm','pdf'))+
+    `<div class="mv-acts">${act('plus','New raw material','Add a material you buy, like a tube, sheet or bolt.',"masterEdit('materials')")}
+      ${act('alert','Out of stock',out?out+' material'+(out===1?' has':'s have')+' none left — click to see them.':'Every material has stock.',
+        "Mat.set('tab','out');document.getElementById('mat-list')?.scrollIntoView({behavior:'smooth'})")}
+      ${act('cart','Order more','Create a purchase request for a vendor.','purchaseEdit()')}</div>`+
+    matList();
 }
 function simpleCompanyPage(type){
   const title=ENTITY[type], vendor=type==='suppliers', proc=type==='processors';
