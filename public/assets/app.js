@@ -3262,12 +3262,12 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1243';
+const AMBS_VERSION='2026.12.02-1245';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
-  ['View only',[['tracking','route'],['deliveries','truck'],['customers','users'],['suppliers','warehouse'],['processors','factory']]]
+  ['View only',[['tracking','route'],['deliveries','truck'],['customers','users'],['suppliers','warehouse']]]
 ];
 const OWNER_ROUTES=new Set(OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r)));
 /* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
@@ -3278,7 +3278,7 @@ function stripWrites(root){
   root.querySelectorAll('details.o-gear').forEach(g=>{g.querySelectorAll('.o-gear-sep').forEach(s=>{if(!s.nextElementSibling)s.remove();});if(!g.querySelector('.o-gear-item'))g.remove();});
 }
 const GROUPS=[
-  ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver'],['processors','factory']]],
+  ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
   ['Master Data',[['materials','stack'],['parts','nut'],['products','box'],['bom','tree']]],
   ['Operations',[['sales','invoice'],['purchase','cart'],['production','wrench'],['inventory','layers'],['movement','swap'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
@@ -3389,6 +3389,9 @@ var Hist={
   }
 };
 /* joins name / address / city without repeating the same text (a site is often named after its address) */
+/* production orders: the processing company is now one of our vendors (older orders may still point at a legacy processing company) */
+const procOf=(s,id)=>id?get(s,'suppliers',id)||get(s,'processors',id):null;
+const procType=(s,id)=>id&&get(s,'processors',id)&&!get(s,'suppliers',id)?'processors':'suppliers';
 const uniqText=(x,i,a)=>!!x&&a.indexOf(x)===i;
 const dateSort=(a,b)=>(b.at||'').localeCompare(a.at||'');
 const valOf=(form,name)=>form.elements.namedItem(name)?.value?.trim()||'';
@@ -4440,7 +4443,8 @@ function syncCompanySites(s,type,companyId,sites,{label,delivery}){
     let name=(x.address||label+' '+(i+1)).slice(0,90);
     while(names.has(name.toLowerCase()))name+=' ('+(i+1)+')';
     names.add(name.toLowerCase());
-    add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,id:x.id,name,address:x.address,url:x.url,
+    // vendors also process our parts, so their factory sites hold AMBS stock (parts can be transferred there and back)
+    add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,...(type==='suppliers'?{stock:true}:{}),id:x.id,name,address:x.address,url:x.url,
       active:true,delivery,ownerType:type,ownerId:companyId});
   });
 }
@@ -4554,7 +4558,7 @@ function companyView(type,id){
   const sales=type==='customers'?state.sales.filter(o=>o.customerId===id).sort(dateSort):[];
   const jobs=type==='customers'?state.jobs.filter(j=>j.customerId===id).sort(dateSort):[];
   const purchases=type==='suppliers'?state.purchases.filter(p=>p.supplierId===id).sort(dateSort):[];
-  const orders=state.orders.filter(o=>type==='customers'?o.customerId===id:type==='processors'?o.processorId===id:false).sort(dateSort);
+  const orders=state.orders.filter(o=>type==='customers'?o.customerId===id:['processors','suppliers'].includes(type)?o.processorId===id:false).sort(dateSort);
   const events=state.events.filter(e=>e.partyType===type&&e.partyId===id||e.lines.some(l=>siteIds.has(l.location))).sort(dateSort);
   const flow=companyLines(type,id,siteIds);
   const openSales=sales.filter(o=>SALES_OPEN.includes(o.status));
@@ -4571,7 +4575,8 @@ function companyView(type,id){
     suppliers:[
       ['cart','Purchases',purchases.length,openPurchases.length+' open','co-purchases'],
       ['download','Receipts',events.filter(e=>e.purchaseId).length,'Goods received','co-moves'],
-      ['stack','Items supplied',new Set(purchases.flatMap(p=>p.lines.map(l=>l.sku))).size,'Distinct SKUs','co-purchases']],
+      ['stack','Items supplied',new Set(purchases.flatMap(p=>p.lines.map(l=>l.sku))).size,'Distinct SKUs','co-purchases'],
+      ...(orders.length?[['wrench','Production orders',orders.length,openOrders.length+' open','co-orders']]:[])],
     processors:[
       ['wrench','Production orders',orders.length,openOrders.length+' open','co-orders']]
     }[type]).concat([
@@ -4865,7 +4870,7 @@ function connectedPanels(type,row){
     const order=orderId&&get(state,'orders',orderId);
     return e.partyType===type&&e.partyId===row.id||
       type==='customers'&&(job?.customerId===row.id||order?.customerId===row.id)||
-      type==='suppliers'&&purchase?.supplierId===row.id||
+      type==='suppliers'&&(purchase?.supplierId===row.id||order?.processorId===row.id)||
       type==='processors'&&order?.processorId===row.id||
       e.lines.some(line=>company?siteIds.has(line.location):skuIds.has(line.sku));
   });
@@ -5385,7 +5390,7 @@ function orderEdit(initialPart='',initialLocation='',id){
     ${select('Fabrication location','location',locOptions(),old?.location||initialLocation)}
     ${searchable('Customer (optional)','customer',pair(current(state,'customers')),old?.customerId)}
     ${select('Customer site (optional)','customerSite',[],'',false,'No linked site')}
-    ${searchable('Processing company (optional)','processor',pair(current(state,'processors')),old?.processorId)}
+    ${searchable('Processing vendor (optional)','processor',pair(current(state,'suppliers')),old?.processorId)}
     ${select('Processing site (optional)','processorSite',[],'',false,'No linked site')}
     <div data-variant></div>${area('Notes','notes',old?.notes)}</div><div data-preview></div>`,async f=>{
       await commit(s=>{
@@ -5398,7 +5403,7 @@ function orderEdit(initialPart='',initialLocation='',id){
         const customerId=valOf(f,'customer'),customerSiteId=valOf(f,'customerSite');
         checkedCompanySite(s,'customers',customerId,customerSiteId);
         const processorId=valOf(f,'processor'),processorSiteId=valOf(f,'processorSite');
-        checkedCompanySite(s,'processors',processorId,processorSiteId);
+        checkedCompanySite(s,procType(s,processorId),processorId,processorSiteId);
         add(s.orders,{id:id||key(),no:prev?.no||operationNo('MO'),location,partId:part.id,sku:variant||part.id,qty:count,
           source,materials:aggregate(source),customerId,customerSiteId,processorId,processorSiteId,notes:valOf(f,'notes'),
           status:prev?.status||'Draft',at:prev?.at||now()});
@@ -5407,7 +5412,7 @@ function orderEdit(initialPart='',initialLocation='',id){
     },{text:old?'Save Order':'Save Draft'});
   const variant=$('[data-variant]',form), preview=$('[data-preview]',form);
   wireCompanySite(form,'customers','customer','customerSite',old?.customerSiteId);
-  wireCompanySite(form,'processors','processor','processorSite',old?.processorSiteId);
+  wireCompanySite(form,'suppliers','processor','processorSite',old?.processorSiteId);
   function updateVariant(v=''){variant.innerHTML=variantControl('variant',valOf(form,'part'),v);}
   function update(e){
     if(e?.target.name==='part')updateVariant();
@@ -5432,7 +5437,7 @@ function orderView(id){
     ['Received',o.status==='Completed'&&o.received==null?o.qty:(o.received||0)],
     ['Still to receive',o.status==='Released'?o.qty-(o.received||0):''],['Location',locName(state,o.location)],
     ['Customer',get(state,'customers',o.customerId)?.name],['Customer site',get(state,'locations',o.customerSiteId)?.name],
-    ['Processing company',get(state,'processors',o.processorId)?.name],['Processing site',get(state,'locations',o.processorSiteId)?.name],
+    ['Processing vendor',procOf(state,o.processorId)?.name],['Processing site',get(state,'locations',o.processorSiteId)?.name],
     ['Notes',o.notes]])+
     panel('Raw material requirements',requireTable(state,o.materials,o.location,o.id))+
     (orderEvents(state,id).length?panel('Pieces received',eventsTable(orderEvents(state,id).slice().sort(dateSort))):'')+
@@ -5513,7 +5518,7 @@ function productionPage(){
     panel('Production orders',table(['Order','Part / SKU','Qty','Fabrication location','Customer / site','Processor / site','Status'],state.orders.slice().sort(dateSort).map(o=>[
       esc(o.no),esc(labelOf(state,o.sku)),esc(qfmt(o.qty,item(state,o.sku)?.unit)+(o.received&&o.status==='Released'?' · '+o.received+' received':'')),esc(locName(state,o.location)),
       esc([get(state,'customers',o.customerId)?.name,get(state,'locations',o.customerSiteId)?.name].filter(Boolean).join(' / ')),
-      esc([get(state,'processors',o.processorId)?.name,get(state,'locations',o.processorSiteId)?.name].filter(Boolean).join(' / ')),
+      esc([procOf(state,o.processorId)?.name,get(state,'locations',o.processorSiteId)?.name].filter(Boolean).join(' / ')),
       chip(o.status==='Released'&&o.received?'Partially received':o.status)+openBtn(`orderView(${escapeArg(o.id)})`)
     ]),'No production orders yet. Click New to make parts.'))+
     panel('Production plans',`<div class="card-body o-panel-link"><button type="button" class="link-btn" onclick="planEdit()">+ New production plan</button>
@@ -5545,7 +5550,7 @@ function inventoryForm(mode,preset={}){
       (move?select('To location','to',locOptions())+
         select('Exact address (from)','fromAddress',[],'',false,'—')+select('Exact address (to)','toAddress',[],'',false,'—')+
         `<div class="field full" data-route></div>
-        <div class="field full"><div class="hint">Processing companies appear here automatically (their site holds AMBS stock). To hold stock at a customer site, enable stock custody for that site in the Customer record.</div></div>`:''))}
+        <div class="field full"><div class="hint">Vendor factories appear here automatically (they hold AMBS stock while processing our parts). To hold stock at a customer site, enable stock custody for that site in the Customer record.</div></div>`:''))}
     ${move?formSection('truck','Driver (optional)','Send the stock with a driver — a delivery trip is created with the distance filled in',
       drivers.length?`<div class="field full fsec-switch"><label><input type="checkbox" name="withDriver"><span>Assign a driver to this transfer
         <small>The stock moves now; the trip shows in Deliveries so the driver can start it and mark it delivered.</small></span></label></div>
@@ -5686,7 +5691,7 @@ function eventLinks(s,e){
   const partyId=e.partyId||job?.customerId||purchase?.supplierId||order?.customerId;
   const siteId=e.siteId||e.destination||job?.destination||purchase?.supplierSiteId||order?.customerSiteId;
   return {company:partyId?get(s,partyType,partyId)?.name||'':'',site:siteId?get(s,'locations',siteId)?.name||'':'',
-    processor:order?.processorId?get(s,'processors',order.processorId)?.name||'':'',
+    processor:order?.processorId?procOf(s,order.processorId)?.name||'':'',
     processingSite:order?.processorSiteId?get(s,'locations',order.processorSiteId)?.name||'':'',
     document:job?.no||purchase?.no||order?.no||sale?.no||'',job,purchase,order,sale};
 }
@@ -5695,7 +5700,7 @@ function eventView(id){
   const linked=eventLinks(state,e);
   infoModal(evType(e.type),kv([['Recorded',stamp(e.at)],['By',e.by],['Reference / reason',e.note],
     ['Related company',linked.company],['Related site',linked.site],
-    ['Processing company',linked.processor],['Processing site',linked.processingSite],['Related document',linked.document],
+    ['Processing vendor',linked.processor],['Processing site',linked.processingSite],['Related document',linked.document],
     ['System count',e.systemCount],['Physical count',e.physicalCount]])+
     textTable(['Item / SKU','Location','Stock change','Current balance'],e.lines.map(l=>[
       labelOf(state,l.sku),locName(state,l.location),qfmt(l.delta,item(state,l.sku)?.unit),
@@ -6609,7 +6614,7 @@ function recordPDF(type,id){
     lines.unshift([row.status,locName(state,row.location),'','','']);
     if(row.customerId)lines.splice(1,0,['Customer',get(state,'customers',row.customerId)?.name,
       get(state,'locations',row.customerSiteId)?.name||'','','']);
-    if(row.processorId)lines.splice(1,0,['Processing company',get(state,'processors',row.processorId)?.name,
+    if(row.processorId)lines.splice(1,0,['Processing vendor',procOf(state,row.processorId)?.name,
       get(state,'locations',row.processorSiteId)?.name||'','','']);
     if(type==='orders')lines.splice(1,0,[labelOf(state,row.sku),'Manufacture','','',qfmt(row.qty,item(state,row.sku)?.unit)]);
     if(type==='plans')lines.splice(1,0,...row.products.map(l=>[labelOf(state,l.productId),'Planned product','','',l.qty]),
@@ -6622,7 +6627,7 @@ function recordPDF(type,id){
     if(related.company||related.site||related.document)lines.unshift([
       related.company,related.site,related.document
     ]);
-    if(related.processor)lines.unshift([related.processor,related.processingSite,'Processing company']);
+    if(related.processor)lines.unshift([related.processor,related.processingSite,'Processing vendor']);
   }else if(type==='sales'){
     columns=['Item / SKU','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)'];
     lines=row.lines.map(l=>{const u=item(state,l.sku)?.unit;
@@ -6898,7 +6903,7 @@ function validateState(s){
     ['Draft','Reserved','Closed'].includes(p.status)&&Array.isArray(p.products)&&p.products.length&&p.products.every(l=>get(s,'products',l.productId)&&integral(l.qty)&&parts(l.parts)),
     'Invalid production plan.');
   for(const o of s.orders)need(site(o.location)&&linkedSite('customers',o.customerId,o.customerSiteId)&&
-    linkedSite('processors',o.processorId,o.processorSiteId)&&get(s,'parts',o.partId)&&
+    (linkedSite('suppliers',o.processorId,o.processorSiteId)||linkedSite('processors',o.processorId,o.processorSiteId))&&get(s,'parts',o.partId)&&
     (o.sku===o.partId||get(s,'variants',o.sku)?.partId===o.partId)&&integral(o.qty)&&stockLines(o.materials)&&trace(o.source)&&
     ['Draft','Released','Completed','Cancelled'].includes(o.status),'Invalid production order.');
   for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.supplierId,p.supplierSiteId)&&get(s,'suppliers',p.supplierId)&&stockLines(p.lines)&&p.lines.length&&
@@ -8230,7 +8235,7 @@ function itemActivity(rows,unit){
 function companyLines(type,id,siteIds){
   const linked=e=>e.partyType===type&&e.partyId===id||
     type==='customers'&&(get(state,'jobs',e.jobId||'')?.customerId===id||get(state,'sales',e.salesId||'')?.customerId===id)||
-    type==='suppliers'&&get(state,'purchases',e.purchaseId||'')?.supplierId===id||
+    type==='suppliers'&&(get(state,'purchases',e.purchaseId||'')?.supplierId===id||eventLinks(state,e).order?.processorId===id)||
     type==='processors'&&eventLinks(state,e).order?.processorId===id;
   return ledger().filter(r=>{
     if(siteIds.has(r.l.location))return true;
@@ -8504,8 +8509,7 @@ function searchIndex(){
     ['suppliers','Vendors',r=>[r.name,r.code,r.phone]],
     ['materials','Raw Materials',r=>[r.name,r.code,r.category]],
     ['parts','Parts',r=>[r.name,r.code,r.category]],
-    ['products','Products',r=>[r.name,r.code,r.category]],
-    ['processors','Processing Companies',r=>[r.name,r.code]]
+    ['products','Products',r=>[r.name,r.code,r.category]]
   ].flatMap(([type,title,keys])=>state[type].map(r=>({kind:'record',path:[title,r.name],extra:keys(r).filter(Boolean).join(' '),
     pic:()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),
     go:isOwner()&&!OWNER_ROUTES.has(type)?()=>{App.go('items');trackItem(r.id);}:()=>{App.go(type);masterView(type,r.id);}})));

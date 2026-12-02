@@ -18,8 +18,8 @@
   const PAGE_TIPS={
     dashboard:['📋 What is waiting for me?','Stock alerts and warnings'],
     tracking:['Live Tracking: where every item is and where it went','Delivery and driver reports (PDF / Excel)'],
-    customers:['Add a customer, supplier or processing company','Google Maps link (copy and paste a location)','Customer, supplier and processor page (smart buttons)'],
-    suppliers:['Add a customer, supplier or processing company','Job 1 (A to Z): buy raw materials and receive them'],
+    customers:['Add a customer or vendor','Google Maps link (copy and paste a location)','Customer and vendor page (smart buttons)'],
+    suppliers:['Add a customer or vendor','Job 1 (A to Z): buy raw materials and receive them'],
     drivers:['Add a driver','Driver papers rule (why a driver is blocked)','Delivery and driver reports (PDF / Excel)'],
     materials:['Add a raw material','Opening stock for a new raw material','Units of measure'],
     parts:['Add a part (manufactured, purchased or stocked)','Create a Part BOM (raw material consumption)','Part variants (size / color SKUs)'],
