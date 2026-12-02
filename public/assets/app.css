@@ -2086,3 +2086,22 @@ body.pdfv-open{overflow:hidden}
 .bom-card .mv-more{font-size:11.5px;padding-top:2px}
 .bom-card .btn-sm{padding:3px 8px;font-size:12px}
 @media(max-width:700px){.bom-card .tbl{table-layout:auto}}
+
+/* Stock movements history: compact, one line per cell, fits the screen */
+.one{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.mv-card .tbl{table-layout:fixed;width:100%;font-size:12.5px}
+.mv-card .tbl td{padding:6px 10px!important}
+.mv-card .tbl th:nth-child(1){width:128px}.mv-card .tbl th:nth-child(2){width:170px}
+.mv-card .tbl th:nth-child(3){width:auto}.mv-card .tbl th:nth-child(4){width:16%}
+.mv-card .tbl th:nth-child(5){width:16%}.mv-card .tbl th:nth-child(6){width:13%}.mv-card .tbl th:nth-child(7){width:0;padding:0!important}
+.mv-card .mv-what{display:flex;min-width:0;gap:6px;font-weight:600}
+.mv-card .mv-what>svg{width:22px;height:22px;padding:4px}
+.mv-card .mv-lines{min-width:0}
+.mv-card .mv-lines li{padding:1px 0;gap:8px}
+.mv-card .mv-item{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mv-card .mv-code{font-size:10.5px;padding:0 4px}
+.mv-card .mv-qty{font-size:12px}
+.mv-card .mv-more{font-size:11.5px;padding-top:1px}
+.mv-card .mv-route{flex-wrap:nowrap;display:inline}
+.mv-card .mv-tab{font-size:12.5px;padding:3px 10px}
+@media(max-width:800px){.mv-card .tbl{table-layout:auto}.mv-card .one{white-space:normal}}
