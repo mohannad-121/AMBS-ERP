@@ -8751,25 +8751,38 @@ function dashboard(){
   const todo=attentionItems();
   const hour=new Date().getHours(), hello=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
   const who=typeof CLOUD!=='undefined'&&CLOUD.name?', '+CLOUD.name.split(' ')[0]:'';
-  const big=(value,label,sub,go)=>`<button type="button" class="ow-big" onclick="App.go('${go}')"><b>${esc(value)}</b><span>${esc(label)}</span><small>${esc(sub)}</small></button>`;
-  const road=[...moving,...ready].slice(0,8), moves=activity().filter(r=>r.kind==='stock').slice(0,10);
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  const stat=(icon,value,label,go,bad)=>`<button type="button" class="db-stat${bad&&value?' bad':''}" onclick="App.go('${go}')">${ic(icon)}<b>${esc(value)}</b><span>${esc(label)}</span></button>`;
+  const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,8);
   return head('Overview','Dashboard',liveChip())+
-    `<h2 class="ow-hello">${hello}${esc(who)}.</h2><p class="sub ow-sub">Here is what is happening now and what needs doing. Click any line to open it.</p>`+
+    `<h2 class="ow-hello">${hello}${esc(who)}.</h2>`+
     (state.reviews.some(r=>!r.resolved)?note('Legacy data is available under Settings & Data for review.','warn'):'')+
-    `<div class="ow-bigs">${big(held,'Items in stock','different items in the stores','tracking')}
-      ${big(queue,'Waiting for a driver',queue?'orders ready to go out':'nothing waiting','deliveries')}
-      ${big(moving.length,'On the road',moving.length?moving.map(t=>get(state,'drivers',t.driverId)?.name).filter(Boolean).slice(0,2).join(', '):'no truck out right now','deliveries')}
-      ${big(month.length,'Delivered this month',month.length?nfmt(tripKm(month),0)+' km driven':'no deliveries yet','deliveries')}</div>`+
-    `<div class="ow-grid"><section class="card"><div class="card-head"><div class="card-title">What to do now</div></div>
-      <div class="ow-list">${todo.length?todo.map(([,text,go,act])=>`<button type="button" class="ow-line" onclick="App.go('${go}')"><span>${esc(text)}</span><em>${esc(act)} →</em></button>`).join(''):
-        '<div class="ow-ok">✅ All done — nothing is waiting.</div>'}</div></section>
-    <section class="card"><div class="card-head"><div class="card-title">Trucks out and waiting</div><button type="button" class="link-btn" onclick="App.go('deliveries')">All deliveries →</button></div>
-      <div class="ow-list">${road.length?road.map(t=>`<button type="button" class="ow-line" onclick="tripView(${escapeArg(t.id)})">
-        <span><span class="ow-who"><b>${esc(t.no)}</b> · ${esc(get(state,'drivers',t.driverId)?.name||'No driver')} → ${esc(t.customerName||'—')}</span><small>${esc(t.location||'')}</small></span>
-        <em>${t.status==='On the way'?'On the road':'Ready to leave'}</em></button>`).join(''):'<div class="ow-ok">No trips out or waiting.</div>'}</div></section></div>`+
-    `<section class="card"><div class="card-head"><div class="card-title">Latest stock movements</div><button type="button" class="link-btn" onclick="App.go('tracking')">Live Tracking →</button></div>
-      <div class="ow-list">${moves.map(r=>`<button type="button" class="ow-line" onclick="${r.open}"><span>${esc(activitySentence(r))}</span><em>${esc(agoText(r.at))}</em></button>`).join('')||
-        '<div class="ow-ok">No stock has moved yet.</div>'}</div></section>`;
+    // 1. what you usually start from here
+    `<div class="mv-acts">${act('invoice','New sales order','A customer ordered something.','salesEdit()')}
+      ${act('cart','New purchase','Order materials from a vendor.','purchaseEdit()')}
+      ${act('swap','Move stock','Send items to another location.',"inventoryForm('transfer')")}
+      ${act('wrench','Make parts','Start a production order.','orderEdit()')}</div>`+
+    // 2. the numbers that matter today — click to open the page
+    `<div class="db-stats">${stat('truck',queue,'waiting for a driver','deliveries',true)}${stat('route',moving.length,'on the road now','deliveries')}
+      ${stat('alert',out,'materials out of stock','materials',true)}${stat('ok',month.length,'delivered this month','deliveries')}${stat('layers',held,'items in stock','inventory')}</div>`+
+    // 3. to-do and trucks side by side
+    `<div class="ow-grid"><section class="card erp-table"><div class="card-head"><div class="card-title">What to do now</div></div>
+      ${todo.length?table(['Task',''],todo.map(([,text,go,actText])=>[`<span class="one" title="${esc(text)}">${esc(text)}</span>`,
+        button(actText,`App.go('${go}')`,'btn-sm')])):'<div class="ow-ok">✅ All done — nothing is waiting.</div>'}</section>
+    <section class="card erp-table"><div class="card-head"><div class="card-title">Trucks out and waiting</div><button type="button" class="link-btn" onclick="App.go('deliveries')">All deliveries →</button></div>
+      ${road.length?table(['Trip','Driver','Customer','Status'],road.map(t=>{const d=get(state,'drivers',t.driverId);
+        return [one(t.no)+openBtn(`tripView(${escapeArg(t.id)})`),d?`<div class="dsp-item">${companyAvatar(d,'')}<span class="one">${esc(d.name)}</span></div>`:'<span class="sub">No driver</span>',
+          one(t.customerName||'—'),tripChip(t)];})):'<div class="ow-ok">No trips out or waiting.</div>'}</section></div>`+
+    // 4. latest stock movements, same compact rows as the Stock Movements page
+    `<section class="card erp-table mv-card db-moves"><div class="card-head"><div class="card-title">Latest stock movements</div><button type="button" class="link-btn" onclick="App.go('movement')">All movements →</button></div>
+      ${events.length?table(['Date','What happened','Items & quantities','Where'],events.map(e=>{
+        const [kind,icon,title]=FEED_KIND[e.type]||['fix','pulse',evType(e.type)], time=stamp(e.at).slice(fmtDate(e.at).length).trim();
+        return [one(fmtDate(e.at)+(time?' · '+time:''))+openBtn(`eventView(${escapeArg(e.id)})`),
+          `<span class="mv-what mv-k-${kind}" title="${esc(title+(e.by?' · by '+e.by:''))}">${ic(icon)}<span class="one">${esc(title)}</span></span>`,
+          itemLinesCell(e.lines.map(l=>({sku:l.sku,qty:l.delta,signed:true})),`eventView(${escapeArg(e.id)})`,2),
+          one([...new Set(e.lines.map(l=>locName(state,l.location)))].join(', '))];
+      })):'<div class="ow-ok">No stock has moved yet.</div>'}</section>`;
 }
 
 /* ---------------- Odoo-style global search: menus as "AMBS / Group / Page", then matching records ---------------- */
