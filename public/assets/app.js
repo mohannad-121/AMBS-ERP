@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1232';
+const AMBS_VERSION='2026.12.02-1234';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8475,8 +8475,9 @@ function searchIndex(){
     ['products','Products',r=>[r.name,r.code,r.category]],
     ['processors','Processing Companies',r=>[r.name,r.code]]
   ].flatMap(([type,title,keys])=>state[type].map(r=>({kind:'record',path:[title,r.name],extra:keys(r).filter(Boolean).join(' '),
+    pic:()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),
     go:isOwner()&&!OWNER_ROUTES.has(type)?()=>{App.go('items');trackItem(r.id);}:()=>{App.go(type);masterView(type,r.id);}})));
-  if(!isOwner())for(const d of state.drivers)records.push({kind:'record',path:['Drivers',d.name],extra:d.phone||'',go:()=>{App.go('drivers');driverView(d.id);}});
+  if(!isOwner())for(const d of state.drivers)records.push({kind:'record',path:['Drivers',d.name],extra:d.phone||'',pic:()=>companyAvatar(d,''),go:()=>{App.go('drivers');driverView(d.id);}});
   for(const t of state.trips)records.push({kind:'record',path:['Trips',t.no+(t.customerName?' · '+t.customerName:'')],extra:[t.project,t.location].join(' '),go:()=>{App.go('deliveries');tripView(t.id);}});
   return {menus,records};
 }
@@ -8499,14 +8500,15 @@ function wireGlobalSearch(){
   const draw=()=>{
     const words=searchKey(input.value).split(' ').filter(Boolean);
     if(!words.length){close();return;}
-    const {menus}=searchIndex();
-    const m=menus.filter(e=>searchMatch(e,words)), r=[];
-    items=[...m,...r];active=0;
-    if(!items.length){box.innerHTML='<div class="o-gs-empty">No menu matches “'+esc(input.value)+'”</div>';box.hidden=false;return;}
-    const row=(e,i)=>`<div class="o-gs-item${i===active?' on':''}" role="option" data-i="${i}">${ic(e.icon||(e.kind==='menu'?'grid':'search'))}
+    const {menus,records}=searchIndex();
+    // matching records first, each with its photo (Enter opens the top one), then the menus
+    const m=menus.filter(e=>searchMatch(e,words)), r=records.filter(e=>searchMatch(e,words)).slice(0,8);
+    items=[...r,...m];active=0;
+    if(!items.length){box.innerHTML='<div class="o-gs-empty">Nothing matches “'+esc(input.value)+'”</div>';box.hidden=false;return;}
+    const row=(e,i)=>`<div class="o-gs-item${i===active?' on':''}" role="option" data-i="${i}">${e.kind==='record'?`<span class="o-ssug-pic">${e.pic?.()||ic('search')}</span>`:ic(e.icon||'grid')}
       <span>${e.path.map((p,j)=>j===e.path.length-1?`<span class="o-gs-last">${markWords(p,words)}</span>`:markWords(p,words)).join('<span class="o-gs-sep"> / </span>')}</span></div>`;
-    box.innerHTML=(m.length?'<div class="o-gs-head">Menus</div>'+m.map((e,i)=>row(e,i)).join(''):'')+
-      (r.length?'<div class="o-gs-head">Records</div>'+r.map((e,i)=>row(e,i+m.length)).join(''):'');
+    box.innerHTML=(r.length?'<div class="o-gs-head">Records</div>'+r.map((e,i)=>row(e,i)).join(''):'')+
+      (m.length?'<div class="o-gs-head">Menus</div>'+m.map((e,i)=>row(e,i+r.length)).join(''):'');
     box.hidden=false;
   };
   const choose=i=>{const e=items[i];if(!e)return;input.value='';close();input.blur();document.body.classList.remove('m-searching');e.go();};
@@ -8873,7 +8875,7 @@ const App={
       <button type="button" id="nav-toggle" class="o-nav-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"
         onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${ic('list')}</button>
       <div class="o-gsearch" role="search">${ic('search')}<input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false"
-        placeholder="Search menus… (Customers, Vendors, Dashboard…)" aria-label="Search menus" aria-controls="o-gs-results"><kbd>/</kbd>
+        placeholder="Search records and menus… (customer, part, Dashboard…)" aria-label="Search records and menus" aria-controls="o-gs-results"><kbd>/</kbd>
         <div class="o-gs-results" id="o-gs-results" role="listbox" hidden></div></div>
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
