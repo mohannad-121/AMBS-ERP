@@ -2020,3 +2020,10 @@ body.pdfv-open{overflow:hidden}
 .wa-note a{margin-left:4px;color:#128C7E;font-weight:600;text-decoration:none}.wa-note a:hover{text-decoration:underline}
 .wa-link{display:inline-flex;align-items:center;gap:6px;color:#128C7E;text-decoration:none;font-weight:500}
 .wa-link svg{width:16px;height:16px;flex:none}.wa-link:hover{text-decoration:underline}
+
+/* Packing & Dispatch: simple job table */
+.dsp-item{display:flex;align-items:center;gap:10px;min-width:200px}
+.dsp-item .thumb,.dsp-item .thumb-ph{width:36px!important;height:36px!important;flex:none}
+.dsp-qty{min-width:90px;white-space:nowrap}
+.dsp-bar{height:4px;margin-top:5px;background:#eef0f2;border-radius:2px;overflow:hidden}
+.dsp-bar i{display:block;height:100%;background:#16a34a}
