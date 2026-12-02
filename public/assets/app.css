@@ -2105,3 +2105,10 @@ body.pdfv-open{overflow:hidden}
 .mv-card .mv-route{flex-wrap:nowrap;display:inline}
 .mv-card .mv-tab{font-size:12.5px;padding:3px 10px}
 @media(max-width:800px){.mv-card .tbl{table-layout:auto}.mv-card .one{white-space:normal}}
+
+/* Parts list (shares the compact BOM table look) */
+.part-card .tbl th:nth-child(1){width:40%}.part-card .tbl th:nth-child(2){width:110px}
+.part-card .tbl th:nth-child(3){width:auto}.part-card .tbl th:nth-child(4){width:120px}.part-card .tbl th:nth-child(5){width:170px}
+.part-card .inv-total{font-size:15px}
+.part-card .inv-loc{max-width:100%;min-width:0}
+.part-card .inv-where{flex-direction:column;align-items:flex-start;gap:3px}
