@@ -3261,7 +3261,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1230';
+const AMBS_VERSION='2026.12.02-1232';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8465,7 +8465,7 @@ const TOOL_PAGES=[['steel','Tools'],['market','Tools'],['prodcalc','Tools'],['ne
 function searchIndex(){
   const extra=canSeeOwner()?[[isOwner()?'Super admin':'Owner view',OWNER_GROUPS[0][1]]]:[];
   const menuGroups=isOwner()?OWNER_GROUPS:[...extra,...GROUPS];
-  const menus=menuGroups.flatMap(([group,rows])=>rows.map(([r])=>({kind:'menu',path:['AMBS',group,TITLES[r]],go:()=>App.go(r)})));
+  const menus=menuGroups.flatMap(([group,rows])=>rows.map(([r,i])=>({kind:'menu',icon:i,path:['AMBS',group,TITLES[r]],go:()=>App.go(r)})));
   if(!isOwner())for(const [r,parent] of TOOL_PAGES)menus.push({kind:'menu',path:['AMBS','System',parent,TITLES[r]],go:()=>App.go(r)});
   const records=[
     ['customers','Customers',r=>[r.name,r.code,r.phone,r.position]],
@@ -8503,7 +8503,7 @@ function wireGlobalSearch(){
     const m=menus.filter(e=>searchMatch(e,words)), r=[];
     items=[...m,...r];active=0;
     if(!items.length){box.innerHTML='<div class="o-gs-empty">No menu matches “'+esc(input.value)+'”</div>';box.hidden=false;return;}
-    const row=(e,i)=>`<div class="o-gs-item${i===active?' on':''}" role="option" data-i="${i}">${e.kind==='menu'?ic('grid'):ic('search')}
+    const row=(e,i)=>`<div class="o-gs-item${i===active?' on':''}" role="option" data-i="${i}">${ic(e.icon||(e.kind==='menu'?'grid':'search'))}
       <span>${e.path.map((p,j)=>j===e.path.length-1?`<span class="o-gs-last">${markWords(p,words)}</span>`:markWords(p,words)).join('<span class="o-gs-sep"> / </span>')}</span></div>`;
     box.innerHTML=(m.length?'<div class="o-gs-head">Menus</div>'+m.map((e,i)=>row(e,i)).join(''):'')+
       (r.length?'<div class="o-gs-head">Records</div>'+r.map((e,i)=>row(e,i+m.length)).join(''):'');
@@ -8798,7 +8798,7 @@ function wireHome(){
     // suggestions under the box: every matching app with its menu group
     const hits=tiles.filter(t=>!t.hidden);
     drop.innerHTML=hits.length?hits.map(t=>`<div class="o-sopt o-ssug" data-k="${t.dataset.k}" role="option">
-        <span>${markWords(t.querySelector('.o-app-name').textContent,OSearch.tokens(q))}</span><small>${esc(t.dataset.search.replace(t.querySelector('.o-app-name').textContent,'').trim())}</small></div>`).join(''):
+        ${t.querySelector('.o-app-ic')?.innerHTML||ic('search')}<span>${markWords(t.querySelector('.o-app-name').textContent,OSearch.tokens(q))}</span><small>${esc(t.dataset.search.replace(t.querySelector('.o-app-name').textContent,'').trim())}</small></div>`).join(''):
       '<div class="o-shead">No app matches “'+esc(q)+'”</div>';
     drop.hidden=!q;mark();
   };
