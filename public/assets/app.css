@@ -1972,6 +1972,9 @@ body.pdfv-open{overflow:hidden}
 .o-sdrop>.o-shead:first-child{border-top:0;margin-top:0}
 .o-ssug{display:flex;align-items:center;gap:8px;padding-left:12px!important}
 .o-ssug svg{width:14px;height:14px;flex:none;color:#8a929a}
+.o-ssug-pic{flex:none;width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center}
+.o-ssug-pic>img,.o-ssug-pic>.co-avatar,.o-ssug-pic>.thumb-ph{width:28px!important;height:28px!important;min-width:0;margin:0;border-radius:50%;object-fit:cover;font-size:11px;line-height:28px;flex:none}
+.o-ssug-pic>.thumb-ph svg{width:14px;height:14px}
 .o-ssug span{font-weight:500;color:#1f2937;overflow:hidden;text-overflow:ellipsis}
 .o-ssug small{margin-left:auto;color:#8a929a;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:45%}
 .o-ssug mark{background:#fde68a;color:inherit;padding:0 1px;border-radius:2px}
