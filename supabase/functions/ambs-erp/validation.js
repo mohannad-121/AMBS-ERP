@@ -8,6 +8,8 @@ const validUnit=value=>typeof value==='string'&&/^[A-Z][A-Z0-9²³ _/-]{0,23}$/.
 
 const EPS=1e-9;
 const COMPANIES=LIVE.slice(0,3);
+// processing companies were folded into vendors with the same ids; old movements still name "processors"
+const asVendor=t=>t==='processors'?'suppliers':t;
 const need=(condition,message)=>{if(!condition)throw Error(message);};
 const get=(s,table,id)=>s[table].find(row=>row.id===id);
 
@@ -159,9 +161,9 @@ function validateState(s){
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
     if(e.partyType||e.partyId||e.siteId){
-      need(COMPANIES.includes(e.partyType)&&get(s,e.partyType,e.partyId),'Stock event has an invalid related company.');
+      need(COMPANIES.includes(e.partyType)&&(get(s,e.partyType,e.partyId)||e.partyType==='processors'&&get(s,'suppliers',e.partyId)),'Stock event has an invalid related company.');
       if(e.siteId){const linked=get(s,'locations',e.siteId);
-        need(linked?.ownerType===e.partyType&&linked.ownerId===e.partyId,'Stock event site must belong to its related company.');}
+        need(asVendor(linked?.ownerType)===asVendor(e.partyType)&&linked.ownerId===e.partyId,'Stock event site must belong to its related company.');}
     }
     if(e.orderId){
       const order=get(s,'orders',e.orderId);

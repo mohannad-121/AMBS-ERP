@@ -3160,6 +3160,7 @@ async function refreshCloudWorkspace(render = false){
     DB.weighDocs=legacy.weighDocs;
     reflect(snapshot.state);
     Notify.changed();
+    setTimeout(foldProcessorsOnce,500);
     if(render){App.render();toast('Workspace refreshed.','ok');}
   }catch(e){
     if(!render)throw e;
@@ -3262,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1245';
+const AMBS_VERSION='2026.12.02-1249';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3392,6 +3393,28 @@ var Hist={
 /* production orders: the processing company is now one of our vendors (older orders may still point at a legacy processing company) */
 const procOf=(s,id)=>id?get(s,'suppliers',id)||get(s,'processors',id):null;
 const procType=(s,id)=>id&&get(s,'processors',id)&&!get(s,'suppliers',id)?'processors':'suppliers';
+/* processing companies were folded into vendors (same ids); old stock movements still say "processors" and cannot be edited */
+const asVendor=t=>t==='processors'?'suppliers':t;
+const partyIs=(e,type)=>e.partyType===type||type==='suppliers'&&e.partyType==='processors';
+/* one-time move: every processing company becomes a vendor with the same id; its sites and production orders follow */
+function foldProcessorsIntoVendors(s){
+  for(const p of s.processors||[]){
+    if(!get(s,'suppliers',p.id)){
+      const taken=c=>!c||s.suppliers.some(v=>String(v.code||'').toLowerCase()===String(c).toLowerCase());
+      const {work,...rest}=p;
+      s.suppliers.push({...rest,code:taken(p.code)?nextCode(s,'suppliers'):p.code,details:p.details||work||''});
+    }
+    for(const l of s.locations)if(l.ownerType==='processors'&&l.ownerId===p.id){l.ownerType='suppliers';l.stock=true;}
+  }
+  s.processors=[];
+}
+async function foldProcessorsOnce(){
+  if(foldProcessorsOnce.done||isOwner()||!(state.processors||[]).length)return;
+  foldProcessorsOnce.done=true;
+  const n=state.processors.length;
+  try{await commit(foldProcessorsIntoVendors);App.render();toast(n+' processing compan'+(n===1?'y':'ies')+' moved into Vendors.','ok');}
+  catch(e){console.warn('Moving processing companies into vendors failed:',e);}
+}
 const uniqText=(x,i,a)=>!!x&&a.indexOf(x)===i;
 const dateSort=(a,b)=>(b.at||'').localeCompare(a.at||'');
 const valOf=(form,name)=>form.elements.namedItem(name)?.value?.trim()||'';
@@ -4559,7 +4582,7 @@ function companyView(type,id){
   const jobs=type==='customers'?state.jobs.filter(j=>j.customerId===id).sort(dateSort):[];
   const purchases=type==='suppliers'?state.purchases.filter(p=>p.supplierId===id).sort(dateSort):[];
   const orders=state.orders.filter(o=>type==='customers'?o.customerId===id:['processors','suppliers'].includes(type)?o.processorId===id:false).sort(dateSort);
-  const events=state.events.filter(e=>e.partyType===type&&e.partyId===id||e.lines.some(l=>siteIds.has(l.location))).sort(dateSort);
+  const events=state.events.filter(e=>partyIs(e,type)&&e.partyId===id||e.lines.some(l=>siteIds.has(l.location))).sort(dateSort);
   const flow=companyLines(type,id,siteIds);
   const openSales=sales.filter(o=>SALES_OPEN.includes(o.status));
   const openValue=openSales.reduce((n,o)=>n+o.lines.reduce((m,l)=>m+(l.price||0)*Math.max(0,l.qty-l.delivered),0),0);
@@ -4868,7 +4891,7 @@ function connectedPanels(type,row){
     const job=e.jobId&&get(state,'jobs',e.jobId),purchase=e.purchaseId&&get(state,'purchases',e.purchaseId);
     const orderId=e.orderId||(e.id.startsWith('production:')?e.id.slice('production:'.length):'');
     const order=orderId&&get(state,'orders',orderId);
-    return e.partyType===type&&e.partyId===row.id||
+    return partyIs(e,type)&&e.partyId===row.id||
       type==='customers'&&(job?.customerId===row.id||order?.customerId===row.id)||
       type==='suppliers'&&(purchase?.supplierId===row.id||order?.processorId===row.id)||
       type==='processors'&&order?.processorId===row.id||
@@ -5690,7 +5713,7 @@ function eventLinks(s,e){
   const partyType=e.partyType||(job?'customers':purchase?'suppliers':order?.customerId?'customers':'');
   const partyId=e.partyId||job?.customerId||purchase?.supplierId||order?.customerId;
   const siteId=e.siteId||e.destination||job?.destination||purchase?.supplierSiteId||order?.customerSiteId;
-  return {company:partyId?get(s,partyType,partyId)?.name||'':'',site:siteId?get(s,'locations',siteId)?.name||'':'',
+  return {company:partyId?(get(s,partyType,partyId)||procOf(s,partyId))?.name||'':'',site:siteId?get(s,'locations',siteId)?.name||'':'',
     processor:order?.processorId?procOf(s,order.processorId)?.name||'':'',
     processingSite:order?.processorSiteId?get(s,'locations',order.processorSiteId)?.name||'':'',
     document:job?.no||purchase?.no||order?.no||sale?.no||'',job,purchase,order,sale};
@@ -6928,9 +6951,9 @@ function validateState(s){
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
     if(e.partyType||e.partyId||e.siteId){
-      need(COMPANIES.includes(e.partyType)&&get(s,e.partyType,e.partyId),'Stock event has an invalid related company.');
+      need(COMPANIES.includes(e.partyType)&&(get(s,e.partyType,e.partyId)||e.partyType==='processors'&&get(s,'suppliers',e.partyId)),'Stock event has an invalid related company.');
       if(e.siteId){const linked=get(s,'locations',e.siteId);
-        need(linked?.ownerType===e.partyType&&linked.ownerId===e.partyId,'Stock event site must belong to its related company.');}
+        need(asVendor(linked?.ownerType)===asVendor(e.partyType)&&linked.ownerId===e.partyId,'Stock event site must belong to its related company.');}
     }
     if(e.orderId){
       const order=get(s,'orders',e.orderId);
@@ -8233,7 +8256,7 @@ function itemActivity(rows,unit){
    Lines at their own sites count by direction there; otherwise a line on a document linked to them
    (purchase, dispatch, sale, production order) counts as leaving AMBS to them or arriving from them. */
 function companyLines(type,id,siteIds){
-  const linked=e=>e.partyType===type&&e.partyId===id||
+  const linked=e=>partyIs(e,type)&&e.partyId===id||
     type==='customers'&&(get(state,'jobs',e.jobId||'')?.customerId===id||get(state,'sales',e.salesId||'')?.customerId===id)||
     type==='suppliers'&&(get(state,'purchases',e.purchaseId||'')?.supplierId===id||eventLinks(state,e).order?.processorId===id)||
     type==='processors'&&eventLinks(state,e).order?.processorId===id;
