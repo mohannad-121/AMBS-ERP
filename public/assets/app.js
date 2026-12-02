@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1407';
+const AMBS_VERSION='2026.12.02-1421';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5125,6 +5125,7 @@ function companyPage(type){return simpleCompanyPage(type);}
 function masterPage(type){
   if(type==='materials')return materialPage();
   if(COMPANIES.includes(type))return companyPage(type);
+  if(type==='parts')return partsPage();
   const title=ENTITY[type], rows=state[type].slice().sort((x,y)=>x.name.localeCompare(y.name)), isParts=type==='parts';
   const balances=new Map(aggregate(stockRows(state)).map(({sku,qty})=>[sku,qty]));
   for(const variant of isParts?state.variants:[]){
@@ -5156,6 +5157,54 @@ function masterPage(type){
           ...(isParts?[esc(r.source||'—')]:[]),esc(r.unit),`<strong class="num">${esc(qfmt(onHand))}</strong>`,
           recipe?chip(recipe.approved?'Approved':'Review required'):'—',chip(r.active===false?'Archived':'Active'),
           ...(isParts?[`<button type="button" class="btn btn-sm" onclick="event.stopPropagation();quickAdjust(${escapeArg(r.id)})">Stock adjustment</button>`]:[])])}});
+}
+/* Parts: explained actions, tabs (made by us / bought / out of stock / no BOM / archived) + category filter,
+   one compact row per part with stock, where it is, BOM and quick Make / Correct */
+const PART_TABS=[['','All'],['made','Made by us'],['bought','Bought'],['out','Out of stock'],['nobom','No BOM'],['archived','Archived']];
+const Prt={tab:'',cat:'',set(k,v){this[k]=v;const box=$('#part-list');if(box)box.outerHTML=partList();}};
+function partInfo(){
+  const balances=stockRows(state).filter(b=>Math.abs(b.qty)>EPS);
+  return state.parts.slice().sort((a,b)=>String(a.code).localeCompare(String(b.code),undefined,{numeric:true})).map(r=>{
+    const ids=new Set([r.id,...state.variants.filter(v=>v.partId===r.id).map(v=>v.id)]);
+    const here=[...balances.filter(b=>ids.has(b.sku)).reduce((m,b)=>m.set(b.location,(m.get(b.location)||0)+b.qty),new Map())].sort((a,b)=>b[1]-a[1]);
+    return {r,here,onHand:here.reduce((n,[,q])=>n+q,0),recipe:get(state,'recipes',r.id),made:r.source==='Manufactured'};
+  });
+}
+function partList(){
+  const all=partInfo();
+  const pass=(t,x)=>t==='archived'?x.r.active===false:x.r.active===false?false:
+    !t||(t==='made'?x.made:t==='bought'?!x.made:t==='out'?x.onHand<=EPS:t==='nobom'?x.made&&!x.recipe:true);
+  const inCat=x=>!Prt.cat||x.r.category===Prt.cat;
+  const count=t=>all.filter(x=>pass(t,x)&&inCat(x)).length;
+  const tabs=PART_TABS.filter(([t])=>!t||count(t)||t===Prt.tab).map(([t,l])=>`<button type="button" class="mv-tab${t==='out'||t==='nobom'?' mv-tab-bad':''}${Prt.tab===t?' on':''}" onclick="Prt.set('tab','${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const cats=[...new Set(all.map(x=>x.r.category).filter(Boolean))].sort();
+  const rows=all.filter(x=>pass(Prt.tab,x)&&inCat(x));
+  return `<section class="card erp-table bom-card part-card" id="part-list"><div class="card-head"><div class="card-title">Parts</div>
+      ${cats.length?`<select class="sel inv-locsel" aria-label="Category" onchange="Prt.set('cat',this.value)"><option value="">All categories</option>
+        ${cats.map(c=>`<option${c===Prt.cat?' selected':''}>${esc(c)}</option>`).join('')}</select>`:''}</div>
+    <div class="mv-tabs">${tabs}</div>
+    ${table(['Part','On hand','Where it is','BOM',''],rows.map(({r,here,onHand,recipe,made})=>{
+      const id=escapeArg(r.id), main=escapeArg(here[0]?.[0]||'');
+      const sub=[r.code,made?'Made by us':'Bought',r.category,r.size,r.color,r.dimensions].filter(Boolean).join(' · ');
+      return [`<div class="bom-item">${recordPicture(r,'thumb-sm')}<div><b>${esc(r.name)}</b><small>${esc(sub)}</small></div></div>`+openBtn(`masterView('parts',${id})`),
+        `<span class="inv-total${onHand<=EPS?' low':''}">${esc(qfmt(onHand))}<small>${esc(r.unit)}</small></span>`,
+        here.length?`<div class="inv-where">${here.slice(0,2).map(([l,q])=>`<span class="inv-loc">${ic('pin')}<span class="one">${esc(locName(state,l))}</span> <b>${esc(qfmt(q))}</b></span>`).join('')}${here.length>2?`<span class="sub">+${here.length-2} more</span>`:''}</div>`:'<span class="sub">Nowhere</span>',
+        !made?'<span class="sub">—</span>':recipe?chip(recipe.approved?'Approved':'Review required'):`<button type="button" class="btn btn-sm" onclick="recipeEdit('parts',${id})">${ic('plus')}Create</button>`,
+        r.active===false?'<span class="sub">Archived</span>':`<div class="inv-acts">${made?button('Make',`orderEdit(${id})`,'btn-sm'+(onHand<=EPS?' btn-primary':''),'wrench'):button('Order',`purchaseEdit('',{sku:${id}})`,'btn-sm'+(onHand<=EPS?' btn-primary':''),'cart')}
+          ${button('Correct',`inventoryForm('adjust',{sku:${id},location:${main}})`,'btn-sm','plus')}</div>`];
+    }),Prt.tab||Prt.cat?'No parts match.':'No parts yet. Click “New part” to add one.',
+    rows.map(({r})=>[r.code,r.name,r.packingName,r.category,r.size,r.color,r.dimensions].filter(Boolean).join(' ')))}</section>`;
+}
+function partsPage(){
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  const out=partInfo().filter(x=>x.r.active!==false&&x.onHand<=EPS).length;
+  return head('Master Data',TITLES.parts)+
+    `<div class="mv-acts">${act('plus','New part','Add a part you make or buy, like a pipe, coupler or bolt.',"masterEdit('parts')")}
+      ${act('alert','Out of stock',out?out+' part'+(out===1?' has':'s have')+' none left — click to see them.':'Every part has stock.',
+        "Prt.set('tab','out');document.getElementById('part-list')?.scrollIntoView({behavior:'smooth'})")}
+      ${act('wrench','Make parts','Start a production order to make parts from raw materials.','orderEdit()')}</div>`+
+    partList();
 }
 function variantsView(id){
   const rows=state.variants.filter(v=>v.partId===id);
