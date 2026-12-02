@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1444';
+const AMBS_VERSION='2026.12.02-1447';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5126,6 +5126,7 @@ function masterPage(type){
   if(type==='materials')return materialPage();
   if(COMPANIES.includes(type))return companyPage(type);
   if(type==='parts')return partsPage();
+  if(type==='products')return productsPage();
   const title=ENTITY[type], rows=state[type].slice().sort((x,y)=>x.name.localeCompare(y.name)), isParts=type==='parts';
   const balances=new Map(aggregate(stockRows(state)).map(({sku,qty})=>[sku,qty]));
   for(const variant of isParts?state.variants:[]){
@@ -5205,6 +5206,52 @@ function partsPage(){
         "Prt.set('tab','out');document.getElementById('part-list')?.scrollIntoView({behavior:'smooth'})")}
       ${act('wrench','Make parts','Start a production order to make parts from raw materials.','orderEdit()')}</div>`+
     partList();
+}
+/* Products: same compact style as Parts — what is in stock, where, how many parts its BOM has */
+const PROD_TABS=[['','All'],['in','In stock'],['out','Out of stock'],['nobom','No BOM'],['archived','Archived']];
+const Pdt={tab:'',cat:'',set(k,v){this[k]=v;const box=$('#prod-list');if(box)box.outerHTML=prodList();}};
+function prodInfo(){
+  const balances=stockRows(state).filter(b=>Math.abs(b.qty)>EPS);
+  return state.products.slice().sort((a,b)=>String(a.code).localeCompare(String(b.code),undefined,{numeric:true})).map(r=>{
+    const here=balances.filter(b=>b.sku===r.id).sort((a,b)=>b.qty-a.qty).map(b=>[b.location,b.qty]);
+    return {r,here,onHand:here.reduce((n,[,q])=>n+q,0),recipe:get(state,'recipes',r.id)};
+  });
+}
+function prodList(){
+  const all=prodInfo();
+  const pass=(t,x)=>t==='archived'?x.r.active===false:x.r.active===false?false:
+    !t||(t==='in'?x.onHand>EPS:t==='out'?x.onHand<=EPS:t==='nobom'?!x.recipe:true);
+  const inCat=x=>!Pdt.cat||x.r.category===Pdt.cat, count=t=>all.filter(x=>pass(t,x)&&inCat(x)).length;
+  const tabs=PROD_TABS.filter(([t])=>!t||count(t)||t===Pdt.tab).map(([t,l])=>`<button type="button" class="mv-tab${t==='out'||t==='nobom'?' mv-tab-bad':''}${Pdt.tab===t?' on':''}" onclick="Pdt.set('tab','${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const cats=[...new Set(all.map(x=>x.r.category).filter(Boolean))].sort();
+  const rows=all.filter(x=>pass(Pdt.tab,x)&&inCat(x));
+  return `<section class="card erp-table bom-card part-card" id="prod-list"><div class="card-head"><div class="card-title">Products</div>
+      ${cats.length?`<select class="sel inv-locsel" aria-label="Category" onchange="Pdt.set('cat',this.value)"><option value="">All categories</option>
+        ${cats.map(c=>`<option${c===Pdt.cat?' selected':''}>${esc(c)}</option>`).join('')}</select>`:''}</div>
+    <div class="mv-tabs">${tabs}</div>
+    ${table(['Product','On hand','Where it is','BOM',''],rows.map(({r,here,onHand,recipe})=>{
+      const id=escapeArg(r.id), main=escapeArg(here[0]?.[0]||'');
+      const sub=[r.code,r.category,r.size,r.color,r.dimensions].filter(Boolean).join(' · ');
+      return [`<div class="bom-item">${recordPicture(r,'thumb-sm')}<div><b>${esc(r.name)}</b><small>${esc(sub)}</small></div></div>`+openBtn(`masterView('products',${id})`),
+        `<span class="inv-total${onHand<=EPS?' low':''}">${esc(qfmt(onHand))}<small>${esc(r.unit)}</small></span>`,
+        here.length?`<div class="inv-where">${here.slice(0,2).map(([l,q])=>`<span class="inv-loc">${ic('pin')}<span class="one">${esc(locName(state,l))}</span> <b>${esc(qfmt(q))}</b></span>`).join('')}${here.length>2?`<span class="sub">+${here.length-2} more</span>`:''}</div>`:'<span class="sub">Nowhere</span>',
+        recipe?`${chip(recipe.approved?'Approved':'Review required')}<div class="sub">${recipe.lines.length} part${recipe.lines.length===1?'':'s'}</div>`:
+          `<button type="button" class="btn btn-sm" onclick="recipeEdit('products',${id})">${ic('plus')}Create</button>`,
+        r.active===false?'<span class="sub">Archived</span>':`<div class="inv-acts">${button('Pack',`App.go('dispatch');dispatchEdit()`,'btn-sm','box')}
+          ${button('Correct',`inventoryForm('adjust',{sku:${id},location:${main}})`,'btn-sm','plus')}</div>`];
+    }),Pdt.tab||Pdt.cat?'No products match.':'No products yet. Click “New product” to add one.',
+    rows.map(({r})=>[r.code,r.name,r.category,r.size,r.color].filter(Boolean).join(' ')))}</section>`;
+}
+function productsPage(){
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+    <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
+  const nobom=prodInfo().filter(x=>x.r.active!==false&&!x.recipe).length;
+  return head('Master Data',TITLES.products)+
+    `<div class="mv-acts">${act('plus','New product','Add a product you sell, like a safety net system.',"masterEdit('products')")}
+      ${act('alert','No BOM yet',nobom?nobom+' product'+(nobom===1?' has':'s have')+' no list of parts — click to see them.':'Every product has its list of parts.',
+        "Pdt.set('tab','nobom');document.getElementById('prod-list')?.scrollIntoView({behavior:'smooth'})")}
+      ${act('box','Pack & dispatch','Pack a product for a customer and send it out.',"App.go('dispatch')")}</div>`+
+    prodList();
 }
 function variantsView(id){
   const rows=state.variants.filter(v=>v.partId===id);
