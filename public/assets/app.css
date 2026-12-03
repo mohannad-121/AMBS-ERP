@@ -1930,6 +1930,18 @@ body.fl-wave .auth-card .field.fl-on{padding-top:22px;--fl-up:-34px}
 .search.o-osearch .inp,.o-search-hero .search.o-osearch .inp{border:0!important;box-shadow:none!important;outline:0;padding:0 4px!important;
   min-height:30px!important;height:30px!important;flex:1 1 120px;min-width:120px;background:transparent;font-size:12px!important;border-radius:0!important}
 .o-chips{display:contents}
+.search.o-osearch{position:relative;padding-right:30px}
+.search.o-osearch.has-chips{max-width:720px}
+.search.o-osearch .o-chip{max-width:240px;white-space:nowrap}
+.o-chip-t{overflow:hidden;text-overflow:ellipsis}
+.o-sclear{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:0;border-radius:50%;background:none;color:#8a929a;font-size:17px;line-height:1;cursor:pointer}
+.o-sclear:hover{background:#f1f3f5;color:var(--red)}
+.o-sopt{display:flex;align-items:center;gap:8px}
+.o-sopt>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.o-sval small{margin-left:auto;color:#8a929a;font-size:10.5px}
+.o-sopt .o-gs-enter{display:none;margin-left:auto}
+.o-sval .o-gs-enter{margin-left:6px}
+.o-sopt.on .o-gs-enter{display:inline-block}
 .o-chip{display:inline-flex;align-items:center;gap:5px;background:#e9ecef;border:1px solid #dee2e6;border-radius:3px;font-size:11px;line-height:20px;max-width:100%;overflow:hidden}
 .o-chip b{background:var(--red);color:#fff;padding:0 6px;font-weight:600}
 .o-chip em{font-style:normal;color:var(--muted,#6c757d);font-size:10px}

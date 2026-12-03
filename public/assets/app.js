@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.03-2149';
+const AMBS_VERSION='2026.12.03-2201';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8346,23 +8346,25 @@ const Trk={
   reset(){this.f={q:'',kind:'',location:'',type:'',from:'',to:''};App.render();},
   /* the filters on screen; the PDF and Excel exports use the same ones */
   match(r){
-    const f=this.f, q=searchKey(f.q);
+    const f=this.f, qs=this.words();
     return (!f.kind||skuKind(r.l.sku)===f.kind)&&(!f.location||r.l.location===f.location||r.other===f.location)&&
       (!f.type||evType(r.e.type)===f.type)&&(!f.from||r.e.at.slice(0,10)>=f.from)&&(!f.to||r.e.at.slice(0,10)<=f.to)&&
-      (!q||searchKey([labelOf(state,r.l.sku),r.e.note,evType(r.e.type),r.from,r.to,r.trip?.no,get(state,'drivers',r.trip?.driverId)?.name].join(' ')).includes(q));
+      (!qs.length||(t=>qs.every(w=>t.includes(w)))(searchKey([labelOf(state,r.l.sku),r.e.note,evType(r.e.type),r.from,r.to,r.trip?.no,get(state,'drivers',r.trip?.driverId)?.name].join(' '))));
   },
+  /* the search chips arrive as "word|word": every one must appear */
+  words(){return String(this.f.q||'').split('|').map(searchKey).filter(Boolean);},
   /* a short line describing the filters in use, for export titles */
   describe(){
     const f=this.f;
-    return [f.q&&'"'+f.q+'"',f.kind,f.location&&locName(state,f.location),f.type,(f.from||f.to)&&(f.from||'start')+' to '+(f.to||'today')].filter(Boolean).join(' · ');
+    return [f.q&&'"'+f.q.split('|').filter(Boolean).join(' + ')+'"',f.kind,f.location&&locName(state,f.location),f.type,(f.from||f.to)&&(f.from||'start')+' to '+(f.to||'today')].filter(Boolean).join(' · ');
   },
   results(){
-    const f=this.f, q=searchKey(f.q), all=ledger(), match=r=>this.match(r);
+    const f=this.f, qs=this.words(), all=ledger(), match=r=>this.match(r);
     const feed=all.filter(match).reverse();
     const ids=[...new Set(feed.map(r=>r.l.sku))];
     // Items with no stock and no movement stay hidden unless someone searches for them by name.
-    const items=[...ids, ...(f.type||f.from||f.to||!q?[]:skus().map(r=>r.id).filter(id=>!ids.includes(id)&&(!f.kind||skuKind(id)===f.kind)&&
-      searchKey(labelOf(state,id)).includes(q)&&!f.location))];
+    const items=[...ids, ...(f.type||f.from||f.to||!qs.length?[]:skus().map(r=>r.id).filter(id=>!ids.includes(id)&&(!f.kind||skuKind(id)===f.kind)&&
+      qs.every(w=>searchKey(labelOf(state,id)).includes(w))&&!f.location))];
     const balances=stockRows(state);
     const itemRows=items.slice(0,200).map(id=>{
       const it=item(state,id), here=balances.filter(b=>b.sku===id), last=feed.find(r=>r.l.sku===id)||all.slice().reverse().find(r=>r.l.sku===id);
@@ -8378,7 +8380,7 @@ const Trk={
       ['Stock out',feed.filter(r=>r.l.delta<0&&r.e.type!=='Transfer Stock').length,'trk-out'],['Moved between locations',new Set(feed.filter(r=>r.e.type==='Transfer Stock').map(r=>r.e.id)).size]]
       .map(([k,v,c])=>`<span>${esc(k)} <b class="${c||''}">${v}</b></span>`).join('')}</div>`+
       panel('Where every item is now · click a row to track it',table(['Item','Type','On hand','Locations','Last movement','Moves',''],itemRows,
-        q?'No items match these filters.':'No stock movements yet. Search an item name to look up items that never moved.'))+
+        qs.length?'No items match these filters.':'No stock movements yet. Search an item name to look up items that never moved.'))+
       `<section class="card erp-table tl-card"><div class="card-head"><div class="card-title">Movement feed${tl.total>tl.shown?' · newest '+tl.shown+' of '+tl.total:''}</div>
         <div class="tl-legend">${[['in','Stock in'],['out','Stock out'],['move','Moved'],['make','Production'],['fix','Correction']].map(([k,t])=>`<span class="tl-${k}"><i></i>${t}</span>`).join('')}</div></div>
         <div class="tl-feed">${tl.html}</div></section>`;
@@ -8918,11 +8920,14 @@ function wireGlobalSearch(){
       // 2. one exact customer / vendor / driver / item: "shabir" → Driver: Shabir Ahmad
       const pick=all.filter(e=>GS_PICKABLE.has(e.type)&&!GS.chips.some(c=>c.key===e.self)&&OSearch.match(q,e.title+' '+e.sub))
         .sort((a,b)=>(searchKey(b.title).startsWith(words[0])?1:0)-(searchKey(a.title).startsWith(words[0])?1:0)).slice(0,5);
+      const wordOpt={kind:'chip',icon:'search',html:`Search everything for: <i>${esc(q)}</i>`,chip:{k:'word',text:q,label:q}};
+      // Enter takes the exact one only when it is the only match; with several, Enter keeps the word
+      if(pick.length>1)opts.push(wordOpt);
       for(const e of pick)opts.push({kind:'chip',pic:e.pic,html:`${esc(gsType(e.type)[2])}: <b>${markWords(e.title,words)}</b>`+
         `<small>${esc(e.type==='drivers'||COMPANIES.includes(e.type)?'only this one + its records':'only this item + where it is used')}</small>`,
         chip:{k:'rec',type:e.type,key:e.self,label:e.title}});
       // 3. a plain word
-      opts.push({kind:'chip',icon:'search',html:`Search everything for: <i>${esc(q)}</i>`,chip:{k:'word',text:q,label:q}});
+      if(pick.length<=1)opts.push(wordOpt);
     }
     // 4. the records themselves, grouped by kind
     const byType=gsTypes().map(([t,plural,,icon])=>({t,plural,icon,list:hits.filter(e=>e.type===t)})).filter(g=>g.list.length);
@@ -9142,64 +9147,129 @@ const OSearch={
     return out;
   },
   rowPass(tr,facets){
-    return facets.every(f=>f.values.some(v=>this.match(v,f.col<0?(tr.dataset.search||tr.textContent):cellText(tr.children[f.col])+' '+(tr.children[f.col]?.textContent||''))));
+    return facets.every(f=>f.values.some(v=>{
+      if(f.col<0)return this.match(v,tr.dataset.search||tr.textContent);
+      const td=tr.children[f.col];
+      // an exact value chip ("Driver: Shabir Ahmad") only keeps rows with that very value in that column
+      if(f.exact)return searchKey(this.valueText(td))===searchKey(v);
+      return this.match(v,cellText(td)+' '+(td?.textContent||''));
+    }));
   },
+  /* a cell's main value: the name, not its second line, photo, map link or View button; cells with lists or buttons have none */
+  valueText(td){
+    if(!td||td.querySelector('ul,button.btn,.dsp-bar,input,select'))return '';
+    const chip=td.querySelector('.chip');if(chip)return chip.textContent.replace(/\s+/g,' ').trim();
+    const c=td.cloneNode(true);c.querySelectorAll('button,.sub,small,svg,a,img,.mv-code,.thumb-ph').forEach(x=>x.remove());
+    return (c.querySelector('strong')||c).textContent.replace(/\s+/g,' ').trim();
+  },
+  /* exact values in the list's columns that match what is typed: "shab" → Driver: Shabir Ahmad (5) */
+  values(card,q,facets){
+    const rows=dataRows(card), first=this.tokens(q)[0]||'', out=[];
+    for(const [label,col] of this.heads(card)){
+      const seen=new Map();
+      for(const tr of rows){
+        const v=this.valueText(tr.children[col]);
+        if(!v||v==='—'||v.length>60||Number.isFinite(cellNum(v))||!this.match(q,v))continue;
+        const k=searchKey(v);seen.set(k,{v:seen.get(k)?.v||v,n:(seen.get(k)?.n||0)+1});
+      }
+      for(const {v,n} of seen.values())
+        if(!facets.some(f=>f.exact&&f.col===col&&f.values.some(x=>searchKey(x)===searchKey(v))))out.push({label,col,v,n,starts:searchKey(v).startsWith(first)});
+    }
+    return out.sort((a,b)=>b.starts-a.starts||b.n-a.n).slice(0,5);
+  },
+  /* chips survive the page redrawing itself (after a save, a status change…) until you go to another page */
+  saved:{route:'',map:{}},
+  store(key,facets){
+    if(this.saved.route!==App.route)this.saved={route:App.route,map:{}};
+    this.saved.map[key]=facets;
+  },
+  restore(key){return this.saved.route===App.route&&this.saved.map[key]?this.saved.map[key].map(f=>({...f,values:[...f.values]})):null;},
   wire(root){
     const inputs=root.matches?.('.search input.inp')?[root]:[...(root.querySelectorAll?.('.search input.inp')||[])];
     for(const input of inputs){
       const card=input.closest('.card');
       if(!card||input.dataset.osearch||input.closest('form,.pp-search'))continue;
+      // a box that drives its page's own filter (Live Tracking items) gets the chips too: they are handed to it as words
+      const hook=input.getAttribute('oninput'), custom=!!hook&&!card.querySelector('.tbl,.o-card');
       input.dataset.osearch='1';input.removeAttribute('oninput');input.setAttribute('autocomplete','off');
       const box=input.closest('.search');box.classList.add('o-osearch');
       const chips=document.createElement('span');chips.className='o-chips';input.before(chips);
+      const clear=document.createElement('button');clear.type='button';clear.className='o-sclear';clear.hidden=true;
+      clear.setAttribute('aria-label','Clear all search chips');clear.title='Clear all';clear.textContent='×';input.after(clear);
       const drop=document.createElement('div');drop.className='o-sdrop';drop.hidden=true;drop.setAttribute('role','listbox');box.append(drop);
-      const ls=listState(card);ls.facets=ls.facets||[];
-      let active=-1, options=[];
+      const key=(input.getAttribute('aria-label')||'')+'|'+(input.getAttribute('placeholder')||'')+'|'+[...document.querySelectorAll('#view .search input.inp')].indexOf(input);
+      const keep=!!input.closest('#view'), ls=listState(card);ls.facets=(keep&&this.restore(key))||ls.facets||[];
+      let active=0, options=[];
+      const refresh=()=>{
+        if(!custom)return this.apply(card);
+        const words=[...ls.facets.flatMap(f=>f.values),...(ls.live?[ls.live]:[])];
+        try{new Function('value',hook.replace(/this\.value/g,'value'))(words.join('|'));}catch(e){console.error(e);}
+      };
       const draw=()=>{
         const q=input.value.trim();
-        if(!q){drop.hidden=true;return;}
+        if(!q){drop.hidden=true;options=[];return;}
+        const words=this.tokens(q);
+        // 1. exact values (Enter = the first one)  2. the word anywhere  3. the word in one column  4. matching records (↓ to reach, Enter opens)
+        const vals=this.values(card,q,ls.facets).map(o=>({kind:'value',...o}));
         const fields=[['All',-1],...this.heads(card).slice(0,4)].map(([label,col])=>({kind:'field',label,col}));
         const recs=this.suggest(card,q).map(r=>({kind:'rec',...r}));
-        // matching records first (with their photo); Enter opens the top one, or runs "Search All" when nothing matches
-        options=[...recs,...fields];
-        if(active<0||active>=options.length)active=0;
-        const row=(o,i)=>o.kind==='field'?`<div class="o-sopt${i===active?' on':''}" data-i="${i}" role="option">Search <b>${esc(o.label)}</b> for: <i>${esc(q)}</i></div>`:
-          `<div class="o-sopt o-ssug${i===active?' on':''}" data-i="${i}" role="option"><span class="o-ssug-pic">${o.pic||ic('search')}</span><span>${markWords(o.title,this.tokens(q))}</span>${o.sub?`<small>${esc(o.sub)}</small>`:''}</div>`;
-        drop.innerHTML=(recs.length?`<div class="o-shead">Suggestions · ${recs.length===8?'first 8':recs.length} match${recs.length===1?'':'es'}</div>`+recs.map((o,i)=>row(o,i)).join(''):
-            '<div class="o-shead">No record matches</div>')+
-          '<div class="o-shead">Filter</div>'+fields.map((o,i)=>row(o,i+recs.length)).join('');
+        // Enter takes the exact value only when it is the only one; with several ("post" → 3 parts) Enter keeps the word
+        const sure=vals.length>0&&vals.filter(o=>o.col===vals[0].col).length===1;
+        const ordered=sure?[...vals,...fields]:[fields[0],...vals,...fields.slice(1)];
+        options=[...ordered,...recs];
+        if(active>=options.length)active=0;
+        let n=0;const on=()=>n===active?' on':'';
+        const enter='<kbd class="o-gs-enter">Enter</kbd>';
+        drop.innerHTML='<div class="o-shead">Add a filter</div>'+
+          ordered.map(o=>o.kind==='value'?`<div class="o-sopt o-sval${on()}" data-i="${n++}" role="option"><span>${esc(o.label)}: <b>${markWords(o.v,words)}</b></span><small>${o.n} ${o.n===1?'row':'rows'}</small>${enter}</div>`:
+            `<div class="o-sopt${on()}" data-i="${n++}" role="option"><span>${o.col<0?'Search everything':'Search <b>'+esc(o.label)+'</b>'} for: <i>${esc(q)}</i></span>${enter}</div>`).join('')+
+          (recs.length?`<div class="o-shead">Open a record · ${recs.length===8?'first 8':recs.length}</div>`+
+            recs.map(o=>`<div class="o-sopt o-ssug${on()}" data-i="${n++}" role="option"><span class="o-ssug-pic">${o.pic||ic('search')}</span><span>${markWords(o.title,words)}</span>${o.sub?`<small>${esc(o.sub)}</small>`:''}</div>`).join(''):
+            '<div class="o-shead">No record matches</div>');
         drop.hidden=false;
       };
+      const mark=()=>drop.querySelectorAll('.o-sopt').forEach(el=>{const on=+el.dataset.i===active;el.classList.toggle('on',on);if(on)el.scrollIntoView({block:'nearest'});});
       const renderChips=()=>{
-        chips.innerHTML=ls.facets.map((f,i)=>`<span class="o-chip"><b>${esc(f.label)}</b>${f.values.map(v=>esc(v)).join(' <em>or</em> ')}<button type="button" data-x="${i}" aria-label="Remove filter">×</button></span>`).join('');
-        input.placeholder=ls.facets.length?'':(input.dataset.ph||(input.dataset.ph=input.getAttribute('placeholder')||'Search…'));
+        chips.innerHTML=ls.facets.map((f,i)=>`<span class="o-chip" title="${esc((f.col<0?'Has':f.label)+': '+f.values.join(' or '))}"><b>${esc(f.col<0?'Has':f.label)}</b>`+
+          `<span class="o-chip-t">${f.values.map(v=>esc(v)).join(' <em>or</em> ')}</span><button type="button" data-x="${i}" aria-label="Remove filter">×</button></span>`).join('');
+        input.placeholder=ls.facets.length?'Add another word…':input.dataset.ph;
+        clear.hidden=!ls.facets.length;box.classList.toggle('has-chips',ls.facets.length>0);
+        if(keep)this.store(key,ls.facets);
       };
-      const apply=()=>{renderChips();this.apply(card);};
+      const apply=()=>{renderChips();refresh();};
+      const addFacet=(col,label,value,exact)=>{
+        // plain words each get their own chip and narrow further (AND); values of one column add up (Customer: A or B)
+        const f=col<0&&!exact?null:ls.facets.find(x=>x.col===col&&!!x.exact===!!exact);
+        if(f){if(!f.values.some(v=>searchKey(v)===searchKey(value)))f.values.push(value);}else ls.facets.push({col,label,values:[value],exact:!!exact});
+        input.value='';ls.live='';drop.hidden=true;active=0;ls.page=0;apply();input.focus();
+      };
       const choose=i=>{
         const q=input.value.trim();if(!q)return;const o=options[i]||{kind:'field',label:'All',col:-1};
-        // a suggested record opens straight away
-        if(o.kind==='rec'){input.value='';ls.live='';drop.hidden=true;active=-1;o.el.click();return;}
-        const {label,col}=o;
-        const f=ls.facets.find(x=>x.col===col);
-        if(f){if(!f.values.includes(q))f.values.push(q);}else ls.facets.push({col,label,values:[q]});
-        input.value='';ls.live='';drop.hidden=true;active=-1;ls.page=0;apply();
+        if(o.kind==='rec'){input.value='';ls.live='';drop.hidden=true;active=0;refresh();o.el.click();return;}
+        if(o.kind==='value')return addFacet(o.col,o.label,o.v,true);
+        addFacet(o.col,o.label,q,false);
       };
+      const removeAt=i=>{ls.facets.splice(i,1);ls.page=0;apply();input.focus();};
       input.dataset.ph=input.getAttribute('placeholder')||'Search…';
       let timer=0;
-      input.addEventListener('input',()=>{active=-1;draw();clearTimeout(timer);
-        timer=setTimeout(()=>{ls.live=input.value.trim();ls.page=0;this.apply(card);},120);});
+      input.addEventListener('input',()=>{active=0;draw();clearTimeout(timer);
+        timer=setTimeout(()=>{ls.live=input.value.trim();ls.page=0;refresh();},120);});
+      input.addEventListener('focus',draw);
       input.addEventListener('keydown',e=>{
-        if(e.key==='ArrowDown'&&!drop.hidden){e.preventDefault();active=(active+1)%options.length;draw();}
-        else if(e.key==='ArrowUp'&&!drop.hidden){e.preventDefault();active=(active-1+options.length)%options.length;draw();}
+        if(e.key==='ArrowDown'&&!drop.hidden&&options.length){e.preventDefault();active=(active+1)%options.length;mark();}
+        else if(e.key==='ArrowUp'&&!drop.hidden&&options.length){e.preventDefault();active=(active-1+options.length)%options.length;mark();}
         else if(e.key==='Enter'){e.preventDefault();if(input.value.trim())choose(active);}
-        else if(e.key==='Backspace'&&!input.value&&ls.facets.length){ls.facets.pop();ls.page=0;apply();}
-        else if(e.key==='Escape'){if(!drop.hidden||input.value){e.stopPropagation();input.value='';ls.live='';drop.hidden=true;this.apply(card);}else input.blur();}
+        else if(e.key==='Backspace'&&!input.value&&ls.facets.length){e.preventDefault();removeAt(ls.facets.length-1);}
+        else if(e.key==='Escape'){if(!drop.hidden||input.value){e.stopPropagation();input.value='';ls.live='';drop.hidden=true;refresh();}else input.blur();}
       });
-      input.addEventListener('blur',()=>setTimeout(()=>{drop.hidden=true;},150));
+      input.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==input)drop.hidden=true;},150));
       drop.addEventListener('mousedown',e=>{const o=e.target.closest('.o-sopt');if(o){e.preventDefault();choose(+o.dataset.i);}});
-      chips.addEventListener('click',e=>{const x=e.target.closest('[data-x]');if(x){ls.facets.splice(+x.dataset.x,1);ls.page=0;apply();input.focus();}});
-      box.addEventListener('click',e=>{if(e.target===box||e.target===chips)input.focus();});
+      chips.addEventListener('mousedown',e=>{const x=e.target.closest('[data-x]');if(x){e.preventDefault();removeAt(+x.dataset.x);}});
+      clear.addEventListener('mousedown',e=>{e.preventDefault();ls.facets=[];input.value='';ls.live='';drop.hidden=true;ls.page=0;apply();input.focus();});
+      box.addEventListener('mousedown',e=>{if(e.target===box||e.target===chips){e.preventDefault();input.focus();}});
       renderChips();
+      if(custom){input.value='';refresh();}
+      else if(ls.facets.length)requestAnimationFrame(refresh);
     }
   },
   // the chips plus whatever is being typed right now: the list filters while typing
