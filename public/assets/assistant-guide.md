@@ -66,7 +66,7 @@ Keywords: menu, top bar, open record, click row, breadcrumb, new button, search
 - Map links are a small 📍 pin next to the address; click it to open Google Maps.
 - **Ask AMBS** is the small round chat button at the bottom right.
 - **New** (top right of a list) adds a record.
-- **Search bar in the top bar** (press `/` or Ctrl+K): type a page name, e.g. *customers*, and pick **AMBS / Contacts & Products / Customers**; matching records (customers, vendors, materials, parts, products, drivers, trips) are listed under it. ↑/↓ to move, Enter to open, Esc to close.
+- **Search bar in the top bar** (press `/` or Ctrl+K): works word after word with chips, like Odoo. Type *trips* and press Enter → chip **Show: Trips**; type *shabir* and press Enter → chip **Driver: Shabir Ahmad**; the list now shows only Shabir's trips. Each chip has an **×**; Backspace in the empty box removes the last one. ↑/↓ then Enter (or a click) opens a record, Esc closes.
 
 ## Where did the button go? (⚙ Actions menu)
 Keywords: where is delete, where is pdf, missing button, button gone, button disappeared, actions menu, gear, settings icon, archive button, cancel button, partial delivery, excel button, packing list button, fewer buttons, وين زر, وين الحذف, اختفى الزر
@@ -241,7 +241,14 @@ A 📍 pin then appears next to the address everywhere (customer page, deliverie
 ## Search bar (find any page or record)
 Keywords: search, global search, find record, find customer, find part, quick search, ctrl k, slash, بحث
 
-Press `/` or **Ctrl+K**, or click the search bar at the top. Type a page name (e.g. *deliveries*) or a record (customer, vendor, material, part, product, driver, trip number). Use ↑/↓ and **Enter** to open, **Esc** to close. Inside each list there is also a small search box at the left to filter that list.
+Press `/` or **Ctrl+K**, or click the search bar at the top. Search **word after word**: every word you confirm with **Enter** becomes a small chip with an **×**, and each chip narrows the results. You never have to open a page first.
+- **Kind of record**: type *customers*, *trips*, *drivers*, *vendors*, *sales*, *purchase*, *dispatch*, *production*, *parts*, *products* or *materials* and press Enter → chip **Show: Trips**. Several kinds = either one.
+- **One exact customer, vendor, driver or item**: type part of the name; the first suggestion is e.g. **Customer: Emaar Construction LLC** — Enter makes it a chip. It shows that record **and everything linked to it**: its trips, sales orders, dispatch jobs, production and purchase orders.
+- **Any word**: pick **Search everything for: …** to keep a plain word (project, location, plate no., status…).
+- Example: *emaar* Enter, *trips* Enter → only Emaar's trips. *trips* Enter, *shabir* Enter → only Shabir's trips.
+- Remove a chip with its **×**, or press Backspace in the empty box; the **×** at the right clears all. Chips stay while you move between pages.
+- ↓ moves to the records, **Enter** or a click opens one, **Esc** closes. Page names (e.g. *deliveries*) are still listed under **Menus**.
+Inside each list there is also a small search box at the left to filter that list.
 
 ## Navigating the app (sidebar and pages)
 Keywords: menu, sidebar, navigation, pages, where is, find page, القائمة, صفحة

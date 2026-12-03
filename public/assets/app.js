@@ -3263,7 +3263,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.02-1528';
+const AMBS_VERSION='2026.12.03-2149';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8785,25 +8785,89 @@ function dashboard(){
       })):'<div class="ow-ok">No stock has moved yet.</div>'}</section>`;
 }
 
-/* ---------------- Odoo-style global search: menus as "AMBS / Group / Page", then matching records ---------------- */
+/* ---------------- Odoo-style global search with chips ----------------
+   Type a word and press Enter: it becomes a chip with an ×. Type the next word, Enter again: every chip narrows the results.
+   A chip is one of three things:
+     · a kind of record    "Trips", "Customers"…            (several kinds = either one)
+     · one exact record    "Customer: Al Futtaim", "Driver: Shabir"  (also brings up everything linked to it: its trips, orders…)
+     · a plain word        must appear somewhere in the record
+   Backspace in the empty box removes the last chip. Arrow down + Enter (or a click) opens a record. ---------------- */
 const TOOL_PAGES=[['steel','Tools'],['market','Tools'],['prodcalc','Tools'],['nesting','Tools']];
+const GS={chips:[]};
+// [type, plural, singular, icon, words that mean this kind]
+const GS_TYPES=[
+  ['customers','Customers','Customer','users','customer customers client clients'],
+  ['suppliers','Vendors','Vendor','warehouse','vendor vendors supplier suppliers processing processor'],
+  ['drivers','Drivers','Driver','driver','driver drivers'],
+  ['trips','Trips','Trip','truck','trip trips delivery deliveries'],
+  ['sales','Sales Orders','Sales order','invoice','sales sale order orders so'],
+  ['purchases','Purchase Orders','Purchase order','cart','purchase purchases purchasing po'],
+  ['jobs','Dispatch Jobs','Dispatch job','truck','dispatch job jobs packing'],
+  ['plans','Production Plans','Production plan','wrench','production plan plans'],
+  ['orders','Production Orders','Production order','wrench','production order orders'],
+  ['materials','Raw Materials','Raw material','stack','raw material materials'],
+  ['parts','Parts','Part','nut','part parts'],
+  ['products','Products','Product','box','product products']
+];
+const GS_OWNER_TYPES=new Set(['customers','suppliers','trips','materials','parts','products']);
+const GS_PICKABLE=new Set(['customers','suppliers','drivers','materials','parts','products']);
+const gsTypes=()=>GS_TYPES.filter(([t])=>!isOwner()||GS_OWNER_TYPES.has(t));
+const gsType=t=>GS_TYPES.find(x=>x[0]===t);
+const gsKey=(type,id)=>(['materials','parts','products'].includes(type)?'item':type)+':'+id;
 function searchIndex(){
   const extra=canSeeOwner()?[[isOwner()?'Super admin':'Owner view',OWNER_GROUPS[0][1]]]:[];
   const menuGroups=isOwner()?OWNER_GROUPS:[...extra,...GROUPS];
   const menus=menuGroups.flatMap(([group,rows])=>rows.map(([r,i])=>({kind:'menu',icon:i,path:['AMBS',group,TITLES[r]],go:()=>App.go(r)})));
   if(!isOwner())for(const [r,parent] of TOOL_PAGES)menus.push({kind:'menu',path:['AMBS','System',parent,TITLES[r]],go:()=>App.go(r)});
-  const records=[
-    ['customers','Customers',r=>[r.name,r.code,r.phone,r.position]],
-    ['suppliers','Vendors',r=>[r.name,r.code,r.phone]],
-    ['materials','Raw Materials',r=>[r.name,r.code,r.category]],
-    ['parts','Parts',r=>[r.name,r.code,r.category]],
-    ['products','Products',r=>[r.name,r.code,r.category]]
-  ].flatMap(([type,title,keys])=>state[type].map(r=>({kind:'record',path:[title,r.name],extra:keys(r).filter(Boolean).join(' '),
-    pic:()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),
-    go:isOwner()&&!OWNER_ROUTES.has(type)?()=>{App.go('items');trackItem(r.id);}:()=>{App.go(type);masterView(type,r.id);}})));
-  if(!isOwner())for(const d of state.drivers)records.push({kind:'record',path:['Drivers',d.name],extra:d.phone||'',pic:()=>companyAvatar(d,''),go:()=>{App.go('drivers');driverView(d.id);}});
-  for(const t of state.trips)records.push({kind:'record',path:['Trips',t.no+(t.customerName?' · '+t.customerName:'')],pic:()=>ic('truck'),extra:[t.project,t.location].join(' '),go:()=>{App.go('deliveries');tripView(t.id);}});
-  return {menus,records};
+  return {menus,records:gsRecords()};
+}
+/* every record the search can find: its words, and the customers / vendors / drivers / items it is linked to */
+function gsRecords(){
+  const owner=isOwner(), allowed=new Set(gsTypes().map(t=>t[0])), out=[];
+  const nm=(t,id)=>id?get(state,t,id)?.name||'':'';
+  const vendor=id=>id?procOf(state,id)?.name||'':'';
+  const item=id=>id?labelOf(state,id)||'':'';
+  const custByName=new Map(state.customers.map(c=>[searchKey(c.name),c.id]));
+  const add=(type,r,title,sub,words,links,pic,go)=>{
+    if(!allowed.has(type)||!r)return;
+    out.push({type,id:r.id,self:gsKey(type,r.id),title:String(title||'—'),sub:String(sub||''),
+      text:searchKey([title,sub,...words].filter(Boolean).join(' ')),links:links.filter(x=>x&&!/:(undefined|null)?$/.test(x)),pic,go});
+  };
+  for(const type of ['customers','suppliers','materials','parts','products'])for(const r of state[type]||[])
+    add(type,r,r.name,r.code||'',[r.phone,r.position,r.category,r.size,r.color,r.address2,r.work],[],
+      ()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),
+      owner&&!OWNER_ROUTES.has(type)?()=>{App.go('items');trackItem(r.id);}:()=>{App.go(type);masterView(type,r.id);});
+  for(const d of state.drivers||[])add('drivers',d,d.name,[d.code,d.plateNo].filter(Boolean).join(' · '),[d.phone,d.kind,d.vehicleType],[],
+    ()=>companyAvatar(d,''),()=>{App.go('drivers');driverView(d.id);});
+  for(const t of state.trips||[]){
+    const customer=t.customerId||custByName.get(searchKey(t.customerName||'')), driver=nm('drivers',t.driverId);
+    add('trips',t,t.no+(t.customerName?' · '+t.customerName:''),[fmtDate(t.date),driver,t.status].filter(Boolean).join(' · '),
+      [t.project,t.location,t.vehicle,t.system,t.description,t.priority,nm('customers',customer)],
+      ['customers:'+customer,'drivers:'+t.driverId],()=>ic('truck'),()=>{App.go('deliveries');tripView(t.id);});
+  }
+  for(const o of state.sales||[])add('sales',o,o.no+' · '+nm('customers',o.customerId),[fmtDate(o.date||o.at),o.status].filter(Boolean).join(' · '),
+    (o.lines||[]).map(l=>item(l.sku)),['customers:'+o.customerId,...(o.lines||[]).map(l=>'item:'+l.sku)],()=>ic('invoice'),()=>{App.go('sales');salesView(o.id);});
+  for(const p of state.purchases||[])add('purchases',p,p.no+' · '+vendor(p.supplierId),[fmtDate(p.date||p.at),p.status].filter(Boolean).join(' · '),
+    (p.lines||[]).map(l=>item(l.sku)),['suppliers:'+p.supplierId,...(p.lines||[]).map(l=>'item:'+l.sku)],()=>ic('cart'),()=>{App.go('purchase');purchaseView(p.id);});
+  for(const j of state.jobs||[])add('jobs',j,j.no+' · '+(j.name||''),[nm('customers',j.customerId),j.status].filter(Boolean).join(' · '),
+    [item(j.productId),...(j.parts||[]).map(p=>item(p.sku))],['customers:'+j.customerId,'item:'+j.productId,...(j.parts||[]).map(p=>'item:'+p.sku)],
+    ()=>ic('truck'),()=>{App.go('dispatch');dispatchView(j.id);});
+  for(const p of state.plans||[])add('plans',p,p.no+' · '+(p.name||''),[nm('customers',p.customerId),p.status].filter(Boolean).join(' · '),
+    (p.products||[]).map(x=>item(x.productId)),['customers:'+p.customerId,...(p.products||[]).map(x=>'item:'+x.productId)],
+    ()=>ic('wrench'),()=>{App.go('production');planView(p.id);});
+  for(const o of state.orders||[])add('orders',o,o.no+' · '+item(o.sku),[vendor(o.processorId),o.status].filter(Boolean).join(' · '),
+    [nm('customers',o.customerId),o.notes],['customers:'+o.customerId,'suppliers:'+o.processorId,'item:'+o.sku,'item:'+o.partId],
+    ()=>ic('wrench'),()=>{App.go('production');orderView(o.id);});
+  return out;
+}
+/* does a record pass every chip? kinds: any of them; exact records of one kind: any of them; different kinds and words: all */
+function gsPass(e,chips){
+  const kinds=chips.filter(c=>c.k==='type').map(c=>c.type);
+  if(kinds.length&&!kinds.includes(e.type))return false;
+  const groups={};
+  for(const c of chips)if(c.k==='rec')(groups[c.key.split(':')[0]]??=[]).push(c.key);
+  for(const keys of Object.values(groups))if(!keys.some(k=>e.self===k||e.links.includes(k)))return false;
+  return chips.every(c=>c.k!=='word'||OSearch.match(c.text,e.text));
 }
 function searchMatch(entry,words){
   const text=searchKey(entry.path.join(' ')+' '+(entry.extra||''));
@@ -8816,37 +8880,109 @@ function markWords(text,words){
   }
   return html;
 }
+function gsChipHtml(c,i){
+  const head=c.k==='type'?'Show':c.k==='rec'?gsType(c.type)?.[2]||'':'Has';
+  return `<span class="o-chip o-gs-chip" title="${esc(head+': '+c.label)}"><b>${esc(head)}</b><span class="o-gs-chip-t">${esc(c.label)}</span>`+
+    `<button type="button" data-x="${i}" aria-label="Remove ${esc(c.label)}">×</button></span>`;
+}
 function wireGlobalSearch(){
-  const input=$('#o-gsearch-input'), box=$('#o-gs-results');
+  const input=$('#o-gsearch-input'), box=$('#o-gs-results'), chipsEl=$('#o-gs-chips'), wrap=input?.closest('.o-gsearch');
   if(!input)return;
-  let items=[], active=0;
+  let items=[], active=0, more={};
   const close=()=>{box.hidden=true;box.replaceChildren();items=[];};
-  const draw=()=>{
-    const words=searchKey(input.value).split(' ').filter(Boolean);
-    if(!words.length){close();return;}
-    const {menus,records}=searchIndex();
-    // matching records first, each with its photo (Enter opens the top one), then the menus
-    const m=menus.filter(e=>searchMatch(e,words)), r=records.filter(e=>searchMatch(e,words)).slice(0,8);
-    items=[...r,...m];active=0;
-    if(!items.length){box.innerHTML='<div class="o-gs-empty">Nothing matches “'+esc(input.value)+'”</div>';box.hidden=false;return;}
-    const row=(e,i)=>`<div class="o-gs-item${i===active?' on':''}" role="option" data-i="${i}">${e.kind==='record'?`<span class="o-ssug-pic">${e.pic?.()||ic('search')}</span>`:ic(e.icon||'grid')}
-      <span>${e.path.map((p,j)=>j===e.path.length-1?`<span class="o-gs-last">${markWords(p,words)}</span>`:markWords(p,words)).join('<span class="o-gs-sep"> / </span>')}</span></div>`;
-    box.innerHTML=(r.length?'<div class="o-gs-head">Records</div>'+r.map((e,i)=>row(e,i)).join(''):'')+
-      (m.length?'<div class="o-gs-head">Menus</div>'+m.map((e,i)=>row(e,i+r.length)).join(''):'');
-    box.hidden=false;
+  const paintChips=()=>{
+    chipsEl.innerHTML=GS.chips.map(gsChipHtml).join('');
+    wrap.classList.toggle('has-chips',GS.chips.length>0);
+    input.placeholder=GS.chips.length?'Add another word…':'Search anything… (trips, a customer, a driver, an item…)';
   };
-  const choose=i=>{const e=items[i];if(!e)return;input.value='';close();input.blur();document.body.classList.remove('m-searching');e.go();};
+  const addChip=c=>{
+    if(!GS.chips.some(x=>x.k===c.k&&(x.key||x.type||x.text)===(c.key||c.type||c.text)))GS.chips.push(c);
+    input.value='';more={};paintChips();draw();input.focus();
+  };
+  const draw=()=>{
+    const q=input.value.trim(), words=searchKey(q).split(' ').filter(Boolean);
+    if(!words.length&&!GS.chips.length){close();return;}
+    const all=gsRecords(), live=words.length?[...GS.chips,{k:'word',text:q}]:GS.chips;
+    let hits=all.filter(e=>gsPass(e,live));
+    const opts=[];
+    if(words.length){
+      // 1. a kind of record: "trips" → Show: Trips
+      for(const [t,plural,,icon,alias] of gsTypes()){
+        const names=searchKey(plural+' '+alias).split(' ');
+        if(!GS.chips.some(c=>c.k==='type'&&c.type===t)&&words.every(w=>names.some(n=>n.startsWith(w))))
+          opts.push({kind:'chip',icon,html:`Show only <b>${esc(plural)}</b>`,chip:{k:'type',type:t,label:plural}});
+      }
+      // typing a kind ("trips") previews those records straight away
+      const kinds=opts.map(o=>o.chip.type);
+      if(kinds.length)hits=[...all.filter(e=>kinds.includes(e.type)&&gsPass(e,GS.chips)),...hits.filter(e=>!kinds.includes(e.type))];
+      // 2. one exact customer / vendor / driver / item: "shabir" → Driver: Shabir Ahmad
+      const pick=all.filter(e=>GS_PICKABLE.has(e.type)&&!GS.chips.some(c=>c.key===e.self)&&OSearch.match(q,e.title+' '+e.sub))
+        .sort((a,b)=>(searchKey(b.title).startsWith(words[0])?1:0)-(searchKey(a.title).startsWith(words[0])?1:0)).slice(0,5);
+      for(const e of pick)opts.push({kind:'chip',pic:e.pic,html:`${esc(gsType(e.type)[2])}: <b>${markWords(e.title,words)}</b>`+
+        `<small>${esc(e.type==='drivers'||COMPANIES.includes(e.type)?'only this one + its records':'only this item + where it is used')}</small>`,
+        chip:{k:'rec',type:e.type,key:e.self,label:e.title}});
+      // 3. a plain word
+      opts.push({kind:'chip',icon:'search',html:`Search everything for: <i>${esc(q)}</i>`,chip:{k:'word',text:q,label:q}});
+    }
+    // 4. the records themselves, grouped by kind
+    const byType=gsTypes().map(([t,plural,,icon])=>({t,plural,icon,list:hits.filter(e=>e.type===t)})).filter(g=>g.list.length);
+    const per=byType.length===1?40:words.length||GS.chips.length>1?6:8;
+    const recRows=[];
+    for(const g of byType){
+      const shown=more[g.t]?g.list.slice(0,200):g.list.slice(0,per);
+      recRows.push({head:g,rest:g.list.length-shown.length});
+      for(const e of shown)recRows.push({rec:e});
+    }
+    const menus=words.length&&!GS.chips.some(c=>c.k!=='word')?searchIndex().menus.filter(e=>searchMatch(e,[...GS.chips.flatMap(c=>searchKey(c.text).split(' ')),...words])):[];
+    items=[...opts,...recRows.filter(r=>r.rec).map(r=>({kind:'rec',e:r.rec})),...menus.map(m=>({kind:'menu',m}))];
+    if(active>=items.length)active=0;
+    const marks=[...words,...GS.chips.filter(c=>c.k==='word').flatMap(c=>searchKey(c.text).split(' '))];
+    let n=0, html='';
+    if(opts.length){
+      html+='<div class="o-gs-head">Add a filter</div>'+opts.map(o=>`<div class="o-gs-item o-gs-opt${n===active?' on':''}" role="option" data-i="${n++}">`+
+        `${o.pic?`<span class="o-ssug-pic">${o.pic()}</span>`:ic(o.icon||'search')}<span class="o-gs-opt-t">${o.html}</span><kbd class="o-gs-enter">Enter</kbd></div>`).join('');
+    }
+    for(const r of recRows){
+      if(r.head){html+=`<div class="o-gs-head o-gs-group">${esc(r.head.plural)} · ${r.head.list.length}`+
+        (r.rest>0?` <button type="button" class="o-gs-more" data-more="${r.head.t}">show all ${r.head.list.length}</button>`:'')+
+        (GS.chips.some(c=>c.k==='type'&&c.type===r.head.t)||byType.length===1?'':` <button type="button" class="o-gs-more" data-only="${r.head.t}">only ${esc(r.head.plural.toLowerCase())}</button>`)+'</div>';continue;}
+      const e=r.rec;
+      html+=`<div class="o-gs-item${n===active?' on':''}" role="option" data-i="${n++}"><span class="o-ssug-pic">${e.pic?.()||ic('search')}</span>`+
+        `<span class="o-gs-rec"><span class="o-gs-last">${markWords(e.title,marks)}</span>${e.sub?`<small>${markWords(e.sub,marks)}</small>`:''}</span></div>`;
+    }
+    if(!recRows.length)html+=`<div class="o-gs-empty">No records match${GS.chips.length?' all these chips':''}${q?' and “'+esc(q)+'”':''}.</div>`;
+    if(menus.length)html+='<div class="o-gs-head">Menus</div>'+menus.map(e=>`<div class="o-gs-item${n===active?' on':''}" role="option" data-i="${n++}">${ic(e.icon||'grid')}`+
+      `<span>${e.path.map((p,j)=>j===e.path.length-1?`<span class="o-gs-last">${markWords(p,words)}</span>`:markWords(p,words)).join('<span class="o-gs-sep"> / </span>')}</span></div>`).join('');
+    box.innerHTML=html;box.hidden=false;
+  };
+  const choose=i=>{
+    const it=items[i];if(!it)return;
+    if(it.kind==='chip'){active=0;addChip(it.chip);return;}
+    input.value='';close();input.blur();document.body.classList.remove('m-searching');
+    (it.kind==='rec'?it.e.go:it.m.go)();
+  };
   const mark=()=>box.querySelectorAll('.o-gs-item').forEach(el=>{const on=+el.dataset.i===active;el.classList.toggle('on',on);if(on)el.scrollIntoView({block:'nearest'});});
-  input.addEventListener('input',draw);
+  const removeChip=i=>{GS.chips.splice(i,1);more={};active=0;paintChips();draw();input.focus();};
+  paintChips();
+  input.addEventListener('input',()=>{active=0;draw();});
   input.addEventListener('focus',draw);
   input.addEventListener('keydown',e=>{
     if(e.key==='ArrowDown'&&items.length){e.preventDefault();active=(active+1)%items.length;mark();}
     else if(e.key==='ArrowUp'&&items.length){e.preventDefault();active=(active-1+items.length)%items.length;mark();}
     else if(e.key==='Enter'){e.preventDefault();choose(active);}
-    else if(e.key==='Escape'){e.stopPropagation();input.value='';close();input.blur();}
+    else if(e.key==='Backspace'&&!input.value&&GS.chips.length){e.preventDefault();removeChip(GS.chips.length-1);}
+    else if(e.key==='Escape'){e.stopPropagation();if(input.value){input.value='';draw();}else{close();input.blur();}}
   });
-  box.addEventListener('mousedown',e=>{const el=e.target.closest('.o-gs-item');if(el){e.preventDefault();choose(+el.dataset.i);}});
-  input.addEventListener('blur',()=>setTimeout(close,120));
+  box.addEventListener('mousedown',e=>{
+    const btn=e.target.closest('.o-gs-more');
+    if(btn){e.preventDefault();if(btn.dataset.more){more[btn.dataset.more]=true;draw();}
+      else{const t=gsType(btn.dataset.only);addChip({k:'type',type:t[0],label:t[1]});}return;}
+    const el=e.target.closest('.o-gs-item');if(el){e.preventDefault();choose(+el.dataset.i);}
+  });
+  chipsEl.addEventListener('mousedown',e=>{const x=e.target.closest('[data-x]');if(x){e.preventDefault();removeChip(+x.dataset.x);}});
+  $('#o-gs-clear')?.addEventListener('mousedown',e=>{e.preventDefault();GS.chips=[];input.value='';more={};paintChips();draw();input.focus();});
+  wrap.addEventListener('mousedown',e=>{if(e.target===wrap||e.target.closest('.o-gs-field')&&!e.target.closest('button,input')){e.preventDefault();input.focus();}});
+  input.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==input)close();},150));
 }
 // "/" or Ctrl+K jumps to the search box from anywhere (unless typing in a field)
 window.addEventListener('keydown',e=>{
@@ -9198,8 +9334,9 @@ const App={
       <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('${isOwner()?'owner':'home'}')">${ic('grid')}</button>
       <button type="button" id="nav-toggle" class="o-nav-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"
         onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${ic('list')}</button>
-      <div class="o-gsearch" role="search">${ic('search')}<input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false"
-        placeholder="Search records and menus… (customer, part, Dashboard…)" aria-label="Search records and menus" aria-controls="o-gs-results"><kbd>/</kbd>
+      <div class="o-gsearch" role="search"><div class="o-gs-field">${ic('search')}<span class="o-gs-chips" id="o-gs-chips"></span><input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false"
+        placeholder="Search anything… (trips, a customer, a driver, an item…)" aria-label="Search records and menus" aria-controls="o-gs-results">
+        <button type="button" class="o-gs-clear" id="o-gs-clear" aria-label="Clear all search chips" title="Clear all">×</button><kbd>/</kbd></div>
         <div class="o-gs-results" id="o-gs-results" role="listbox" hidden></div></div>
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
