@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1350';
+const AMBS_VERSION='2026.12.04-1355';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4654,6 +4654,19 @@ function projectView(siteId){
     button('Edit project',`closeModal();projectEdit(${escapeArg(l.ownerId)},${S})`,'btn-sm btn-primary')+
       (projectBusy(siteId)?'':dangerSmall('Remove project',`projectRemove(${S})`)));
 }
+/* Vendor (and processing company) locations: factories and sites, with their map and whether AMBS stock is kept there. */
+function companyLocationsPanel(type,id){
+  const r=get(state,type,id), list=companyLocations(state,type,id), T=escapeArg(type), I=escapeArg(id), canAdd=type==='suppliers';
+  const office=r?.address||companyMap(type,r)?[{office:true,name:'Company address',address:r.address||'',url:companyMap(type,r)}]:[];
+  const rows=[...office,...list].map(l=>[l.office?`<b>${esc(l.name)}</b>`:`<button type="button" class="link-btn" onclick="locationPopup(${escapeArg(l.id)})"><b>${esc(l.name===l.address?'Factory / site':l.name)}</b></button>`,
+    `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,
+    l.office?'—':l.stock?statusChip('ok','Yes'):'No',
+    l.office?`<button type="button" class="co-mini" onclick="masterEdit(${T},${I})">Edit</button>`:canAdd?`<button type="button" class="co-mini" onclick="companySiteEdit(${T},${I},${escapeArg(l.id)})">Edit</button>`:'']);
+  return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Locations · ${rows.length}</div></div>
+    ${canAdd?`<div class="toolbar proj-bar"><button type="button" class="btn btn-sm btn-primary proj-add" aria-label="Add a location" onclick="companySiteEdit(${T},${I})">${ic('plus')} Location</button>
+    <span class="pill-legend">Company address and factory / pickup sites</span></div>`:''}
+    ${table(['Location','Address','Holds AMBS stock',''],rows,'No locations yet. Click + Location to add the first one.')}</section>`;
+}
 function projectsPanel(customerId){
   const list=customerProjects(state,customerId), C=escapeArg(customerId);
   const rows=list.map(l=>{const r=projectRecords(l.id);
@@ -4738,9 +4751,7 @@ function companyView(type,id){
     }[type]).concat([
       ['layers','Stock at sites',stock.length,stock.length?'Item balances':'Nothing held','co-stock'],
       ['swap','Item movements',new Set(flow.map(r=>r.e.id)).size,new Set(flow.map(r=>r.l.sku)).size+' items','co-activity'],
-      ['users','Contacts',contacts.length,contacts[0]?.name||'None yet','co-contacts'],
-      type==='customers'?['pin','Projects',sites.filter(l=>l.active!==false).length,'Delivery locations','co-projects']:
-      ['dashboard','Locations',sites.filter(l=>l.active!==false).length,sites.some(l=>l.stock)?'Some hold stock':'Delivery / pickup sites','co-locations']]);
+      ['users','Contacts',contacts.length,contacts[0]?.name||'None yet','co-contacts']]); // projects / locations are shown first, above these
   const over=type==='customers'&&r.creditLimit>0&&openValue>r.creditLimit;
   const link=(href,text)=>text?`<a href="${esc(href)}" class="co-link"${href.startsWith('http')?' target="_blank" rel="noopener noreferrer"':''}>${esc(text)}</a>`:'—';
   const supplies=type==='suppliers'?vendorSupplies(r):[];
@@ -4761,8 +4772,8 @@ function companyView(type,id){
     ...(type==='customers'?[['Website',r.website&&/^https?:\/\//i.test(r.website)?link(r.website,r.website.replace(/^https?:\/\//i,'')):'—'],
       ...(companyPositions(r).length?[['Contact people',contactList()]]:[])]:[]),
     ...(type==='processors'?[['Their work',esc(r.work||r.details||'—')]]:[]),
-    ...(type!=='customers'?[[type==='suppliers'?'Company address':'Address',esc(r.address||'—')+' '+mapBtn(companyMap(type,r),'Map')]]:[]),
-    ...(type==='suppliers'?[['Factory addresses',siteList(liveSites.length?liveSites:r.address2?[{address:r.address2}]:[])]]:[])]:[
+
+    ]:[
     ['TRN / VAT',esc(r.trn||'—')],['Email',r.email?link('mailto:'+r.email,r.email):'—'],['Phone',r.phone?link('tel:'+r.phone.replace(/[^\d+]/g,''),r.phone):'—'],
     ['Website',r.website&&/^https?:\/\//i.test(r.website)?link(r.website,r.website.replace(/^https?:\/\//i,'')):'—'],
     ['Address',esc([r.address,r.city,r.country].filter(Boolean).join(', ')||'—')],
@@ -4775,6 +4786,8 @@ function companyView(type,id){
   infoModal(r.name,`<div class="co-hero">${logoUploader(type,r,'co-avatar-lg')}<div class="co-hero-main">
       <div class="co-hero-name">${esc(r.name)}</div>
       <div class="co-hero-sub">${esc(r.code)} · ${esc(COMPANY_KIND[type])} ${chip(r.active===false?'Archived':'Active')}</div>${tagChips(r.tags)}</div></div>`+
+    // the first thing on a customer or vendor page: where we deliver to / collect from
+    `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
     (over?note('Open sales orders ('+nfmt(openValue,2)+' AED) are above this customer’s credit limit ('+nfmt(r.creditLimit,2)+' AED).','warn'):'')+
     `<div class="co-smart-row">${smart.map(([icon,labelText,value,sub,target])=>`<button type="button" class="co-smart" onclick="${go(target)}">
       ${ic(icon)}<span><b>${esc(value)}</b><small>${esc(labelText)}</small><em>${esc(sub)}</em></span></button>`).join('')}</div>`+
@@ -4789,10 +4802,7 @@ function companyView(type,id){
     (simple&&!contacts.length?'':section('co-contacts',panel('Contacts',table(['Name','Job title','Phone','Email'],contacts.map(c=>[
       `<strong>${esc(c.name)}</strong>`,esc(c.job||'—'),c.phone?link('tel:'+c.phone.replace(/[^\d+]/g,''),c.phone):'—',c.email?link('mailto:'+c.email,c.email):'—']),
       'No contact people yet. Click Edit → Contacts to add them.'))))+
-    (type==='customers'?section('co-projects',projectsPanel(id)):'')+
-    (type==='customers'||simple&&!sites.length?'':section('co-locations',panel('Locations',table(['Name','Address','City','Holds AMBS stock','Status','Map'],sites.map(l=>[
-      esc(l.name)+openBtn(`locationPopup(${escapeArg(l.id)})`),esc(l.address),esc(l.city),l.stock?statusChip('ok','Yes'):'No',chip(l.active===false?'Archived':'Active'),mapAction(l)]),
-      'No locations yet. Click Edit → Locations to add sites.'))))+
+
     (type==='customers'?section('co-sales',panel('Sales orders',table(['Order','Order date','Requested','Delivered','Value (AED)','Status',''],sales.map(o=>[
       cell(o.no,o.reference),esc(fmtDate(o.date)),esc(o.due?fmtDate(o.due):'—'),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(o.status),
       openBtn(`salesView(${escapeArg(o.id)})`)]),'No sales orders yet.'))):'')+

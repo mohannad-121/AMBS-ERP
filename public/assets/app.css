@@ -2175,3 +2175,5 @@ body{font-feature-settings:"tnum","cv11"}
 .proj-panel .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .proj-add svg{width:14px;height:14px}
 .proj-links{display:flex;gap:12px;align-items:center;margin:-4px 0 12px}
+.co-top{margin:4px 0 16px}
+.co-top>.card{margin:0}
