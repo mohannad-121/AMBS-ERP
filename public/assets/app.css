@@ -1112,7 +1112,8 @@ body.o-record #view{background:var(--o-bg);min-height:calc(100vh - 46px)}
 .o-empty{grid-column:1/-1;padding:40px;text-align:center;color:var(--o-muted)}
 .co-avatar-md{width:64px;height:64px;font-size:18.5px;border-radius:4px!important}
 .co-avatar,.co-initials{background:#e9ecef!important;color:#495057!important;border:1px solid var(--o-border)!important;box-shadow:none!important}
-img.co-avatar{background:#fff!important}
+/* logos and driver photos fill their whole square (no empty bands around a wide logo) */
+img.co-avatar{background:#fff!important;object-fit:cover!important;object-position:center;padding:0!important}
 .co-avatar-cam{background:var(--o-accent)!important}
 
 /* ---------- company/driver profile pieces ---------- */
