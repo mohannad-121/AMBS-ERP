@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1723';
+const AMBS_VERSION='2026.12.04-1753';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5012,7 +5012,7 @@ function masterEdit(type,id){
     const locations=company?lines().map(l=>readLocation(l,true)):[];
     const opening=type==='materials'&&!old?componentQty(valOf(f,'opening')||0,data.unit,'Opening stock',true):0;
     const openingLocation=type==='materials'&&!old?valOf(f,'openingLocation'):'';
-    need(!opening||data.active,'Activate the material before posting opening stock.');
+    if(opening&&!data.active)data.active=true;   // a new material with opening stock is active (an archived one cannot hold stock)
     need(!opening||openingLocation,'Choose a custody location for opening stock.');
     if(STUDIO_SCOPES[type])data.x=studioRead(f,type,old);
     await commit(s=>{
@@ -10870,6 +10870,13 @@ function studioAttach(scope,row){
   studioApply(root);
 }
 /* the things Studio can rename / hide inside a tagged screen part */
+function studioTextHolder(lab){
+  const t=[...lab.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
+  if(t)return t;
+  // the title in bold first, else a span that holds only words (never a wrapper around other elements)
+  const ok=e=>e.textContent.trim()&&!e.children.length&&!e.closest('.fl-box,.fl-text');
+  return [...lab.querySelectorAll('b,strong')].find(ok)||[...lab.querySelectorAll('span')].find(ok)||null;
+}
 function studioItems(root,where){
   const out=[], seen=new Map();
   const push=(k,nodes,labelEl,orig,custom)=>{
@@ -10878,7 +10885,7 @@ function studioItems(root,where){
     const it={k,nodes,labelEl,orig:orig.trim(),custom,label:orig.trim()};seen.set(k,it);out.push(it);
   };
   const textOf=el=>{if(!el)return '';if(el.dataset.studioOrig!=null)return el.dataset.studioOrig;
-    const t=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());return (t?t.textContent:el.textContent).trim();};
+    const t=studioTextHolder(el);return (t?t.textContent:el.querySelector('input,select,textarea')?'':el.textContent).trim();};
   if(where==='form'){
     for(const row of root.querySelectorAll('.cf-row,.cf-line,.field,.cf-avatar')){
       if(row.parentElement.closest('.field,.cf-row'))continue;
@@ -10926,8 +10933,10 @@ function studioApply(root){
       if(lab.dataset.studioOrig==null)lab.dataset.studioOrig=it.orig;
       const want=labels[it.k]||lab.dataset.studioOrig;
       if(lab.tagName==='INPUT'){lab.placeholder=want;continue;}
-      const t=[...lab.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
-      if(t){if(t.textContent.trim()!==want)t.textContent=want+(lab.children.length?' ':'');}else lab.textContent=want;
+      // only the words change: a label that holds a checkbox or input keeps it (never overwrite the whole label)
+      const t=studioTextHolder(lab);
+      if(t){if(t.textContent.trim()!==want)t.textContent=t.nodeType===3&&/^\s/.test(t.textContent)?' '+want:want+(t.nodeType===3&&lab.children.length&&lab.firstChild===t?' ':'');}
+      else if(!lab.querySelector('input,select,textarea,button'))lab.textContent=want;
       const fl=lab.closest('.field.fl-on');if(fl)floatLabels(fl);   // the floating label copies the text
     }
     studioButton(el,scope,where);
