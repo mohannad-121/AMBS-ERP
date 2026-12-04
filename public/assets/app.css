@@ -2389,3 +2389,24 @@ body.studio-on{padding-right:360px}
 .pc-table tr.pc-changed{background:#fff8e6}
 .pc-table tr.pc-changed .pc-adj .inp{border-color:#e0a800;background:#fffdf5}
 @media (max-width:700px){.pc-avail{width:auto;white-space:normal}.pc-adj .inp{width:80px}}
+
+/* driver page: live location */
+.drv-live-card{margin-top:14px;overflow:hidden}
+.drv-live-card .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.drv-live-card .card-title{display:flex;align-items:center;gap:6px}
+.drv-live-state{font-size:13px;font-weight:600;padding:3px 10px;border-radius:999px;background:#eef0f3;color:#5b6470;white-space:nowrap}
+.drv-live-state.is-ok{background:#e3f4e9;color:#137a3a}
+.drv-live-state.is-bad{background:#fde8e8;color:#b42318}
+.drv-live-map{height:380px;border-top:1px solid var(--o-border,#e3e6ea);border-bottom:1px solid var(--o-border,#e3e6ea);z-index:0}
+.drv-live .o-map-note{padding:28px 16px;color:#6c757d;text-align:center}
+.drv-live-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 14px}
+.drv-live-text{font-size:13px;color:#495057;flex:1 1 280px}
+.drv-live-acts{display:flex;gap:6px;flex-wrap:wrap}
+.mk-live .mk-face{box-shadow:0 0 0 0 rgba(30,142,62,.55);animation:mkPulse 2s infinite}
+.mk-dest .mk-face{background:#fff;border-color:#b3121b;color:#b3121b;display:grid;place-items:center}
+.mk-dest .mk-face svg{width:18px;height:18px}
+@keyframes mkPulse{0%{box-shadow:0 0 0 0 rgba(30,142,62,.55)}70%{box-shadow:0 0 0 14px rgba(30,142,62,0)}100%{box-shadow:0 0 0 0 rgba(30,142,62,0)}}
+@media (prefers-reduced-motion:reduce){.mk-live .mk-face{animation:none}}
+@media (max-width:760px){.drv-live-map{height:300px}}
+.drv-live-card .card-title{white-space:nowrap}
+.drv-live-acts [hidden]{display:none!important}
