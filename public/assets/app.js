@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1510';
+const AMBS_VERSION='2026.12.04-1521';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5382,6 +5382,74 @@ function mapPin(r){
   const face=validImage(r.image)?`<img src="${esc(r.image)}" alt="">`:`<span>${esc(initials(r.name))}</span>`;
   return `<div class="mk"><div class="mk-face">${face}</div><div class="mk-tip"></div><div class="mk-name">${esc(r.name)}</div></div>`;
 }
+// Esri World Street Map: place names in English (the app is English-only), no key needed
+function baseTiles(L,map){
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,
+    attribution:'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors'}).addTo(map);
+}
+/* ---- Live driver locations ----
+   A driver opens their private link (driver.html?t=…) on the phone and taps Start sharing; the phone sends its
+   position to the cloud. The Drivers map shows each driver's latest position and refreshes every 20 seconds. */
+const DRIVER_STALE=15*60*1000;   // older than 15 minutes: grey pin, "last seen"
+async function driverLocations(){
+  if(CLOUD.demo)return null;   // the local copy has no cloud
+  return (await CLOUD.api('GET',null,'/driver-locations')).locations||[];
+}
+const driverAgo=at=>{const m=Math.max(0,Math.round((Date.now()-new Date(at).getTime())/60000));
+  return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h '+(m%60)+' min ago':Math.floor(m/1440)+' day'+(m>=2880?'s':'')+' ago';};
+function driverMap(box,wrap,L,map){
+  const info=box.querySelector('.o-map-info'), markers=new Map();
+  let first=true;
+  const visible=id=>{const c=wrap.querySelector(`.o-card[data-key="${CSS.escape(id)}"]`);return !c||!c.hidden;};
+  const draw=async()=>{
+    if(!box.isConnected)return clearInterval(timer);
+    let list;
+    try{list=await driverLocations();}catch(e){info.hidden=false;info.textContent='Live locations could not load: '+e.message;return;}
+    if(list===null){info.hidden=false;info.textContent='Live driver locations show on the website (they need the AMBS cloud).';return;}
+    const seen=new Set();
+    for(const p of list){
+      const d=get(state,'drivers',p.driverId);if(!d||d.active===false)continue;
+      seen.add(d.id);
+      const old=Date.now()-new Date(p.at).getTime()>DRIVER_STALE, where=driverWhere(d);
+      const html=mapPin(d).replace('class="mk"',`class="mk${old?' mk-old':''}"`);
+      const pop=`<div class="mk-pop">${companyAvatar(d,'co-avatar-sm')}<div><b>${esc(d.name)}</b>
+        <small>${old?'Last seen ':'Updated '}${esc(driverAgo(p.at))}${p.speed>1?' · '+Math.round(p.speed*3.6)+' km/h':''}<br>${esc(where.text)}</small>
+        <div class="mk-pop-acts"><button type="button" class="btn btn-sm btn-primary" onclick="driverView(${escapeArg(d.id)})">Open</button>
+        <a class="btn btn-sm" href="${esc(mapsLink({lat:p.lat,lng:p.lng}))}" target="_blank" rel="noopener noreferrer">Google Maps</a></div></div></div>`;
+      let m=markers.get(d.id);
+      if(!m){m=L.marker([p.lat,p.lng],{title:d.name});m.bindPopup(pop);markers.set(d.id,m);}
+      else{m.setLatLng([p.lat,p.lng]);m.setPopupContent(pop);}
+      m.setIcon(L.divIcon({className:'mk-wrap',html,iconSize:[120,74],iconAnchor:[60,52],popupAnchor:[0,-50]}));
+      m._old=old;
+    }
+    for(const [id,m] of markers)if(!seen.has(id)){m.remove();markers.delete(id);}
+    filter();
+    const active=state.drivers.filter(d=>d.active!==false), live=[...markers.values()].filter(m=>!m._old).length, missing=active.filter(d=>!markers.has(d.id)).length;
+    info.hidden=false;
+    info.textContent=`${live} sharing live now`+(missing?` · ${missing} not sharing — open a driver and send the Location link`:'')+' · updates every 20 s';
+    if(first&&markers.size){first=false;map.fitBounds(L.latLngBounds([...markers.values()].map(m=>m.getLatLng())).pad(.3),{maxZoom:14});}
+  };
+  const filter=()=>{for(const [id,m] of markers){const on=visible(id);if(on&&!map.hasLayer(m))m.addTo(map);if(!on&&map.hasLayer(m))m.remove();}};
+  const timer=setInterval(()=>{if(document.visibilityState==='visible')draw();},20000);
+  let t=null;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(filter,80);})
+    .observe(wrap.querySelector('.o-kanban'),{subtree:true,attributes:true,attributeFilter:['hidden']});
+  draw();setTimeout(()=>map.invalidateSize(),50);
+}
+/* The driver's private link to share their location (sent on WhatsApp). "New link" stops the old one working. */
+async function driverLocationLink(id,renew=false){
+  const d=get(state,'drivers',id);if(!d)return;
+  if(CLOUD.demo){toast('Location links work on the website (they need the AMBS cloud).','warn');return;}
+  let token;
+  try{token=(await CLOUD.api('POST',{driverId:id,renew},'/driver-link')).token;}catch(e){toast(e.message,'bad');return;}
+  const url=location.origin+'/driver.html?t='+token, digits=waDigits(d.whatsapp||d.phone||'');
+  const msg=`Hello ${d.name}, please open this link and tap "Start sharing" so AMBS can see your location during deliveries:\n${url}`;
+  const A=escapeArg(id);
+  infoModal('Location link · '+d.name,`${note('The driver opens this link on the phone and taps Start sharing. Their position shows on the Drivers map (Map view) while the page stays open.')}
+    <div class="loc-link"><input class="inp" readonly value="${esc(url)}" onclick="this.select()" aria-label="Location link"></div>`,
+    `<button type="button" class="btn btn-sm" onclick="navigator.clipboard.writeText(${escapeArg(url)}).then(()=>toast('Link copied.','ok'))">Copy link</button>
+     ${digits?`<a class="btn btn-sm btn-primary" href="https://wa.me/${esc(digits)}?text=${esc(encodeURIComponent(msg))}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>`:''}
+     <button type="button" class="btn btn-sm" title="The old link stops working" onclick="closeModal();driverLocationLink(${A},true)">New link</button>`);
+}
 async function initMaps(root){
   const boxes=[...(root?.querySelectorAll?.('.o-kanban-wrap.is-map .o-mapview:not([data-ready])')||[])];
   for(const box of boxes){
@@ -5393,9 +5461,8 @@ async function initMaps(root){
     if(!box.isConnected)continue;
     box.innerHTML='<div class="o-map"></div><div class="o-map-info" hidden></div>';
     const map=L.map(box.firstElementChild,{zoomControl:true,attributionControl:true}).setView([25.2,55.3],9);
-    // Esri World Street Map: place names in English (the app is English-only), no key needed
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,
-      attribution:'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors'}).addTo(map);
+    if(type==='drivers'){baseTiles(L,map);driverMap(box,wrap,L,map);continue;}
+    baseTiles(L,map);
     const markers=[], info=box.querySelector('.o-map-info');
     let missing=0;
     const visible=id=>{const c=wrap.querySelector(`.o-card[data-key="${CSS.escape(id)}"]`);return !c||!c.hidden;};
@@ -8183,6 +8250,7 @@ function driverView(id){
       .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`)+(d.notes?note(d.notes):''),
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
+      button('Location link',`driverLocationLink(${escapeArg(id)})`,'btn-sm','pin'),
       issues.length?'':button('New trip',`closeModal();tripEdit('',{driverId:${escapeArg(id)}})`,'btn-sm btn-primary','plus')));
 }
 const monthName=m=>{const [y,mo]=String(m).split('-').map(Number);return y&&mo?new Date(y,mo-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):m;};
@@ -8236,14 +8304,14 @@ function driversPage(){
     (blocked.length?note('⛔ No delivery can go out with: '+blocked.map(d=>d.name+' ('+papersIssues(d)[0]+')').join(' · '),'bad'):'')+
     kanban(drivers.map(d=>{
       const trips=driverTrips(d.id), where=driverWhere(d);
-      return {open:`driverView(${escapeArg(d.id)})`,search:[d.code,d.name,d.phone,d.kind,d.vehicleType,d.plateNo].filter(Boolean).join(' '),
+      return {key:d.id,open:`driverView(${escapeArg(d.id)})`,search:[d.code,d.name,d.phone,d.kind,d.vehicleType,d.plateNo].filter(Boolean).join(' '),
         html:`${companyAvatar(d,'co-avatar-md')}<div class="o-card-main"><div class="o-card-title">${esc(d.name)}</div>
           <div class="o-card-line">${esc(vehicleLabel(d)||d.kind||'')}</div>
           ${d.phone?`<div class="o-card-line">${ic('phone')}${esc(d.phone)}</div>`:''}
           ${d.whatsapp?`<div class="o-card-line">${waButton(d.whatsapp)}</div>`:''}
           <div class="o-card-tags">${papersChip(d)}<span class="o-tag">${trips.length} trip${trips.length===1?'':'s'} · ${esc(nfmt(tripKm(trips),0))} km</span></div>
           <div class="o-card-line o-muted">${esc(where.text)}</div></div>`};
-    }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',empty:'Add your drivers: name, phone, plate number and documents.',
+    }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',map:{type:'drivers'},empty:'Add your drivers: name, phone, plate number and documents.',
       list:{columns:['Driver','Phone','Vehicle','Documents','Trips','Distance','Where now'],
         rows:drivers.map(d=>{const trips=driverTrips(d.id);return [`<div class="record-media co-media">${companyAvatar(d)}<div>${cell(d.name,d.code||'')}</div></div>`+openBtn(`driverView(${escapeArg(d.id)})`),
           esc(d.phone||'—'),esc(vehicleLabel(d)||'—'),papersChip(d),esc(trips.length),esc(nfmt(tripKm(trips),1)+' km'),esc(driverWhere(d).text)];})}});

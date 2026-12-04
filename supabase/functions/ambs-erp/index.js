@@ -106,7 +106,21 @@ Deno.serve(async request => {
     try { return await setup(request); }
     catch { return answer({ message: 'Account setup is temporarily unavailable.' }, 503); }
   }
-  if (!['GET', 'PUT'].includes(request.method)) return answer({ message: 'Method not allowed.' }, 405);
+  // A driver's phone sends its position with the private link token (drivers do not sign in).
+  if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-ping')) {
+    try {
+      const body = await readBody(request);
+      const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null;
+      const lat = num(body?.lat, -90, 90), lng = num(body?.lng, -180, 180);
+      const link = typeof body?.token === 'string' && /^[a-f0-9]{40,80}$/.test(body.token) ? body.token : '';
+      if (!link || lat === null || lng === null) return answer({ message: 'Invalid location.' }, 400);
+      const ok = await rpc('driver_ping', { p_token: link, p_lat: lat, p_lng: lng, p_accuracy: num(body.accuracy, 0, 100000),
+        p_speed: num(body.speed, 0, 200), p_heading: num(body.heading, 0, 360) });
+      return ok ? answer({ ok: true }) : answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
+    } catch { return answer({ message: 'Location could not be saved. It will be sent again shortly.' }, 503); }
+  }
+  const driverLink = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-link');
+  if (!['GET', 'PUT'].includes(request.method) && !driverLink) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
   try {
@@ -125,6 +139,20 @@ Deno.serve(async request => {
       if (!SHORT_MAP.test(link)) return answer({ message: 'Send a maps.app.goo.gl link.' }, 400);
       const point = await expandMap(link).catch(() => null);
       return point ? answer(point) : answer({ message: 'This Google Maps link has no coordinates.' }, 404);
+    }
+    // Live driver locations: the private link for a driver, and everyone's latest position (members only).
+    if (driverLink) {
+      let body;
+      try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
+      const driver = typeof body?.driverId === 'string' && body.driverId.length <= 120 ? body.driverId : '';
+      if (!driver) return answer({ message: 'Choose a driver.' }, 400);
+      const link = await rpc('driver_link', { p_email: email, p_driver: driver, p_renew: body.renew === true });
+      return link ? answer({ token: link }) : answer({ message: 'This account does not have AMBS access.' }, 403);
+    }
+    if (new URL(request.url).pathname.endsWith('/driver-locations')) {
+      if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
+      const locations = await rpc('driver_locations', { p_email: email });
+      return locations === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ locations });
     }
     // Unsaved form drafts of this employee only (so a half-filled form follows them to another device).
     if (new URL(request.url).pathname.endsWith('/drafts')) {

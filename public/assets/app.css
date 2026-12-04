@@ -2280,3 +2280,7 @@ body{font-feature-settings:"tnum","cv11"}
 .mk-pop-acts .btn{color:inherit;text-decoration:none}
 .mk-pop-acts .btn-primary{color:#fff}
 @media (max-width:760px){.o-mapview{margin:0 0 12px}.o-map{height:calc(100vh - 230px);min-height:360px}}
+.mk-old .mk-face{border-color:#8792a3;filter:grayscale(.6)}
+.mk-old .mk-tip{border-top-color:#8792a3}
+.mk-old .mk-name{color:#6c757d}
+.loc-link .inp{width:100%;font-family:var(--mono);font-size:12px}
