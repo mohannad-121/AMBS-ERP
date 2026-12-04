@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1443';
+const AMBS_VERSION='2026.12.04-1447';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4756,7 +4756,7 @@ function companyLocationsPanel(type,id){
     `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,
     l.office?'—':l.stock?statusChip('ok','Yes'):'No',
     l.office?`<button type="button" class="co-mini" onclick="masterEdit(${T},${I})">Edit</button>`:canAdd?`<button type="button" class="co-mini" onclick="companySiteEdit(${T},${I},${escapeArg(l.id)})">Edit</button>`:'']);
-  return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Locations · ${rows.length}</div></div>
+  return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Locations</div></div>
     ${canAdd?`<div class="toolbar proj-bar"><button type="button" class="btn btn-sm btn-primary proj-add" aria-label="Add a location" onclick="companySiteEdit(${T},${I})">${ic('plus')} Location</button>
     <span class="pill-legend">Company address and factory / pickup sites</span></div>`:''}
     ${table(['Location','Address','Holds AMBS stock',''],rows,'No locations yet. Click + Location to add the first one.')}</section>`;
@@ -4769,9 +4769,9 @@ function projectsPanel(customerId){
       l.contactPhone?`<a class="co-link" href="tel:${esc(l.contactPhone.replace(/[^\d+]/g,''))}">${esc(l.contactPhone)}</a>`:'—',
       esc(r.sales.length+r.jobs.length),esc(r.trips.length),
       `<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
-  return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Projects · ${list.length}</div></div>
+  return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Projects</div></div>
     <div class="toolbar proj-bar"><button type="button" class="btn btn-sm btn-primary proj-add" title="Add a project" aria-label="Add a project" onclick="projectEdit(${C})">${ic('plus')} Project</button>
-    <span class="pill-legend">${list.length} ${list.length===1?'project':'projects'} · click a project to see its orders, trips and stock</span></div>
+    <span class="pill-legend">Click a project to see its orders, trips and stock</span></div>
     ${table(['Project','Location (Delivery address)','Contact person','Phone','Orders','Trips',''],rows,'No projects yet. Click + Project to add the first one.')}</section>`;
 }
 /* Quick add / edit of one delivery (customer) or factory (vendor) address, or one contact person,
@@ -4880,11 +4880,11 @@ function companyView(type,id){
   infoModal(r.name,`<div class="co-hero">${logoUploader(type,r,'co-avatar-lg')}<div class="co-hero-main">
       <div class="co-hero-name">${esc(r.name)}</div>
       <div class="co-hero-sub">${esc(r.code)} · ${esc(COMPANY_KIND[type])} ${chip(r.active===false?'Archived':'Active')}</div>${tagChips(r.tags)}</div></div>`+
-    // the first thing on a customer or vendor page: where we deliver to / collect from
-    `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
     (over?note('Open sales orders ('+nfmt(openValue,2)+' AED) are above this customer’s credit limit ('+nfmt(r.creditLimit,2)+' AED).','warn'):'')+
     `<div class="co-smart-row">${smart.map(([icon,labelText,value,sub,target])=>`<button type="button" class="co-smart" onclick="${go(target)}">
       ${ic(icon)}<span><b>${esc(value)}</b><small>${esc(labelText)}</small><em>${esc(sub)}</em></span></button>`).join('')}</div>`+
+    // projects (customers) / locations (vendors), right under the summary tiles
+    `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
     `<div class="co-details">${details.map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`+
     (r.notes?note(r.notes):'')+
     (type==='suppliers'?section('co-supplies',panel('Materials this vendor supplies',table(['Material','Category','Bundles','Units per bundle','Total units','On hand now'],
