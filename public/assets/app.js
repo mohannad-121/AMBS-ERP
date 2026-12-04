@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1649';
+const AMBS_VERSION='2026.12.04-1701';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3306,7 +3306,7 @@ const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
 const head=(group,title,...actions)=>`<div class="view-head"><div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;
 const note=(text,kind='info')=>`<div class="note ${kind}" style="margin-bottom:12px">${esc(text)}</div>`;
-const table=(columns,rows,empty='No records yet.',searchTerms=[])=>`<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map(c=>`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map(c=>`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>`;
+const table=(columns,rows,empty='No records yet.',searchTerms=[])=>`<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map(c=>c&&typeof c==='object'?`<th data-studio-k="x:${esc(c.studio)}">${esc(c.label)}</th>`:`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map(c=>`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>`;
 const textTable=(columns,rows,empty)=>table(columns,rows.map(r=>r.map(esc)),empty);
 const panel=(name,html)=>`<section class="card erp-table"><div class="card-head"><div class="card-title">${esc(name)}</div></div>${html}</section>`;
 const chip=s=>statusChip(['Active','Approved','Complete','Completed','Delivered','Received','Closed'].includes(s)?'ok':
@@ -3576,7 +3576,7 @@ function wirePicks(root){
 /* Odoo-style forms. "New …", "Add …", "Edit …" and "Create …" forms open as the page itself with Save / Discard at the top.
    Short actions (confirmations, receipts, transfers, assigning a driver) stay small dialogs. */
 const PAGE_FORM=/^(Edit|Add|New|Create)\b/;
-function formModal(title,body,save,{text='Save',intro='',danger=false,page}={}){
+function formModal(title,body,save,{text='Save',intro='',danger=false,page,studio='',row=null}={}){
   const inline=(page??(PAGE_FORM.test(title)&&!danger))&&!_modalStack&&typeof App!=='undefined'&&!!$('#view');
   let back=null, form;
   if(inline){
@@ -3618,6 +3618,7 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page}={}){
   };
   wirePicks(form);
   wireImagePreviews(form);
+  if(studio){form.dataset.studio=studio+':form';form._studioRow=row||{};studioApply(form);}
   return form;
 }
 function infoModal(title,body,footer=''){
@@ -4591,16 +4592,20 @@ function customerEdit(id){
     <div class="cf-groups">
       <div class="cf-group">
         ${cfCode('customers',old)}
+        ${studioSlot('customers',row,'left')}
       </div>
       <div class="cf-group">
         <div class="cf-row"><label for="cf-web">Website</label><div class="cf-val"><input id="cf-web" name="website" value="${esc(row.website||'')}" placeholder="e.g. https://www.emaar.com" autocomplete="off"></div></div>
+        ${studioSlot('customers',row,'right')}
       </div>
     </div>
+    ${studioSlot('customers',row,'more')}
   </div>`,async f=>{
     const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),active:old?.active!==false,
       address:old?.address||'',mapUrl:old?.mapUrl||''};
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
     data.website=websiteText(valOf(f,'website'));
+    data.x=studioRead(f,'customers',old);
     data.image=await imageValue(f,old?.image);
     await commit(s=>{
       const existing=get(s,'customers',data.id);
@@ -4609,7 +4614,7 @@ function customerEdit(id){
       add(s.customers,{...data,at:now()});
     });
     return old?'Saved.':'Customer added.';
-  },{text:old?'Save changes':'Save customer'});
+  },{text:old?'Save changes':'Save customer',studio:'customers',row});
   setTimeout(()=>{if(!old)form.querySelector('.cf-name')?.focus();},0);
   return form;
 }
@@ -4624,16 +4629,20 @@ function vendorEdit(id){
       <div class="cf-group">
         ${cfRow('Address','cf-addr',`<input id="cf-addr" name="address" value="${esc(address)}" placeholder="e.g. Al Quoz Industrial Area 3" autocomplete="off">`)}
         ${cfRow('Google Maps','cf-map',`<input id="cf-map" name="mapUrl" value="${esc(companyMap(type,row))}" placeholder="e.g. https://maps.app.goo.gl/…" autocomplete="off">`)}
+        ${studioSlot(type,row,'left')}
       </div>
       <div class="cf-group">
         ${cfCode(type,old)}
+        ${studioSlot(type,row,'right')}
       </div>
     </div>
+    ${studioSlot(type,row,'more')}
   </div>`,async f=>{
     const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),
       address:valOf(f,'address'),mapUrl:readMapUrl(f,'mapUrl'),active:old?.active!==false};
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
     delete data.address2;
+    data.x=studioRead(f,type,old);
     data.image=await imageValue(f,old?.image);
     await commit(s=>{
       const existing=get(s,type,data.id);
@@ -4642,7 +4651,7 @@ function vendorEdit(id){
       add(s[type],{...data,at:now()});
     });
     return old?'Saved.':'Vendor added.';
-  },{text:old?'Save changes':'Save vendor'});
+  },{text:old?'Save changes':'Save vendor',studio:type,row});
   if(!old)setTimeout(()=>form.querySelector('.cf-name')?.focus(),0);
   return form;
 }
@@ -4918,7 +4927,7 @@ function companyView(type,id){
     (over?note('Open sales orders ('+nfmt(openValue,2)+' AED) are above this customer’s credit limit ('+nfmt(r.creditLimit,2)+' AED).','warn'):'')+
     `<div class="co-smart-row">${smart.map(([icon,labelText,value,sub,target])=>`<button type="button" class="co-smart" data-target="${esc(target)}" onclick="${go(target)}">
       ${ic(icon)}<span><b>${esc(value)}</b><small>${esc(labelText)}</small><em>${esc(sub)}</em></span></button>`).join('')}</div>`+
-    `<div class="co-details">${details.map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`+
+    `<div data-studio="${type}:details"><div class="co-details">${details.map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}${studioDetailRows(type,r)}</div></div>`+
     // projects (customers) / locations (vendors), under the details
     `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
     (r.notes?note(r.notes):'')+
@@ -4978,7 +4987,7 @@ function masterEdit(type,id){
     formSection('edit','Notes','',area('Notes','notes',row.notes));
   const list=[...new Set([...(type==='materials'?['Tubes','Steel sections','Sheets','Accessories']:type==='parts'?
     ['Safety net','Aluminium','Steel / fabricated parts','Fasteners / accessories']:[]),...state[type].map(x=>x.category).filter(Boolean)])];
-  const form=formModal((old?'Edit ':'Add ')+title,`<div class="item-form ${type==='materials'?'material-form':''}">${core}</div>
+  const form=formModal((old?'Edit ':'Add ')+title,`<div class="item-form ${type==='materials'?'material-form':''}">${core}${studioSlot(type,row,'more','grid')}</div>
     ${!product&&!company?`<datalist id="erp-categories">${list.map(c=>`<option value="${esc(c)}"></option>`).join('')}</datalist>`:''}
     ${company?'<h4>Company locations</h4><div data-locations></div>':''}
 `,async f=>{
@@ -5005,6 +5014,7 @@ function masterEdit(type,id){
     const openingLocation=type==='materials'&&!old?valOf(f,'openingLocation'):'';
     need(!opening||data.active,'Activate the material before posting opening stock.');
     need(!opening||openingLocation,'Choose a custody location for opening stock.');
+    if(STUDIO_SCOPES[type])data.x=studioRead(f,type,old);
     await commit(s=>{
       const existing=get(s,type,data.id);
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
@@ -5060,7 +5070,7 @@ function masterEdit(type,id){
         }
       }
     });
-  },{text:old?'Save changes':type==='materials'?'Save material':type==='parts'?'Save part':'Save product'});
+  },{text:old?'Save changes':type==='materials'?'Save material':type==='parts'?'Save part':'Save product',studio:STUDIO_SCOPES[type]?type:'',row});
   if(type==='materials'&&!old){
     const opening=form.elements.namedItem('opening'),location=form.querySelector('[data-opening-location]');
     const update=()=>{const show=Number(opening.value)>0;location.hidden=!show;
@@ -5184,7 +5194,7 @@ function masterView(type,id){
   const r=get(state,type,id);
   const locations=COMPANIES.includes(type)?companyLocations(state,type,id,false):[];
   const packing=type==='products'?productPacking(state,r,get(state,'recipes',id)):null;
-  infoModal(label(r),(!COMPANIES.includes(type)?`<div class="record-detail-image">${['materials','parts','products'].includes(type)?photoUploader(type,r,'thumb-detail'):recordPicture(r,'thumb-detail')}</div>`:'')+
+  infoModal(label(r),(STUDIO_SCOPES[type]?`<div data-studio="${type}:details">`:'')+(!COMPANIES.includes(type)?`<div class="record-detail-image">${['materials','parts','products'].includes(type)?photoUploader(type,r,'thumb-detail'):recordPicture(r,'thumb-detail')}</div>`:'')+
     (type==='materials'?(()=>{const on=physical(state,r.id), ord=state.purchases.filter(p=>p.status==='Ordered').reduce((t,p)=>t+
         p.lines.filter(l=>l.sku===r.id).reduce((s,l)=>s+Math.max(0,l.qty-l.received),0),0);
       return kv([['On hand',qfmt(on,r.unit)],['On order',ord>EPS?qfmt(ord,r.unit):''],['Opening stock',qfmt(materialOpening(state,r.id),r.unit)],
@@ -5193,7 +5203,7 @@ function masterView(type,id){
     (['parts','products'].includes(type)?kv([['On hand',qfmt(physical(state,r.id)+(type==='parts'?state.variants.filter(v=>v.partId===r.id).reduce((n,v)=>n+physical(state,v.id),0):0),r.unit)],
       ['Code',r.code],['Variants',type==='parts'?state.variants.filter(v=>v.partId===r.id).length||'':'']]):'')+
     kv([['Status',r.active===false?'Archived':'Active'],['Category',r.category],['Specifications',r.dimensions],
-    ['Type',type==='products'?packingCategory(r.category)?.type:''],['Quantity',r.orderQty],['Size',type==='products'?'':r.size],['Color',type==='products'?'':r.color],['Unit',r.unit],['Source',r.source],['Contact person',r.contact],['Email',r.email],['Phone',r.phone],['Services / supply',r.details],['Notes',r.notes]])+
+    ['Type',type==='products'?packingCategory(r.category)?.type:''],['Quantity',r.orderQty],['Size',type==='products'?'':r.size],['Color',type==='products'?'':r.color],['Unit',r.unit],['Source',r.source],['Contact person',r.contact],['Email',r.email],['Phone',r.phone],['Services / supply',r.details],['Notes',r.notes]])+(STUDIO_SCOPES[type]?studioFieldsHTML(type,r)+'</div>':'')+
     (locations.length?panel('Linked locations',table(['Name','Address','City','Notes','Status','Map'],
       locations.map(l=>[esc(l.name),esc(l.address),esc(l.city),esc(l.notes),chip(l.active===false?'Archived':'Active'),mapAction(l)]))):'')+
     (packing?packingParts(packing.rows,packing.quantities,false,r.orderQty??1):'')+
@@ -5276,7 +5286,7 @@ function matList(){
   const tabs=MAT_TABS.filter(([t])=>!t||count(t)||t===Mat.tab).map(([t,l])=>`<button type="button" class="mv-tab${t==='out'?' mv-tab-bad':''}${Mat.tab===t?' on':''}" onclick="Mat.set('tab','${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
   const cats=[...new Set(all.map(x=>x.m.category).filter(Boolean))].sort();
   const rows=all.filter(x=>pass(Mat.tab,x)&&(!Mat.cat||x.m.category===Mat.cat));
-  return `<section class="card erp-table" id="mat-list"><div class="card-head"><div class="card-title">Raw materials</div>
+  return `<section class="card erp-table" id="mat-list" data-studio="materials:list"><div class="card-head"><div class="card-title">Raw materials</div>
       ${cats.length?`<select class="sel inv-locsel" aria-label="Category" onchange="Mat.set('cat',this.value)"><option value="">All categories</option>
         ${cats.map(c=>`<option${c===Mat.cat?' selected':''}>${esc(c)}</option>`).join('')}</select>`:''}</div>
     <div class="mv-tabs">${tabs}</div>
@@ -5324,7 +5334,7 @@ function simpleCompanyPage(type){
           ${r.phone?`<div class="o-card-line">${ic('phone')}${esc(r.phone)}</div>`:''}
           ${address(r)?`<div class="o-card-line o-muted">${esc(address(r))}</div>`:''}
           <div class="o-card-tags">${vendor&&supplies.length?`<span class="o-tag">${supplies.length} material${supplies.length===1?'':'s'}</span>`:''}${held(r)?`<span class="o-tag">${held(r)} item${held(r)===1?'':'s'} here</span>`:''}${open?`<span class="o-tag">${open} open ${vendor?'purchase':proc?'production order':'order'}${open===1?'':'s'}</span>`:''}${r.active===false?'<span class="o-tag">Archived</span>':''}</div></div>`};
-    }),{placeholder:'Search '+noun+' by name, phone or address…',map:{type},
+    }),{placeholder:'Search '+noun+' by name, phone or address…',map:{type},studio:STUDIO_SCOPES[type]?type:'',
       noun,empty:'No '+noun+' yet. Click New to add the first one.',
       list:{columns:['Name',...(vendor||proc?[]:['Position']),'Phone',vendor||proc?'Address':'Delivery address','Code',
           ...(proc?['Items held']:[]),vendor?'Open purchases':proc?'Open production':'Open orders'],
@@ -5339,9 +5349,10 @@ function switchView(btn,mode){
   wrap.querySelectorAll('.o-view-btn').forEach(b=>b.classList.toggle('on',b.dataset.v===mode));
   try{localStorage.setItem('ambs-view-'+App.route,mode);}catch{}
 }
-function kanban(cards,{placeholder='Search…',noun='records',empty='Nothing here yet.',list=null,map=null}={}){
+function kanban(cards,{placeholder='Search…',noun='records',empty='Nothing here yet.',list=null,map=null,studio=''}={}){
   let mode=list?savedView():'kanban';if(mode==='map'&&!map)mode='kanban';
-  return `<div class="card o-kanban-wrap${mode==='list'?' is-list':''}${mode==='map'?' is-map':''}" data-noun="${esc(noun)}"><div class="o-search-hero"><div class="search">${ic('search')}
+  if(studio)list=studioKanban(studio,cards,list);
+  return `<div class="card o-kanban-wrap${mode==='list'?' is-list':''}${mode==='map'?' is-map':''}" data-noun="${esc(noun)}"${studio?` data-studio="${esc(studio)}:list"`:''}><div class="o-search-hero"><div class="search">${ic('search')}
     <input class="inp" aria-label="Search" placeholder="${esc(placeholder)}" oninput="filterTable(this)" autocomplete="off"></div>
     <span class="pill-legend">${cards.length} ${esc(noun)}</span>
     ${list?`<div class="o-view-switch" role="group" aria-label="View">
@@ -5520,7 +5531,7 @@ function masterPage(type){
       sub:[r.size,r.color,r.dimensions].filter(Boolean).join(' · ')};
   });
   return head('Master Data',TITLES[type],button('New',`masterEdit(${escapeArg(type)})`,'btn-primary'))+
-    kanban(info.map(({r,onHand,recipe,variants,usedIn,open,sub})=>({open,
+    kanban(info.map(({r,onHand,recipe,variants,usedIn,open,sub})=>({key:r.id,open,
       search:[r.code,r.name,r.packingName,r.category,r.unit,r.size,r.color,r.dimensions,r.source].filter(Boolean).join(' '),
       html:`<span class="o-card-photo">${recordPicture(r,'thumb-kanban')}</span><div class="o-card-main"><div class="o-card-title">${esc(r.name)}</div>
         <div class="o-card-line o-muted">${esc([r.code,r.category].filter(Boolean).join(' · '))}</div>
@@ -5532,7 +5543,7 @@ function masterPage(type){
           ${r.active===false?'<span class="o-tag">Archived</span>':''}</div>
         ${isParts?`<button type="button" class="btn btn-sm o-card-act" onclick="event.stopPropagation();quickAdjust(${escapeArg(r.id)})">${ic('plus')}Stock adjustment</button>`:''}</div>`})),
     {placeholder:isParts?'Search parts by name, code, size, colour or category…':'Search products by name, code or category…',
-      noun:isParts?'parts':'products',empty:'Add your first '+title.toLowerCase()+'.',
+      noun:isParts?'parts':'products',empty:'Add your first '+title.toLowerCase()+'.',studio:type,
       list:{columns:['Code','Item','Category',...(isParts?['Source']:[]),'Stock unit','On hand','BOM','Status',...(isParts?['Actions']:[])],
         rows:info.map(({r,onHand,recipe,open,sub})=>[esc(r.code)+openBtn(open),
           `<div class="record-media">${photoUploader(type,r)}<div>${cell(r.name,sub)}</div></div>`,esc(r.category||'—'),
@@ -5561,7 +5572,7 @@ function partList(){
   const tabs=PART_TABS.filter(([t])=>!t||count(t)||t===Prt.tab).map(([t,l])=>`<button type="button" class="mv-tab${t==='out'||t==='nobom'?' mv-tab-bad':''}${Prt.tab===t?' on':''}" onclick="Prt.set('tab','${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
   const cats=[...new Set(all.map(x=>x.r.category).filter(Boolean))].sort();
   const rows=all.filter(x=>pass(Prt.tab,x)&&inCat(x));
-  return `<section class="card erp-table bom-card part-card" id="part-list"><div class="card-head"><div class="card-title">Parts</div>
+  return `<section class="card erp-table bom-card part-card" id="part-list" data-studio="parts:list"><div class="card-head"><div class="card-title">Parts</div>
       ${cats.length?`<select class="sel inv-locsel" aria-label="Category" onchange="Prt.set('cat',this.value)"><option value="">All categories</option>
         ${cats.map(c=>`<option${c===Prt.cat?' selected':''}>${esc(c)}</option>`).join('')}</select>`:''}</div>
     <div class="mv-tabs">${tabs}</div>
@@ -5606,7 +5617,7 @@ function prodList(){
   const tabs=PROD_TABS.filter(([t])=>!t||count(t)||t===Pdt.tab).map(([t,l])=>`<button type="button" class="mv-tab${t==='out'||t==='nobom'?' mv-tab-bad':''}${Pdt.tab===t?' on':''}" onclick="Pdt.set('tab','${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
   const cats=[...new Set(all.map(x=>x.r.category).filter(Boolean))].sort();
   const rows=all.filter(x=>pass(Pdt.tab,x)&&inCat(x));
-  return `<section class="card erp-table bom-card part-card" id="prod-list"><div class="card-head"><div class="card-title">Products</div>
+  return `<section class="card erp-table bom-card part-card" id="prod-list" data-studio="products:list"><div class="card-head"><div class="card-title">Products</div>
       ${cats.length?`<select class="sel inv-locsel" aria-label="Category" onchange="Pdt.set('cat',this.value)"><option value="">All categories</option>
         ${cats.map(c=>`<option${c===Pdt.cat?' selected':''}>${esc(c)}</option>`).join('')}</select>`:''}</div>
     <div class="mv-tabs">${tabs}</div>
@@ -7925,11 +7936,14 @@ function driverEdit(id){
         ${cfRow('WhatsApp','cf-wa',`<div class="field cf-wa"><div class="wa-row"><input id="cf-wa" name="whatsapp" value="${esc(d.whatsapp||'')}" placeholder="https://wa.me/…" autocomplete="off" spellcheck="false">
           <button type="button" class="btn btn-sm wa-gen" data-wa-gen title="Build the WhatsApp link from the phone number">Generate</button></div>
           <div class="wa-note" data-wa-note hidden>${ic('ok')}<span>Link ready</span><a data-wa-test target="_blank" rel="noopener">Open chat ↗</a></div></div>`)}
+        ${studioSlot('drivers',d,'left')}
       </div>
       <div class="cf-group">
         ${cfRow('Notes','cf-notes',`<input id="cf-notes" name="notes" value="${esc(d.notes||'')}" placeholder="Optional" autocomplete="off">`)}
+        ${studioSlot('drivers',d,'right')}
       </div>
     </div>
+    ${studioSlot('drivers',d,'more')}
     <div class="cf-sep">Documents <small>optional · photo or PDF</small></div>
     <div class="cf-groups cf-docs">
       <div class="cf-group">${DRIVER_DOCS.map(([k,l])=>driverDocRow(d,k,l)).join('')}</div>
@@ -7948,6 +7962,7 @@ function driverEdit(id){
     // papers are on file when all three documents are attached (an older "papers on file" tick still counts until then)
     data.hasPapers=driverDocsDone(data)||(!!old?.hasPapers&&!DRIVER_DOCS.some(([k])=>old?.docs?.[k]));
     need(data.name,'Enter the driver’s name.');
+    data.x=studioRead(f,'drivers',old);
     data.image=await imageValue(f,old?.image);
     await commit(s=>{
       need(!old||sameCloudRecord(get(s,'drivers',data.id),old),'This driver changed. Reopen it before saving.');
@@ -7957,7 +7972,7 @@ function driverEdit(id){
     });
     const issues=papersIssues(data);
     return issues.length?'Saved — this driver cannot deliver yet: '+issues[0]+'.':'Driver saved.';
-  },{text:old?'Save changes':'Save driver'});
+  },{text:old?'Save changes':'Save driver',studio:'drivers',row:d});
   wireWhatsapp(form);
   if(!old)setTimeout(()=>form.querySelector('.cf-name')?.focus(),0);
   return form;
@@ -8382,8 +8397,8 @@ function driverView(id){
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
     panel('Trips · '+trips.length+(month?' · '+monthName(month):''),filter+tripTable)+
-    panel('Driver details',`<div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['WhatsApp',waButton(d.whatsapp)||'—'],...docs]
-      .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`)+(d.notes?note(d.notes):'')+
+    panel('Driver details',`<div data-studio="drivers:details"><div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['WhatsApp',waButton(d.whatsapp)||'—'],...docs]
+      .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}${studioDetailRows('drivers',d)}</div></div>`)+(d.notes?note(d.notes):'')+
     (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="" data-driver-photos="${esc(id)}"></div>`),
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
@@ -8448,7 +8463,7 @@ function driversPage(){
           ${d.whatsapp?`<div class="o-card-line">${waButton(d.whatsapp)}</div>`:''}
           <div class="o-card-tags">${papersChip(d)}<span class="o-tag">${trips.length} trip${trips.length===1?'':'s'} · ${esc(nfmt(tripKm(trips),0))} km</span></div>
           <div class="o-card-line o-muted">${esc(where.text)}</div></div>`};
-    }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',map:{type:'drivers'},empty:'Add your drivers: name, phone, plate number and documents.',
+    }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',map:{type:'drivers'},studio:'drivers',empty:'Add your drivers: name, phone, plate number and documents.',
       list:{columns:['Driver','Phone','Vehicle','Documents','Trips','Distance','Where now'],
         rows:drivers.map(d=>{const trips=driverTrips(d.id);return [`<div class="record-media co-media">${companyAvatar(d)}<div>${cell(d.name,d.code||'')}</div></div>`+openBtn(`driverView(${escapeArg(d.id)})`),
           esc(d.phone||'—'),esc(vehicleLabel(d)||'—'),papersChip(d),esc(trips.length),esc(nfmt(tripKm(trips),1)+' km'),esc(driverWhere(d).text)];})}});
@@ -10593,7 +10608,386 @@ function floatPlace(input){
 // re-measure when a hidden tab or a resized window shows fields
 document.addEventListener('focusin',e=>{if(e.target?.parentElement?.classList?.contains('fl-box'))floatPlace(e.target);});
 window.addEventListener('resize',()=>document.querySelectorAll('.fl-box>input').forEach(floatPlace));
-new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);signColor(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);initMaps(n);(n.matches?.('[data-trip-photos]')?[n]:n.querySelectorAll?.('[data-trip-photos]')||[]).forEach(loadTripPhotos);}})
+/* ---------------- Studio ----------------
+   Like Odoo Studio: an administrator changes the screens without code. Three places, each with a Studio button:
+   the list page (next to Kanban / List / Map), the record page (details) and the New / Edit form.
+   - Add a field: Text, Multiline text, Whole number, Decimal, Amount (AED), Date, Date & time, Checkbox,
+     Selection, Tags, Email, Phone, Link. The value is saved on the record (row.x[key]) and shows on the form,
+     the record page, optionally the list view (column) and the card, and it is searchable.
+   - Rename or hide any field / column that is already there (hidden fields keep their data).
+   The design is stored in the company settings (settings.studio[scope]) so every user sees it; only
+   administrators can change it (the cloud refuses settings changes from staff). */
+const STUDIO_SCOPES={customers:'Customer',suppliers:'Vendor',drivers:'Driver',materials:'Raw material',parts:'Part',products:'Product'};
+const STUDIO_TYPES=[['text','Text','Ab'],['textarea','Multiline text','¶'],['integer','Whole number','N°'],['decimal','Decimal','1.5'],
+  ['money','Amount (AED)','AED'],['date','Date','31'],['datetime','Date & time','31:'],['checkbox','Checkbox','✓'],['select','Selection','▾'],
+  ['tags','Tags','#'],['email','Email','@'],['phone','Phone','☎'],['url','Link','↗']];
+const STUDIO_WHERE={form:'Form',details:'Record page',list:'List page'};
+const STUDIO_LOCKED=new Set(['name','code']);
+const STUDIO_COLUMNS=new Set(['customers','suppliers','drivers']);   // lists that show added fields as columns / card lines   // needed to save a record: can be renamed, not hidden
+const studioType=t=>STUDIO_TYPES.find(x=>x[0]===t)||STUDIO_TYPES[0];
+const Studio={
+  on:false,scope:'',where:'',sel:null,draft:null,
+  canEdit(){return typeof CLOUD!=='undefined'&&(CLOUD.demo||CLOUD.role==='admin');},
+  cfg(scope){const c=state?.settings?.studio?.[scope]||{};return {fields:Array.isArray(c.fields)?c.fields:[],hide:c.hide||{},labels:c.labels||{}};},
+  fields(scope,where){return this.cfg(scope).fields.filter(f=>!where||f[where]!==false);},
+  async change(fn){
+    const scope=this.scope;
+    await commit(s=>{
+      const all={...(s.settings.studio||{})}, c=JSON.parse(JSON.stringify(all[scope]||{}));
+      c.fields=c.fields||[];c.hide=c.hide||{};c.labels=c.labels||{};
+      fn(c);all[scope]=c;s.settings={...s.settings,studio:all};
+    });
+    this.refresh();
+  },
+  // after a change: forms update in place (typed values stay), other screens redraw
+  refresh(){
+    const form=this.target();
+    if(this.where==='form'&&form){
+      form.querySelectorAll('[data-studio-slot]').forEach(slot=>{
+        const keep={};slot.querySelectorAll('[name^="x_"]').forEach(el=>keep[el.name]=el.type==='checkbox'?el.checked:el.value);
+        slot.innerHTML=studioRows(this.scope,form._studioRow||{},slot.dataset.studioSlot,slot.dataset.style);
+        slot.querySelectorAll('[name^="x_"]').forEach(el=>{if(el.name in keep){if(el.type==='checkbox')el.checked=keep[el.name];else el.value=keep[el.name];}});
+      });
+      studioApply(form);
+    }else App.render();
+    this.panel();
+  },
+  target(){return document.querySelector(`[data-studio="${this.scope}:${this.where}"]`);},
+  open(scope,where){
+    if(!this.canEdit())return toast('Only an administrator can use Studio.','warn');
+    this.on=true;this.scope=scope;this.where=where;this.sel=null;this.draft=null;this.tab='add';
+    document.body.classList.add('studio-on');this.panel();
+  },
+  close(){this.on=false;this.sel=null;this.draft=null;document.body.classList.remove('studio-on');$('#studio-panel')?.remove();
+    document.querySelectorAll('.studio-sel').forEach(n=>n.classList.remove('studio-sel'));},
+  // everything on the current screen that Studio can rename / hide (built-in and added fields)
+  items(){const t=this.target();return t?studioItems(t,this.where):[];},
+  panel(){
+    if(!this.on)return;
+    let p=$('#studio-panel');
+    if(!p){p=document.createElement('aside');p.id='studio-panel';p.className='studio-panel';p.setAttribute('aria-label','Studio');document.body.append(p);}
+    const name=STUDIO_SCOPES[this.scope]||this.scope, tabs=[['add','Add field'],['fields','Fields']];
+    const sel=this.sel, draft=this.draft;
+    let body='';
+    if(draft)body=this.props(draft,true);
+    else if(sel)body=sel.custom?this.props(this.cfg(this.scope).fields.find(f=>f.key===sel.key)||{},false):this.builtin(sel);
+    else if(this.tab==='fields')body=this.list();
+    else body=`<p class="studio-hint">Click a field type to add it to the ${esc(name.toLowerCase())} ${esc(STUDIO_WHERE[this.where].toLowerCase())}. Click any field on the page to rename or hide it.</p>
+      <div class="studio-types">${STUDIO_TYPES.map(([t,l,g])=>`<button type="button" class="studio-type" onclick="Studio.add('${t}')"><span>${esc(g)}</span>${esc(l)}</button>`).join('')}</div>`;
+    p.innerHTML=`<div class="studio-head"><div><b>${ic('wrench')} Studio</b><small>${esc(name)} · ${esc(STUDIO_WHERE[this.where])}</small></div>
+      <button type="button" class="x" aria-label="Close Studio" onclick="Studio.close()">${ic('x')}</button></div>
+      <div class="studio-where">${Object.entries(STUDIO_WHERE).map(([w,l])=>`<button type="button" class="${w===this.where?'on':''}" onclick="Studio.go('${w}')">${esc(l)}</button>`).join('')}</div>
+      ${draft||sel?`<button type="button" class="studio-back" onclick="Studio.sel=null;Studio.draft=null;Studio.mark();Studio.panel()">← Back</button>`:
+        `<div class="studio-tabs">${tabs.map(([k,l])=>`<button type="button" class="${this.tab===k?'on':''}" onclick="Studio.tab='${k}';Studio.panel()">${esc(l)}</button>`).join('')}</div>`}
+      <div class="studio-body">${body}</div>
+      <div class="studio-foot">Changes are saved at once and apply to everyone.</div>`;
+    this.mark();
+  },
+  // switch between form / record page / list page of the same kind
+  go(where){
+    if(where===this.where)return;
+    const scope=this.scope;
+    if(where==='list'){App.leaveForm?.();App.record=null;App.go(scope);}
+    else{
+      const row=state[scope]?.find(r=>r.active!==false)||state[scope]?.[0];
+      if(where==='details'){if(!row)return toast('Add one '+STUDIO_SCOPES[scope].toLowerCase()+' first, then design its page.','warn');studioOpenRecord(scope,row.id);}
+      else studioOpenForm(scope);
+    }
+    this.where=where;this.sel=null;this.draft=null;
+    setTimeout(()=>this.panel(),60);
+  },
+  list(){
+    const c=this.cfg(this.scope), hide=new Set(c.hide[this.where]||[]), names=c.labels[this.where]||{};
+    const items=this.items().map(i=>({...i,label:i.custom?(c.fields.find(f=>'x:'+f.key===i.k)?.label||i.label):names[i.k]||i.orig}));
+    const hiddenCustom=c.fields.filter(f=>f[this.where]===false&&!items.some(i=>i.k==='x:'+f.key));
+    return `<p class="studio-hint">Click a field to change it. <b>Hide</b> / <b>Show</b> takes it off this screen or puts it back.</p><div class="studio-list">${items.map(i=>{
+        const off=hide.has(i.k);
+        return `<div class="studio-item${off?' off':''}"><button type="button" class="studio-item-name" onclick="Studio.pick(${escapeArg(i.k)})">${esc(i.label||i.k)}${i.custom?'<em>added</em>':''}</button>
+          ${STUDIO_LOCKED.has(i.k)?'<span class="studio-lock" title="Needed to save">•</span>':`<button type="button" class="studio-eye" title="${off?'Show':'Hide'}" onclick="Studio.toggle(${escapeArg(i.k)})">${off?'Show':'Hide'}</button>`}</div>`;}).join('')}
+      ${hiddenCustom.map(f=>`<div class="studio-item off"><button type="button" class="studio-item-name" onclick="Studio.pick('x:${esc(f.key)}')">${esc(f.label)}<em>added · not on this ${esc(STUDIO_WHERE[this.where].toLowerCase())}</em></button></div>`).join('')}
+      ${items.length?'':'<p class="studio-hint">Nothing to list on this screen.</p>'}</div>`;
+  },
+  builtin(sel){
+    const c=this.cfg(this.scope), w=this.where, off=(c.hide[w]||[]).includes(sel.k), label=c.labels[w]?.[sel.k]||'';
+    return `<div class="studio-props"><h4>${esc(sel.orig||sel.k)}</h4><p class="studio-hint">A field that comes with AMBS. Rename it or hide it on this ${esc(STUDIO_WHERE[w].toLowerCase())}; its data is kept.</p>
+      <label>Label<input class="inp" id="st-label" value="${esc(label)}" placeholder="${esc(sel.orig||'')}"></label>
+      ${STUDIO_LOCKED.has(sel.k)?'<p class="studio-hint">This field is needed to save, so it cannot be hidden.</p>':`<label class="studio-check"><input type="checkbox" id="st-hide" ${off?'checked':''}> Hide on this ${esc(STUDIO_WHERE[w].toLowerCase())}</label>`}
+      <div class="studio-acts"><button type="button" class="btn btn-primary btn-sm" onclick="Studio.saveBuiltin(${escapeArg(sel.k)})">Apply</button>
+      ${label?`<button type="button" class="btn btn-sm" onclick="Studio.saveBuiltin(${escapeArg(sel.k)},true)">Reset name</button>`:''}</div></div>`;
+  },
+  props(f,isNew){
+    const t=studioType(f.type), scopeForm=['customers','suppliers','drivers'].includes(this.scope);
+    const chk=(id,text,on)=>`<label class="studio-check"><input type="checkbox" id="${id}" ${on?'checked':''}> ${esc(text)}</label>`;
+    return `<div class="studio-props"><h4><span class="studio-glyph">${esc(t[2])}</span>${isNew?'New '+esc(t[1].toLowerCase())+' field':esc(f.label)}</h4>
+      <label>Label<input class="inp" id="st-label" value="${esc(f.label||'')}" placeholder="e.g. ${esc({text:'TRN number',textarea:'Delivery instructions',integer:'Number of workers',decimal:'Discount %',money:'Credit limit',date:'Contract end date',datetime:'Next visit',checkbox:'VIP customer',select:'Customer type',tags:'Industries',email:'Accounts email',phone:'Accounts phone',url:'Company profile link'}[f.type]||'Field name')}"></label>
+      <label>Type<select class="sel" id="st-type">${STUDIO_TYPES.map(([k,l])=>`<option value="${k}" ${k===f.type?'selected':''}>${esc(l)}</option>`).join('')}</select></label>
+      <label data-st-opts ${f.type==='select'?'':'hidden'}>Choices (one per line)<textarea class="inp" id="st-opts" rows="4" placeholder="Contractor&#10;Developer&#10;Consultant">${esc((f.options||[]).join('\n'))}</textarea></label>
+      <label>Help text (optional)<input class="inp" id="st-help" value="${esc(f.help||'')}" placeholder="Shown under the field"></label>
+      ${scopeForm?`<label>Place on the form<select class="sel" id="st-place">${[['left','Left column'],['right','Right column'],['more','“More info” section']].map(([k,l])=>`<option value="${k}" ${k===(f.place||'right')?'selected':''}>${l}</option>`).join('')}</select></label>`:''}
+      ${chk('st-req','Required (cannot save without it)',f.required)}
+      <div class="studio-sub">Show it on</div>
+      ${chk('st-form','The form',f.form!==false)}${chk('st-details','The record page',f.details!==false)}
+      ${STUDIO_COLUMNS.has(this.scope)?chk('st-list','The list view (as a column)',!!f.list)+chk('st-card','The cards (kanban)',!!f.card):''}
+      <div class="studio-acts"><button type="button" class="btn btn-primary btn-sm" onclick="Studio.saveField(${isNew?'true':'false'})">${isNew?'Add field':'Apply'}</button>
+      ${isNew?'':`<button type="button" class="btn btn-sm" onclick="Studio.move(-1)" title="Move up">↑</button><button type="button" class="btn btn-sm" onclick="Studio.move(1)" title="Move down">↓</button>
+        <button type="button" class="btn btn-sm btn-danger-ghost" onclick="Studio.remove()">Delete</button>`}</div></div>`;
+  },
+  add(type){
+    this.draft={type,label:'',form:true,details:true,list:false,card:false,place:this.where==='form'?'right':'right'};
+    if(this.where==='list')this.draft.list=true;
+    this.sel=null;this.panel();
+    setTimeout(()=>$('#st-label')?.focus(),0);
+  },
+  pick(k){
+    if(!this.on)return;
+    const custom=k.startsWith('x:'), it=this.items().find(i=>i.k===k);
+    this.sel={k,key:custom?k.slice(2):'',custom,orig:it?.orig||k};this.draft=null;this.panel();
+  },
+  mark(){
+    document.querySelectorAll('.studio-sel').forEach(n=>n.classList.remove('studio-sel'));
+    if(this.sel)this.items().filter(i=>i.k===this.sel.k).forEach(i=>i.nodes.forEach(n=>n.classList.add('studio-sel')));
+    const p=$('#studio-panel');if(!p)return;
+    const type=$('#st-type',p);if(type)type.onchange=()=>{$('[data-st-opts]',p).hidden=type.value!=='select';};
+  },
+  read(){
+    const p=$('#studio-panel'), v=id=>$('#'+id,p);
+    const label=v('st-label').value.trim();need(label,'Enter a label for the field.');need(label.length<=60,'Keep the label under 60 characters.');
+    const type=v('st-type').value, options=type==='select'?[...new Set(v('st-opts').value.split('\n').map(x=>x.trim()).filter(Boolean))]:[];
+    need(type!=='select'||options.length,'Add at least one choice (one per line).');
+    return {label,type,options,help:v('st-help').value.trim().slice(0,160),place:v('st-place')?.value||'more',required:v('st-req').checked,
+      form:v('st-form').checked,details:v('st-details').checked,list:!!v('st-list')?.checked,card:!!v('st-card')?.checked};
+  },
+  async saveField(isNew){
+    let f;try{f=this.read();}catch(e){return toast(e.message,'warn');}
+    const scope=this.scope, fields=this.cfg(scope).fields;
+    if(fields.some(x=>x.label.toLowerCase()===f.label.toLowerCase()&&(isNew||x.key!==this.sel?.key)))return toast('A field named “'+f.label+'” already exists.','warn');
+    try{
+      if(isNew){
+        const key=(f.label.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'').slice(0,24)||'field')+'_'+Math.random().toString(36).slice(2,6);
+        await this.change(c=>c.fields.push({key,...f}));
+        this.draft=null;this.sel={k:'x:'+key,key,custom:true,orig:f.label};
+        toast('Field “'+f.label+'” added.','ok');
+      }else{
+        const key=this.sel.key;
+        await this.change(c=>{const i=c.fields.findIndex(x=>x.key===key);if(i>=0)c.fields[i]={...c.fields[i],...f};});
+        toast('Saved.','ok');
+      }
+      this.panel();
+    }catch(e){toast(e.message,'bad');}
+  },
+  async saveBuiltin(k,reset){
+    const w=this.where, p=$('#studio-panel'), label=reset?'':($('#st-label',p)?.value.trim()||''), hide=!!$('#st-hide',p)?.checked;
+    try{
+      await this.change(c=>{
+        c.labels[w]={...(c.labels[w]||{})};if(label)c.labels[w][k]=label.slice(0,60);else delete c.labels[w][k];
+        const h=new Set(c.hide[w]||[]);if(hide&&!STUDIO_LOCKED.has(k))h.add(k);else h.delete(k);c.hide[w]=[...h];
+      });
+      toast('Saved.','ok');
+    }catch(e){toast(e.message,'bad');}
+  },
+  async toggle(k){
+    if(STUDIO_LOCKED.has(k))return;
+    const w=this.where, custom=k.startsWith('x:');
+    try{await this.change(c=>{const h=new Set(c.hide[w]||[]);h.has(k)?h.delete(k):h.add(k);c.hide[w]=[...h];});}catch(e){toast(e.message,'bad');}
+    if(custom)this.panel();
+  },
+  async move(d){
+    const key=this.sel?.key;
+    try{await this.change(c=>{const i=c.fields.findIndex(x=>x.key===key), j=i+d;if(i<0||j<0||j>=c.fields.length)return;[c.fields[i],c.fields[j]]=[c.fields[j],c.fields[i]];});}catch(e){toast(e.message,'bad');}
+  },
+  async remove(){
+    const key=this.sel?.key, f=this.cfg(this.scope).fields.find(x=>x.key===key);if(!f)return;
+    if(!confirm('Delete the field “'+f.label+'”? It disappears from every screen. Values already typed stay in the records (adding the field back with Studio does not bring them back).'))return;
+    try{await this.change(c=>{c.fields=c.fields.filter(x=>x.key!==key);for(const w in c.hide)c.hide[w]=(c.hide[w]||[]).filter(k=>k!=='x:'+key);});
+      this.sel=null;this.tab='fields';this.panel();toast('Field deleted.','ok');}catch(e){toast(e.message,'bad');}
+  }};
+/* open a record page / form of a kind (used by the Studio "Form / Record page / List page" switch) */
+function studioOpenRecord(scope,id){
+  if(scope==='drivers'){App.go('drivers');setTimeout(()=>driverView(id),30);}
+  else{App.go(scope);setTimeout(()=>masterView(scope,id),30);}
+}
+function studioOpenForm(scope){
+  if(!App.route||App.route!==scope){App.record=null;App.go(scope);}
+  setTimeout(()=>scope==='drivers'?driverEdit():masterEdit(scope),30);
+}
+/* the things Studio can rename / hide inside a tagged screen part */
+function studioItems(root,where){
+  const out=[], seen=new Map();
+  const push=(k,nodes,labelEl,orig,custom)=>{
+    if(!k)return;
+    if(seen.has(k)){seen.get(k).nodes.push(...nodes);return;}
+    const it={k,nodes,labelEl,orig:orig.trim(),custom,label:orig.trim()};seen.set(k,it);out.push(it);
+  };
+  const textOf=el=>{if(!el)return '';if(el.dataset.studioOrig!=null)return el.dataset.studioOrig;
+    const t=[...el.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());return (t?t.textContent:el.textContent).trim();};
+  if(where==='form'){
+    for(const row of root.querySelectorAll('.cf-row,.cf-line,.field,.cf-avatar')){
+      if(row.parentElement.closest('.field,.cf-row'))continue;
+      const ctl=row.querySelector('[name]');if(!ctl)continue;
+      let k=ctl.name;if(k.startsWith('x_'))k='x:'+k.slice(2);
+      if(k==='removeImage')k='photo';
+      const lab=row.classList.contains('cf-line')?ctl:row.classList.contains('cf-avatar')?null:row.querySelector(':scope>label')||row.querySelector('label');
+      const orig=row.classList.contains('cf-line')?(lab.dataset.studioOrig??lab.placeholder):row.classList.contains('cf-avatar')?'Photo / logo':textOf(lab);
+      push(k,[row],lab,orig||k,k.startsWith('x:'));
+    }
+  }else if(where==='details'){
+    for(const row of root.querySelectorAll('.co-details>div,.o-field')){
+      const lab=row.querySelector(':scope>span');if(!lab)continue;
+      const orig=textOf(lab), k=row.dataset.studioK||orig;
+      push(k,[row],lab,orig,!!row.dataset.studioK);
+    }
+  }else{
+    const tbl=root.querySelector('.o-listview table')||root.querySelector('table');
+    if(tbl){
+      const ths=[...tbl.querySelectorAll('thead th')];
+      ths.forEach((th,i)=>{
+        const orig=textOf(th), k=th.dataset.studioK||orig;if(!orig)return;
+        const cells=[th,...[...tbl.querySelectorAll('tbody tr')].map(tr=>tr.children[i]).filter(td=>td&&!td.hasAttribute('colspan'))];
+        push(k,cells,th,orig,!!th.dataset.studioK);
+      });
+    }
+    // added fields shown on cards
+    for(const line of root.querySelectorAll('.o-card [data-studio-k]')){
+      const k=line.dataset.studioK, f=Studio.cfg(root.dataset.studio.split(':')[0]).fields.find(x=>'x:'+x.key===k);
+      push(k,[line],null,f?.label||k,true);
+    }
+  }
+  return out;
+}
+/* rename / hide what the design says; add the Studio button */
+function studioApply(root){
+  if(!root?.querySelectorAll||typeof state==='undefined'||!state?.settings)return;
+  const els=[...(root.matches?.('[data-studio]')?[root]:[]),...root.querySelectorAll('[data-studio]')];
+  for(const el of els){
+    const [scope,where]=el.dataset.studio.split(':'), c=Studio.cfg(scope), hide=new Set(c.hide[where]||[]), labels=c.labels[where]||{};
+    for(const it of studioItems(el,where)){
+      const off=hide.has(it.k)&&!STUDIO_LOCKED.has(it.k);
+      it.nodes.forEach(n=>n.classList.toggle('studio-hidden',off));
+      const lab=it.labelEl;if(!lab||it.custom)continue;
+      if(lab.dataset.studioOrig==null)lab.dataset.studioOrig=it.orig;
+      const want=labels[it.k]||lab.dataset.studioOrig;
+      if(lab.tagName==='INPUT'){lab.placeholder=want;continue;}
+      const t=[...lab.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
+      if(t){if(t.textContent.trim()!==want)t.textContent=want+(lab.children.length?' ':'');}else lab.textContent=want;
+    }
+    studioButton(el,scope,where);
+  }
+  if(Studio.on)Studio.mark();
+}
+function studioButton(el,scope,where){
+  if(!Studio.canEdit()||isOwner())return;
+  const btn=`<button type="button" class="studio-btn" data-studio-btn="${esc(scope)}:${esc(where)}" title="Studio — add, rename or hide fields" aria-label="Studio" onclick="Studio.open('${esc(scope)}','${esc(where)}')">${ic('wrench')}<span>Studio</span></button>`;
+  let host=null;
+  if(where==='list')host=el.querySelector('.o-search-hero')||el.querySelector('.card-head');
+  else if(where==='form')host=el.querySelector('.o-cp-actions')||el.closest('.modal')?.querySelector('.modal-foot');
+  else host=$('#view .o-cp-actions');
+  if(!host||host.querySelector(`[data-studio-btn="${scope}:${where}"]`))return;
+  host.insertAdjacentHTML(where==='list'?'beforeend':'afterbegin',btn);
+}
+/* in Studio, a click on the page picks the field instead of using it */
+document.addEventListener('click',e=>{
+  if(!Studio.on||e.target.closest('#studio-panel,.studio-btn,.o-cp-actions,.modal-foot,.o-view-switch'))return;
+  const t=Studio.target();if(!t||!t.contains(e.target))return;
+  const it=Studio.items().find(i=>i.nodes.some(n=>n.contains(e.target)));
+  if(!it)return;
+  e.preventDefault();e.stopPropagation();Studio.pick(it.k);
+},true);
+/* ---- added fields: inputs, reading, showing ---- */
+function studioInput(f,v){
+  const id='sx-'+f.key, n='x_'+f.key, a=`id="${id}" name="${n}" autocomplete="off"`;
+  switch(f.type){
+    case 'textarea':return `<textarea class="inp" ${a} rows="2" maxlength="2000">${esc(v||'')}</textarea>`;
+    case 'integer':return `<input ${a} type="number" step="1" inputmode="numeric" value="${v??''}">`;
+    case 'decimal':return `<input ${a} type="number" step="any" inputmode="decimal" value="${v??''}">`;
+    case 'money':return `<span class="studio-money"><input ${a} type="number" step="0.01" inputmode="decimal" value="${v??''}"><small>AED</small></span>`;
+    case 'date':return `<input ${a} type="date" value="${esc(v||'')}">`;
+    case 'datetime':return `<input ${a} type="datetime-local" value="${esc(v||'')}">`;
+    case 'checkbox':return `<input ${a} type="checkbox" class="studio-cb" ${v?'checked':''}>`;
+    case 'select':return `<select class="sel" ${a}><option value="">—</option>${(f.options||[]).map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select>`;
+    case 'tags':return `<input ${a} value="${esc((v||[]).join(', '))}" placeholder="Separate with commas">`;
+    case 'email':return `<input ${a} type="email" value="${esc(v||'')}">`;
+    case 'phone':return `<input ${a} type="tel" inputmode="tel" value="${esc(v||'')}">`;
+    case 'url':return `<input ${a} value="${esc(v||'')}" placeholder="https://…">`;
+    default:return `<input ${a} value="${esc(v||'')}" maxlength="500">`;
+  }
+}
+/* the added fields of one place of a form; style cf = label-on-the-left rows, grid = boxes */
+function studioRows(scope,row,place,style='cf'){
+  const fields=Studio.fields(scope,'form').filter(f=>style==='grid'||(f.place||'more')===place);
+  const html=fields.map(f=>{
+    const v=row.x?.[f.key], help=f.help?`<span class="field-hint">${esc(f.help)}</span>`:'';
+    return style==='grid'?`<div class="field${f.type==='textarea'?' full':''}"><label for="sx-${esc(f.key)}">${esc(f.label)}${f.required?' *':''}</label>${studioInput(f,v)}${help}</div>`:
+      `<div class="cf-row"><label for="sx-${esc(f.key)}">${esc(f.label)}${f.required?' *':''}</label><div class="cf-val">${studioInput(f,v)}${help}</div></div>`;
+  }).join('');
+  if(place==='more'&&html)return style==='grid'?formSection('layers','More info','',`<div class="form-grid">${html}</div>`):
+    `<div class="cf-sep">More info</div><div class="cf-groups"><div class="cf-group">${html}</div><div class="cf-group"></div></div>`;
+  return html;
+}
+const studioSlot=(scope,row,place,style='cf')=>`<div class="studio-slot" data-studio-slot="${place}" data-style="${style}">${studioRows(scope,row,place,style)}</div>`;
+function studioRead(f,scope,old){
+  const x={...(old?.x||{})};
+  for(const fd of Studio.fields(scope)){
+    const el=f.elements['x_'+fd.key];if(!el)continue;
+    let v;
+    if(fd.type==='checkbox')v=el.checked;
+    else{
+      const raw=String(el.value||'').trim();
+      if(fd.type==='tags')v=raw?[...new Set(raw.split(',').map(t=>t.trim()).filter(Boolean))].slice(0,30):[];
+      else if(['integer','decimal','money'].includes(fd.type)){
+        if(raw==='')v=null;else{const n=Number(raw);need(Number.isFinite(n),fd.label+': enter a number.');need(fd.type!=='integer'||Number.isInteger(n),fd.label+': enter a whole number.');v=fd.type==='money'?Math.round(n*100)/100:n;}
+      }else if(fd.type==='email'){need(!raw||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(raw),fd.label+': enter a valid email address.');v=raw;}
+      else if(fd.type==='url')v=raw&&!/^https?:\/\//i.test(raw)?'https://'+raw:raw;
+      else v=raw.slice(0,2000);
+    }
+    const empty=v===null||v===''||v===false||(Array.isArray(v)&&!v.length);
+    need(!fd.required||!empty,fd.label+' is required.');
+    if(empty)delete x[fd.key];else x[fd.key]=v;
+  }
+  return x;
+}
+function studioShow(f,v){
+  if(v==null||v===''||(Array.isArray(v)&&!v.length))return '—';
+  switch(f.type){
+    case 'checkbox':return v?statusChip('ok','Yes'):'No';
+    case 'money':return esc(nfmt(v,2)+' AED');
+    case 'decimal':return esc(nfmt(v,2));
+    case 'date':return esc(fmtDate(v));
+    case 'datetime':return esc(fmtDate(String(v).slice(0,10))+' '+String(v).slice(11,16));
+    case 'tags':return v.map(t=>`<span class="o-tag">${esc(t)}</span>`).join(' ');
+    case 'email':return `<a class="co-link" href="mailto:${esc(v)}">${esc(v)}</a>`;
+    case 'phone':return `<a class="co-link" href="tel:${esc(String(v).replace(/[^\d+]/g,''))}">${esc(v)}</a>`;
+    case 'url':return /^https?:\/\//i.test(v)?`<a class="co-link" href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(String(v).replace(/^https?:\/\//i,''))}</a>`:esc(v);
+    case 'textarea':return esc(v).replace(/\n/g,'<br>');
+    default:return esc(v);
+  }
+}
+const studioPlain=(f,v)=>v==null?'':Array.isArray(v)?v.join(' '):f.type==='checkbox'?(v?f.label:''):String(v);
+/* details rows for the record page: [label, html, key] */
+const studioDetails=(scope,row)=>Studio.fields(scope,'details').map(f=>[f.label,studioShow(f,row.x?.[f.key]),f.key]);
+const studioDetailRows=(scope,row)=>studioDetails(scope,row).map(([k,v,key])=>`<div data-studio-k="x:${esc(key)}"><span>${esc(k)}</span><div>${v}</div></div>`).join('');
+const studioDetailsHTML=(scope,row)=>{const d=studioDetailRows(scope,row);return d?`<div class="co-details studio-details">${d}</div>`:'';};
+const studioFieldsHTML=(scope,row)=>{const d=studioDetails(scope,row);return d.length?`<div class="o-fields studio-details">${d.map(([k,v,key])=>`<div class="o-field" data-studio-k="x:${esc(key)}"><span class="o-label">${esc(k)}</span><span class="o-value">${v}</span></div>`).join('')}</div>`:'';};
+const studioSearch=(scope,row)=>Studio.fields(scope).map(f=>studioPlain(f,row.x?.[f.key])).filter(Boolean).join(' ');
+/* list view columns and card lines for the added fields (kanban({studio}) calls these) */
+function studioKanban(scope,cards,list){
+  const table=state[scope]||[], fields=Studio.fields(scope);
+  const cols=fields.filter(f=>f.list), lines=fields.filter(f=>f.card);
+  for(const c of cards){
+    const r=c.key&&table.find(x=>x.id===c.key);if(!r)continue;
+    const extra=studioSearch(scope,r);if(extra)c.search=(c.search||'')+' '+extra;
+    const ls=lines.filter(f=>r.x?.[f.key]!=null&&r.x?.[f.key]!==''&&!(Array.isArray(r.x[f.key])&&!r.x[f.key].length));
+    if(ls.length){
+      const add=ls.map(f=>`<div class="o-card-line studio-line" data-studio-k="x:${esc(f.key)}"><small>${esc(f.label)}:</small> ${studioShow(f,r.x[f.key])}</div>`).join('');
+      c.html=c.html.replace(/<\/div>\s*$/,add+'</div>');
+    }
+  }
+  if(list&&cols.length){
+    list={...list,columns:[...list.columns,...cols.map(f=>({studio:f.key,label:f.label}))],
+      rows:list.rows.map((row,i)=>{const r=cards[i]?.key&&table.find(x=>x.id===cards[i].key);return [...row,...cols.map(f=>r?studioShow(f,r.x?.[f.key]):'—')];})};
+  }
+  return list;
+}
+new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);signColor(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);initMaps(n);studioApply(n);(n.matches?.('[data-trip-photos]')?[n]:n.querySelectorAll?.('[data-trip-photos]')||[]).forEach(loadTripPhotos);}})
   .observe(document.documentElement,{childList:true,subtree:true});
 // small screens: tapping outside the open sidebar closes it
 document.addEventListener('click',e=>{

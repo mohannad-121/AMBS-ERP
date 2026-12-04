@@ -71,6 +71,21 @@ Keywords: menu, top bar, open record, click row, breadcrumb, new button, search
 - **New** (top right of a list) adds a record.
 - **Search bar in the top bar** (press `/` or Ctrl+K): works word after word with chips, like Odoo. Type *trips* and press Enter → chip **Show: Trips**; type *shabir* and press Enter → chip **Driver: Shabir Ahmad**; the list now shows only Shabir's trips. Each chip has an **×**; Backspace in the empty box removes the last one. ↑/↓ then Enter (or a click) opens a record, Esc closes.
 
+## Studio: add, rename or hide fields yourself (Dec 2026) 🛠️
+Keywords: studio, custom field, new field, add field, extra field, hide field, rename field, change label, customize form, own fields
+
+Administrators can change the screens without a developer, like Odoo Studio. The purple **Studio** button is on:
+1. **The list page** of Customers, Vendors, Drivers, Raw Materials, Parts and Products, next to the Kanban / List / Map switch (or at the top of the list).
+2. **The record page** (open one customer, vendor, driver or item), next to ⚙ Actions.
+3. **The New / Edit form** of those records, next to Save.
+
+Studio opens a panel on the right. At the top choose what you are designing: **Form**, **Record page** or **List page**.
+- **Add field**: click a type (Text, Multiline text, Whole number, Decimal, Amount (AED), Date, Date & time, Checkbox, Selection, Tags, Email, Phone, Link), give it a label (e.g. *TRN number*, *Customer type*), choices for a Selection (one per line), optional help text, where it goes on the form (left column, right column or a *More info* section), whether it is **Required**, and where it shows: the form, the record page, the list view as a column and the cards (columns and card lines: customers, vendors and drivers). Click **Add field** — it is there at once for everyone.
+- **Change a field**: in Studio click any field on the page (or use the **Fields** tab) to rename it or **Hide** it on that screen. Hidden fields keep their data; **Show** brings them back. Name and Code are needed to save, so they can be renamed but not hidden. Each screen (form, record page, list) has its own names and hidden fields.
+- An added field can be moved up / down, edited or **Deleted** (values already typed stay in the records but are no longer shown).
+- Values of added fields are saved with the record, shown on its page, searchable from the list search box (and the list chip search for columns), and kept in backups.
+Only administrators see Studio (the view-only owner and staff do not); changes are stored in the company settings and apply to every user.
+
 ## Where did the button go? (⚙ Actions menu)
 Keywords: where is delete, where is pdf, missing button, button gone, button disappeared, actions menu, gear, settings icon, archive button, cancel button, partial delivery, excel button, packing list button, fewer buttons, وين زر, وين الحذف, اختفى الزر
 
