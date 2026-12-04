@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1440';
+const AMBS_VERSION='2026.12.04-1443';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4561,9 +4561,6 @@ function customerEdit(id){
         <div class="cf-row"><label for="cf-web">Website</label><div class="cf-val"><input id="cf-web" name="website" value="${esc(row.website||'')}" placeholder="e.g. https://www.emaar.com" autocomplete="off"></div></div>
       </div>
     </div>
-    <div class="cf-tabs"><span class="cf-tab on">Projects</span></div>
-    <div class="cf-tabpane">${old&&customerProjects(state,id).length?`<ul class="cf-projects">${customerProjects(state,id).map(l=>`<li>${ic('pin')}<b>${esc(l.name)}</b>${l.address&&l.address!==l.name?`<span>${esc(l.address)}</span>`:''}</li>`).join('')}</ul>`:''}
-      <div class="cf-hint">${ic('plus')} ${old?'Add or change projects from the customer page with <b>+ Project</b>.':'Save the customer, then add its projects with <b>+ Project</b>.'}</div></div>
   </div>`,async f=>{
     const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),active:old?.active!==false,
       address:old?.address||'',mapUrl:old?.mapUrl||''};
@@ -4582,7 +4579,7 @@ function customerEdit(id){
   return form;
 }
 /* Vendor form in the same Odoo contact layout: logo, name, email, phone; Address + Google Maps link | Code;
-   a Factory addresses tab with the + lines. Saving is the same as before (factory sites hold AMBS stock). */
+   general info only — factory addresses are added on the vendor page (+ Location). */
 function vendorEdit(id){
   const type='suppliers', old=get(state,type,id), row=old||{};
   const address=row.address||deliverySite(state,type,id)?.address||'';
@@ -4597,17 +4594,10 @@ function vendorEdit(id){
         ${cfCode(type,old)}
       </div>
     </div>
-    <div class="cf-tabs"><span class="cf-tab on">Factory addresses</span></div>
-    <div class="cf-tabpane"><div data-sites></div>${mapHelp()}</div>
   </div>`,async f=>{
     const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),
       address:valOf(f,'address'),mapUrl:readMapUrl(f,'mapUrl'),active:old?.active!==false};
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
-    const sites=siteRows().map((l,i)=>{
-      const x={id:fieldValue(l,'id')||key(),address:fieldValue(l,'address'),url:fieldValue(l,'url')};
-      try{x.url=mapText(x.url);}catch(e){need(false,'Factory address '+(i+1)+': '+e.message);}
-      return x;
-    });
     delete data.address2;
     data.image=await imageValue(f,old?.image);
     await commit(s=>{
@@ -4615,15 +4605,9 @@ function vendorEdit(id){
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
       codeCheck(s,type,data);
       add(s[type],{...data,at:now()});
-      syncCompanySites(s,type,data.id,sites,{label:'Factory',delivery:false});
     });
     return old?'Saved.':'Vendor added.';
   },{text:old?'Save changes':'Save vendor'});
-  const siteRows=plusRows(form,'[data-sites]',(x,n)=>
-    rowInput('Factory address #',n+'_address',x.address,'placeholder="e.g. Plot 598-123, Dubai Investment Park"')+
-    rowInput('Google Maps link #',n+'_url',x.url,'placeholder="e.g. https://maps.app.goo.gl/…"')+
-    `<input type="hidden" name="${n}_id" value="${esc(x.id||key())}">`,
-    companySites(type,id,row),{addLabel:'Add another factory address',filled:l=>!!(fieldValue(l,'address')||fieldValue(l,'url'))});
   if(!old)setTimeout(()=>form.querySelector('.cf-name')?.focus(),0);
   return form;
 }
