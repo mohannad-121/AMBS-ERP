@@ -2170,3 +2170,8 @@ body{font-feature-settings:"tnum","cv11"}
 .ow-grid .dsp-item .co-avatar,.ow-grid .dsp-item img{width:22px!important;height:22px!important;font-size:9px;line-height:22px}
 .db-moves .tbl th:nth-child(1){width:128px}.db-moves .tbl th:nth-child(2){width:170px}.db-moves .tbl th:nth-child(3){width:auto}.db-moves .tbl th:nth-child(4){width:22%}
 @media(max-width:900px){.db-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* customer projects */
+.proj-panel .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.proj-add svg{width:14px;height:14px}
+.proj-links{display:flex;gap:12px;align-items:center;margin:-4px 0 12px}
