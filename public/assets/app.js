@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1556';
+const AMBS_VERSION='2026.12.04-1603';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8138,7 +8138,8 @@ function tripView(id){
 async function loadTripPhotos(box){
   if(!box||box.dataset.loaded)return;box.dataset.loaded='1';
   let photos=[];
-  try{photos=(await CLOUD.api('GET',null,'/driver-photos?trip='+encodeURIComponent(box.dataset.tripPhotos))).photos||[];}catch{return;}
+  const q=box.dataset.driverPhotos?'driver='+encodeURIComponent(box.dataset.driverPhotos):'trip='+encodeURIComponent(box.dataset.tripPhotos);
+  try{photos=(await CLOUD.api('GET',null,'/driver-photos?'+q)).photos||[];}catch{return;}
   if(!photos.length||!box.isConnected)return;
   box.innerHTML=`<h4 class="erp-sub-head">${ic('ok')} Delivery photo${photos.length>1?'s':''} from the driver</h4><div class="trip-photo-row">${photos.map(p=>
     `<figure>${thumb(p.photo,'Delivery photo','trip-photo')}<figcaption>${photoChip(p)} ${esc(stamp(p.at))}${p.lat!=null?' · '+mapBtn(mapsLink({lat:p.lat,lng:p.lng}),'Where'):''}</figcaption>
@@ -8149,10 +8150,12 @@ async function loadTripPhotos(box){
    gets the pop-up (with sound). Approve: the driver's live location closes and the trip is marked delivered.
    Deny: the driver sees it on the phone (with the reason) and the office talks to them on WhatsApp. */
 const photoChip=p=>p.status==='approved'?statusChip('ok','Approved'):p.status==='denied'?statusChip('bad','Denied'):statusChip('warn','Waiting for approval');
+/* the photo's trip: the one in the link, else the trip the driver is on the way with (general driver link) */
+const photoTrip=p=>get(state,'trips',p.tripId)||(p.driverId?driverTrips(p.driverId).find(t=>t.status==='On the way'):null)||null;
 const PhotoReview={list:[],seen:null,timer:null,
   on(){return typeof CLOUD!=='undefined'&&!CLOUD.demo&&!!CLOUD.session&&typeof state!=='undefined'&&!!state&&!isOwner();},
   start(){if(this.timer||!this.on())return;this.timer=setInterval(()=>this.poll(),30000);this.poll();},
-  label(p){const d=get(state,'drivers',p.driverId), t=get(state,'trips',p.tripId);
+  label(p){const d=get(state,'drivers',p.driverId), t=photoTrip(p);
     return (d?.name||'Driver')+(t?' · Trip '+t.no+(t.customerName?' · '+t.customerName:''):'');},
   async poll(){
     if(!this.on()||(this.seen&&document.visibilityState!=='visible'))return;
@@ -8161,14 +8164,14 @@ const PhotoReview={list:[],seen:null,timer:null,
     const changed=list.length!==this.list.length||fresh.length;
     this.list=list;this.seen=new Set(list.map(p=>p.id));
     if(changed)Notify.sync();
-    const me=whoami(), mine=fresh.filter(p=>{const t=get(state,'trips',p.tripId);return !t||!t.by||t.by===me;});
+    const me=whoami(), mine=fresh.filter(p=>{const t=photoTrip(p);return !t||!t.by||t.by===me;});
     if(mine.length)Notify.alert('Delivery photo to approve',mine.map(p=>({text:'📷 '+this.label(p),go:`photoReview('${p.id}')`})),
       'Delivery photo to approve. '+mine.map(p=>Notify.plain(this.label(p))).join('. ')+'.');
   }};
 async function photoReview(id){
   let p;
   try{p=(await CLOUD.api('GET',null,'/driver-photo?id='+encodeURIComponent(id))).photo;}catch(e){toast(e.message,'bad');return;}
-  const d=get(state,'drivers',p.driverId), t=get(state,'trips',p.tripId), digits=waDigits(d?.whatsapp||d?.phone||'');
+  const d=get(state,'drivers',p.driverId), t=photoTrip(p), digits=waDigits(d?.whatsapp||d?.phone||'');
   const I=escapeArg(id), wa=digits?`https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${d?.name||''}, about the delivery photo${t?' for trip '+t.no:''}: `)}`:'';
   infoModal('Delivery photo · '+(d?.name||'Driver'),`<div class="rv-photo">${thumb(p.photo,'Delivery photo','rv-img')}</div>
     <div class="co-details">${[['Status',photoChip(p)],['Driver',esc(d?.name||'—')],
@@ -8189,7 +8192,7 @@ async function photoDecide(id,approve,note=''){
   closeModal();
   if(r.status!=='approved'){toast('This photo was already '+r.status+' by '+(r.decidedBy||'someone else')+'.','warn');return r;}
   toast('Approved — the driver\'s live location is closed.','ok');
-  const t=get(state,'trips',r.tripId);
+  const t=photoTrip(r);
   if(t&&!['Delivered','Cancelled'].includes(t.status))tripStatus(t.id,'Delivered');   // the usual confirm: stock leaves the store
   return r;
 }
@@ -8198,7 +8201,7 @@ function photoDeny(id){
     field('Reason (optional)','<textarea class="inp" name="reason" rows="3" maxlength="500" placeholder="e.g. The photo does not show the delivered items"></textarea>'),
     async f=>{
       const reason=valOf(f,'reason'), r=await photoDecide(id,false,reason);
-      const d=get(state,'drivers',r.driverId), t=get(state,'trips',r.tripId), digits=waDigits(d?.whatsapp||d?.phone||'');
+      const d=get(state,'drivers',r.driverId), t=photoTrip(r), digits=waDigits(d?.whatsapp||d?.phone||'');
       const text=`Hello ${d?.name||''}, the delivery photo${t?' for trip '+t.no:''} was not approved.${reason?' Reason: '+reason+'.':''} Please call the office.`;
       if(digits)setTimeout(()=>infoModal('Photo denied',note('The driver sees it on the phone now. Send them a message to sort it out.'),
         `<a class="btn btn-sm btn-primary" href="https://wa.me/${esc(digits)}?text=${esc(encodeURIComponent(text))}" target="_blank" rel="noopener noreferrer" onclick="closeModal()">Chat on WhatsApp</a>`),50);
@@ -8325,7 +8328,8 @@ function driverView(id){
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
     panel('Trips · '+trips.length+(month?' · '+monthName(month):''),filter+tripTable)+
     panel('Driver details',`<div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['WhatsApp',waButton(d.whatsapp)||'—'],...docs]
-      .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`)+(d.notes?note(d.notes):''),
+      .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`)+(d.notes?note(d.notes):'')+
+    (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="" data-driver-photos="${esc(id)}"></div>`),
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
       button('Location link',`driverLocationLink(${escapeArg(id)})`,'btn-sm','pin'),
@@ -9932,7 +9936,7 @@ const App={
       if(bar){const head=view.querySelector(':scope > .view-head,:scope > .o-cp');head?head.insertAdjacentHTML('afterend',bar):view.insertAdjacentHTML('afterbegin',bar);}
     }
     stripWrites($('#view'));
-    Notify.sync();
+    Notify.sync();VersionCheck.start();
     startClock();
     Mobile.sync();
     if(!Drafts.booted&&state){Drafts.booted=true;Drafts.pull().then(changed=>{
@@ -10208,6 +10212,20 @@ for(const fn of DRAFT_EDITORS){
    same card is replaced each time, never stacked. When a colleague adds something important (seen when AMBS pulls
    fresh data), the card and the voice come up at once. Only one open tab reminds. Browsers allow sound only after
    the first click on the page, so a reminder that came earlier is spoken on that first click. */
+/* A new version was published while this tab was open: offer a reload (an old tab misses new features). */
+const VersionCheck={timer:null,shown:false,
+  start(){if(this.timer||CLOUD.demo)return;this.timer=setInterval(()=>this.check(),120000);setTimeout(()=>this.check(),15000);},
+  async check(){
+    if(this.shown||document.visibilityState!=='visible')return;
+    let html='';try{html=await (await fetch('/?v='+Date.now(),{cache:'no-store'})).text();}catch{return;}
+    const live=html.match(/app\.js\?v=([0-9.-]+)/)?.[1];
+    if(!live||live===AMBS_VERSION)return;
+    this.shown=true;
+    const bar=document.createElement('div');bar.className='ver-bar';bar.setAttribute('role','status');
+    bar.innerHTML=`${ic('refresh')}<span>A new version of AMBS is ready.</span><button type="button" class="btn btn-sm btn-primary">Reload now</button>`;
+    bar.querySelector('button').onclick=()=>{if(App.editing&&!confirm('Reload now? Your unsaved form stays as a draft.'))return;location.reload();};
+    document.body.append(bar);
+  }};
 var Notify={
   EVERY:10*60*1000,started:false,seen:null,pending:'',
   on(){return typeof state!=='undefined'&&!!state&&!isOwner();},
