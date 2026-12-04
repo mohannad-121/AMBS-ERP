@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1220';
+const AMBS_VERSION='2026.12.04-1322';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6726,23 +6726,36 @@ async function packingListPDF(kind,id){
   header();
   const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('PACKING LIST',40,84);
-  doc.setFontSize(12);doc.text(String(no||''),W-40,84,{align:'right'});
   const where=[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'';
-  const meta=[['Date',fmtDate(trip?.date||todayISO())],['Customer',customer?.name||trip?.customerName||''],
-    ['Reference',[job?job.no+' · '+job.name:'',sale?sale.no+(sale.reference?' · PO '+sale.reference:''):''].filter(Boolean).join(' ')],['From',DRIVER_FROM],
-    ['Driver',driver?driver.name+(driver.phone?' · '+driver.phone:''):'Not assigned yet'],['Vehicle',trip?.vehicle||vehicleLabel(driver)],
-    ['Deliver to',where],['Map',trip?.mapUrl||(site?mapsLink(site):'')||'']];
-  let y=106;doc.setFontSize(9);
-  const colW=(W-80)/2;
-  for(let i=0;i<meta.length;i+=2){
-    let h=0;
-    for(const j of [0,1]){const m=meta[i+j];if(!m)continue;const x=40+j*colW;
-      doc.setFont('helvetica','bold');doc.setTextColor(100);doc.text(m[0],x,y);
-      doc.setFont('helvetica','normal');
-      if(m[0]==='Map'&&m[1]){doc.setTextColor(26,115,232);doc.textWithLink('Open in Google Maps',x+70,y,{url:m[1]});h=Math.max(h,1);continue;}
-      doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]||'—'),colW-82);doc.text(t,x+70,y);h=Math.max(h,t.length);}
-    y+=Math.max(1,h)*11+5;
-  }
+  const fromLoc=get(state,'locations',job?.location||trip?.fromLocation||'');
+  const fromText=[from,fromLoc?.address,fromLoc?.city].filter(uniqText).join(', ')||'—';
+  // who to call at the customer: their Store Keeper if one is saved, otherwise the first contact, otherwise the main phone
+  const positions=companyPositions(customer).filter(c=>c.phone);
+  const keeper=positions.find(c=>/store\s*keeper|storekeeper/i.test(c.position||''))||positions[0];
+  const contact=keeper?[keeper.position,keeper.phone].filter(Boolean).join(' · '):customer?.phone||'—';
+  const mapUrl=trip?.mapUrl||(site?mapsLink(site):'')||'';
+  const left=[['From',DRIVER_FROM],['Location',fromText],['Customer',customer?.name||trip?.customerName||'—'],
+    ['Contact number',contact],['Location',where||'—',mapUrl]];
+  const right=[['Packing No',String(no||'—')],
+    ['Reference',[job?job.no+' · '+job.name:'',sale?sale.no+(sale.reference?' · PO '+sale.reference:''):''].filter(Boolean).join('\n')||'—'],
+    ['Date',fmtDate(trip?.date||todayISO())],
+    ['Driver Details',driver?[driver.name,driver.phone,trip?.vehicle||vehicleLabel(driver)].filter(Boolean).join('\n'):'Not assigned yet']];
+  // two columns side by side, each label in bold with its value next to it
+  const colW=(W-80)/2, LBL=84;
+  const column=(rows,x)=>{
+    let cy=106;
+    for(const [label,value,link] of rows){
+      doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(60);doc.text(label+':',x,cy);
+      doc.setFont('helvetica','normal');doc.setTextColor(20);
+      const t=String(value).split('\n').flatMap(v=>doc.splitTextToSize(v,colW-LBL-12));doc.text(t,x+LBL,cy);
+      cy+=t.length*11;
+      if(link){doc.setTextColor(26,115,232);doc.textWithLink('Open in Google Maps',x+LBL,cy,{url:link});cy+=11;}
+      cy+=5;
+    }
+    return cy;
+  };
+  let y=Math.max(column(left,40),column(right,40+colW+12));
+  doc.setDrawColor(220,224,230);doc.setLineWidth(.6);doc.line(40,y-4,W-40,y-4);y+=6;
   if(job){
     // one slim band: small photo, product name and quantity on a single line
     const p=item(state,job.productId), bh=48, pic=42, tx=productPic?40+8+pic+8:50;
