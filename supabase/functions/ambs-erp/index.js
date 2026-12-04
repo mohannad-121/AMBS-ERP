@@ -136,8 +136,18 @@ Deno.serve(async request => {
       return ok ? answer({ ok: true }) : answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
     } catch { return answer({ message: 'Could not send. Check the internet and tap again.' }, 503); }
   }
+  // The driver's page asks whether the office approved the photo (and whether sharing is closed).
+  if (request.method === 'GET' && new URL(request.url).pathname.endsWith('/driver-status')) {
+    try {
+      const link = new URL(request.url).searchParams.get('t') || '';
+      if (!/^[a-f0-9]{40,80}$/.test(link)) return answer({ message: 'Invalid link.' }, 400);
+      const status = await rpc('driver_state', { p_token: link });
+      return status ? answer(status) : answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
+    } catch { return answer({ message: 'Not reachable right now.' }, 503); }
+  }
   const driverLink = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-link');
-  if (!['GET', 'PUT'].includes(request.method) && !driverLink) return answer({ message: 'Method not allowed.' }, 405);
+  const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
+  if (!['GET', 'PUT'].includes(request.method) && !driverLink && !driverReview) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
   try {
@@ -170,6 +180,26 @@ Deno.serve(async request => {
       if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
       const locations = await rpc('driver_locations', { p_email: email });
       return locations === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ locations });
+    }
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    if (driverReview) {
+      let body;
+      try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
+      if (typeof body?.photoId !== 'string' || !uuid.test(body.photoId) || typeof body.approve !== 'boolean') return answer({ message: 'Invalid request.' }, 400);
+      const result = await rpc('driver_review', { p_email: email, p_id: body.photoId, p_approve: body.approve,
+        p_note: typeof body.note === 'string' ? body.note.slice(0, 500) : null });
+      if (result === null) return answer({ message: 'Only office staff can approve delivery photos.' }, 403);
+      return result.missing ? answer({ message: 'This photo no longer exists.' }, 404) : answer(result);
+    }
+    if (new URL(request.url).pathname.endsWith('/driver-pending')) {
+      const pending = await rpc('driver_pending', { p_email: email });
+      return pending === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ pending });
+    }
+    if (new URL(request.url).pathname.endsWith('/driver-photo')) {
+      const id = new URL(request.url).searchParams.get('id') || '';
+      if (!uuid.test(id)) return answer({ message: 'Invalid photo.' }, 400);
+      const photo = await rpc('driver_photo', { p_email: email, p_id: id });
+      return photo ? answer({ photo }) : answer({ message: 'This photo no longer exists.' }, 404);
     }
     if (new URL(request.url).pathname.endsWith('/driver-photos')) {
       if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
