@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-2237';
+const AMBS_VERSION='2026.12.05-0125';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8349,8 +8349,8 @@ async function loadTripPhotos(box){
   const q=box.dataset.driverPhotos?'driver='+encodeURIComponent(box.dataset.driverPhotos):'trip='+encodeURIComponent(box.dataset.tripPhotos);
   try{photos=(await CLOUD.api('GET',null,'/driver-photos?'+q)).photos||[];}catch{return;}
   if(!photos.length||!box.isConnected)return;
-  box.innerHTML=`<h4 class="erp-sub-head">${ic('ok')} Delivery photo${photos.length>1?'s':''} from the driver</h4><div class="trip-photo-row">${photos.map(p=>
-    `<figure>${thumb(p.photo,'Delivery photo','trip-photo')}<figcaption>${photoChip(p)} ${esc(stamp(p.at))}${p.lat!=null?' · '+mapBtn(mapsLink({lat:p.lat,lng:p.lng}),'Where'):''}</figcaption>
+  box.innerHTML=`<h4 class="erp-sub-head">${ic('ok')} Delivery note${photos.length>1?'s':''} from the driver</h4><div class="trip-photo-row">${photos.map(p=>
+    `<figure>${thumb(p.photo,'Delivery note','trip-photo')}<figcaption>${photoChip(p)} ${esc(stamp(p.at))}${p.lat!=null?' · '+mapBtn(mapsLink({lat:p.lat,lng:p.lng}),'Where'):''}</figcaption>
       ${p.status==='pending'?`<button type="button" class="btn btn-sm btn-primary" onclick="photoReview('${p.id}')">Approve / deny</button>`:p.note?`<div class="sub">Reason: ${esc(p.note)}</div>`:''}</figure>`).join('')}</div>`;
 }
 /* ---- Delivery photo approval ----
@@ -8374,11 +8374,11 @@ const PhotoReview={list:[],seen:null,timer:null,
     if(changed){Notify.sync();document.querySelectorAll('[data-trip-photos]').forEach(b=>{delete b.dataset.loaded;loadTripPhotos(b);});}
     const me=whoami(), mine=fresh.filter(p=>{const t=photoTrip(p);return !t||!t.by||t.by===me;});
     if(mine.length){
-      Notify.alert('Delivery photo to approve',mine.map(p=>({text:'📷 '+this.label(p),go:`photoReview('${p.id}')`})),
-        'Delivery photo to approve. '+mine.map(p=>Notify.plain(this.label(p))).join('. ')+'.');
+      Notify.alert('Delivery note to approve',mine.map(p=>({text:'📷 '+this.label(p),go:`photoReview('${p.id}')`})),
+        'Delivery note to approve. '+mine.map(p=>Notify.plain(this.label(p))).join('. ')+'.');
       // another tab or app in front: a system notification too (Windows / phone)
       if(document.visibilityState!=='visible'&&'Notification' in window&&Notification.permission==='granted')
-        for(const p of mine){try{const n=new Notification('Delivery photo to approve',{body:this.label(p),tag:'ambs-photo-'+p.id});
+        for(const p of mine){try{const n=new Notification('Delivery note to approve',{body:this.label(p),tag:'ambs-photo-'+p.id});
           n.onclick=()=>{window.focus();photoReview(p.id);n.close();};}catch{}}
     }
   }};
@@ -8422,8 +8422,8 @@ async function photoReview(id){
   let p;
   try{p=(await CLOUD.api('GET',null,'/driver-photo?id='+encodeURIComponent(id))).photo;}catch(e){toast(e.message,'bad');return;}
   const d=get(state,'drivers',p.driverId), t=photoTrip(p), digits=waDigits(d?.whatsapp||d?.phone||'');
-  const I=escapeArg(id), wa=digits?`https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${d?.name||''}, about the delivery photo${t?' for trip '+t.no:''}: `)}`:'';
-  infoModal('Delivery photo · '+(d?.name||'Driver'),`<div class="rv-photo">${thumb(p.photo,'Delivery photo','rv-img')}</div>
+  const I=escapeArg(id), wa=digits?`https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${d?.name||''}, about the delivery note${t?' for trip '+t.no:''}: `)}`:'';
+  infoModal('Delivery note · '+(d?.name||'Driver'),`<div class="rv-photo">${thumb(p.photo,'Delivery note','rv-img')}</div>
     <div class="co-details">${[['Status',photoChip(p)],['Driver',esc(d?.name||'—')],
       ['Trip',t?`<button type="button" class="link-btn" onclick="closeModal();tripView(${escapeArg(t.id)})">${esc(t.no)}</button> ${tripChip(t)}`:'Not linked to a trip'],
       ['Customer',esc(t?.customerName||'—')],['Deliver to',esc(t?.location||'—')],['Sent',esc(stamp(p.at))],
@@ -8447,12 +8447,12 @@ async function photoDecide(id,approve,note=''){
   return r;
 }
 function photoDeny(id){
-  formModal('Deny delivery photo',note('The driver sees "Photo not approved" on the phone (with your reason) and keeps sharing the location. Then talk to them on WhatsApp.')+
+  formModal('Deny delivery note',note('The driver sees "Delivery note not approved" on the phone (with your reason) and keeps sharing the location. Then talk to them on WhatsApp.')+
     field('Reason (optional)','<textarea class="inp" name="reason" rows="3" maxlength="500" placeholder="e.g. The photo does not show the delivered items"></textarea>'),
     async f=>{
       const reason=valOf(f,'reason'), r=await photoDecide(id,false,reason);
       const d=get(state,'drivers',r.driverId), t=photoTrip(r), digits=waDigits(d?.whatsapp||d?.phone||'');
-      const text=`Hello ${d?.name||''}, the delivery photo${t?' for trip '+t.no:''} was not approved.${reason?' Reason: '+reason+'.':''} Please call the office.`;
+      const text=`Hello ${d?.name||''}, the delivery note${t?' for trip '+t.no:''} was not approved.${reason?' Reason: '+reason+'.':''} Please call the office.`;
       if(digits)setTimeout(()=>infoModal('Photo denied',note('The driver sees it on the phone now. Send them a message to sort it out.'),
         `<a class="btn btn-sm btn-primary" href="https://wa.me/${esc(digits)}?text=${esc(encodeURIComponent(text))}" target="_blank" rel="noopener noreferrer" onclick="closeModal()">Chat on WhatsApp</a>`),50);
       return r.status==='denied'?'Photo denied.':'This photo was already '+r.status+'.';
@@ -9813,7 +9813,7 @@ function driverSheetText(t,live=''){
     '',`*FROM:* ${DRIVER_FROM}`,from.map?'Map: '+from.map:'',
     '',`*TO:* ${to.name}`,to.address?to.address:'',to.map?'Map: '+to.map:'',
     '',`*Distance:* ${t.km?nfmt(t.km,1)+' km':'not set'}`,
-    ...(live?['',`*Live location & delivery photo:* open this link and tap Start sharing. At the delivery tap "Delivered — take photo", then Approve & finish.`,live]:[])
+    ...(live?['',`*Live location & delivery note:* open this link and tap Start sharing. At the delivery tap "Delivered", scan the signed delivery note and tap Send for approval.`,live]:[])
   ].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim();
 }
 async function driverSheetPDF(id){
@@ -10520,7 +10520,7 @@ var Notify={
     const drafts=this.drafts(), items=this.items();
     const html=`<div class="ntf-head"><b>${ic('bell')} Notifications</b><button type="button" class="ntf-x" onclick="Notify.toggle(false)" aria-label="Close">×</button></div>
       <div class="ntf-body">
-      ${PhotoReview.list.length?`<h5>Delivery photos to approve · ${PhotoReview.list.length}</h5>${PhotoReview.list.map(p=>`<button type="button" class="ntf-row" onclick="Notify.toggle(false);photoReview('${p.id}')">
+      ${PhotoReview.list.length?`<h5>Delivery notes to approve · ${PhotoReview.list.length}</h5>${PhotoReview.list.map(p=>`<button type="button" class="ntf-row" onclick="Notify.toggle(false);photoReview('${p.id}')">
         <span class="ntf-ic">${ic('ok')}</span><span class="ntf-txt"><b>${esc(PhotoReview.label(p))}</b><small>Sent ${esc(driverAgo(p.at))} · click to approve or deny</small></span></button>`).join('')}`:''}
       <h5>Unsaved drafts${drafts.length?' · '+drafts.length:''}</h5>
       ${drafts.length?drafts.map(([id,d])=>`<button type="button" class="ntf-row" onclick="Notify.toggle(false);Drafts.open(${escapeArg(id)})">

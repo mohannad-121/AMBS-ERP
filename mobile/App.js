@@ -1,10 +1,10 @@
-/* AMBS Driver: share the live location with the office (also when the phone is locked) and send the delivery photo. */
+/* AMBS Driver: share the live location with the office (also when the phone is locked) and send the scanned delivery note. */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Image, Linking as RNLinking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import * as Location from 'expo-location';
-import * as ImagePicker from 'expo-image-picker';
+import DocumentScanner from 'react-native-document-scanner-plugin';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { TASK, api, sendPosition, stopSharing, store } from './locationTask';
 
@@ -88,19 +88,21 @@ export default function App() {
 
   async function takePhoto() {
     setMsg('');
-    const cam = await ImagePicker.requestCameraPermissionsAsync();
-    if (cam.status !== 'granted') { setMsg('Allow the camera for AMBS Driver in the phone settings.'); return; }
-    const shot = await ImagePicker.launchCameraAsync({ quality: 1 });
-    if (shot.canceled || !shot.assets?.length) return;
-    const a = shot.assets[0], wide = (a.width || 0) >= (a.height || 0);
-    try {   // a sharp JPEG of at most 1600 px (the office server takes up to 3 MB)
-      const ctx = ImageManipulator.manipulate(a.uri)
-        .resize(wide ? { width: Math.min(1600, a.width || 1600) } : { height: Math.min(1600, a.height || 1600) });
-      const img = await ctx.renderAsync();
+    let uri;
+    try {   // the phone's document scanner (like WhatsApp's): finds the page edges, crops and straightens it
+      const res = await DocumentScanner.scanDocument({ maxNumDocuments: 1, croppedImageQuality: 100 });
+      if (res?.status === 'cancel' || !res?.scannedImages?.length) return;
+      uri = res.scannedImages[0];
+      if (!/^[a-z]+:\/\//i.test(uri)) uri = 'file://' + uri;
+    } catch (e) { setMsg('The scanner could not open: ' + (e?.message || e)); return; }
+    try {   // a sharp JPEG of at most 2000 px on the long side (the office server takes up to 3 MB)
+      const first = await ImageManipulator.manipulate(uri).renderAsync();
+      const wide = first.width >= first.height, long = Math.max(first.width, first.height);
+      const img = long > 2000 ? await ImageManipulator.manipulate(uri).resize(wide ? { width: 2000 } : { height: 2000 }).renderAsync() : first;
       let q = 0.75, out = await img.saveAsync({ compress: q, format: SaveFormat.JPEG, base64: true });
       while (out.base64.length > 2900000 && q > 0.35) { q -= 0.1; out = await img.saveAsync({ compress: q, format: SaveFormat.JPEG, base64: true }); }
       setPhoto('data:image/jpeg;base64,' + out.base64);
-    } catch (e) { setMsg('This photo could not be used: ' + e.message); }
+    } catch (e) { setMsg('This scan could not be used: ' + e.message); }
   }
   async function sendPhoto() {
     setBusy(true); setMsg('');
@@ -156,7 +158,7 @@ export default function App() {
       <View style={[s.band, sharing && s.bandOn, done && s.bandDone]}>
         <Text style={s.brand}>AMBS Driver</Text>
         <Text style={s.big}>{done ? 'Delivery approved' : sharing ? 'Sharing your location' : 'Location sharing is off'}</Text>
-        <Text style={s.bandText}>{done ? 'The office approved your photo. Thank you!' :
+        <Text style={s.bandText}>{done ? 'The office approved your delivery note. Thank you!' :
           sharing ? 'The office can see you — even with the phone locked or another app open.' : 'Tap Start sharing when you leave.'}</Text>
         {sharing && !!lastSent && <Text style={s.small}>Last sent {clock(lastSent)}</Text>}
       </View>
@@ -167,17 +169,17 @@ export default function App() {
 
       {!done && <View style={s.card}>
         <Text style={s.h2}>At the delivery</Text>
-        {review === 'pending' ? <Text style={s.p}>Waiting for the office to approve your photo. Keep sharing on.</Text> : photo ? (
+        {review === 'pending' ? <Text style={s.p}>Waiting for the office to approve your delivery note. Keep sharing on.</Text> : photo ? (
           <>
-            <Image source={{ uri: photo }} style={s.photo} resizeMode="cover" />
+            <Image source={{ uri: photo }} style={s.photo} resizeMode="contain" />
             <Btn label="Send for approval" onPress={sendPhoto} busy={busy} />
-            <Btn label="Take it again" kind="ghost" onPress={takePhoto} />
+            <Btn label="Scan it again" kind="ghost" onPress={takePhoto} />
           </>
         ) : (
           <>
-            {review === 'denied' && <Text style={s.err}>Photo not approved{note ? ': ' + note : ''}. The office will contact you. Take a new photo when ready.</Text>}
-            <Text style={s.p}>Take a photo of the delivered goods at the site, check it, then send it.</Text>
-            <Btn label={review === 'denied' ? 'Take a new photo' : 'Delivered — take photo'} onPress={takePhoto} />
+            {review === 'denied' && <Text style={s.err}>Delivery note not approved{note ? ': ' + note : ''}. The office will contact you. Scan it again when ready.</Text>}
+            <Text style={s.p}>At the site, scan the signed delivery note. The scanner finds the page edges for you; check it, then send it.</Text>
+            <Btn label={review === 'denied' ? 'Scan the delivery note again' : 'Delivered — scan delivery note'} onPress={takePhoto} />
           </>
         )}
       </View>}
@@ -220,6 +222,6 @@ const s = StyleSheet.create({
   btnGhost: { backgroundColor: '#fff', borderWidth: 2, borderColor: RED },
   btnText: { color: '#fff', fontSize: 18, fontWeight: '700' },
   btnGhostText: { color: RED },
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 8, backgroundColor: '#e9ecef' },
+  photo: { width: '100%', aspectRatio: 3 / 4, borderRadius: 8, backgroundColor: '#e9ecef' },
   link: { textAlign: 'center', color: '#6c757d', marginTop: 24, fontSize: 14, textDecorationLine: 'underline' },
 });

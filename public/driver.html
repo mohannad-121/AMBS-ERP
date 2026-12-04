@@ -62,17 +62,17 @@
     <p id="text">Tap the button so the office can see where you are during the delivery.</p>
   </div>
   <button type="button" class="go" id="btn">Start sharing</button>
-  <button type="button" class="photo" id="snap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Delivered — take photo</button>
+  <button type="button" class="photo" id="snap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Delivered — photo of delivery note</button>
   <input type="file" id="file" accept="image/*" capture="environment">
   <div class="shot" id="shot" hidden>
-    <img id="preview" alt="Delivery photo">
+    <img id="preview" alt="Delivery note">
     <div class="row"><button type="button" class="ghost" id="retake">Retake</button><button type="button" class="go" id="approve">Send for approval</button></div>
   </div>
   <div class="status" id="status"></div>
   <ul class="tips">
     <li><b>Keep this page open on the screen while you drive.</b> If you lock the phone or open another app (WhatsApp, Google Maps), the phone pauses sharing until you come back to this page.</li>
     <li>When the phone asks, choose <b>Allow</b> for location.</li>
-    <li>At the delivery, tap <b>Delivered — take photo</b>, check the photo and tap <b>Send for approval</b>. Keep the page open: when the office approves, the delivery is done and sharing closes.</li>
+    <li>At the delivery, tap <b>Delivered — photo of delivery note</b>, take a clear photo of the signed delivery note, check it and tap <b>Send for approval</b>. Keep the page open: when the office approves, the delivery is done and sharing closes.</li>
   </ul>
 </main>
 <script src="/assets/config.js"></script>
@@ -221,7 +221,7 @@
     card.querySelector('.reason')?.remove();
   };
   function waiting() {
-    mode('wait', 'Waiting for approval', 'The office is checking your photo. Keep this page open — your location is still shared.');
+    mode('wait', 'Waiting for approval', 'The office is checking your delivery note. Keep this page open — your location is still shared.');
     shot.hidden = true; snap.hidden = true; btn.hidden = true;
     clearInterval(poll); poll = setInterval(check, 10000);
   }
@@ -240,11 +240,11 @@
       if (watch !== null) navigator.geolocation.clearWatch(watch);
       clearInterval(timer); watch = null; timer = null;
       try { lock?.release(); } catch { /* ignore */ }
-      mode('done', 'Delivery approved', 'The office approved your photo. The delivery is done and location sharing is closed. Thank you!');
+      mode('done', 'Delivery approved', 'The office approved your delivery note. The delivery is done and location sharing is closed. Thank you!');
       btn.hidden = true; snap.hidden = true;
       say('Approved at ' + time(new Date(ph.decidedAt || Date.now())));
     } else {
-      mode('denied', 'Photo not approved', 'The office will contact you on WhatsApp. Your location is still shared — take a new photo when ready.');
+      mode('denied', 'Delivery note not approved', 'The office will contact you on WhatsApp. Your location is still shared — take a new photo of the delivery note when ready.');
       if (ph.note) { const r = document.createElement('div'); r.className = 'reason'; r.textContent = 'Reason: ' + ph.note; card.append(r); }
       snap.hidden = false; btn.hidden = false; snap.lastChild.textContent = 'Take a new photo';
       say('');
