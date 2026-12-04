@@ -2368,3 +2368,24 @@ body.studio-on{padding-right:360px}
 .cf-groups select.sel,.cf-groups textarea.inp{font:inherit;width:100%;border:0;border-bottom:1px solid #dee2e6;border-radius:0;background:transparent;padding:4px 2px;min-height:0;height:auto;box-shadow:none}
 .cf-groups select.sel:focus,.cf-groups textarea.inp:focus{border-bottom-color:var(--o-accent);outline:0}
 .cf-groups .studio-slot input:not([type=checkbox]){border-bottom-color:#e9ecef}
+
+/* delivery trips: paper status tick */
+.paper-check{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;color:#8a6d1f;white-space:nowrap}
+.paper-check input{width:16px;height:16px;accent-color:#1e8e3e;cursor:pointer;margin:0}
+.paper-check.on{color:#1e8e3e;font-weight:600}
+
+/* product / dispatch parts: one editable table */
+.pc-wrap{margin-top:10px;border:1px solid #e6e8eb;border-radius:8px;overflow:hidden;background:#fff}
+.pc-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;background:#f8f9fa;border-bottom:1px solid #e6e8eb}
+.pc-wrap .tbl-wrap{margin:0;border:0;border-radius:0}
+.pc-table th,.pc-table td{vertical-align:middle}
+.pc-table th.num,.pc-table td.num{text-align:right}
+.pc-name{font-weight:600}
+.pc-table .pc-variant{margin-top:6px;max-width:260px;height:32px}
+.pc-adj{width:140px;text-align:right}
+.pc-adj .inp{width:110px;height:34px;text-align:right;font-weight:600}
+.pc-std{color:#6c757d;width:100px}
+.pc-avail{width:190px;white-space:nowrap}
+.pc-table tr.pc-changed{background:#fff8e6}
+.pc-table tr.pc-changed .pc-adj .inp{border-color:#e0a800;background:#fffdf5}
+@media (max-width:700px){.pc-avail{width:auto;white-space:normal}.pc-adj .inp{width:80px}}

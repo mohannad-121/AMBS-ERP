@@ -112,8 +112,8 @@ function validateState(s){
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
     (!siteId||site(siteId)?.ownerType===type&&site(siteId)?.ownerId===companyId);
-  const positive=n=>Number.isFinite(n)&&n>0;
-  const integral=n=>Number.isSafeInteger(n)&&n>0;
+  const positive=n=>Number.isFinite(n)&&n>=0; // zero or more
+  const integral=n=>Number.isSafeInteger(n)&&n>=0;
   const component=(n,unit)=>measured(unit)?positive(n):integral(n);
   const stockLines=lines=>Array.isArray(lines)&&lines.every(l=>sku(l.sku)&&positive(l.qty));
   // zero=true: a dispatch job for 0 pieces carries 0 of every part

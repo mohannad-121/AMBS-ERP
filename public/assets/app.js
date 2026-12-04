@@ -132,7 +132,8 @@ const current=(s,table)=>s[table].filter(r=>r.active!==false);
 const unit=v=>String(v||'').trim().toUpperCase().replace(/^M2$/,'M²').replace(/^M3$/,'M³');
 const qty=(v,label='Quantity',zero=false)=>{
   const n=Number(v);
-  need(String(v??'').trim()!=='' && Number.isFinite(n) && (zero?n>=0:n>0),label+' must be '+(zero?'zero or greater.':'greater than zero.'));
+  // every quantity in the system accepts zero or more (the zero flag is kept for older callers)
+  need(String(v??'').trim()!=='' && Number.isFinite(n) && n>=0,label+' must be zero or greater.');
   return n;
 };
 const whole=(v,label='Quantity',zero=false)=>{
@@ -143,9 +144,7 @@ const measured=unit=>MEASURED_UNITS.has(unit);
 const roundMeasured=n=>Number(n.toFixed(6));
 function componentQty(value,unit,label='Quantity',zero=false){
   if(!measured(unit))return whole(value,label,zero);
-  const n=roundMeasured(qty(value,label,zero));
-  need(zero||n>0,label+' must be at least 0.000001.');
-  return n;
+  return roundMeasured(qty(value,label,zero));
 }
 /* The person working now: their name/email in the cloud, the operator name in the browser demo. */
 const whoami=()=>typeof CLOUD!=='undefined'&&!CLOUD.demo?(CLOUD.name||CLOUD.email||'—'):(typeof SET!=='undefined'&&SET.currentUser||'This browser');
@@ -277,7 +276,7 @@ function recipeLine(s,line){
   need(validUnit(line.unit) && line.unit===material.unit,'The BOM line unit must match the raw material stock unit.');
   const result=evalFormula(line.formula);
   need(result.ok,result.err);
-  need(result.value>0,'Material usage must be greater than zero.');
+  need(result.value>=0,'Material usage must be zero or greater.');
   const wastage=qty(line.wastage??0,'Wastage',true);
   need(wastage<=100,'Wastage must be within 0–100%.');
   const gross=result.value*(1+wastage/100);
@@ -1327,7 +1326,7 @@ function twcTypeOptions(sel){ const g=Object.keys(TWC_SHAPES).map(k=>`<option va
    Returns {kgm, area_mm2, ok, err}. Dimensions in mm. */
 function manualSHS(B, T){
   B=+B; T=+T;
-  if(!(T>0)) return {ok:false,err:'Thickness must be greater than 0'};
+  if(!(T>=0)) return {ok:false,err:'Thickness cannot be negative'};
   if(!(T < B/2)) return {ok:false,err:'Thickness must be less than half of outside size'};
   const inner=B-2*T; if(!(inner>0)) return {ok:false,err:'Inner size cannot be zero or negative'};
   const A=B*B-inner*inner;               // mm²
@@ -1335,7 +1334,7 @@ function manualSHS(B, T){
 }
 function manualRHS(W, H, T){
   W=+W; H=+H; T=+T;
-  if(!(T>0)) return {ok:false,err:'Thickness must be greater than 0'};
+  if(!(T>=0)) return {ok:false,err:'Thickness cannot be negative'};
   const smaller=Math.min(W,H);
   if(!(T < smaller/2)) return {ok:false,err:'Thickness must be less than half of the smaller side'};
   const iw=W-2*T, ih=H-2*T;
@@ -1345,7 +1344,7 @@ function manualRHS(W, H, T){
 }
 function manualCHS(OD, T){
   OD=+OD; T=+T;
-  if(!(T>0)) return {ok:false,err:'Thickness must be greater than 0'};
+  if(!(T>=0)) return {ok:false,err:'Thickness cannot be negative'};
   if(!(T < OD/2)) return {ok:false,err:'Thickness must be less than half of outside diameter'};
   const ID=OD-2*T; if(!(ID>0)) return {ok:false,err:'Inside diameter cannot be zero or negative'};
   const A=Math.PI/4*(OD*OD-ID*ID);
@@ -2053,7 +2052,7 @@ const PWC={ _keep:false,_id:null,_name:'',_project:'',_notes:'',_by:'',_date:'',
     if(p)p.innerHTML=`Line cost = <b class="num" style="color:var(--red)">${nfmt(q*uc,2)}</b> AED`; },
   costSave(idx){ const costCat=val('ci_cat'); const unit=val('ci_unit'); const desc=val('ci_desc'); const remarks=val('ci_rem');
     const qty=Math.max(0,numval('ci_qty')||0); const unitCost=Math.max(0,numval('ci_uc')||0);
-    if(!costCat||!unit||qty<=0||unitCost<=0){ toast('Enter category, unit, quantity and unit cost','bad'); return; }
+    if(!costCat||!unit||!(qty>=0)||!(unitCost>=0)){ toast('Enter category, unit, quantity and unit cost','bad'); return; }
     const line={id:uid('cc'),kind:'cost',costCat,unit,desc:desc||costCat,remarks,qty,unitCost,lineCost:qty*unitCost,unitKg:0,lineKg:0};
     if(idx==null||idx===undefined) this._lines.push(line); else this._lines[idx]=line;
     closeModal(); this.refreshLines(); },
@@ -3266,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1753';
+const AMBS_VERSION='2026.12.04-1832';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4979,7 +4978,7 @@ function masterEdit(type,id){
         [...new Set(state.products.map(p=>p.category).filter(Boolean))]):
         input('Category','category',row.category,{extra:'list="erp-categories"'}))+
       suggestedInput('Stock unit','unit',row.unit||'PCS',unitChoices(),true)+
-      (product?number('Quantity','orderQty',row.orderQty??1,1,1):
+      (product?number('Quantity','orderQty',row.orderQty??1,0,1):
         select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+
         input('Dimensions / specifications','dimensions',row.dimensions))+
       imageField(row.image,product?'Product photo':'Part photo'))+
@@ -5794,11 +5793,11 @@ function recipeEdit(type,id){
     ${number('Wastage %',n+'_wastage',l.wastage??0)}${input('Line notes',n+'_notes',l.notes,{full:true})}</div><p class="sub" data-result></p>`:
     `<legend>Part line</legend><div class="form-grid">
     ${searchable('Part',n+'_part',pair(state.parts.filter(x=>x.active!==false||x.id===l.partId)),l.partId)}
-    ${number('Quantity per product',n+'_count',l.count,0.000001)}
+    ${number('Quantity per product',n+'_count',l.count,0)}
     ${field('Size / color SKU',`<select class="sel" name="${n}_variant" data-bom-variant>${bomVariantOptions(l.partId,l.variantId)}</select>`,true)}
     </div>`,old?.lines||[],'Add Line',{min:1,filled:line=>!!fieldValue(line,isPart?'sku':'part'),
       // the next line appears only after this one is complete: material + formula, or part + quantity
-      complete:line=>!!fieldValue(line,isPart?'sku':'part')&&(isPart?evalFormula(fieldValue(line,'formula')).ok:Number(fieldValue(line,'count'))>0)});
+      complete:line=>!!fieldValue(line,isPart?'sku':'part')&&(isPart?evalFormula(fieldValue(line,'formula')).ok:fieldValue(line,'count')!==''&&Number(fieldValue(line,'count'))>=0)});
   if(!isPart)form.addEventListener('change',e=>{
     if(e.target.name?.endsWith('_part')){
       const picker=$('[data-bom-variant]',e.target.closest('fieldset'));
@@ -5829,12 +5828,36 @@ function variantControl(name,partId,selected=''){
     rows.length?'Select…':'No active variants'):
     `<input type="hidden" name="${name}" value="">`;
 }
+/* One table for the parts of a product: standard quantity, an editable adjusted quantity, size/colour and stock at the source. */
 function partConfiguration(target,standard){
-  target.innerHTML=standard.map((p,i)=>`<fieldset class="erp-line" data-part="${esc(p.partId)}" data-standard="${p.standard}">
-    <legend>${esc(label(get(state,'parts',p.partId)))}</legend>
-    <div class="form-grid"><div><b>Standard quantity</b><div class="num">${p.standard}</div></div>
-    ${number('Adjusted quantity','line'+i+'_'+key()+'_adjusted',p.qty,0.000001)}
-    ${variantControl('line'+i+'_'+key()+'_variant',p.partId,p.variantId)}</div></fieldset>`).join('');
+  if(!standard.length){target.innerHTML='';return;}
+  const rows=standard.map((p,i)=>{
+    const part=get(state,'parts',p.partId), tag='line'+i+'_'+key();
+    const variants=state.variants.filter(v=>v.partId===p.partId), live=variants.filter(v=>v.active!==false);
+    const variant=variants.length?`<select class="sel pc-variant" name="${tag}_variant" aria-label="Size / colour" required>${choiceOptions(pair(live),p.variantId,live.length?'Choose size / colour…':'No active variants')}</select>`:
+      `<input type="hidden" name="${tag}_variant" value="">`;
+    return `<tr data-part="${esc(p.partId)}" data-standard="${p.standard}">
+      <td><div class="pc-name">${esc(part?.name||p.partId)}</div><small class="sub">${esc(part?.code||p.partId)}${part?.unit?' · '+esc(part.unit):''}</small>${variants.length?variant:''}</td>
+      <td class="num pc-std">${esc(p.standard)}</td>
+      <td class="pc-adj">${variants.length?'':variant}<input class="inp mono" type="number" min="0" step="any" name="${tag}_adjusted" value="${esc(p.qty)}" aria-label="Adjusted quantity for ${esc(part?.name||p.partId)}" required></td>
+      <td class="num pc-avail" data-avail></td></tr>`;
+  }).join('');
+  target.innerHTML=`<div class="pc-wrap"><div class="pc-head"><b>Parts to pack</b><span class="sub">Change any quantity in the <b>Adjusted</b> column · ${standard.length} part${standard.length===1?'':'s'}</span></div>
+    <div class="tbl-wrap"><table class="tbl pc-table" data-enhanced="1"><thead><tr><th>Part</th><th class="num">Standard</th><th class="num">Adjusted</th><th class="num">Available at source</th></tr></thead>
+    <tbody>${rows}</tbody></table></div></div>`;
+  partAvailability(target);
+}
+/* refresh the "Available at source" cells and flag changed or short lines */
+function partAvailability(root){
+  const form=root.closest('form'), location=form?valOf(form,'location'):'';
+  for(const row of root.querySelectorAll('tr[data-part]')){
+    const sku=fieldValue(row,'variant')||row.dataset.part, unit=item(state,sku)?.unit, want=Number(fieldValue(row,'adjusted'));
+    const on=location?availability(state,sku,location):null, cellEl=row.querySelector('[data-avail]');
+    row.classList.toggle('pc-changed',fieldValue(row,'adjusted')!==''&&want!==Number(row.dataset.standard));
+    if(!cellEl)continue;
+    cellEl.innerHTML=on==null?'<span class="sub">Choose a location</span>':
+      esc(qfmt(on,unit))+(Number.isFinite(want)&&want>on+EPS?` ${statusChip('bad','Short '+qfmt(want-on,unit))}`:'');
+  }
 }
 function collectConfig(box){
   return [...box.querySelectorAll('[data-part]')].map(el=>({partId:el.dataset.part,standard:+el.dataset.standard,
@@ -5913,9 +5936,10 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
         if(desired)line.querySelector('[name$="_count"]').value=desired;
       }
       const count=Number(fieldValue(line,'count'));
-      if(!countChange||(Number.isSafeInteger(count)&&(count>0||dispatch&&count===0)))configure(line,null,countChange);
+      if(!countChange||(Number.isSafeInteger(count)&&count>=0))configure(line,null,countChange);
     }
     if(e?.target.name==='fulfilment')products().forEach(line=>configure(line,null,true));
+    products().forEach(line=>{const box=$('[data-config]',line);box.hidden=finishedOnly();partAvailability(box);});
     const summary=$('[data-summary]',form);
     try{summary.innerHTML=draw(readProducts(state),valOf(form,'location'),form);}
     catch(err){summary.innerHTML=note(err.message,'warn');}
@@ -5985,7 +6009,7 @@ function orderEdit(initialPart='',initialLocation='',id){
   const old=get(state,'orders',id);
   const form=formModal(old?'Edit Production Order':'Create Production Order',`<div class="form-grid">
     ${searchable('Part to manufacture','part',pair(current(state,'parts').filter(p=>p.source==='Manufactured')),old?.partId||initialPart)}
-    ${number('Quantity to manufacture','qty',old?.qty??1,1,1)}
+    ${number('Quantity to manufacture','qty',old?.qty??1,0,1)}
     ${select('Fabrication location','location',locOptions(),old?.location||initialLocation)}
     ${searchable('Customer (optional)','customer',pair(current(state,'customers')),old?.customerId)}
     ${select('Customer site (optional)','customerSite',[],'',false,'No linked site')}
@@ -6669,10 +6693,7 @@ function dispatchEdit(id){
     const finished=valOf(form,'fulfilment')==='Finished stock'||!get(state,'products',product.productId);
     return (destination?note('Destination · '+[destination.name,destination.address,destination.city].filter(uniqText).join(' · '))+mapAction(destination):'')+
       (finished?panel('From stock',textTable(['Item','Required','Available'],[[labelOf(state,product.productId),product.qty,
-        qfmt(availability(state,product.productId,location),item(state,product.productId)?.unit)]])):
-      panel('Packing requirements',table(['Part / SKU','Standard','Adjusted','Available at source'],product.parts.map(p=>[
-        esc(labelOf(state,p.sku)),esc(p.standard),esc(p.qty),esc(qfmt(availability(state,p.sku,location),item(state,p.sku).unit))
-      ]))));
+        qfmt(availability(state,product.productId,location),item(state,product.productId)?.unit)]])):'');
   },async(f,read)=>{
     const studioX=studioRead(f,'jobs',old);
     await commit(s=>{
@@ -6752,7 +6773,7 @@ function deliveryEdit(id){
     note(j.trackAtDestination?'Confirmed delivery moves these SKUs from source custody into the customer-site stock balance.':
       j.finished?'Confirmed delivery deducts complete products from finished stock.':
       'Confirmed delivery deducts these exact part and variant SKUs. Adjusted quantities are apportioned cumulatively across partial deliveries.')+
-    `<div class="form-grid">${number('Quantity delivered (outstanding '+remaining+')','qty',remaining,1,1)}
+    `<div class="form-grid">${number('Quantity delivered (outstanding '+remaining+')','qty',remaining,0,1)}
     ${input('Delivery note / reference','ref','',{required:true})}</div><div data-delivery></div>`,async f=>{
       await commit(s=>{
         const job=get(s,'jobs',id), count=whole(valOf(f,'qty')), ref=valOf(f,'ref');
@@ -7605,8 +7626,8 @@ function validateState(s){
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
     (!siteId||site(siteId)?.ownerType===type&&site(siteId)?.ownerId===companyId);
-  const positive=n=>Number.isFinite(n)&&n>0;
-  const integral=n=>Number.isSafeInteger(n)&&n>0;
+  const positive=n=>Number.isFinite(n)&&n>=0; // zero or more
+  const integral=n=>Number.isSafeInteger(n)&&n>=0;
   const component=(n,unit)=>measured(unit)?positive(n):integral(n);
   const stockLines=lines=>Array.isArray(lines)&&lines.every(l=>sku(l.sku)&&positive(l.qty));
   // zero=true: a dispatch job for 0 pieces carries 0 of every part
@@ -8477,18 +8498,22 @@ function dlvTrips(){
         ${drivers.map(d=>`<option value="${esc(d.id)}"${d.id===f.driver?' selected':''}>${esc(d.name)}</option>`).join('')}</select>
       <input class="inp" type="month" aria-label="Month" value="${esc(f.month)}" onchange="Drv.set('month',this.value)"></div></div>
     <div class="mv-tabs">${tabs}<span class="dlv-km">${esc(nfmt(tripKm(rows),1))} km</span></div>
-    ${table(['Date','Trip','Customer','Driver','Items','Deliver to','Status',''],rows.map(t=>{
+    ${table(['Date','Trip','Customer','Driver','Items','Deliver to','Status','Paper status',''],rows.map(t=>{
       const d=get(state,'drivers',t.driverId), args=escapeArg(t.id);
       let items=[];try{items=tripLines(t);}catch{}
       const next=t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm btn-primary','truck'):
-        t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary','ok'):
-        t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?button('Note signed',`tripPapers(${args},'Signed & returned')`,'btn-sm','check'):'';
+        t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary','ok'):'';
+      const signed=t.paperStatus==='Signed & returned';
       return [`<span class="mv-date">${esc(fmtDate(t.date))}</span>`,cell(t.no,t.project||'')+openBtn(`tripView(${args})`),
         esc(t.customerName||'—'),
         d?`<div class="dsp-item">${companyAvatar(d,'')}${cell(d.name,t.vehicle||'')}</div>`:'<span class="sub">—</span>',
         items.length?itemLinesCell(items.map(l=>({sku:l.sku,qty:l.qty})),`tripView(${args})`):`<span class="sub">${esc(t.description||'—')}</span>`,
         `<div class="addr-cell"><span>${esc(t.location||'—')}${t.km?`<small class="sub"> · ${esc(nfmt(t.km,1))} km</small>`:''}</span>${mapBtn(t.mapUrl)}</div>`,
-        tripChip(t)+(t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?`<div class="sub">${t.paperStatus==='Missing'?'Signed note missing':'Signed note pending'}</div>`:''),
+        tripChip(t),
+        // tick = the signed delivery note came back; untick = pending again
+        `<label class="paper-check${signed?' on':''}" onclick="event.stopPropagation()" title="${signed?'Signed note received — untick to set back to pending':'Tick when the signed delivery note is back'}">
+          <input type="checkbox"${signed?' checked':''}${t.status==='Cancelled'?' disabled':''} onchange="tripPapers(${args},this.checked?'Signed & returned':'Pending')">
+          <span>${signed?'Signed':t.paperStatus==='Missing'?'Missing':'Pending'}</span></label>`,
         `<div class="inv-acts">${next}</div>`];
     }),'No trips match.',rows.map(t=>[t.no,t.customerName,t.project,t.location,get(state,'drivers',t.driverId)?.name].join(' ')))}</section>`;
 }
