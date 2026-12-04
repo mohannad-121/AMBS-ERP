@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
 import * as Location from 'expo-location';
 import DocumentScanner from 'react-native-document-scanner-plugin';
+import { checkJpeg } from './docCheck';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { TASK, api, sendPosition, stopSharing, store } from './locationTask';
 
@@ -96,13 +97,19 @@ export default function App() {
       if (!/^[a-z]+:\/\//i.test(uri)) uri = 'file://' + uri;
     } catch (e) { setMsg('The scanner could not open: ' + (e?.message || e)); return; }
     try {   // a sharp JPEG of at most 2000 px on the long side (the office server takes up to 3 MB)
+      setBusy(true);
       const first = await ImageManipulator.manipulate(uri).renderAsync();
       const wide = first.width >= first.height, long = Math.max(first.width, first.height);
+      // the scanner accepts any picture: refuse it unless it is paper with writing on it (not the sky, a wall or a blank page)
+      const look = await (await ImageManipulator.manipulate(uri).resize(wide ? { width: 700 } : { height: 700 }).renderAsync()).saveAsync({ compress: 0.85, format: SaveFormat.JPEG, base64: true });
+      const doc = checkJpeg(look.base64);
+      if (!doc.ok) { setMsg(doc.reason); return; }
       const img = long > 2000 ? await ImageManipulator.manipulate(uri).resize(wide ? { width: 2000 } : { height: 2000 }).renderAsync() : first;
       let q = 0.75, out = await img.saveAsync({ compress: q, format: SaveFormat.JPEG, base64: true });
       while (out.base64.length > 2900000 && q > 0.35) { q -= 0.1; out = await img.saveAsync({ compress: q, format: SaveFormat.JPEG, base64: true }); }
       setPhoto('data:image/jpeg;base64,' + out.base64);
     } catch (e) { setMsg('This scan could not be used: ' + e.message); }
+    finally { setBusy(false); }
   }
   async function sendPhoto() {
     setBusy(true); setMsg('');
@@ -179,7 +186,7 @@ export default function App() {
           <>
             {review === 'denied' && <Text style={s.err}>Delivery note not approved{note ? ': ' + note : ''}. The office will contact you. Scan it again when ready.</Text>}
             <Text style={s.p}>At the site, scan the signed delivery note. The scanner finds the page edges for you; check it, then send it.</Text>
-            <Btn label={review === 'denied' ? 'Scan the delivery note again' : 'Delivered — scan delivery note'} onPress={takePhoto} />
+            <Btn label={review === 'denied' ? 'Scan the delivery note again' : 'Delivered — scan delivery note'} onPress={takePhoto} busy={busy} />
           </>
         )}
       </View>}

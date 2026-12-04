@@ -3,21 +3,21 @@
     "name": "AMBS Driver",
     "slug": "ambs-driver",
     "scheme": "ambsdriver",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.ambuildingsolutions.driver",
-      "buildNumber": "2",
+      "buildNumber": "3",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "com.ambuildingsolutions.driver",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#b3121b",
         "foregroundImage": "./assets/android-icon-foreground.png",

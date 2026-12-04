@@ -1,4 +1,4 @@
-"""Stamp a new version on every asset link in public/index.html and in the app.
+"""Stamp a new version on every asset link in public/index.html, public/driver.html and in the app.
 
     python scripts/bump-version.py
 
@@ -8,9 +8,10 @@ and the sidebar footer shows the version so anyone can check which build they ru
 import datetime, pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 v = datetime.datetime.now().strftime('%Y.%m.%d-%H%M')
-index = ROOT / 'public' / 'index.html'
-html = re.sub(r'(/assets/[a-z-]+\.(?:js|css))(\?v=[^"]*)?"', lambda m: f'{m.group(1)}?v={v}"', index.read_text(encoding='utf-8'))
-index.write_text(html, encoding='utf-8')
+for page in ('index.html', 'driver.html'):   # the driver's phone page loads its own scripts too
+    f = ROOT / 'public' / page
+    html = re.sub(r'(/assets/[a-z-]+\.(?:js|css))(\?v=[^"]*)?"', lambda m: f'{m.group(1)}?v={v}"', f.read_text(encoding='utf-8'))
+    f.write_text(html, encoding='utf-8')
 app = ROOT / 'public' / 'assets' / 'app.js'
 text = app.read_text(encoding='utf-8')
 text, n = re.subn(r"const AMBS_VERSION='[^']*';", f"const AMBS_VERSION='{v}';", text)

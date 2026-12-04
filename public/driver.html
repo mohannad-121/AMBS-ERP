@@ -31,13 +31,22 @@
   .photo svg{width:22px;height:22px}
   .ghost{background:#fff;color:#1f2430;border:1px solid #d0d7e2}
   .shot{display:flex;flex-direction:column;gap:12px}
-  .shot img{width:100%;max-height:52vh;object-fit:contain;border-radius:12px;background:#000}
+  .shot img{width:100%;max-height:62vh;object-fit:contain;border-radius:12px;background:#e9ecef}
   .row{display:flex;gap:10px}.row button{flex:1}
   .done .dot{background:#e7f6ec;color:#1f8a4c;animation:none}
   .wait .dot{background:#fff4e0;color:#b45309;animation:none}
   .denied .dot{background:#fde8e8;color:#b42318;animation:none}
   .reason{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fde8e8;color:#7a1414;font-size:14px;text-align:left}
   #file{display:none}
+  .scan{display:flex;flex-direction:column;gap:12px}
+  .scan-tip{background:#fff;border:1px solid #e3e8ef;border-radius:12px;padding:12px 14px;font-size:14px;color:#1f2430;text-align:center}
+  .scan-tip.bad{background:#fde8e8;border-color:#f3b4b4;color:#7a1414}
+  .crop{position:relative;width:fit-content;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none}
+  .crop canvas{display:block;max-width:100%;max-height:58vh;border-radius:10px;background:#000}
+  .crop svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .crop polygon{fill:rgba(31,138,76,.16);stroke:#22c55e;stroke-width:3;vector-effect:non-scaling-stroke}
+  .crop i{position:absolute;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(34,197,94,.35);border:3px solid #fff;box-shadow:0 0 0 2px #22c55e,0 2px 6px rgba(0,0,0,.4);touch-action:none;cursor:grab}
+  .busy{opacity:.6;pointer-events:none}
   [hidden]{display:none!important}
   .app{background:#fff8e6;border:1px solid #f1d48a;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
   .app b{font-size:15px}
@@ -62,20 +71,26 @@
     <p id="text">Tap the button so the office can see where you are during the delivery.</p>
   </div>
   <button type="button" class="go" id="btn">Start sharing</button>
-  <button type="button" class="photo" id="snap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Delivered — photo of delivery note</button>
+  <button type="button" class="photo" id="snap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg>Delivered — scan delivery note</button>
   <input type="file" id="file" accept="image/*" capture="environment">
+  <div class="scan" id="scan" hidden>
+    <div class="scan-tip" id="scanTip"></div>
+    <div class="crop" id="crop"><canvas id="photoC"></canvas><svg id="frame" preserveAspectRatio="none"><polygon id="poly"/></svg><i data-k="0"></i><i data-k="1"></i><i data-k="2"></i><i data-k="3"></i></div>
+    <div class="row"><button type="button" class="ghost" id="rescan">Retake</button><button type="button" class="go" id="cropOk">Done</button></div>
+  </div>
   <div class="shot" id="shot" hidden>
     <img id="preview" alt="Delivery note">
-    <div class="row"><button type="button" class="ghost" id="retake">Retake</button><button type="button" class="go" id="approve">Send for approval</button></div>
+    <div class="row"><button type="button" class="ghost" id="retake">Scan again</button><button type="button" class="go" id="approve">Send for approval</button></div>
   </div>
   <div class="status" id="status"></div>
   <ul class="tips">
     <li><b>Keep this page open on the screen while you drive.</b> If you lock the phone or open another app (WhatsApp, Google Maps), the phone pauses sharing until you come back to this page.</li>
     <li>When the phone asks, choose <b>Allow</b> for location.</li>
-    <li>At the delivery, tap <b>Delivered — photo of delivery note</b>, take a clear photo of the signed delivery note, check it and tap <b>Send for approval</b>. Keep the page open: when the office approves, the delivery is done and sharing closes.</li>
+    <li>At the delivery, tap <b>Delivered — scan delivery note</b> and take a picture of the signed delivery note on a flat surface. The page finds the paper — move the green corners if needed, tap <b>Done</b>, check the scan and tap <b>Send for approval</b>. Keep the page open: when the office approves, the delivery is done and sharing closes.</li>
   </ul>
 </main>
-<script src="/assets/config.js"></script>
+<script src="/assets/config.js?v=2026.12.05-0218"></script>
+<script src="/assets/docscan.js?v=2026.12.05-0218"></script>
 <script>
 (() => {
   const query = new URLSearchParams(location.search), token = query.get('t') || '', tripId = (query.get('trip') || '').slice(0, 120);
@@ -180,7 +195,7 @@
   }
   btn.addEventListener('click', () => watch === null ? start() : stop(true));
 
-  /* Delivery photo: take it, check it, Send for approval -> the office approves (delivery done, sharing closed)
+  /* Delivery note: scan it, check it, Send for approval -> the office approves (delivery done, sharing closed)
      or denies (the office calls on WhatsApp; a new photo can be sent). Location keeps going while waiting. */
   const file = $('file'), shot = $('shot'), preview = $('preview'), snap = $('snap'), approve = $('approve');
   let photo = null;
@@ -190,29 +205,80 @@
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.message || 'Could not send. Check the internet and tap again.');
   }
-  function shrink(f) {   // a phone photo is several MB: send a sharp JPEG of at most 1600 px
+  /* The scanner: picture -> find the paper -> driver checks/moves the 4 corners -> straightened, whitened scan.
+     A picture with no written paper in it (sky, wall, floor, a blank page) is refused. */
+  const photoC = $('photoC'), crop = $('crop'), poly = $('poly'), tip = $('scanTip'), scanBox = $('scan'), handles = [...crop.querySelectorAll('i')];
+  let corners = null;
+  const tipSay = (text, bad) => { tip.textContent = text; tip.className = 'scan-tip' + (bad ? ' bad' : ''); };
+  function openPhoto(f) {
     return new Promise((ok, bad) => {
       const img = new Image(), url = URL.createObjectURL(f);
       img.onload = () => {
-        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-        const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
-        let q = .8, data = c.toDataURL('image/jpeg', q);
-        while (data.length > 2500000 && q > .4) { q -= .1; data = c.toDataURL('image/jpeg', q); }
-        ok(data);
+        const k = Math.min(1, 2200 / Math.max(img.naturalWidth, img.naturalHeight));
+        photoC.width = Math.round(img.naturalWidth * k); photoC.height = Math.round(img.naturalHeight * k);
+        photoC.getContext('2d').drawImage(img, 0, 0, photoC.width, photoC.height); URL.revokeObjectURL(url); ok();
       };
-      img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('This photo could not be opened. Take it again.')); };
+      img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('This picture could not be opened. Take it again.')); };
       img.src = url;
     });
   }
-  snap.addEventListener('click', () => file.click());
-  $('retake').addEventListener('click', () => file.click());
+  function drawFrame() {
+    const k = photoC.clientWidth / photoC.width;
+    $('frame').setAttribute('viewBox', '0 0 ' + photoC.width + ' ' + photoC.height);
+    poly.setAttribute('points', corners.map(p => p.x + ',' + p.y).join(' '));
+    handles.forEach((el, i) => { el.style.left = corners[i].x * k + 'px'; el.style.top = corners[i].y * k + 'px'; });
+  }
+  handles.forEach((el, i) => {
+    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); el.dataset.drag = '1'; });
+    el.addEventListener('pointermove', e => {
+      if (!el.dataset.drag) return;
+      const r = photoC.getBoundingClientRect(), k = photoC.width / r.width;
+      corners[i] = { x: Math.min(photoC.width - 1, Math.max(0, (e.clientX - r.left) * k)), y: Math.min(photoC.height - 1, Math.max(0, (e.clientY - r.top) * k)) };
+      drawFrame();
+    });
+    const up = () => { delete el.dataset.drag; };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  });
+  addEventListener('resize', () => { if (!scanBox.hidden) drawFrame(); });
+  function scanned(c) {   // a sharp JPEG (the office server takes up to 3 MB)
+    let q = .82, data = c.toDataURL('image/jpeg', q);
+    while (data.length > 2500000 && q > .4) { q -= .1; data = c.toDataURL('image/jpeg', q); }
+    return data;
+  }
+  const takePicture = () => { say(''); file.click(); };
+  snap.addEventListener('click', takePicture);
+  $('retake').addEventListener('click', takePicture);
+  $('rescan').addEventListener('click', takePicture);
   file.addEventListener('change', async () => {
     const f = file.files[0]; file.value = '';
     if (!f) return;
-    try { photo = await shrink(f); preview.src = photo; shot.hidden = false; snap.hidden = true; btn.hidden = true;
-      say('Check the photo, then tap Send for approval.'); }
-    catch (e) { say(e.message, true); }
+    try {
+      await openPhoto(f);
+      const small = DocScan.pixels(photoC, 420), q = DocScan.detectPage(small.d, small.w, small.h);
+      const W = photoC.width - 1, H = photoC.height - 1;
+      corners = q ? q.map(p => ({ x: p.x * W, y: p.y * H }))
+        : [{ x: W * .1, y: H * .1 }, { x: W * .9, y: H * .1 }, { x: W * .9, y: H * .9 }, { x: W * .1, y: H * .9 }];
+      let quick = null;   // a first look: is there written paper inside the corners at all?
+      if (q) { const f = DocScan.warp(photoC, corners, 700), sm = DocScan.pixels(f, 700); quick = DocScan.checkDocument(sm.d, sm.w, sm.h); }
+      if (q && quick.ok) tipSay('Delivery note found. Check the green corners are on the corners of the paper, then tap Done.');
+      else if (q) tipSay(quick.reason, true);
+      else tipSay('Could not find the delivery note in this picture. Take it again with the whole paper on a flat surface, or drag the 4 green corners onto its corners and tap Done.', true);
+      scanBox.hidden = false; shot.hidden = true; snap.hidden = true; btn.hidden = true;
+      requestAnimationFrame(() => { drawFrame(); scanBox.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    } catch (e) { say(e.message, true); }
+  });
+  $('cropOk').addEventListener('click', () => {
+    scanBox.classList.add('busy'); tipSay('Scanning…');
+    setTimeout(() => {   // let "Scanning…" show before the heavy work
+      try {
+        const flat = DocScan.warp(photoC, corners, 1800), small = DocScan.pixels(flat, 700), ok = DocScan.checkDocument(small.d, small.w, small.h);
+        if (!ok.ok) { tipSay(ok.reason, true); return; }
+        photo = scanned(DocScan.enhance(flat)); preview.src = photo;
+        scanBox.hidden = true; shot.hidden = false; shot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        say('Check the scan is clear and readable, then tap Send for approval.');
+      } catch (e) { tipSay('The scan did not work: ' + e.message + '. Take it again.', true); }
+      finally { scanBox.classList.remove('busy'); }
+    }, 30);
   });
   let poll = null;
   const mode = (cls, title, text) => {
@@ -244,9 +310,9 @@
       btn.hidden = true; snap.hidden = true;
       say('Approved at ' + time(new Date(ph.decidedAt || Date.now())));
     } else {
-      mode('denied', 'Delivery note not approved', 'The office will contact you on WhatsApp. Your location is still shared — take a new photo of the delivery note when ready.');
+      mode('denied', 'Delivery note not approved', 'The office will contact you on WhatsApp. Your location is still shared — scan the delivery note again when ready.');
       if (ph.note) { const r = document.createElement('div'); r.className = 'reason'; r.textContent = 'Reason: ' + ph.note; card.append(r); }
-      snap.hidden = false; btn.hidden = false; snap.lastChild.textContent = 'Take a new photo';
+      snap.hidden = false; btn.hidden = false; snap.lastChild.textContent = 'Scan the delivery note again';
       say('');
     }
   }
@@ -256,7 +322,7 @@
     try {
       await finish(photo);
       photo = null; waiting();
-      say('Photo sent at ' + time(new Date()));
+      say('Delivery note sent at ' + time(new Date()));
     } catch (e) { say(e.message, true); }
     finally { approve.disabled = false; approve.textContent = 'Send for approval'; }
   });
