@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1202';
+const AMBS_VERSION='2026.12.04-1220';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6729,7 +6729,7 @@ async function packingListPDF(kind,id){
   doc.setFontSize(12);doc.text(String(no||''),W-40,84,{align:'right'});
   const where=[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'';
   const meta=[['Date',fmtDate(trip?.date||todayISO())],['Customer',customer?.name||trip?.customerName||''],
-    ['Reference',[job?job.no+' · '+job.name:'',sale?sale.no+(sale.reference?' · PO '+sale.reference:''):''].filter(Boolean).join(' ')],['Ship from',from],
+    ['Reference',[job?job.no+' · '+job.name:'',sale?sale.no+(sale.reference?' · PO '+sale.reference:''):''].filter(Boolean).join(' ')],['From',DRIVER_FROM],
     ['Driver',driver?driver.name+(driver.phone?' · '+driver.phone:''):'Not assigned yet'],['Vehicle',trip?.vehicle||vehicleLabel(driver)],
     ['Deliver to',where],['Map',trip?.mapUrl||(site?mapsLink(site):'')||'']];
   let y=106;doc.setFontSize(9);
@@ -9072,12 +9072,15 @@ function tripEnds(t){
     to:{...to,address:toAddr,map:t.mapUrl||(toLoc?mapsLink(toLoc):'')}};
 }
 const AMBS_KIND=k=>k==='AMBS'?'AM':k;
+/* Papers handed to the driver (packing list, route sheet, its WhatsApp text) always say they come from the company,
+   never which store or site; inside the app the real place is still shown. */
+const DRIVER_FROM='AM Building Solutions';
 function driverSheetText(t){
   const d=get(state,'drivers',t.driverId), {from,to}=tripEnds(t);
   return [`*${SET.company||'AMBS'} · Trip ${t.no}* · ${fmtDate(t.date)}`,
     `Route: ${AMBS_KIND(from.kind)} → ${AMBS_KIND(to.kind)}`,
     d?`Driver: ${d.name}${t.vehicle?' · '+t.vehicle:''}`:'',
-    '',`*FROM:* ${from.name}`,from.address?from.address:'',from.map?'Map: '+from.map:'',
+    '',`*FROM:* ${DRIVER_FROM}`,from.map?'Map: '+from.map:'',
     '',`*TO:* ${to.name}`,to.address?to.address:'',to.map?'Map: '+to.map:'',
     '',`*Distance:* ${t.km?nfmt(t.km,1)+' km':'not set'}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim();
 }
@@ -9106,7 +9109,7 @@ function driverSheetPDF(id){
     else{doc.setFont('helvetica','italic');doc.text('No map link saved',52,y+92);}
     y+=118;
   };
-  block('FROM',from);
+  block('FROM',{kind:'AMBS',name:DRIVER_FROM,address:'',map:from.map});
   doc.setLineWidth(1.4);doc.line(W/2,y-12,W/2,y+2);doc.triangle(W/2-5,y+1,W/2+5,y+1,W/2,y+9,'F');y+=14;
   block('TO',to);
   doc.setLineWidth(1.2);doc.rect(40,y,W-80,44);
