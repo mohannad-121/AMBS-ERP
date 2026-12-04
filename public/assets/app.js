@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1857';
+const AMBS_VERSION='2026.12.04-1900';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5422,7 +5422,7 @@ function driverMap(box,wrap,L,map){
       const d=get(state,'drivers',p.driverId);if(!d||d.active===false||p.endedAt)continue;   // finished: sharing closed
       seen.add(d.id);
       const old=Date.now()-new Date(p.at).getTime()>DRIVER_STALE, where=driverWhere(d);
-      const html=mapPin(d).replace('class="mk"',`class="mk${old?' mk-old':''}"`);
+      const html=truckPin(d,old?'mk-old':'');
       const pop=`<div class="mk-pop">${companyAvatar(d,'co-avatar-sm')}<div><b>${esc(d.name)}</b>
         <small>${old?'Last seen ':'Updated '}${esc(driverAgo(p.at))}${p.speed>1?' · '+Math.round(p.speed*3.6)+' km/h':''}<br>${esc(where.text)}</small>
         <div class="mk-pop-acts"><button type="button" class="btn btn-sm btn-primary" onclick="driverView(${escapeArg(d.id)})">Open</button>
@@ -5430,7 +5430,7 @@ function driverMap(box,wrap,L,map){
       let m=markers.get(d.id);
       if(!m){m=L.marker([p.lat,p.lng],{title:d.name});m.bindPopup(pop);markers.set(d.id,m);}
       else{m.setLatLng([p.lat,p.lng]);m.setPopupContent(pop);}
-      m.setIcon(L.divIcon({className:'mk-wrap',html,iconSize:[120,74],iconAnchor:[60,52],popupAnchor:[0,-50]}));
+      m.setIcon(L.divIcon({className:'mk-wrap',html,iconSize:[140,82],iconAnchor:[70,80],popupAnchor:[0,-78]}));
       m._old=old;
     }
     for(const [id,m] of markers)if(!seen.has(id)){m.remove();markers.delete(id);}
@@ -5467,7 +5467,30 @@ async function driverLocationLink(id,renew=false){
      ${digits?`<a class="btn btn-sm btn-primary" href="https://wa.me/${esc(digits)}?text=${esc(encodeURIComponent(msg))}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>`:''}
      <button type="button" class="btn btn-sm" title="The old link stops working" onclick="closeModal();driverLocationLink(${A},true)">New link</button>`);
 }
-/* One driver's live position on their page: the pin follows the driver every 15 s, with the current trip's destination. */
+/* A driver on the map: a truck in a red badge with the driver's name above it. */
+function truckPin(d,cls=''){
+  return `<div class="mk mk-truck${cls?' '+cls:''}"><div class="mk-name">${esc(d.name)}</div><div class="mk-face">${ic('truck')}</div><div class="mk-tip"></div></div>`;
+}
+const TRUCK_ICON=(L,d,cls)=>L.divIcon({className:'mk-wrap',html:truckPin(d,cls),iconSize:[140,82],iconAnchor:[70,80],popupAnchor:[0,-78]});
+/* the road route between two points from the free OSRM router: {line:[[lat,lng]…], km, minutes} or null */
+const ROAD_LINES=new Map();
+function roadLine(a,b){
+  const id=[a.lat,a.lng,b.lat,b.lng].map(x=>(+x).toFixed(4)).join(',');
+  if(!ROAD_LINES.has(id))ROAD_LINES.set(id,(async()=>{
+    try{
+      const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),9000);
+      const res=await fetch(`https://router.project-osrm.org/route/v1/driving/${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`,{signal:ctl.signal});
+      clearTimeout(timer);
+      const body=await res.json(), r=body?.routes?.[0];
+      if(body?.code==='Ok'&&r?.geometry?.coordinates?.length)
+        return {line:r.geometry.coordinates.map(([lng,lat])=>[lat,lng]),km:Math.round(r.distance/100)/10,minutes:Math.round(r.duration/60)};
+    }catch{}
+    ROAD_LINES.delete(id);return null;
+  })());
+  return ROAD_LINES.get(id);
+}
+const minutesText=m=>m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m+' min';
+/* One driver's live position on their page: the truck follows the driver every 15 s, on the trip's road route. */
 async function driverLive(box){
   const id=box.dataset.driverLive, d=get(state,'drivers',id), stateEl=box.closest('.drv-live-card')?.querySelector('[data-live-state]');
   const say=(text,kind='')=>{if(stateEl){stateEl.textContent=text;stateEl.className='drv-live-state'+(kind?' is-'+kind:'');}};
@@ -5477,51 +5500,66 @@ async function driverLive(box){
   let L;
   try{L=await loadLeaflet();}catch(e){box.innerHTML=`<div class="o-map-note">${esc(e.message)}</div>`;say('Map unavailable','bad');return;}
   if(!box.isConnected)return;
-  box.innerHTML=`<div class="drv-live-map"></div><div class="drv-live-bar"><div class="drv-live-text" data-live-text></div><div class="drv-live-acts">
-    <button type="button" class="btn btn-sm" data-live-center hidden>${ic('pin')} Follow driver</button>
+  box.innerHTML=`<div class="drv-live-map"></div><div class="drv-live-bar"><div class="drv-live-text"><div data-live-text></div><div class="drv-live-legend" data-live-legend hidden>
+      <span><i class="lg-left"></i>Road still to drive</span><span><i class="lg-plan"></i>Whole trip route</span></div></div><div class="drv-live-acts">
+    <button type="button" class="btn btn-sm" data-live-center hidden>${ic('truck')} Follow driver</button>
     <a class="btn btn-sm" data-live-gm target="_blank" rel="noopener noreferrer" hidden>Google Maps</a>
     <button type="button" class="btn btn-sm" onclick="driverLocationLink(${escapeArg(id)})">Location link</button></div></div>`;
   const map=L.map(box.firstElementChild,{zoomControl:true}).setView([25.2,55.3],10);baseTiles(L,map);
-  const text=box.querySelector('[data-live-text]'), center=box.querySelector('[data-live-center]'), gm=box.querySelector('[data-live-gm]');
-  let pin=null, dest=null, line=null, follow=true, destKey='', fitted=false;
+  const text=box.querySelector('[data-live-text]'), legend=box.querySelector('[data-live-legend]'), center=box.querySelector('[data-live-center]'), gm=box.querySelector('[data-live-gm]');
+  const plan=L.layerGroup().addTo(map), ahead=L.layerGroup().addTo(map);
+  let pin=null, from=null, dest=null, follow=true, tripKey='', fitted=false, aheadAt=null, aheadInfo=null;
   map.on('dragstart',()=>{follow=false;center.hidden=!pin;});
   center.onclick=()=>{follow=true;center.hidden=true;if(pin)map.setView(pin.getLatLng(),Math.max(map.getZoom(),14));};
-  const km=(a,b)=>{const r=Math.PI/180,x=(b.lng-a.lng)*r*Math.cos((a.lat+b.lat)*r/2),y=(b.lat-a.lat)*r;return Math.sqrt(x*x+y*y)*6371;};
+  const placeIcon=(icon,name,cls)=>L.divIcon({className:'mk-wrap',html:`<div class="mk mk-place ${cls}"><div class="mk-face">${ic(icon)}</div><div class="mk-tip"></div><div class="mk-name">${esc(name)}</div></div>`,
+    iconSize:[130,74],iconAnchor:[65,52],popupAnchor:[0,-50]});
+  const fitAll=()=>{const pts=[pin,from,dest].filter(Boolean).map(m=>m.getLatLng());if(pts.length>1)map.fitBounds(L.latLngBounds(pts).pad(.25),{maxZoom:15});else if(pts.length)map.setView(pts[0],15);};
   const draw=async()=>{
     if(!box.isConnected)return clearInterval(timer);
     let list;try{list=await driverLocations();}catch(e){say('Could not load','bad');text.textContent='Live location could not load: '+e.message;return;}
     if(!box.isConnected)return;
     const trip=driverTrips(id).find(t=>t.status==='On the way')||driverTrips(id).filter(t=>t.status==='Next').sort((a,b)=>(a.date||'').localeCompare(b.date||''))[0];
-    // where the driver is going: the trip's destination pin
-    const to=trip?tripEnds(trip).to:null, key=trip?trip.id+'|'+(to.map||''):'';
-    if(key!==destKey){
-      destKey=key;dest?.remove();dest=null;
-      const pt=to?.map?await placePoint({url:to.map}).catch(()=>null):null;
-      if(pt&&box.isConnected){dest=L.marker([pt.lat,pt.lng],{title:to.name,icon:L.divIcon({className:'mk-wrap',html:`<div class="mk mk-dest"><div class="mk-face"><span>${ic('cube')}</span></div><div class="mk-tip"></div><div class="mk-name">${esc(to.name)}</div></div>`,iconSize:[120,74],iconAnchor:[60,52],popupAnchor:[0,-50]})})
-        .bindPopup(`<b>${esc(to.name)}</b><br><small>${esc(to.address||'')}</small>`).addTo(map);}
+    const ends=trip?tripEnds(trip):null, key=trip?[trip.id,ends.from.map,ends.to.map].join('|'):'';
+    // the trip: start and destination pins and the whole road route between them (drawn once per trip)
+    if(key!==tripKey){
+      tripKey=key;plan.clearLayers();ahead.clearLayers();from=dest=null;aheadAt=null;aheadInfo=null;
+      const [a,b]=ends?await Promise.all([ends.from.map?placePoint({url:ends.from.map}).catch(()=>null):null,ends.to.map?placePoint({url:ends.to.map}).catch(()=>null):null]):[null,null];
+      if(!box.isConnected)return;
+      if(a)from=L.marker([a.lat,a.lng],{title:ends.from.name,icon:placeIcon('warehouse',ends.from.name,'mk-from')}).bindPopup(`<b>From · ${esc(ends.from.name)}</b><br><small>${esc(ends.from.address||'')}</small>`).addTo(plan);
+      if(b)dest=L.marker([b.lat,b.lng],{title:ends.to.name,icon:placeIcon('cube',ends.to.name,'mk-dest')}).bindPopup(`<b>To · ${esc(ends.to.name)}</b><br><small>${esc(ends.to.address||'')}</small>`).addTo(plan);
+      if(a&&b){
+        const r=await roadLine(a,b);
+        if(box.isConnected)L.polyline(r?.line||[[a.lat,a.lng],[b.lat,b.lng]],{color:'#2f6fd6',weight:5,opacity:.45,dashArray:r?null:'8 8'}).addTo(plan);
+      }
     }
     const p=list.find(x=>x.driverId===id);
-    const tripLine=trip?` · ${trip.status==='On the way'?'On the way to':'Next trip to'} ${to.name} (${trip.no})`:'';
+    const tripLine=trip?`${trip.status==='On the way'?'On the way':'Next trip'} (${trip.no}): ${ends.from.name} → ${ends.to.name}`:'No trip assigned';
+    legend.hidden=!(from||dest);
     if(!p){
       say('Not sharing','muted');
-      text.innerHTML=`${esc(d.name)} has not shared a location yet. Send the <b>Location link</b> on WhatsApp; the driver opens it and taps <b>Start sharing</b>.`+esc(tripLine);
-      if(dest&&!fitted){fitted=true;map.setView(dest.getLatLng(),12);}
+      text.innerHTML=`${esc(tripLine)}.<br>${esc(d.name)} has not shared a location yet. Send the <b>Location link</b> on WhatsApp; the driver opens it and taps <b>Start sharing</b>.`;
+      if(!fitted&&(from||dest)){fitted=true;fitAll();}
       return;
     }
-    const ended=!!p.endedAt, old=Date.now()-new Date(p.at).getTime()>DRIVER_STALE, live=!ended&&!old;
-    const html=mapPin(d).replace('class="mk"',`class="mk${live?' mk-live':' mk-old'}"`);
+    const ended=!!p.endedAt, old=Date.now()-new Date(p.at).getTime()>DRIVER_STALE, live=!ended&&!old, here={lat:p.lat,lng:p.lng};
     if(!pin)pin=L.marker([p.lat,p.lng],{title:d.name,zIndexOffset:1000}).addTo(map);else pin.setLatLng([p.lat,p.lng]);
-    pin.setIcon(L.divIcon({className:'mk-wrap',html,iconSize:[120,74],iconAnchor:[60,52],popupAnchor:[0,-50]}));
-    line?.remove();line=null;
-    let left='';
-    if(dest&&live){line=L.polyline([pin.getLatLng(),dest.getLatLng()],{color:'#b3121b',weight:3,dashArray:'6 8',opacity:.7}).addTo(map);
-      left=` · ≈ ${nfmt(km(p,dest.getLatLng()),1)} km straight to the destination`;}
-    gm.hidden=false;gm.href=mapsLink({lat:p.lat,lng:p.lng});
+    pin.setIcon(TRUCK_ICON(L,d,live?'mk-live':'mk-old'));
+    pin.bindPopup(`<b>${esc(d.name)}</b><br><small>${esc((live?'Updated ':'Last seen ')+driverAgo(p.at))}</small>`);
+    // the road still to drive: from the truck to the destination, refreshed when the truck has moved about 150 m
+    if(dest&&live&&(!aheadAt||straightKm(aheadAt,here)>0.15)){
+      aheadAt=here;const r=await roadLine(here,dest.getLatLng());
+      if(!box.isConnected)return;
+      ahead.clearLayers();aheadInfo=r;
+      L.polyline(r?.line||[[p.lat,p.lng],[dest.getLatLng().lat,dest.getLatLng().lng]],{color:'#d0021b',weight:6,opacity:.9,dashArray:r?null:'6 8'}).addTo(ahead);
+    }
+    if(!live){ahead.clearLayers();aheadAt=null;aheadInfo=null;}
+    gm.hidden=false;gm.href=mapsLink(here);
     say(live?'● Live':ended?'Sharing stopped':'Last seen '+driverAgo(p.at),live?'ok':'muted');
-    text.textContent=(live?'Updated '+driverAgo(p.at):ended?'Sharing stopped '+driverAgo(p.endedAt)+' (last position shown)':'No update for '+driverAgo(p.at).replace(' ago','')+' (phone page closed?)')+
-      (live&&p.speed>1?' · '+Math.round(p.speed*3.6)+' km/h':'')+(p.accuracy?' · accurate to '+Math.round(p.accuracy)+' m':'')+tripLine+left;
-    if(!fitted){fitted=true;
-      if(dest&&live)map.fitBounds(L.latLngBounds([pin.getLatLng(),dest.getLatLng()]).pad(.3),{maxZoom:15});else map.setView(pin.getLatLng(),15);}
+    const status=(live?'Updated '+driverAgo(p.at):ended?'Sharing stopped '+driverAgo(p.endedAt)+' (last position shown)':'No update for '+driverAgo(p.at).replace(' ago','')+' (phone page closed?)')+
+      (live&&p.speed>1?' · '+Math.round(p.speed*3.6)+' km/h':'');
+    const left=aheadInfo?` · ${nfmt(aheadInfo.km,1)} km by road to go, about ${minutesText(aheadInfo.minutes)}`:dest&&live?` · ≈ ${nfmt(straightKm(here,dest.getLatLng()),1)} km to go (straight line)`:'';
+    text.innerHTML=`<b>${esc(tripLine)}</b>${esc(left)}<br>${esc(status)}`;
+    if(!fitted){fitted=true;fitAll();}
     else if(follow)map.panTo(pin.getLatLng());
   };
   const timer=setInterval(()=>{if(document.visibilityState==='visible')draw();},15000);

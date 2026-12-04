@@ -2410,3 +2410,22 @@ body.studio-on{padding-right:360px}
 @media (max-width:760px){.drv-live-map{height:300px}}
 .drv-live-card .card-title{white-space:nowrap}
 .drv-live-acts [hidden]{display:none!important}
+
+/* driver on the map: truck badge with the name above */
+.mk-truck{width:140px}
+.mk-truck .mk-name{order:0;margin:0 0 4px;max-width:140px;padding:2px 9px;border-radius:6px;background:#fff;border:2px solid #d0021b;color:#1b1f24;font:700 12px var(--sans);box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.mk-truck .mk-face{width:40px;height:40px;border:3px solid #fff;background:#d0021b;color:#fff;box-shadow:0 3px 8px rgba(0,0,0,.35)}
+.mk-truck .mk-face svg{width:22px;height:22px}
+.mk-truck .mk-tip{border-top-color:#d0021b}
+.mk-truck.mk-old .mk-face{background:#8792a3;filter:none}
+.mk-truck.mk-old .mk-name{border-color:#8792a3;color:#6c757d}
+.mk-truck.mk-old .mk-tip{border-top-color:#8792a3}
+.mk-place .mk-face{width:34px;height:34px;background:#fff;display:grid;place-items:center}
+.mk-place .mk-face svg{width:17px;height:17px}
+.mk-from .mk-face{border-color:#2f6fd6;color:#2f6fd6}
+.mk-from .mk-tip{border-top-color:#2f6fd6}
+.drv-live-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:#6c757d}
+.drv-live-legend span{display:inline-flex;align-items:center;gap:6px}
+.drv-live-legend i{display:inline-block;width:22px;height:5px;border-radius:3px}
+.lg-left{background:#d0021b}
+.lg-plan{background:#2f6fd6;opacity:.5}
