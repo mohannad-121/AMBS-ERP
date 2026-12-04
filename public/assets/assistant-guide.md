@@ -75,9 +75,9 @@ Keywords: menu, top bar, open record, click row, breadcrumb, new button, search
 Keywords: studio, custom field, new field, add field, extra field, hide field, rename field, change label, customize form, own fields
 
 Administrators can change the screens without a developer, like Odoo Studio. The purple **Studio** button is on:
-1. **The list page** of Customers, Vendors, Drivers, Raw Materials, Parts, Products, **Sales Orders, Purchasing (purchase requests), Deliveries (trips) and Production (production orders)**, next to the Kanban / List / Map switch or at the top of the list.
-2. **The record page** (open one customer, vendor, driver, item, sales order, purchase, trip or production order), next to ⚙ Actions.
-3. **The New / Edit form** of those records, next to Save (for deliveries both *Assign driver* and *Other trip*). On sales orders, purchases, trips and production orders the added fields appear in a **More info** section at the bottom of the form and under the details on the record page.
+1. **The list page** of Customers, Vendors, Drivers, Raw Materials, Parts, Products, **Sales Orders, Purchasing (purchase requests), Deliveries (trips), Production (production orders and production plans) and Packing & Dispatch (dispatch jobs)**, next to the Kanban / List / Map switch or at the top of the list.
+2. **The record page** (open one customer, vendor, driver, item, sales order, purchase, trip, production order, production plan or dispatch job), next to ⚙ Actions.
+3. **The New / Edit form** of those records, next to Save (for deliveries both *Assign driver* and *Other trip*). On sales orders, purchases, trips, production orders, production plans and dispatch jobs the added fields appear in a **More info** section at the bottom of the form and under the details on the record page.
 
 Studio opens a panel on the right. At the top choose what you are designing: **Form**, **Record page** or **List page**.
 - **Add field**: click a type (Text, Multiline text, Whole number, Decimal, Amount (AED), Date, Date & time, Checkbox, Selection, Tags, Email, Phone, Link), give it a label (e.g. *TRN number*, *Customer type*), choices for a Selection (one per line), optional help text, where it goes on the form (left column, right column or a *More info* section), whether it is **Required**, and where it shows: the form, the record page, the list view as a column and the cards (columns and card lines: customers, vendors and drivers). Click **Add field** — it is there at once for everyone.

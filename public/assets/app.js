@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1714';
+const AMBS_VERSION='2026.12.04-1720';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5856,11 +5856,11 @@ function partsTable(parts){
   return textTable(['Part','SKU / variant','Standard','Adjusted'],parts.map(l=>[
     labelOf(state,l.partId),labelOf(state,l.sku),String(l.standard),String(l.qty)]));
 }
-function productEditor(draw,onSave,{title,saveText,description,extra='',details,after,dispatch=false,draft=null}){
+function productEditor(draw,onSave,{title,saveText,description,extra='',details,after,dispatch=false,draft=null,studio='',row=null}){
   const initial=draft?.products||[];
   const form=formModal(title,`<div class="form-grid">${input('Reference / project','name',draft?.name||'',{required:true})}
     ${select(dispatch?'Source custody location':'Production location','location',locOptions(),draft?.location||'')}${extra}</div>
-    <div data-products></div><div data-summary style="margin-top:14px"></div>`,async f=>onSave(f,readProducts),{text:saveText,intro:description});
+    <div data-products></div>${studio?studioSlot(studio,row||{},'more','grid'):''}<div data-summary style="margin-top:14px"></div>`,async f=>onSave(f,readProducts),{text:saveText,intro:description,studio,row});
   /* A dispatch job can ship a product, a part / variant or a raw material straight from stock. */
   const products=repeat(form,'[data-products]',(l,n)=>`<legend>${dispatch?'Item to dispatch':'Product line'}</legend><div class="form-grid">
     ${dispatch?searchable('Product, part or raw material',n+'_product',pair(skus()),l.productId):
@@ -5936,6 +5936,7 @@ function planEdit(id){
       panel('Consolidated raw material demand',requireTable(state,aggregate(source),location,id))+
       panel('BOM trace',traceTable(source));
   },async(f,read)=>{
+    const studioX=studioRead(f,'plans',draft);
     await commit(s=>{
       const old=get(s,'plans',id);
       need(!id||sameCloudRecord(old,draft),'This plan changed. Reopen it before saving.');
@@ -5943,13 +5944,13 @@ function planEdit(id){
       const name=valOf(f,'name');need(name,'Enter a plan name.');
       const customerId=valOf(f,'customer'),customerSiteId=valOf(f,'customerSite');
       checkedCompanySite(s,'customers',customerId,customerSiteId);
-      add(s.plans,{id:id||key(),no:old?.no||operationNo('PLAN'),name,location,products,
+      add(s.plans,{id:id||key(),x:studioX,no:old?.no||operationNo('PLAN'),name,location,products,
         parts:products.flatMap(l=>l.parts),materials:aggregate(source),source,customerId,customerSiteId,
         status:old?.status||'Draft',at:old?.at||now()});
     });
     App.route='production';location.hash='#/production';
     return 'Production plan saved.';
-  },{title:draft?'Edit Production Plan':'New Production Plan',saveText:'Save Plan',description:'Review the two-level BOM and raw material availability.',draft,
+  },{title:draft?'Edit Production Plan':'New Production Plan',saveText:'Save Plan',description:'Review the two-level BOM and raw material availability.',draft,studio:'plans',row:draft,
     extra:searchable('Customer (optional)','customer',pair(current(state,'customers')),draft?.customerId)+
       select('Customer site (optional)','customerSite',[],'',false,'No linked site'),
     after:form=>wireCompanySite(form,'customers','customer','customerSite',draft?.customerSiteId)});
@@ -5966,6 +5967,7 @@ function planView(id){
     panel('BOM trace',traceTable(p.source)),
     actionGroup(button('Download PDF',`recordPDF('plans',${escapeArg(id)})`,'btn-sm','pdf'),
       dangerSmall('Delete',`deleteOperation('plans',${escapeArg(id)})`)));
+  studioAttach('plans',p);
 }
 function planTransition(id,status){
   approval(status==='Reserved'?'Reserve plan demand':'Close planning reservation',
@@ -6147,12 +6149,12 @@ function productionPage(){
       ${act('download','Receive pieces',making?making+' order'+(making===1?' is':'s are')+' in production — click to see them.':'Nothing is in production right now.',
         "Prd.set('Released');document.getElementById('prd-list')?.scrollIntoView({behavior:'smooth'})")}</div>`+
     prdList()+
-    (plans.length?panel('Production plans',table(['Date','Plan','Products','Made at','For customer','Status'],plans.map(p=>{
+    (plans.length?'<div data-studio="plans:list">'+panel('Production plans',table(['Date','Plan','Products','Made at','For customer','Status'],plans.map(p=>{
       const customer=get(state,'customers',p.customerId);
       return [`<span class="mv-date">${esc(fmtDate(p.at))}</span>`,cell(p.no,p.name||'')+openBtn(`planView(${escapeArg(p.id)})`),
         itemLinesCell((p.products||[]).map(l=>({sku:l.productId,qty:l.qty})),`planView(${escapeArg(p.id)})`),esc(locName(state,p.location)),
         customer?cell(customer.name,get(state,'locations',p.customerSiteId)?.name||''):'<span class="sub">—</span>',chip(p.status)];
-    }))):'')+
+    })))+'</div>':'')+
     (legacy.plans?.length?`<details class="mv-legacy"><summary>Old production plans from the previous system (${legacy.plans.length})</summary>${legacySection('plans','Legacy production plans')}</details>`:'');
 }
 
@@ -6672,6 +6674,7 @@ function dispatchEdit(id){
         esc(labelOf(state,p.sku)),esc(p.standard),esc(p.qty),esc(qfmt(availability(state,p.sku,location),item(state,p.sku).unit))
       ]))));
   },async(f,read)=>{
+    const studioX=studioRead(f,'jobs',old);
     await commit(s=>{
       const prev=get(s,'jobs',id);
       need(!id||prev?.delivered===0&&sameCloudRecord(prev,old),
@@ -6687,13 +6690,13 @@ function dispatchEdit(id){
       need(!trackAtDestination||destination.id!==location,'Choose different source and customer-site custody locations.');
       need(!finished||product.parts.every(p=>!p.variantId&&p.qty===p.standard),
         'Pack from component stock when variants or job-specific quantities are selected.');
-      add(s.jobs,{id:id||key(),no:prev?.no||operationNo('DSP'),...product,name,customerId,destination:destination.id,location,finished,
+      add(s.jobs,{id:id||key(),x:studioX,no:prev?.no||operationNo('DSP'),...product,name,customerId,destination:destination.id,location,finished,
         trackAtDestination,
         destinationSnapshot:{name:destination.name,address:destination.address,city:destination.city,lat:destination.lat,lng:destination.lng,url:destination.url},
         delivered:0,status:prev?.status||'Open',at:prev?.at||now()});
     });
     return old?'Dispatch job updated.':'Dispatch job saved.';
-  },{title:old?'Edit Dispatch Job':'New Dispatch Job',description:'Select an AMBS custody location, customer site and product configuration.',saveText:'Save Job',dispatch:true,draft,
+  },{title:old?'Edit Dispatch Job':'New Dispatch Job',description:'Select an AMBS custody location, customer site and product configuration.',saveText:'Save Job',dispatch:true,draft,studio:'jobs',row:old,
     extra:searchable('Customer','customer',pair(current(state,'customers')),old?.customerId)+select('Project (delivery location)','destination',[])+
       select('Fulfilment','fulfilment',same(['Pack from parts','Finished stock']),old?.finished?'Finished stock':'Pack from parts')+
       tick('Keep delivered stock tracked at customer site','trackAtDestination',old?.trackAtDestination)+
@@ -6741,6 +6744,7 @@ function dispatchView(id){
       esc(stamp(e.at)),esc(e.deliveredQty),esc(e.reference),small('View stock posting',`eventView(${escapeArg(e.id)})`)
     ]))),actionGroup(button('PDF',`recordPDF('jobs',${escapeArg(id)})`,'btn-sm','pdf'),
       j.delivered===0?dangerSmall('Delete',`deleteOperation('jobs',${escapeArg(id)})`):''));
+  studioAttach('jobs',j);
 }
 function deliveryEdit(id){
   const j=get(state,'jobs',id), eventId=key(), remaining=j.qty-j.delivered;
@@ -6817,7 +6821,7 @@ function dispatchPage(){
   const f=Dsp.f, opt=(rows,sel,all)=>`<option value="">${esc(all)}</option>`+rows.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
   return head('Operations',TITLES.dispatch,button('New','dispatchEdit()','btn-primary'))+
     '<div class="trk-scope">'+
-    `<section class="card erp-table"><div class="card-head"><div class="card-title">Dispatch jobs</div></div>
+    `<section class="card erp-table" data-studio="jobs:list"><div class="card-head"><div class="card-title">Dispatch jobs</div></div>
       <div class="toolbar trip-filters"><div class="search">${ic('search')}<input class="inp" aria-label="Search dispatch jobs" placeholder="Search job no., reference, customer, item…"
         value="${esc(f.q)}" oninput="Dsp.set('q',this.value)"></div>
         <select class="sel" aria-label="Status" onchange="Dsp.set('status',this.value)">${opt(same(['Open','Partially delivered','Delivered','Cancelled']),f.status,'All statuses')}</select></div>
@@ -10630,12 +10634,13 @@ window.addEventListener('resize',()=>document.querySelectorAll('.fl-box>input').
    The design is stored in the company settings (settings.studio[scope]) so every user sees it; only
    administrators can change it (the cloud refuses settings changes from staff). */
 const STUDIO_SCOPES={customers:'Customer',suppliers:'Vendor',drivers:'Driver',materials:'Raw material',parts:'Part',products:'Product',
-  sales:'Sales order',purchases:'Purchase',trips:'Delivery',orders:'Production order'};
+  sales:'Sales order',purchases:'Purchase',trips:'Delivery',orders:'Production order',plans:'Production plan',jobs:'Dispatch job'};
 /* where each kind lives: its menu route, record page and New form (Studio's Form / Record page / List page switch) */
 const STUDIO_NAV={customers:['customers','masterView'],suppliers:['suppliers','masterView'],drivers:['drivers','driverView',()=>driverEdit()],
   materials:['materials','masterView'],parts:['parts','masterView'],products:['products','masterView'],
   sales:['sales','salesView',()=>salesEdit()],purchases:['purchase','purchaseView',()=>purchaseEdit()],
-  trips:['deliveries','tripView',()=>tripEdit()],orders:['production','orderView',()=>orderEdit()]};
+  trips:['deliveries','tripView',()=>tripEdit()],orders:['production','orderView',()=>orderEdit()],
+  plans:['production','planView',()=>planEdit()],jobs:['dispatch','dispatchView',()=>dispatchEdit()]};
 const STUDIO_TYPES=[['text','Text','Ab'],['textarea','Multiline text','¶'],['integer','Whole number','N°'],['decimal','Decimal','1.5'],
   ['money','Amount (AED)','AED'],['date','Date','31'],['datetime','Date & time','31:'],['checkbox','Checkbox','✓'],['select','Selection','▾'],
   ['tags','Tags','#'],['email','Email','@'],['phone','Phone','☎'],['url','Link','↗']];
