@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1900';
+const AMBS_VERSION='2026.12.04-2223';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5429,7 +5429,7 @@ function driverMap(box,wrap,L,map){
         <a class="btn btn-sm" href="${esc(mapsLink({lat:p.lat,lng:p.lng}))}" target="_blank" rel="noopener noreferrer">Google Maps</a></div></div></div>`;
       let m=markers.get(d.id);
       if(!m){m=L.marker([p.lat,p.lng],{title:d.name});m.bindPopup(pop);markers.set(d.id,m);}
-      else{m.setLatLng([p.lat,p.lng]);m.setPopupContent(pop);}
+      else{glide(m,[p.lat,p.lng]);m.setPopupContent(pop);}
       m.setIcon(L.divIcon({className:'mk-wrap',html,iconSize:[140,82],iconAnchor:[70,80],popupAnchor:[0,-78]}));
       m._old=old;
     }
@@ -5442,6 +5442,7 @@ function driverMap(box,wrap,L,map){
   };
   const filter=()=>{for(const [id,m] of markers){const on=visible(id);if(on&&!map.hasLayer(m))m.addTo(map);if(!on&&map.hasLayer(m))m.remove();}};
   const timer=setInterval(()=>{if(document.visibilityState==='visible')draw();},20000);
+  liveRedraw(box,draw);
   let t=null;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(filter,80);})
     .observe(wrap.querySelector('.o-kanban'),{subtree:true,attributes:true,attributeFilter:['hidden']});
   draw();setTimeout(()=>map.invalidateSize(),50);
@@ -5542,7 +5543,7 @@ async function driverLive(box){
       return;
     }
     const ended=!!p.endedAt, old=Date.now()-new Date(p.at).getTime()>DRIVER_STALE, live=!ended&&!old, here={lat:p.lat,lng:p.lng};
-    if(!pin)pin=L.marker([p.lat,p.lng],{title:d.name,zIndexOffset:1000}).addTo(map);else pin.setLatLng([p.lat,p.lng]);
+    if(!pin)pin=L.marker([p.lat,p.lng],{title:d.name,zIndexOffset:1000}).addTo(map);else glide(pin,[p.lat,p.lng]);
     pin.setIcon(TRUCK_ICON(L,d,live?'mk-live':'mk-old'));
     pin.bindPopup(`<b>${esc(d.name)}</b><br><small>${esc((live?'Updated ':'Last seen ')+driverAgo(p.at))}</small>`);
     // the road still to drive: from the truck to the destination, refreshed when the truck has moved about 150 m
@@ -5563,7 +5564,22 @@ async function driverLive(box){
     else if(follow)map.panTo(pin.getLatLng());
   };
   const timer=setInterval(()=>{if(document.visibilityState==='visible')draw();},15000);
+  liveRedraw(box,draw);
   draw();setTimeout(()=>map.invalidateSize(),60);
+}
+/* move a marker smoothly to its new position (about 1 s) instead of jumping */
+function glide(marker,to){
+  const a=marker.getLatLng(), t0=performance.now();
+  if(Math.abs(a.lat-to[0])+Math.abs(a.lng-to[1])<1e-7)return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return marker.setLatLng(to);
+  const step=t=>{const k=Math.min(1,(t-t0)/1000);marker.setLatLng([a.lat+(to[0]-a.lat)*k,a.lng+(to[1]-a.lng)*k]);if(k<1)requestAnimationFrame(step);};
+  requestAnimationFrame(step);
+}
+/* redraw a live map as soon as a driver's phone sends (Realtime); stops when the map leaves the page */
+function liveRedraw(box,draw){
+  let t=null;
+  const on=()=>{if(!box.isConnected)return window.removeEventListener('ambs-driver-moved',on);clearTimeout(t);t=setTimeout(draw,400);};
+  window.addEventListener('ambs-driver-moved',on);
 }
 async function initMaps(root){
   for(const live of root?.querySelectorAll?.('[data-driver-live]:not([data-ready])')||[]){live.dataset.ready='1';driverLive(live);}
@@ -8388,6 +8404,7 @@ const Realtime={ws:null,ref:0,hb:null,retry:0,token:'',topic:'realtime:ambs-driv
       let m;try{m=JSON.parse(e.data);}catch{return;}
       if(m.event==='phx_reply'&&m.payload?.status==='ok'&&m.topic===this.topic)this.retry=0;
       if(m.event==='broadcast'&&m.payload?.event==='photo')PhotoReview.poll(true);
+      if(m.event==='broadcast'&&m.payload?.event==='location')window.dispatchEvent(new Event('ambs-driver-moved'));   // a driver's phone just sent a position
     };
     ws.onclose=()=>{
       clearInterval(this.hb);this.ws=null;

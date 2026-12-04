@@ -58,7 +58,7 @@
   </div>
   <div class="status" id="status"></div>
   <ul class="tips">
-    <li>Keep this page open while you drive (the screen stays on).</li>
+    <li><b>Keep this page open on the screen while you drive.</b> If you lock the phone or open another app (WhatsApp, Google Maps), the phone pauses sharing until you come back to this page.</li>
     <li>When the phone asks, choose <b>Allow</b> for location.</li>
     <li>At the delivery, tap <b>Delivered — take photo</b>, check the photo and tap <b>Send for approval</b>. Keep the page open: when the office approves, the delivery is done and sharing closes.</li>
   </ul>
@@ -70,7 +70,8 @@
   const $ = id => document.getElementById(id);
   const card = $('card'), btn = $('btn'), status = $('status');
   const base = CLOUD_CONFIG.url.replace(/\/$/, '') + '/functions/v1/ambs-erp', endpoint = base + '/driver-ping';
-  let watch = null, lock = null, last = null, sentAt = 0, sentPos = null, timer = null, sending = false;
+  let watch = null, lock = null, last = null, sentAt = 0, sentPos = null, timer = null, sending = false, fixAt = 0, goodAt = 0;
+  const GPS = { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 };
 
   const say = (text, bad) => { status.textContent = text; status.className = 'status' + (bad ? ' err' : ''); };
   const time = d => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -89,10 +90,13 @@
     $('text').textContent = 'This phone cannot share its location from the browser.'; btn.hidden = true; return;
   }
 
+  /* Only a fresh GPS fix is sent: an old position re-sent would look "live" on the office map while the truck seems stuck.
+     Moving: every 10 s (and at least 20 m). Standing still: every 30 s. */
   async function send(force) {
     if (!last || sending) return;
     const now = Date.now();
-    if (!force && sentPos && now - sentAt < 15000 && meters(sentPos, last) < 25) return;
+    if (now - fixAt > 45000) return;
+    if (!force && sentPos && (now - sentAt < 10000 || meters(sentPos, last) < 20 && now - sentAt < 30000)) return;
     sending = true;
     try {
       const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CLOUD_CONFIG.key },
@@ -108,19 +112,36 @@
   async function keepAwake() {
     try { if ('wakeLock' in navigator && document.visibilityState === 'visible') lock = await navigator.wakeLock.request('screen'); } catch { /* not supported */ }
   }
+  function fix(p) {
+    const c = p.coords, now = Date.now();
+    // a rough phone-mast position (hundreds of metres off) is skipped while a good GPS fix is recent
+    if (c.accuracy > 150 && now - goodAt < 60000) return;
+    if (c.accuracy <= 150) goodAt = now;
+    fixAt = now;
+    last = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy ?? null,
+      speed: Number.isFinite(c.speed) ? c.speed : null, heading: Number.isFinite(c.heading) ? c.heading : null };
+    send(false);
+  }
+  function fail(e) {
+    say(e.code === 1 ? 'Location is blocked. Allow location for this site in the phone settings, then tap Start again.' :
+      'Cannot find your location yet — move outside or turn on GPS.', true);
+    if (e.code === 1) stop();
+  }
+  function watchGps() {
+    if (watch !== null) navigator.geolocation.clearWatch(watch);
+    watch = navigator.geolocation.watchPosition(fix, fail, GPS);
+  }
   function start() {
     say('Finding your location…');
-    watch = navigator.geolocation.watchPosition(p => {
-      const c = p.coords;
-      last = { lat: c.latitude, lng: c.longitude, accuracy: c.accuracy ?? null,
-        speed: Number.isFinite(c.speed) ? c.speed : null, heading: Number.isFinite(c.heading) ? c.heading : null };
-      send(false);
-    }, e => {
-      say(e.code === 1 ? 'Location is blocked. Allow location for this site in the phone settings, then tap Start again.' :
-        'Cannot find your location yet — move outside or turn on GPS.', true);
-      if (e.code === 1) stop();
-    }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
-    timer = setInterval(() => send(true), 60000); // still there: refresh the time on the map every minute
+    watchGps();
+    // every 15 s: if the GPS went quiet, ask it directly and restart the watch (phones sometimes stop sending updates)
+    timer = setInterval(() => {
+      if (watch === null) return;
+      const quiet = Date.now() - fixAt;
+      if (quiet > 15000) navigator.geolocation.getCurrentPosition(fix, () => {}, GPS);
+      if (quiet > 45000) { watchGps(); say('Waiting for GPS… keep this page open', true); }
+      else send(false);
+    }, 15000);
     keepAwake();
     card.classList.add('on'); $('title').textContent = 'Sharing your location';
     $('text').textContent = 'The office can see where you are. Keep this page open.';
@@ -129,7 +150,7 @@
   function stop(tell) {
     if (tell) finish(null).catch(() => {});   // Stop sharing: the office map closes the live location too
     if (watch !== null) navigator.geolocation.clearWatch(watch);
-    clearInterval(timer); watch = null; timer = null;
+    clearInterval(timer); watch = null; timer = null; fixAt = 0;
     try { lock?.release(); } catch { /* ignore */ }
     lock = null;
     card.classList.remove('on'); $('title').textContent = 'Location sharing stopped';
@@ -222,7 +243,11 @@
   // opened again while a photo is still waiting: show that, and keep sharing
   fetch(base + '/driver-status?t=' + token, { headers: { apikey: CLOUD_CONFIG.key }, cache: 'no-store' })
     .then(r => r.ok ? r.json() : null).then(st => { if (st?.photo?.status === 'pending') { start(); waiting(); } }).catch(() => {});
-  document.addEventListener('visibilitychange', () => { if (watch !== null && document.visibilityState === 'visible') { keepAwake(); send(true); } });
+  // back on the page after another app or a locked screen: the phone paused sharing, so restart the GPS straight away
+  document.addEventListener('visibilitychange', () => {
+    if (watch === null) return;
+    if (document.visibilityState === 'visible') { keepAwake(); watchGps(); navigator.geolocation.getCurrentPosition(fix, () => {}, GPS); }
+  });
 })();
 </script>
 </body>
