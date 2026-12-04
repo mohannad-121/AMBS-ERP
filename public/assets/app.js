@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1641';
+const AMBS_VERSION='2026.12.04-1649';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4557,20 +4557,21 @@ function syncCompanySites(s,type,companyId,sites,{label,delivery}){
    on icon rows under it, then label-on-the-left rows (Code, Website). Same field names and saving as before. */
 const CF_ICON={mail:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm1 2.2V17h16V7.2l-8 5.3-8-5.3zM5.8 7l6.2 4.1L18.2 7H5.8z"/></svg>',
   phone:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z"/></svg>',
+  person:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="24" r="12" fill="#9aa4b2"/><path fill="#c3cad5" d="M10 58c0-13 10-20 22-20s22 7 22 20z"/></svg>',
   logo:'<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#9aa4b2" d="M14 54V14l22-6v46z"/><path fill="#c3cad5" d="M36 54V8l14 8v38z"/><path fill="#6b7685" d="M19 20h4v4h-4zm8-2h4v4h-4zm-8 9h4v4h-4zm8-1h4v4h-4zm-8 9h4v4h-4zm8-1h4v4h-4zm-8 9h4v4h-4zm8 0h4v4h-4zm12-23h3v4h-3zm0 9h3v4h-3zm0 9h3v4h-3z"/></svg>'};
 /* Shared parts of the Odoo-style company forms (customers, vendors). */
-function cfHead(row,namePh){
-  const pic=validImage(row.image);
+function cfHead(row,namePh,o={}){
+  const pic=validImage(row.image), what=o.pic||'logo', What=what[0].toUpperCase()+what.slice(1);
   return `    <div class="cf-top">
       <div class="cf-avatar" data-image-picker>
-        <label class="image-preview cf-pic" for="cf-photo" title="${pic?'Change logo':'Add logo'}">${pic?thumb(row.image,'Logo','thumb-preview'):
-          `<span class="cf-pic-empty">${CF_ICON.logo}<b>Add Logo</b></span>`}</label>
-        <input id="cf-photo" class="cf-file" name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Logo">
-        ${pic?`<label class="cf-remove"><input type="checkbox" name="removeImage"> Remove logo</label>`:''}
+        <label class="image-preview cf-pic" for="cf-photo" title="${pic?'Change '+what:'Add '+what}">${pic?thumb(row.image,What,'thumb-preview'):
+          `<span class="cf-pic-empty">${o.pic?CF_ICON.person:CF_ICON.logo}<b>Add ${What}</b></span>`}</label>
+        <input id="cf-photo" class="cf-file" name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${What}">
+        ${pic?`<label class="cf-remove"><input type="checkbox" name="removeImage"> Remove ${what}</label>`:''}
       </div>
       <div class="cf-main">
         <input class="cf-name" name="name" value="${esc(row.name||'')}" placeholder="${esc(namePh)}" autocomplete="off" aria-label="Name">
-        <label class="cf-line" title="Email">${CF_ICON.mail}<input name="email" type="email" value="${esc(row.email||'')}" placeholder="Email" autocomplete="off" aria-label="Email"></label>
+        ${o.email===false?'':`<label class="cf-line" title="Email">${CF_ICON.mail}<input name="email" type="email" value="${esc(row.email||'')}" placeholder="Email" autocomplete="off" aria-label="Email"></label>`}
         <label class="cf-line" title="Phone">${CF_ICON.phone}<span class="cf-cc">+971</span><input name="phone" type="tel" inputmode="tel" value="${esc(uaeLocal(row.phone))}" placeholder="Phone" autocomplete="off" aria-label="Phone"></label>
       </div>
     </div>
@@ -7906,25 +7907,35 @@ async function openDriverDoc(driverId,key){
   const blob=await (await fetch(doc.data)).blob();
   window.open(URL.createObjectURL(blob),'_blank');
 }
-function driverDocField(d,key,label){
-  const doc=d.docs?.[key];
-  return `<div class="field drv-doc"><label>${esc(label)}</label>
-    <div class="drv-doc-row">${doc?.data?`<span class="drv-doc-name">${ic('ok')}${esc(doc.name||'Attached')}</span>`:'<span class="drv-doc-none">Not attached</span>'}
-    <input class="inp" name="doc_${key}" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" aria-label="${esc(label)}"></div>
-    ${doc?.data?tick('Remove this attachment','rm_'+key):''}</div>`;
+/* Driver form in the same Odoo contact layout as customers / vendors: photo, name, phone; Code + WhatsApp | Notes;
+   then the three optional documents as label rows. */
+function driverDocRow(d,k,label){
+  const doc=d.docs?.[k], short=label.replace(/ \(.*/,'');
+  return cfRow(short,'cf-doc-'+k,`<div class="cf-doc">${doc?.data?`<span class="drv-doc-name">${ic('ok')}${esc(doc.name||'Attached')}</span>`:'<span class="cf-doc-none">Not attached</span>'}
+    <input id="cf-doc-${k}" class="cf-doc-file" name="doc_${k}" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" aria-label="${esc(label)}">
+    ${doc?.data?`<label class="cf-remove"><input type="checkbox" name="rm_${k}"> Remove</label>`:''}</div>`);
 }
 function driverEdit(id){
   const old=get(state,'drivers',id), d=old||{};
-  const form=formModal((old?'Edit':'Add')+' driver',`<div class="form-grid driver-form">
-    ${nameCodeRow(input('Driver name','name',d.name,{extra:'placeholder="e.g. Shabir Ahmad"'}),codeField('drivers',old))}
-    ${phoneField('Phone number','phone',d.phone)}
-    ${whatsappField(d.whatsapp)}
-    ${imageField(d.image,'Driver photo')}
-    ${input('Notes','notes',d.notes,{full:true,extra:'placeholder="Optional"'})}
-    <div class="field full"><h4 class="erp-sub-head">${ic('idcard')} Documents (photo or PDF)</h4>
-      <p class="field-hint">Optional — attach only the documents you need. The driver can take trips without them.</p></div>
-    ${DRIVER_DOCS.map(([k,l])=>driverDocField(d,k,l)).join('')}
-    </div>`,async f=>{
+  const form=formModal((old?'Edit':'Add')+' driver',`<div class="cf driver-form">
+    ${cfHead(d,'Driver name',{email:false,pic:'photo'})}
+    <div class="cf-groups">
+      <div class="cf-group">
+        ${cfCode('drivers',old)}
+        ${cfRow('WhatsApp','cf-wa',`<div class="field cf-wa"><div class="wa-row"><input id="cf-wa" name="whatsapp" value="${esc(d.whatsapp||'')}" placeholder="https://wa.me/…" autocomplete="off" spellcheck="false">
+          <button type="button" class="btn btn-sm wa-gen" data-wa-gen title="Build the WhatsApp link from the phone number">Generate</button></div>
+          <div class="wa-note" data-wa-note hidden>${ic('ok')}<span>Link ready</span><a data-wa-test target="_blank" rel="noopener">Open chat ↗</a></div></div>`)}
+      </div>
+      <div class="cf-group">
+        ${cfRow('Notes','cf-notes',`<input id="cf-notes" name="notes" value="${esc(d.notes||'')}" placeholder="Optional" autocomplete="off">`)}
+      </div>
+    </div>
+    <div class="cf-sep">Documents <small>optional · photo or PDF</small></div>
+    <div class="cf-groups cf-docs">
+      <div class="cf-group">${DRIVER_DOCS.map(([k,l])=>driverDocRow(d,k,l)).join('')}</div>
+      <div class="cf-group"></div>
+    </div>
+  </div>`,async f=>{
     const docs={...(old?.docs||{})};
     for(const [k] of DRIVER_DOCS){
       const file=f.elements['doc_'+k]?.files?.[0];
@@ -7948,6 +7959,7 @@ function driverEdit(id){
     return issues.length?'Saved — this driver cannot deliver yet: '+issues[0]+'.':'Driver saved.';
   },{text:old?'Save changes':'Save driver'});
   wireWhatsapp(form);
+  if(!old)setTimeout(()=>form.querySelector('.cf-name')?.focus(),0);
   return form;
 }
 /* trip price (AED): typed straight into the driver's trips table */
