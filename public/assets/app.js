@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1720';
+const AMBS_VERSION='2026.12.04-1723';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8023,7 +8023,8 @@ function tripEdit(id,preset={}){
     ${select('Driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),t.driverId||'',false,'Choose a driver…')}
     ${input('Vehicle','vehicle',t.vehicle,{extra:'placeholder="Filled from the driver, e.g. Dubai F 45231"'})}
     ${searchable('Customer','customer',pair(current(state,'customers').concat(t.customerId&&!current(state,'customers').some(c=>c.id===t.customerId)?[get(state,'customers',t.customerId)].filter(Boolean):[]),c=>c.name+(c.code?' · '+c.code:'')),t.customerId||'')}
-    ${input('Project','project',t.project,{extra:'placeholder="e.g. Skyflame 2"'})}
+    ${select('Project','toLocation',[],'',false,'Choose the customer first')}
+    ${input('Project (not in the list)','project',t.project,{extra:'placeholder="e.g. Skyflame 2"'})}
     ${input('From','from',t.from,{extra:'placeholder="e.g. AMBS store, DIP"'})}
     ${input('Delivery location','location',t.location,{extra:'placeholder="e.g. Dubai Hills, Building 3, Gate 2"'})}
     ${mapField('Delivery location (Google Maps link)',t.mapUrl,'Filled from the customer, or paste https://maps.app.goo.gl/…')}
@@ -8045,7 +8046,7 @@ function tripEdit(id,preset={}){
     need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
     const data={...old,id:id||key(),no:valOf(f,'no'),price:Math.round(price*100)/100,date:valOf(f,'date')||todayISO(),driverId,vehicle:valOf(f,'vehicle'),
       customerId,customerName:customerId?get(state,'customers',customerId)?.name||'':valOf(f,'customerSearch'),
-      project:valOf(f,'project'),from:valOf(f,'from'),location:valOf(f,'location'),mapUrl:readMapUrl(f,'mapUrl'),km,priority:valOf(f,'priority')||'Normal',
+      toLocation:valOf(f,'toLocation'),project:get(state,'locations',valOf(f,'toLocation'))?.name||valOf(f,'project'),from:valOf(f,'from'),location:valOf(f,'location'),mapUrl:readMapUrl(f,'mapUrl'),km,priority:valOf(f,'priority')||'Normal',
       system:valOf(f,'system'),description:valOf(f,'description'),status,deliveredAt:valOf(f,'deliveredAt'),
       paperStatus:valOf(f,'paperStatus')||'Pending',jobId:valOf(f,'jobId'),notes:valOf(f,'notes'),by:old?.by||whoami()};
     need(driverId,'Choose the driver for this trip.');
@@ -8058,6 +8059,8 @@ function tripEdit(id,preset={}){
       if(!data.no)data.no=nextTripNo(s,data.date);
       need(!s.trips.some(x=>x.id!==data.id&&x.no===data.no),'This packing number is already used by another trip.');
       if(data.customerId)need(get(s,'customers',data.customerId),'Choose a customer from the list.');
+      if(data.toLocation){const l=get(s,'locations',data.toLocation);
+        need(l&&l.ownerType==='customers'&&l.ownerId===data.customerId,'Choose a project of this customer.');}
       if(data.jobId)need(get(s,'jobs',data.jobId),'Choose a valid dispatch job.');
       add(s.trips,{...data,at:old?.at||now(),updated:now()});
     });
@@ -8101,6 +8104,30 @@ function tripEdit(id,preset={}){
   };
   const recalcKm=autoKm(form,()=>[fromPlace(),valOf(form,'mapUrl')?{url:valOf(form,'mapUrl')}:null],['from','mapUrl','customer']);
   form.elements.customer.addEventListener('change',()=>setTimeout(recalcKm));
+  /* Project: picked from the customer's projects; it fills the delivery location and Google Maps link, and the
+     packing list prints it as "To Location". A project that is not saved yet can still be typed below. */
+  const projSel=form.elements.toLocation, projText=form.elements.project, projTextField=projText.closest('.field');
+  const syncProj=fill=>{
+    const l=get(state,'locations',projSel.value);
+    projTextField.style.display=l?'none':'';
+    if(!l||!fill)return;
+    projText.value=l.name;
+    form.elements.location.value=[l.address,l.city].filter(uniqText).join(', ')||l.name;
+    form.elements.mapUrl.value=mapsLink(l)||l.url||'';
+    form.elements.mapUrl.dispatchEvent(new Event('input',{bubbles:true}));
+    setTimeout(recalcKm);
+  };
+  const fillProjects=(keep,fill)=>{
+    const cid=valOf(form,'customer');
+    const list=cid?companyLocations(state,'customers',cid,false).filter(l=>l.active!==false||l.id===keep):[];
+    projSel.innerHTML=`<option value="">${list.length?'Choose a project…':cid?'No projects saved — type it below':'Choose the customer first'}</option>`+
+      list.map(l=>`<option value="${esc(l.id)}">${esc(l.name+(l.address&&l.address!==l.name?' · '+l.address:''))}</option>`).join('');
+    projSel.value=list.some(l=>l.id===keep)?keep:list.filter(l=>l.project).length===1&&fill?list.find(l=>l.project).id:'';
+    syncProj(fill);
+  };
+  fillProjects(t.toLocation||'',false);
+  form.elements.customer.addEventListener('change',()=>fillProjects('',true));
+  projSel.addEventListener('change',()=>syncProj(true));
 }
 function checkTripDriver(driver,status,previous){
   need(driver,'Choose a driver for this trip.');
