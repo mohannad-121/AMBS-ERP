@@ -34,6 +34,9 @@
   .shot img{width:100%;max-height:52vh;object-fit:contain;border-radius:12px;background:#000}
   .row{display:flex;gap:10px}.row button{flex:1}
   .done .dot{background:#e7f6ec;color:#1f8a4c;animation:none}
+  .wait .dot{background:#fff4e0;color:#b45309;animation:none}
+  .denied .dot{background:#fde8e8;color:#b42318;animation:none}
+  .reason{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fde8e8;color:#7a1414;font-size:14px;text-align:left}
   #file{display:none}
   [hidden]{display:none!important}
 </style>
@@ -51,13 +54,13 @@
   <input type="file" id="file" accept="image/*" capture="environment">
   <div class="shot" id="shot" hidden>
     <img id="preview" alt="Delivery photo">
-    <div class="row"><button type="button" class="ghost" id="retake">Retake</button><button type="button" class="go" id="approve">Approve &amp; finish</button></div>
+    <div class="row"><button type="button" class="ghost" id="retake">Retake</button><button type="button" class="go" id="approve">Send for approval</button></div>
   </div>
   <div class="status" id="status"></div>
   <ul class="tips">
     <li>Keep this page open while you drive (the screen stays on).</li>
     <li>When the phone asks, choose <b>Allow</b> for location.</li>
-    <li>At the delivery, tap <b>Delivered — take photo</b>, check the photo and tap <b>Approve &amp; finish</b>. The photo goes to the office and your location sharing closes.</li>
+    <li>At the delivery, tap <b>Delivered — take photo</b>, check the photo and tap <b>Send for approval</b>. Keep the page open: when the office approves, the delivery is done and sharing closes.</li>
   </ul>
 </main>
 <script src="/assets/config.js"></script>
@@ -136,7 +139,8 @@
   }
   btn.addEventListener('click', () => watch === null ? start() : stop(true));
 
-  /* Delivery photo: take it, check it, Approve & finish -> photo to the office, live location closed. */
+  /* Delivery photo: take it, check it, Send for approval -> the office approves (delivery done, sharing closed)
+     or denies (the office calls on WhatsApp; a new photo can be sent). Location keeps going while waiting. */
   const file = $('file'), shot = $('shot'), preview = $('preview'), snap = $('snap'), approve = $('approve');
   let photo = null;
   async function finish(image) {
@@ -166,24 +170,58 @@
     const f = file.files[0]; file.value = '';
     if (!f) return;
     try { photo = await shrink(f); preview.src = photo; shot.hidden = false; snap.hidden = true; btn.hidden = true;
-      say('Check the photo, then tap Approve & finish.'); }
+      say('Check the photo, then tap Send for approval.'); }
     catch (e) { say(e.message, true); }
   });
+  let poll = null;
+  const mode = (cls, title, text) => {
+    card.classList.remove('on', 'done', 'wait', 'denied'); if (cls) card.classList.add(cls);
+    $('title').textContent = title; $('text').textContent = text;
+    card.querySelector('.reason')?.remove();
+  };
+  function waiting() {
+    mode('wait', 'Waiting for approval', 'The office is checking your photo. Keep this page open — your location is still shared.');
+    shot.hidden = true; snap.hidden = true; btn.hidden = true;
+    clearInterval(poll); poll = setInterval(check, 10000);
+  }
+  async function check() {
+    let st;
+    try {
+      const res = await fetch(base + '/driver-status?t=' + token, { headers: { apikey: CLOUD_CONFIG.key }, cache: 'no-store' });
+      st = await res.json().catch(() => ({}));
+      if (res.status === 403) { clearInterval(poll); stop(); say(st.message || 'This link is no longer valid.', true); return; }
+      if (!res.ok) return;
+    } catch { return; }
+    const ph = st.photo;
+    if (!ph || ph.status === 'pending') return;
+    clearInterval(poll); poll = null;
+    if (ph.status === 'approved') {
+      if (watch !== null) navigator.geolocation.clearWatch(watch);
+      clearInterval(timer); watch = null; timer = null;
+      try { lock?.release(); } catch { /* ignore */ }
+      mode('done', 'Delivery approved', 'The office approved your photo. The delivery is done and location sharing is closed. Thank you!');
+      btn.hidden = true; snap.hidden = true;
+      say('Approved at ' + time(new Date(ph.decidedAt || Date.now())));
+    } else {
+      mode('denied', 'Photo not approved', 'The office will contact you on WhatsApp. Your location is still shared — take a new photo when ready.');
+      if (ph.note) { const r = document.createElement('div'); r.className = 'reason'; r.textContent = 'Reason: ' + ph.note; card.append(r); }
+      snap.hidden = false; btn.hidden = false; snap.lastChild.textContent = 'Take a new photo';
+      say('');
+    }
+  }
   approve.addEventListener('click', async () => {
     if (!photo) return;
     approve.disabled = true; approve.textContent = 'Sending…';
     try {
       await finish(photo);
-      if (watch !== null) navigator.geolocation.clearWatch(watch);
-      clearInterval(timer); watch = null; timer = null;
-      try { lock?.release(); } catch { /* ignore */ }
-      card.classList.remove('on'); card.classList.add('done');
-      $('title').textContent = 'Delivery finished';
-      $('text').textContent = 'Photo sent to the office. Location sharing is closed. Thank you!';
-      shot.hidden = true; btn.hidden = true; snap.hidden = true;
-      say('Sent at ' + time(new Date()));
-    } catch (e) { say(e.message, true); approve.disabled = false; approve.textContent = 'Approve & finish'; }
+      photo = null; waiting();
+      say('Photo sent at ' + time(new Date()));
+    } catch (e) { say(e.message, true); }
+    finally { approve.disabled = false; approve.textContent = 'Send for approval'; }
   });
+  // opened again while a photo is still waiting: show that, and keep sharing
+  fetch(base + '/driver-status?t=' + token, { headers: { apikey: CLOUD_CONFIG.key }, cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null).then(st => { if (st?.photo?.status === 'pending') { start(); waiting(); } }).catch(() => {});
   document.addEventListener('visibilitychange', () => { if (watch !== null && document.visibilityState === 'visible') { keepAwake(); send(true); } });
 })();
 </script>

@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1542';
+const AMBS_VERSION='2026.12.04-1556';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8141,7 +8141,69 @@ async function loadTripPhotos(box){
   try{photos=(await CLOUD.api('GET',null,'/driver-photos?trip='+encodeURIComponent(box.dataset.tripPhotos))).photos||[];}catch{return;}
   if(!photos.length||!box.isConnected)return;
   box.innerHTML=`<h4 class="erp-sub-head">${ic('ok')} Delivery photo${photos.length>1?'s':''} from the driver</h4><div class="trip-photo-row">${photos.map(p=>
-    `<figure>${thumb(p.photo,'Delivery photo','trip-photo')}<figcaption>${esc(stamp(p.at))}${p.lat!=null?' · '+mapBtn(mapsLink({lat:p.lat,lng:p.lng}),'Where'):''}</figcaption></figure>`).join('')}</div>`;
+    `<figure>${thumb(p.photo,'Delivery photo','trip-photo')}<figcaption>${photoChip(p)} ${esc(stamp(p.at))}${p.lat!=null?' · '+mapBtn(mapsLink({lat:p.lat,lng:p.lng}),'Where'):''}</figcaption>
+      ${p.status==='pending'?`<button type="button" class="btn btn-sm btn-primary" onclick="photoReview('${p.id}')">Approve / deny</button>`:p.note?`<div class="sub">Reason: ${esc(p.note)}</div>`:''}</figure>`).join('')}</div>`;
+}
+/* ---- Delivery photo approval ----
+   The driver's photo waits for the office. Everyone sees it under the bell; the person who created the trip also
+   gets the pop-up (with sound). Approve: the driver's live location closes and the trip is marked delivered.
+   Deny: the driver sees it on the phone (with the reason) and the office talks to them on WhatsApp. */
+const photoChip=p=>p.status==='approved'?statusChip('ok','Approved'):p.status==='denied'?statusChip('bad','Denied'):statusChip('warn','Waiting for approval');
+const PhotoReview={list:[],seen:null,timer:null,
+  on(){return typeof CLOUD!=='undefined'&&!CLOUD.demo&&!!CLOUD.session&&typeof state!=='undefined'&&!!state&&!isOwner();},
+  start(){if(this.timer||!this.on())return;this.timer=setInterval(()=>this.poll(),30000);this.poll();},
+  label(p){const d=get(state,'drivers',p.driverId), t=get(state,'trips',p.tripId);
+    return (d?.name||'Driver')+(t?' · Trip '+t.no+(t.customerName?' · '+t.customerName:''):'');},
+  async poll(){
+    if(!this.on()||(this.seen&&document.visibilityState!=='visible'))return;
+    let list;try{list=(await CLOUD.api('GET',null,'/driver-pending')).pending||[];}catch{return;}
+    const fresh=list.filter(p=>!this.seen?.has(p.id));
+    const changed=list.length!==this.list.length||fresh.length;
+    this.list=list;this.seen=new Set(list.map(p=>p.id));
+    if(changed)Notify.sync();
+    const me=whoami(), mine=fresh.filter(p=>{const t=get(state,'trips',p.tripId);return !t||!t.by||t.by===me;});
+    if(mine.length)Notify.alert('Delivery photo to approve',mine.map(p=>({text:'📷 '+this.label(p),go:`photoReview('${p.id}')`})),
+      'Delivery photo to approve. '+mine.map(p=>Notify.plain(this.label(p))).join('. ')+'.');
+  }};
+async function photoReview(id){
+  let p;
+  try{p=(await CLOUD.api('GET',null,'/driver-photo?id='+encodeURIComponent(id))).photo;}catch(e){toast(e.message,'bad');return;}
+  const d=get(state,'drivers',p.driverId), t=get(state,'trips',p.tripId), digits=waDigits(d?.whatsapp||d?.phone||'');
+  const I=escapeArg(id), wa=digits?`https://wa.me/${digits}?text=${encodeURIComponent(`Hello ${d?.name||''}, about the delivery photo${t?' for trip '+t.no:''}: `)}`:'';
+  infoModal('Delivery photo · '+(d?.name||'Driver'),`<div class="rv-photo">${thumb(p.photo,'Delivery photo','rv-img')}</div>
+    <div class="co-details">${[['Status',photoChip(p)],['Driver',esc(d?.name||'—')],
+      ['Trip',t?`<button type="button" class="link-btn" onclick="closeModal();tripView(${escapeArg(t.id)})">${esc(t.no)}</button> ${tripChip(t)}`:'Not linked to a trip'],
+      ['Customer',esc(t?.customerName||'—')],['Deliver to',esc(t?.location||'—')],['Sent',esc(stamp(p.at))],
+      ['Where the photo was taken',p.lat!=null?mapBtn(mapsLink({lat:p.lat,lng:p.lng}),'Open in Google Maps'):'—'],
+      ...(p.status!=='pending'?[['Decided',esc((p.decidedBy||'—')+' · '+(p.decidedAt?stamp(p.decidedAt):''))],...(p.note?[['Reason',esc(p.note)]]:[])]:[])
+    ].map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`,
+    (p.status==='pending'?`<button type="button" class="btn btn-sm btn-primary" onclick="photoDecide(${I},true)">${ic('ok')}Approve</button>
+      <button type="button" class="btn btn-sm btn-danger" onclick="closeModal();photoDeny(${I})">${ic('x')}Deny</button>`:'')+
+    (wa?`<a class="btn btn-sm" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">WhatsApp ${esc(d?.name||'driver')}</a>`:''));
+}
+async function photoDecide(id,approve,note=''){
+  const r=await CLOUD.api('POST',{photoId:id,approve,note},'/driver-review');
+  PhotoReview.list=PhotoReview.list.filter(p=>p.id!==id);Notify.sync();
+  document.querySelectorAll('[data-trip-photos]').forEach(b=>{delete b.dataset.loaded;loadTripPhotos(b);});
+  if(!approve)return r;
+  closeModal();
+  if(r.status!=='approved'){toast('This photo was already '+r.status+' by '+(r.decidedBy||'someone else')+'.','warn');return r;}
+  toast('Approved — the driver\'s live location is closed.','ok');
+  const t=get(state,'trips',r.tripId);
+  if(t&&!['Delivered','Cancelled'].includes(t.status))tripStatus(t.id,'Delivered');   // the usual confirm: stock leaves the store
+  return r;
+}
+function photoDeny(id){
+  formModal('Deny delivery photo',note('The driver sees "Photo not approved" on the phone (with your reason) and keeps sharing the location. Then talk to them on WhatsApp.')+
+    field('Reason (optional)','<textarea class="inp" name="reason" rows="3" maxlength="500" placeholder="e.g. The photo does not show the delivered items"></textarea>'),
+    async f=>{
+      const reason=valOf(f,'reason'), r=await photoDecide(id,false,reason);
+      const d=get(state,'drivers',r.driverId), t=get(state,'trips',r.tripId), digits=waDigits(d?.whatsapp||d?.phone||'');
+      const text=`Hello ${d?.name||''}, the delivery photo${t?' for trip '+t.no:''} was not approved.${reason?' Reason: '+reason+'.':''} Please call the office.`;
+      if(digits)setTimeout(()=>infoModal('Photo denied',note('The driver sees it on the phone now. Send them a message to sort it out.'),
+        `<a class="btn btn-sm btn-primary" href="https://wa.me/${esc(digits)}?text=${esc(encodeURIComponent(text))}" target="_blank" rel="noopener noreferrer" onclick="closeModal()">Chat on WhatsApp</a>`),50);
+      return r.status==='denied'?'Photo denied.':'This photo was already '+r.status+'.';
+    },{text:'Deny photo',danger:true,page:false});
 }
 const TRIP_EXPORT_COLUMNS=['Customer','Project','Packing No.','Date','Status','Priority','System','Short description','Driver name','Driver phone',
   'Vehicle','From','Delivery location','Google Maps link','Distance (km)','Delivery date','Signed delivery note','Driver papers'];
@@ -10161,7 +10223,8 @@ var Notify={
     if(!this.on())return;
     this.start();
     this.seen=this.counts(); // after our own saves: the new totals are not news
-    const n=this.drafts().length+this.items().length, b=$('#o-bell-n');
+    PhotoReview.start();
+    const n=this.drafts().length+this.items().length+PhotoReview.list.length, b=$('#o-bell-n');
     if(b){b.textContent=n>99?'99+':String(n);b.hidden=!n;}
     if($('#o-notify'))this.toggle(true);
   },
@@ -10182,6 +10245,8 @@ var Notify={
     const drafts=this.drafts(), items=this.items();
     const html=`<div class="ntf-head"><b>${ic('bell')} Notifications</b><button type="button" class="ntf-x" onclick="Notify.toggle(false)" aria-label="Close">×</button></div>
       <div class="ntf-body">
+      ${PhotoReview.list.length?`<h5>Delivery photos to approve · ${PhotoReview.list.length}</h5>${PhotoReview.list.map(p=>`<button type="button" class="ntf-row" onclick="Notify.toggle(false);photoReview('${p.id}')">
+        <span class="ntf-ic">${ic('ok')}</span><span class="ntf-txt"><b>${esc(PhotoReview.label(p))}</b><small>Sent ${esc(driverAgo(p.at))} · click to approve or deny</small></span></button>`).join('')}`:''}
       <h5>Unsaved drafts${drafts.length?' · '+drafts.length:''}</h5>
       ${drafts.length?drafts.map(([id,d])=>`<button type="button" class="ntf-row" onclick="Notify.toggle(false);Drafts.open(${escapeArg(id)})">
         <span class="ntf-ic">${ic('save')}</span><span class="ntf-txt"><b>${esc(d.title)}</b><small>Saved ${esc(Drafts.when(d.at))} · click to continue</small></span></button>`).join(''):
