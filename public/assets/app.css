@@ -2175,7 +2175,7 @@ body{font-feature-settings:"tnum","cv11"}
 .proj-panel .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .proj-add svg{width:14px;height:14px}
 .proj-links{display:flex;gap:12px;align-items:center;margin:-4px 0 12px}
-.co-top{margin:4px 0 16px}
+.co-top{margin:18px 0 16px}
 .co-top>.card{margin:0}
 /* Customer form — Odoo contact layout */
 .cf{padding:4px 4px 0}
@@ -2229,3 +2229,4 @@ body{font-feature-settings:"tnum","cv11"}
 .cf-row.code-field:has(input:not(:placeholder-shown)) .code-hint{visibility:hidden}
 .cf-tabpane .plus-rows{max-width:900px}
 .cf-tabpane .map-help{display:block;margin-top:4px}
+.proj-panel .toolbar:not(.proj-bar) .pill-legend{display:none}
