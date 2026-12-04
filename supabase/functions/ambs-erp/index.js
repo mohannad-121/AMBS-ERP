@@ -116,7 +116,13 @@ Deno.serve(async request => {
       if (!link || lat === null || lng === null) return answer({ message: 'Invalid location.' }, 400);
       const ok = await rpc('driver_ping', { p_token: link, p_lat: lat, p_lng: lng, p_accuracy: num(body.accuracy, 0, 100000),
         p_speed: num(body.speed, 0, 200), p_heading: num(body.heading, 0, 360) });
-      return ok ? answer({ ok: true }) : answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
+      if (!ok) return answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
+      // live: open AMBS tabs hear "location" on the members-only channel and redraw the driver at once (no waiting for the next poll)
+      await fetch(endpoint.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
+        body: JSON.stringify({ messages: [{ topic: 'ambs-driver-photos', event: 'location', payload: { at: Date.now() }, private: true }] }),
+        signal: AbortSignal.timeout(2500) }).catch(() => {});
+      return answer({ ok: true });
     } catch { return answer({ message: 'Location could not be saved. It will be sent again shortly.' }, 503); }
   }
   // The driver finishes the delivery: optional photo (kept with the trip), then the live location closes.
