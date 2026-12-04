@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1710';
+const AMBS_VERSION='2026.12.04-1714';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5989,7 +5989,8 @@ function orderEdit(initialPart='',initialLocation='',id){
     ${select('Customer site (optional)','customerSite',[],'',false,'No linked site')}
     ${searchable('Processing vendor (optional)','processor',pair(current(state,'suppliers')),old?.processorId)}
     ${select('Processing site (optional)','processorSite',[],'',false,'No linked site')}
-    <div data-variant></div>${area('Notes','notes',old?.notes)}</div><div data-preview></div>`,async f=>{
+    <div data-variant></div>${area('Notes','notes',old?.notes)}</div><div data-preview></div>${studioSlot('orders',old||{},'more','grid')}`,async f=>{
+      const studioX=studioRead(f,'orders',old);
       await commit(s=>{
         const prev=get(s,'orders',id);
         need(!id||prev?.status!=='Completed'&&!prev?.received&&sameCloudRecord(prev,old),'This order changed or has posted stock. Reopen it before saving.');
@@ -6001,12 +6002,12 @@ function orderEdit(initialPart='',initialLocation='',id){
         checkedCompanySite(s,'customers',customerId,customerSiteId);
         const processorId=valOf(f,'processor'),processorSiteId=valOf(f,'processorSite');
         checkedCompanySite(s,procType(s,processorId),processorId,processorSiteId);
-        add(s.orders,{id:id||key(),no:prev?.no||operationNo('MO'),location,partId:part.id,sku:variant||part.id,qty:count,
+        add(s.orders,{id:id||key(),x:studioX,no:prev?.no||operationNo('MO'),location,partId:part.id,sku:variant||part.id,qty:count,
           source,materials:aggregate(source),customerId,customerSiteId,processorId,processorSiteId,notes:valOf(f,'notes'),
           status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return old?'Production order updated.':'Draft production order saved.';
-    },{text:old?'Save Order':'Save Draft'});
+    },{text:old?'Save Order':'Save Draft',studio:'orders',row:old||{}});
   const variant=$('[data-variant]',form), preview=$('[data-preview]',form);
   wireCompanySite(form,'customers','customer','customerSite',old?.customerSiteId);
   wireCompanySite(form,'suppliers','processor','processorSite',old?.processorSiteId);
@@ -6041,6 +6042,7 @@ function orderView(id){
     panel('BOM trace',traceTable(o.source)),
     actionGroup(button('PDF',`recordPDF('orders',${escapeArg(id)})`,'btn-sm','pdf'),
       o.status!=='Completed'&&!o.received?dangerSmall('Delete',`deleteOperation('orders',${escapeArg(id)})`):''));
+  studioAttach('orders',o);
 }
 /* the production receipts posted for an order (old orders have one event 'production:<id>', new ones one per receipt) */
 const orderEvents=(s,id)=>s.events.filter(e=>e.orderId===id||e.id==='production:'+id);
@@ -6118,7 +6120,7 @@ function prdList(){
   const all=state.orders.slice().sort(dateSort), count=t=>t?all.filter(o=>ordStatus(o)===t).length:all.length;
   const tabs=PRD_TABS.filter(([t])=>!t||count(t)||t===Prd.tab).map(([t,l])=>`<button type="button" class="mv-tab${Prd.tab===t?' on':''}" onclick="Prd.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
   const rows=all.filter(o=>!Prd.tab||ordStatus(o)===Prd.tab);
-  return `<section class="card erp-table" id="prd-list"><div class="card-head"><div class="card-title">Production orders</div></div>
+  return `<section class="card erp-table" id="prd-list" data-studio="orders:list"><div class="card-head"><div class="card-title">Production orders</div></div>
     <div class="mv-tabs">${tabs}</div>
     ${table(['Date','Order','Part','Made / ordered','Made at','For customer','Processing vendor','Status',''],rows.map(o=>{
       const args=escapeArg(o.id), it=item(state,o.sku), got=o.status==='Completed'&&o.received==null?o.qty:(o.received||0), pct=o.qty?Math.min(100,Math.round(got/o.qty*100)):0;
@@ -6453,7 +6455,8 @@ function purchaseEdit(id,initial){
     ${searchable('Vendor','supplier',pair(current(state,'suppliers')),old?.supplierId)}
     ${select('Vendor site (optional)','supplierSite',[],'',false,'No linked site')}
     ${select('Receiving custody location','location',locOptions(),old?.location||'')}
-    ${area('Reference / notes','notes',old?.notes)}</div><div data-purchase></div>`,async f=>{
+    ${area('Reference / notes','notes',old?.notes)}</div><div data-purchase></div>${studioSlot('purchases',old||{},'more','grid')}`,async f=>{
+      const studioX=studioRead(f,'purchases',old);
       const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:qty(fieldValue(l,'qty')),received:0}));
       need(items.length&&new Set(items.map(l=>l.sku)).size===items.length,'Add at least one line and use one line per SKU.');
       await commit(s=>{
@@ -6464,11 +6467,11 @@ function purchaseEdit(id,initial){
         const supplierSiteId=valOf(f,'supplierSite');
         checkedCompanySite(s,'suppliers',supplierId,supplierSiteId);
         items.forEach(l=>{stockItem(s,l.sku);if(!get(s,'materials',l.sku))componentQty(l.qty,item(s,l.sku).unit,'Purchased component quantity');});
-        add(s.purchases,{id:id||key(),no:prev?.no||operationNo('PR'),supplierId,supplierSiteId,location,notes:valOf(f,'notes'),lines:items,
+        add(s.purchases,{id:id||key(),x:studioX,no:prev?.no||operationNo('PR'),supplierId,supplierSiteId,location,notes:valOf(f,'notes'),lines:items,
           status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return 'Purchase request saved.';
-    });
+    },{studio:'purchases',row:old||{}});
   const options=skus();
   wireCompanySite(form,'suppliers','supplier','supplierSite',old?.supplierSiteId);
   const lines=repeat(form,'[data-purchase]',(l,n)=>`<legend>Purchase line</legend><div class="form-grid">
@@ -6610,6 +6613,7 @@ function purchaseView(id){
     }))+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
+  studioAttach('purchases',p);
 }
 /* Purchasing: explained actions, status tabs, one plain row per request with what was ordered, how much arrived and the next step */
 const purStatus=p=>p.status==='Ordered'&&p.lines.some(l=>l.received>0)?'Partially received':p.status;
@@ -6619,7 +6623,7 @@ function purList(){
   const all=state.purchases.slice().sort(dateSort), count=t=>t?all.filter(p=>purStatus(p)===t).length:all.length;
   const tabs=PUR_TABS.filter(([t])=>!t||count(t)||t===Pur.tab).map(([t,l])=>`<button type="button" class="mv-tab${Pur.tab===t?' on':''}" onclick="Pur.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
   const rows=all.filter(p=>!Pur.tab||purStatus(p)===Pur.tab);
-  return `<section class="card erp-table" id="pur-list"><div class="card-head"><div class="card-title">Purchase requests</div></div>
+  return `<section class="card erp-table" id="pur-list" data-studio="purchases:list"><div class="card-head"><div class="card-title">Purchase requests</div></div>
     <div class="mv-tabs">${tabs}</div>
     ${table(['Date','Request','Vendor','Items ordered','Received','Receive at','Status',''],rows.map(p=>{
       const args=escapeArg(p.id), v=get(state,'suppliers',p.supplierId), site=get(state,'locations',p.supplierSiteId);
@@ -6838,7 +6842,8 @@ function salesEdit(id){
     ${input('Customer PO / reference (optional)','reference',old?.reference)}
     ${input('Order date','date',old?.date||todayISO(),{type:'date',required:true})}
     ${input('Requested delivery date (optional)','due',old?.due,{type:'date'})}
-    ${area('Notes','notes',old?.notes)}</div><div data-sales></div><div data-sales-total></div>`,async f=>{
+    ${area('Notes','notes',old?.notes)}</div><div data-sales></div><div data-sales-total></div>${studioSlot('sales',old||{},'more','grid')}`,async f=>{
+      const studioX=studioRead(f,'sales',old);
       const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty'),price:fieldValue(l,'price')}));
       need(items.length,'Add at least one order line.');
       need(items.every(l=>l.sku),'Choose an item on every order line.');
@@ -6857,11 +6862,11 @@ function salesEdit(id){
           return {sku:l.sku,qty:componentQty(l.qty,row.unit,'Ordered quantity'),
             price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0};
         });
-        add(s.sales,{id:id||key(),no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),date,due,
+        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),date,due,
           notes:valOf(f,'notes'),lines:orderLines,status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return old?'Sales order updated.':'Sales order saved.';
-    },{text:'Save Order'});
+    },{text:'Save Order',studio:'sales',row:old||{}});
   wireCompanySite(form,'customers','customer','site',old?.siteId);
   const lines=repeat(form,'[data-sales]',(l,n)=>`<legend>Order line</legend><div class="form-grid">
     ${searchable('Item / SKU',n+'_sku',pair(skus()),l.sku)}
@@ -6948,6 +6953,7 @@ function salesView(id){
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
       o.lines.every(l=>l.delivered===0)?dangerSmall('Delete',`deleteOperation('sales',${escapeArg(id)})`):''));
+  studioAttach('sales',o);
 }
 /* Sales orders: explained actions, status tabs, one plain row per order with items, delivery progress, value and the next step */
 const SAL_TABS=[['','All'],['Draft','Draft'],['Confirmed','To deliver'],['Partially delivered','Partly delivered'],['Delivered','Delivered'],['Cancelled','Cancelled']];
@@ -6959,7 +6965,7 @@ function salList(){
   const tabs=[...SAL_TABS,['late','Late']].filter(([t])=>!t||count(t)||t===Sal.tab)
     .map(([t,l])=>`<button type="button" class="mv-tab${t==='late'?' mv-tab-bad':''}${Sal.tab===t?' on':''}" onclick="Sal.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
   const rows=all.filter(o=>!Sal.tab||(Sal.tab==='late'?salLate(o):o.status===Sal.tab));
-  return `<section class="card erp-table" id="sal-list"><div class="card-head"><div class="card-title">Sales orders</div></div>
+  return `<section class="card erp-table" id="sal-list" data-studio="sales:list"><div class="card-head"><div class="card-title">Sales orders</div></div>
     <div class="mv-tabs">${tabs}</div>
     ${table(['Date','Order','Customer','Items','Delivered','Deliver by','Value (AED)','Status',''],rows.map(o=>{
       const args=escapeArg(o.id), c=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
@@ -8028,7 +8034,7 @@ function tripEdit(id,preset={}){
     ${input('Delivery date','deliveredAt',t.deliveredAt,{type:'date'})}
     ${select('Signed delivery note','paperStatus',same(PAPER_STATUS),t.paperStatus||'Pending',false)}
     ${jobs.length?select('Dispatch job (optional)','jobId',jobs.map(j=>[j.id,j.no+' · '+(get(state,'customers',j.customerId)?.name||'')]),t.jobId||'',false,'Not linked'):''}
-    ${area('Notes','notes',t.notes)}</div>`,async f=>{
+    ${area('Notes','notes',t.notes)}</div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
     const customerId=valOf(f,'customer'), driverId=valOf(f,'driverId'), status=valOf(f,'status')||'Next';
     const kmRaw=valOf(f,'km'), km=kmRaw===''?0:qty(kmRaw,'Distance',true);
     const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
@@ -8039,6 +8045,7 @@ function tripEdit(id,preset={}){
       system:valOf(f,'system'),description:valOf(f,'description'),status,deliveredAt:valOf(f,'deliveredAt'),
       paperStatus:valOf(f,'paperStatus')||'Pending',jobId:valOf(f,'jobId'),notes:valOf(f,'notes'),by:old?.by||whoami()};
     need(driverId,'Choose the driver for this trip.');
+    data.x=studioRead(f,'trips',old);
     if(status==='Delivered'&&!data.deliveredAt)data.deliveredAt=todayISO();
     await commit(s=>{
       need(!old||sameCloudRecord(get(s,'trips',data.id),old),'This trip changed. Reopen it before saving.');
@@ -8051,7 +8058,7 @@ function tripEdit(id,preset={}){
       add(s.trips,{...data,at:old?.at||now(),updated:now()});
     });
     return old?'Trip saved.':'Trip '+data.no+' created.';
-  },{text:old?'Save trip':'Create trip'});
+  },{text:old?'Save trip':'Create trip',studio:'trips',row:old||{}});
   const showPapers=()=>{
     const d=get(state,'drivers',form.elements.driverId.value), box=$('[data-papers]',form);
     if(!d){box.innerHTML='';return;}
@@ -8166,6 +8173,7 @@ function tripView(id){
   (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="${esc(id)}"></div>`),
   actionGroup(d?small('Driver',`closeModal();driverView(${escapeArg(d.id)})`):'',
     dangerSmall('Delete trip',`closeModal();deleteTrip(${escapeArg(id)})`)));
+  studioAttach('trips',t);
 }
 /* Delivery photos the driver took and approved on the phone (driver.html), shown on the trip */
 async function loadTripPhotos(box){
@@ -8433,7 +8441,7 @@ function dlvTrips(){
   const tabs=DLV_TABS.filter(([k])=>!k||count(k)||k===status).map(([k,l])=>`<button type="button" class="mv-tab${status===k?' on':''}" onclick="Drv.set('status','${k}')">${esc(l)} <b>${count(k)}</b></button>`).join('');
   const rows=base.filter(t=>!status||t.status===status);
   const drivers=state.drivers.slice().sort((a,b)=>a.name.localeCompare(b.name));
-  return `<section class="card erp-table" id="dlv-trips"><div class="card-head"><div class="card-title">Delivery trips</div>
+  return `<section class="card erp-table" id="dlv-trips" data-studio="trips:list"><div class="card-head"><div class="card-title">Delivery trips</div>
       <div class="dlv-filters"><select class="sel" aria-label="Driver" onchange="Drv.set('driver',this.value)"><option value="">All drivers</option>
         ${drivers.map(d=>`<option value="${esc(d.id)}"${d.id===f.driver?' selected':''}>${esc(d.name)}</option>`).join('')}</select>
       <input class="inp" type="month" aria-label="Month" value="${esc(f.month)}" onchange="Drv.set('month',this.value)"></div></div>
@@ -8516,8 +8524,8 @@ function assignDelivery(kind,docId,tripId=''){
     ${kind==='sale'?select('Ship from','fromLocation',locOptions(),old?.fromLocation||bestSource(info.items),false,'Choose the store'):''}
     ${select('Priority','priority',same(['Normal','Urgent']),old?.priority||'Normal',false)}
     ${old?select('Signed delivery note','paperStatus',same(PAPER_STATUS),old.paperStatus||'Pending',false):''}
-    </div>`,async f=>{
-    const driverId=valOf(f,'driverId'), kmRaw=valOf(f,'km');
+    </div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
+    const driverId=valOf(f,'driverId'), kmRaw=valOf(f,'km'), studioX=studioRead(f,'trips',old);
     need(driverId,'Choose the driver.');
     const fromLocation=kind==='job'?doc.location:valOf(f,'fromLocation');
     need(fromLocation,'Choose the store the goods leave from.');
@@ -8529,7 +8537,7 @@ function assignDelivery(kind,docId,tripId=''){
       const i=deliveryInfo(kind,d,s), date=valOf(f,'date')||todayISO();
       const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
       need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
-      add(s.trips,{...old,id:tripId||key(),no:old?.no||nextTripNo(s,date),date,driverId,vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
+      add(s.trips,{...old,x:studioX,id:tripId||key(),no:old?.no||nextTripNo(s,date),date,driverId,vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
         price:Math.round(price*100)/100,toLocation:kind==='job'?d.destination:(d.siteId||''),
         priority:valOf(f,'priority')||'Normal',[kind==='job'?'jobId':'salesId']:docId,customerId:i.customerId,customerName:i.customerName,
         project:old?.project||i.project,from:locName(s,fromLocation),fromLocation,location:old?.location||i.location,mapUrl:old?.mapUrl||i.mapUrl,
@@ -8537,7 +8545,7 @@ function assignDelivery(kind,docId,tripId=''){
         paperStatus:valOf(f,'paperStatus')||old?.paperStatus||'Pending',by:old?.by||whoami(),at:old?.at||now(),updated:now()});
     });
     return old?'Delivery saved.':'Driver assigned — the trip is ready to start.';
-  },{text:old?'Save':'Assign driver'});
+  },{text:old?'Save':'Assign driver',studio:'trips',row:old||{}});
   const showPapers=()=>{
     const d=get(state,'drivers',form.elements.driverId.value), box=$('[data-papers]',form);
     if(!d){box.innerHTML='';return;}
@@ -10621,7 +10629,13 @@ window.addEventListener('resize',()=>document.querySelectorAll('.fl-box>input').
    - Rename or hide any field / column that is already there (hidden fields keep their data).
    The design is stored in the company settings (settings.studio[scope]) so every user sees it; only
    administrators can change it (the cloud refuses settings changes from staff). */
-const STUDIO_SCOPES={customers:'Customer',suppliers:'Vendor',drivers:'Driver',materials:'Raw material',parts:'Part',products:'Product'};
+const STUDIO_SCOPES={customers:'Customer',suppliers:'Vendor',drivers:'Driver',materials:'Raw material',parts:'Part',products:'Product',
+  sales:'Sales order',purchases:'Purchase',trips:'Delivery',orders:'Production order'};
+/* where each kind lives: its menu route, record page and New form (Studio's Form / Record page / List page switch) */
+const STUDIO_NAV={customers:['customers','masterView'],suppliers:['suppliers','masterView'],drivers:['drivers','driverView',()=>driverEdit()],
+  materials:['materials','masterView'],parts:['parts','masterView'],products:['products','masterView'],
+  sales:['sales','salesView',()=>salesEdit()],purchases:['purchase','purchaseView',()=>purchaseEdit()],
+  trips:['deliveries','tripView',()=>tripEdit()],orders:['production','orderView',()=>orderEdit()]};
 const STUDIO_TYPES=[['text','Text','Ab'],['textarea','Multiline text','¶'],['integer','Whole number','N°'],['decimal','Decimal','1.5'],
   ['money','Amount (AED)','AED'],['date','Date','31'],['datetime','Date & time','31:'],['checkbox','Checkbox','✓'],['select','Selection','▾'],
   ['tags','Tags','#'],['email','Email','@'],['phone','Phone','☎'],['url','Link','↗']];
@@ -10693,7 +10707,7 @@ const Studio={
     const scope=this.scope;
     if(where==='list'){App.leaveForm?.();App.record=null;App.go(scope);}
     else{
-      const row=state[scope]?.find(r=>r.active!==false)||state[scope]?.[0];
+      const row=state[scope]?.find(r=>r.active!==false&&r.status!=='Cancelled')||state[scope]?.[0];
       if(where==='details'){if(!row)return toast('Add one '+STUDIO_SCOPES[scope].toLowerCase()+' first, then design its page.','warn');studioOpenRecord(scope,row.id);}
       else studioOpenForm(scope);
     }
@@ -10807,12 +10821,21 @@ const Studio={
   }};
 /* open a record page / form of a kind (used by the Studio "Form / Record page / List page" switch) */
 function studioOpenRecord(scope,id){
-  if(scope==='drivers'){App.go('drivers');setTimeout(()=>driverView(id),30);}
-  else{App.go(scope);setTimeout(()=>masterView(scope,id),30);}
+  const [route,view]=STUDIO_NAV[scope];App.go(route);
+  setTimeout(()=>view==='masterView'?masterView(scope,id):window[view](id),30);
 }
 function studioOpenForm(scope){
-  if(!App.route||App.route!==scope){App.record=null;App.go(scope);}
-  setTimeout(()=>scope==='drivers'?driverEdit():masterEdit(scope),30);
+  const [route,,edit]=STUDIO_NAV[scope];App.go(route);
+  setTimeout(()=>edit?edit():masterEdit(scope),30);
+}
+/* record pages built from many blocks: tag the page for Studio and put the added fields under the first details block */
+function studioAttach(scope,row){
+  const root=App.recordRendering?$('#view .o-sheet'):[...document.querySelectorAll('.modal')].pop()?.querySelector('.modal-body');
+  if(!root||!row)return;
+  root.dataset.studio=scope+':details';
+  const html=studioFieldsHTML(scope,row);
+  if(html){const at=root.querySelector('.o-fields,.co-details');at?at.insertAdjacentHTML('afterend',html):root.insertAdjacentHTML('afterbegin',html);}
+  studioApply(root);
 }
 /* the things Studio can rename / hide inside a tagged screen part */
 function studioItems(root,where){
@@ -10873,6 +10896,7 @@ function studioApply(root){
       if(lab.tagName==='INPUT'){lab.placeholder=want;continue;}
       const t=[...lab.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
       if(t){if(t.textContent.trim()!==want)t.textContent=want+(lab.children.length?' ':'');}else lab.textContent=want;
+      const fl=lab.closest('.field.fl-on');if(fl)floatLabels(fl);   // the floating label copies the text
     }
     studioButton(el,scope,where);
   }
