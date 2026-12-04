@@ -225,7 +225,7 @@ Keywords: start trip, on the way, delivered, mark delivered, finish delivery, cl
 ## Other trip (not linked to an order)
 Keywords: other trip, manual trip, trip without order, return trip, collect, transfer trip, رحلة اخرى
 
-**Deliveries → Other trip** creates a trip with any customer, project, system, description, from / to, map link, km, priority and driver. It does **not** move stock. Use it for collections, returns or site visits.
+**Deliveries → Other trip** creates a trip with any customer, project, system, description, from / to, map link, km, priority and driver. After choosing the customer, pick the **Project** from that customer's projects: the delivery location and Google Maps link fill in by themselves (a customer with one project gets it chosen automatically), and the packing list prints it as **To Location** with the project's contact person. A project that is not saved yet can be typed in **Project (not in the list)** — better: add it on the customer page with **+ Project** first. It does **not** move stock. Use it for collections, returns or site visits.
 
 ## Delivery and driver reports (PDF / Excel)
 Keywords: export deliveries, delivery report, driver report, trips excel, trips pdf, driver pdf, km report, monthly deliveries, تقرير التوصيل, تقرير السائق
