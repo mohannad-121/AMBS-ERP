@@ -3,28 +3,27 @@
     "name": "AMBS Driver",
     "slug": "ambs-driver",
     "scheme": "ambsdriver",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.ambuildingsolutions.driver",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
       "package": "com.ambuildingsolutions.driver",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#b3121b",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "permissions": [
-        "android.permission.CAMERA",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
         "android.permission.ACCESS_BACKGROUND_LOCATION",
@@ -46,14 +45,6 @@
           "androidForegroundServiceIcon": "./assets/notification-icon.png"
         }
       ],
-      [
-        "expo-image-picker",
-        {
-          "cameraPermission": "AMBS Driver uses the camera to take the delivery photo for the office.",
-          "photosPermission": false,
-          "microphonePermission": false
-        }
-      ],
       "expo-secure-store",
       [
         "expo-splash-screen",
@@ -61,6 +52,12 @@
           "image": "./assets/splash-icon.png",
           "backgroundColor": "#b3121b",
           "imageWidth": 200
+        }
+      ],
+      [
+        "react-native-document-scanner-plugin",
+        {
+          "cameraPermission": "AMBS Driver uses the camera to scan the signed delivery note for the office."
         }
       ]
     ],
