@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1603';
+const AMBS_VERSION='2026.12.04-1632';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8154,20 +8154,61 @@ const photoChip=p=>p.status==='approved'?statusChip('ok','Approved'):p.status===
 const photoTrip=p=>get(state,'trips',p.tripId)||(p.driverId?driverTrips(p.driverId).find(t=>t.status==='On the way'):null)||null;
 const PhotoReview={list:[],seen:null,timer:null,
   on(){return typeof CLOUD!=='undefined'&&!CLOUD.demo&&!!CLOUD.session&&typeof state!=='undefined'&&!!state&&!isOwner();},
-  start(){if(this.timer||!this.on())return;this.timer=setInterval(()=>this.poll(),30000);this.poll();},
+  start(){if(this.timer||!this.on())return;this.timer=setInterval(()=>this.poll(),60000);this.poll().then(()=>Realtime.connect());},
   label(p){const d=get(state,'drivers',p.driverId), t=photoTrip(p);
     return (d?.name||'Driver')+(t?' · Trip '+t.no+(t.customerName?' · '+t.customerName:''):'');},
-  async poll(){
-    if(!this.on()||(this.seen&&document.visibilityState!=='visible'))return;
+  async poll(live=false){
+    if(!this.on()||(!live&&this.seen&&document.visibilityState!=='visible'))return;
     let list;try{list=(await CLOUD.api('GET',null,'/driver-pending')).pending||[];}catch{return;}
     const fresh=list.filter(p=>!this.seen?.has(p.id));
     const changed=list.length!==this.list.length||fresh.length;
     this.list=list;this.seen=new Set(list.map(p=>p.id));
-    if(changed)Notify.sync();
+    if(changed){Notify.sync();document.querySelectorAll('[data-trip-photos]').forEach(b=>{delete b.dataset.loaded;loadTripPhotos(b);});}
     const me=whoami(), mine=fresh.filter(p=>{const t=photoTrip(p);return !t||!t.by||t.by===me;});
-    if(mine.length)Notify.alert('Delivery photo to approve',mine.map(p=>({text:'📷 '+this.label(p),go:`photoReview('${p.id}')`})),
-      'Delivery photo to approve. '+mine.map(p=>Notify.plain(this.label(p))).join('. ')+'.');
+    if(mine.length){
+      Notify.alert('Delivery photo to approve',mine.map(p=>({text:'📷 '+this.label(p),go:`photoReview('${p.id}')`})),
+        'Delivery photo to approve. '+mine.map(p=>Notify.plain(this.label(p))).join('. ')+'.');
+      // another tab or app in front: a system notification too (Windows / phone)
+      if(document.visibilityState!=='visible'&&'Notification' in window&&Notification.permission==='granted')
+        for(const p of mine){try{const n=new Notification('Delivery photo to approve',{body:this.label(p),tag:'ambs-photo-'+p.id});
+          n.onclick=()=>{window.focus();photoReview(p.id);n.close();};}catch{}}
+    }
   }};
+/* Real time: Supabase Realtime (private channel "ambs-driver-photos", members only). The database sends a tiny
+   signal when a driver sends a photo or someone decides on one; the waiting list reloads at once. Plain WebSocket
+   (Phoenix protocol), reconnects by itself; the 1-minute check stays as a backup. */
+const Realtime={ws:null,ref:0,hb:null,retry:0,token:'',topic:'realtime:ambs-driver-photos',
+  send(event,payload,topic=this.topic){if(this.ws?.readyState===1)this.ws.send(JSON.stringify({topic,event,payload,ref:String(++this.ref),join_ref:topic===this.topic?'1':undefined}));},
+  connect(){
+    if(this.ws||CLOUD.demo||!CLOUD.session?.access_token)return;
+    const ws=this.ws=new WebSocket(CLOUD_CONFIG.url.replace(/^http/,'ws').replace(/\/$/,'')+'/realtime/v1/websocket?apikey='+encodeURIComponent(CLOUD_CONFIG.key)+'&vsn=1.0.0');
+    ws.onopen=()=>{
+      this.token=CLOUD.session.access_token;
+      this.send('phx_join',{config:{broadcast:{ack:false,self:false},presence:{key:''},postgres_changes:[],private:true},access_token:this.token});
+      clearInterval(this.hb);
+      this.hb=setInterval(()=>{
+        this.send('heartbeat',{},'phoenix');
+        // the sign-in token is renewed about every hour: hand the new one to the channel
+        const t=CLOUD.session?.access_token;if(t&&t!==this.token){this.token=t;this.send('access_token',{access_token:t});}
+      },25000);
+    };
+    ws.onmessage=e=>{
+      let m;try{m=JSON.parse(e.data);}catch{return;}
+      if(m.event==='phx_reply'&&m.payload?.status==='ok'&&m.topic===this.topic)this.retry=0;
+      if(m.event==='broadcast'&&m.payload?.event==='photo')PhotoReview.poll(true);
+    };
+    ws.onclose=()=>{
+      clearInterval(this.hb);this.ws=null;
+      if(!CLOUD.session)return;
+      const wait=Math.min(60000,2000*2**this.retry++);
+      setTimeout(()=>{PhotoReview.poll(true);this.connect();},wait);   // catch up on anything missed, then listen again
+    };
+    ws.onerror=()=>{try{ws.close();}catch{}};
+  }};
+// system notifications (when AMBS is in the background) need the browser's OK once: asked on the first click
+document.addEventListener('pointerdown',()=>{
+  try{if(typeof CLOUD!=='undefined'&&!CLOUD.demo&&CLOUD.session&&'Notification' in window&&Notification.permission==='default')Notification.requestPermission();}catch{}
+},{once:true,capture:true});
 async function photoReview(id){
   let p;
   try{p=(await CLOUD.api('GET',null,'/driver-photo?id='+encodeURIComponent(id))).photo;}catch(e){toast(e.message,'bad');return;}
