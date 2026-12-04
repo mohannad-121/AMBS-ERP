@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1500';
+const AMBS_VERSION='2026.12.04-1503';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3335,7 +3335,8 @@ const SMART_ICON=[[/sales|invoice/i,'invoice'],[/dispatch|packing/i,'box'],[/del
   [/material|item|part|product|bom|supplies|recipe/i,'stack'],[/vendor|customer|contact|driver/i,'users']];
 function makeNotebook(sheet){
   const blocks=[...sheet.children].filter(el=>el.matches('section.card,.co-section')&&el.querySelector('.card-title'));
-  if(!blocks.length)return;
+  const topBox=()=>{const r=sheet.querySelector(':scope > .co-smart-row');if(r){r.classList.add('o-button-box');sheet.prepend(r);}};   // Odoo: small buttons at the top right
+  if(!blocks.length)return topBox();
   const view=sheet.closest('#view')||document, titleOf=b=>b.querySelector('.card-title').textContent.replace(/\s*·.*$/,'').trim();
   let row=sheet.querySelector(':scope > .co-smart-row');
   if(!row){row=document.createElement('div');row.className='co-smart-row o-smart-auto';blocks[0].before(row);}
@@ -3372,6 +3373,7 @@ function makeNotebook(sheet){
     btn.onclick=()=>open(b);row.append(btn);
   }
   if(!row.children.length)row.remove();
+  topBox();
 }
 function showSection(id){
   const el=document.getElementById(id);if(!el)return;
