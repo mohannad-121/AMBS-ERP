@@ -220,7 +220,7 @@ Keywords: start trip, on the way, delivered, mark delivered, finish delivery, cl
 2. **Start trip** (one click) → status **On the way**; Live Tracking and the driver card show it on the road.
 3. When the customer has the goods → **Delivered** → confirm.
 
-**Delivered** takes the goods out of the store (parts for *Pack from parts*, products for *Finished stock*, or the sales order lines), posts the movement *store → customer* with the trip and driver, and closes the order (**Delivered**). When the driver brings back the customer's **signed delivery note** (packing list), open the delivered trip and click **Mark note signed** (or **Mark note missing**; **Mark note pending** undoes it). The change is shown in the trip's history. Before delivery the papers status can also be set with **Edit**. Note: this is different from the driver's **Official papers** (licence / Mulkiya on file). **⚙ Actions** has **Driver**, **Sales order** / **Dispatch job** links and **Delete trip**.
+**Delivered** takes the goods out of the store (parts for *Pack from parts*, products for *Finished stock*, or the sales order lines), posts the movement *store → customer* with the trip and driver, and closes the order (**Delivered**). When the driver brings back the customer's **signed delivery note** (packing list), tick its **Paper status** box in the **Delivery trips** list on the Deliveries main page (ticked = *Signed*, unticked = *Pending*; works for any trip that isn't cancelled), or open the delivered trip and click **Mark note signed** (or **Mark note missing**; **Mark note pending** undoes it). The change is shown in the trip's history. Before delivery the papers status can also be set with **Edit**. Note: this is different from the driver's **Official papers** (licence / Mulkiya on file). **⚙ Actions** has **Driver**, **Sales order** / **Dispatch job** links and **Delete trip**.
 
 ## Other trip (not linked to an order)
 Keywords: other trip, manual trip, trip without order, return trip, collect, transfer trip, رحلة اخرى
@@ -708,7 +708,7 @@ Error messages:
 - "Division by zero."
 - "Unexpected formula input." There is extra text, for example two numbers with no operator.
 - "Formula result must be finite and nonnegative."
-- "Material usage must be greater than zero." A result of 0 isn't allowed.
+- "Material usage must be zero or greater." A result of 0 is allowed (Dec 2026).
 - "Wastage must be within 0–100%."
 - "The BOM line unit must match the raw material stock unit."
 - "Add at least one BOM line."
@@ -820,7 +820,7 @@ Keywords: purchase, buy, purchase request, PR, order material, supplier order, �
 Errors:
 - "Add at least one line and use one line per SKU."
 - "Choose a raw material or a purchased or stocked component."
-- "Quantity must be greater than zero."
+- "Quantity must be zero or greater." Since Dec 2026 every quantity in AMBS accepts **zero or more**; only negative or empty values are refused.
 - "Purchased component quantity must be a whole number." (count units)
 
 ## Purchase request statuses
@@ -1015,8 +1015,8 @@ Keywords: dispatch, delivery, packing, ship, send to customer, DSP, job, شحن,
 3. Choose the **Customer** and the **Customer delivery site**. The customer must have at least one active location in its record.
 4. Choose the **Fulfilment**: **Pack from parts** or **Finished stock** (see the next section).
 5. Optionally tick **Keep delivered stock tracked at customer site**.
-6. In **Item to dispatch**, choose a **product, part (or variant) or raw material**. For a product, **Requested quantity** fills with the product's Quantity; adjust the per-part quantities and variants if needed. A part or raw material ships as it is, straight from stock — the **Fulfilment** field is hidden for it.
-7. Review the panel: road distance from the source location, destination with its 📍 map link, plus **Packing requirements** or **From stock** availability.
+6. In **Item to dispatch**, choose a **product, part (or variant) or raw material**. For a product, **Requested quantity** fills with the product's Quantity; a single **Parts to pack** table appears under it with one row per part: **Standard** (from the Product BOM), an editable **Adjusted** quantity (zero is allowed; a changed row turns light yellow), the size / colour pick when the part has variants, and **Available at source** (a red *Short* tag when the store doesn't have enough). A part or raw material ships as it is, straight from stock — the **Fulfilment** field is hidden for it.
+7. Review the panel: road distance from the source location, destination with its 📍 map link, plus **From stock** availability for *Finished stock* (for *Pack from parts* the parts table above already shows availability).
 8. Click **Save Job**. The job is **Open**, with a number starting **DSP-**, and appears in **Deliveries → To deliver**.
 9. Open it → **Print packing list** for the store team, then **Assign driver**.
 
@@ -1318,7 +1318,7 @@ Keywords: duplicate code, code in use, SKU exists, code and name required, كو�
 - **"This code or SKU is already in use."** Codes must be unique (case-insensitive) across all raw materials, parts, products and variants together. Companies are checked within their own type (customers among customers, and so on). Choose another code, or find the existing record with the list search.
 - **"Code and name are required."** Fill both **Code** and **Name**.
 - **"Enter a stock unit using letters, numbers, spaces, / or -."** See "Units of measure".
-- **"Quantity must be a whole number."** / **"… must be greater than zero."** A product's Quantity must be at least 1.
+- **"Quantity must be a whole number."** / **"… must be zero or greater."** A product's Quantity can be 0 or any whole number.
 - **"safety must be zero or greater."** (also bundle, stockLen, rateKg, ratePc). The message uses the internal field name. **Safety / minimum stock**, **Bundle quantity**, **Stock length (m)** and the **Rate** fields can't be negative or empty.
 
 ## Error: "This record changed. Reopen it before saving." (conflicts)
