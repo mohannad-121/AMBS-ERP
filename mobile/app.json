@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "name": "AMBS Driver",
+    "slug": "ambs-driver",
+    "scheme": "ambsdriver",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.ambuildingsolutions.driver",
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "com.ambuildingsolutions.driver",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#b3121b",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "CAMERA"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "AMBS Driver shares your location with the AM Building Solutions office during deliveries.",
+          "locationAlwaysAndWhenInUsePermission": "AMBS Driver keeps sharing your location with the AM Building Solutions office during deliveries, also while the phone is locked. You can stop it any time with Stop sharing.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true,
+          "androidForegroundServiceIcon": "./assets/notification-icon.png"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "AMBS Driver uses the camera to take the delivery photo for the office.",
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "backgroundColor": "#b3121b",
+          "imageWidth": 200
+        }
+      ]
+    ]
+  }
+}

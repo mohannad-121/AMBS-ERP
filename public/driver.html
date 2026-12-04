@@ -39,11 +39,23 @@
   .reason{margin-top:10px;padding:10px 12px;border-radius:10px;background:#fde8e8;color:#7a1414;font-size:14px;text-align:left}
   #file{display:none}
   [hidden]{display:none!important}
+  .app{background:#fff8e6;border:1px solid #f1d48a;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .app b{font-size:15px}
+  .app p{font-size:13.5px}
+  .app a{display:block;text-align:center;text-decoration:none;border-radius:12px;padding:14px;font-size:16px;font-weight:700}
+  .app .open{background:#1f2430;color:#fff}
+  .app .get{background:#fff;color:#1f2430;border:1px solid #d0d7e2}
 </style>
 </head>
 <body>
 <header><b>AM</b><div>AM Building Solutions<small>Driver location</small></div></header>
 <main>
+  <div class="app" id="app" hidden>
+    <b>Use the AMBS Driver app</b>
+    <p>The app keeps sharing your location even when the phone is locked or you use WhatsApp or Google Maps.</p>
+    <a class="open" id="openApp" href="#">Open in AMBS Driver app</a>
+    <a class="get" id="getApp" href="#" hidden>Install the AMBS Driver app</a>
+  </div>
   <div class="card" id="card">
     <div class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></div>
     <h1 id="title">Share your location</h1>
@@ -85,6 +97,14 @@
     $('title').textContent = 'This link is not complete';
     $('text').textContent = 'Open the full link the office sent you on WhatsApp.';
     btn.hidden = true; $('snap').hidden = true; return;
+  }
+  // phones: offer the AMBS Driver app (it shares while the phone is locked); the app opens with this same link
+  const APP_DOWNLOAD = { android: '', ios: '' };   // filled in once the app is published
+  const os = /android/i.test(navigator.userAgent) ? 'android' : /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios' : '';
+  if (os) {
+    $('app').hidden = false;
+    $('openApp').href = 'ambsdriver://link?t=' + token + (tripId ? '&trip=' + encodeURIComponent(tripId) : '');
+    if (APP_DOWNLOAD[os]) { $('getApp').hidden = false; $('getApp').href = APP_DOWNLOAD[os]; }
   }
   if (!('geolocation' in navigator)) {
     $('text').textContent = 'This phone cannot share its location from the browser.'; btn.hidden = true; return;
