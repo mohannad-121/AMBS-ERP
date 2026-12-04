@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1503';
+const AMBS_VERSION='2026.12.04-1510';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5315,7 +5315,7 @@ function simpleCompanyPage(type){
   return head('Contacts',TITLES[type],button('New','masterEdit('+escapeArg(type)+')','btn-primary'))+
     kanban(rows.map(r=>{
       const supplies=vendorSupplies(r), open=openCount(r);
-      return {open:`masterView(${escapeArg(type)},${escapeArg(r.id)})`,
+      return {key:r.id,open:`masterView(${escapeArg(type)},${escapeArg(r.id)})`,
         search:[r.code,r.name,r.position,r.phone,address(r),r.address2,r.work,...companyPositions(r).map(c=>c.position),...supplies.map(x=>label(get(state,'materials',x.sku)))].filter(Boolean).join(' '),
         html:`${companyAvatar(r,'co-avatar-md')}<div class="o-card-main"><div class="o-card-title">${esc(r.name)}</div>
           ${!vendor&&!proc&&r.position?`<div class="o-card-line">${esc(r.position)}</div>`:''}
@@ -5323,7 +5323,7 @@ function simpleCompanyPage(type){
           ${r.phone?`<div class="o-card-line">${ic('phone')}${esc(r.phone)}</div>`:''}
           ${address(r)?`<div class="o-card-line o-muted">${esc(address(r))}</div>`:''}
           <div class="o-card-tags">${vendor&&supplies.length?`<span class="o-tag">${supplies.length} material${supplies.length===1?'':'s'}</span>`:''}${held(r)?`<span class="o-tag">${held(r)} item${held(r)===1?'':'s'} here</span>`:''}${open?`<span class="o-tag">${open} open ${vendor?'purchase':proc?'production order':'order'}${open===1?'':'s'}</span>`:''}${r.active===false?'<span class="o-tag">Archived</span>':''}</div></div>`};
-    }),{placeholder:'Search '+noun+' by name, phone or address…',
+    }),{placeholder:'Search '+noun+' by name, phone or address…',map:{type},
       noun,empty:'No '+noun+' yet. Click New to add the first one.',
       list:{columns:['Name',...(vendor||proc?[]:['Position']),'Phone',vendor||proc?'Address':'Delivery address','Code',
           ...(proc?['Items held']:[]),vendor?'Open purchases':proc?'Open production':'Open orders'],
@@ -5333,21 +5333,100 @@ function simpleCompanyPage(type){
 /* Odoo-style kanban: cards several per row, with a Kanban / List switch (remembered per page). */
 function savedView(){try{return localStorage.getItem('ambs-view-'+App.route)||'kanban';}catch{return 'kanban';}}
 function switchView(btn,mode){
-  const wrap=btn.closest('.o-kanban-wrap');wrap.classList.toggle('is-list',mode==='list');
+  const wrap=btn.closest('.o-kanban-wrap');wrap.classList.toggle('is-list',mode==='list');wrap.classList.toggle('is-map',mode==='map');
+  if(mode==='map')setTimeout(()=>initMaps(wrap),0);
   wrap.querySelectorAll('.o-view-btn').forEach(b=>b.classList.toggle('on',b.dataset.v===mode));
   try{localStorage.setItem('ambs-view-'+App.route,mode);}catch{}
 }
-function kanban(cards,{placeholder='Search…',noun='records',empty='Nothing here yet.',list=null}={}){
-  const mode=list?savedView():'kanban';
-  return `<div class="card o-kanban-wrap${mode==='list'?' is-list':''}" data-noun="${esc(noun)}"><div class="o-search-hero"><div class="search">${ic('search')}
+function kanban(cards,{placeholder='Search…',noun='records',empty='Nothing here yet.',list=null,map=null}={}){
+  let mode=list?savedView():'kanban';if(mode==='map'&&!map)mode='kanban';
+  return `<div class="card o-kanban-wrap${mode==='list'?' is-list':''}${mode==='map'?' is-map':''}" data-noun="${esc(noun)}"><div class="o-search-hero"><div class="search">${ic('search')}
     <input class="inp" aria-label="Search" placeholder="${esc(placeholder)}" oninput="filterTable(this)" autocomplete="off"></div>
     <span class="pill-legend">${cards.length} ${esc(noun)}</span>
     ${list?`<div class="o-view-switch" role="group" aria-label="View">
       <button type="button" class="o-view-btn${mode==='kanban'?' on':''}" data-v="kanban" title="Kanban" aria-label="Kanban view" onclick="switchView(this,'kanban')">${ic('grid')}</button>
-      <button type="button" class="o-view-btn${mode==='list'?' on':''}" data-v="list" title="List" aria-label="List view" onclick="switchView(this,'list')">${ic('list')}</button></div>`:''}</div>
-    <div class="o-kanban">${cards.length?cards.map(c=>`<div class="o-card" role="button" tabindex="0" data-search="${esc(c.search)}"
+      <button type="button" class="o-view-btn${mode==='list'?' on':''}" data-v="list" title="List" aria-label="List view" onclick="switchView(this,'list')">${ic('list')}</button>${map?`
+      <button type="button" class="o-view-btn${mode==='map'?' on':''}" data-v="map" title="Map" aria-label="Map view" onclick="switchView(this,'map')">${ic('pin')}</button>`:''}</div>`:''}</div>
+    <div class="o-kanban">${cards.length?cards.map(c=>`<div class="o-card" role="button" tabindex="0"${c.key?` data-key="${esc(c.key)}"`:''} data-search="${esc(c.search)}"
       onclick="${c.open}" onkeydown="if(event.key==='Enter')this.click()">${c.html}</div>`).join(''):`<div class="o-empty">${esc(empty)}</div>`}</div>
-    ${list?`<div class="o-listview">${table(list.columns,list.rows,empty,cards.map(c=>c.search))}</div>`:''}</div>`;
+    ${list?`<div class="o-listview">${table(list.columns,list.rows,empty,cards.map(c=>c.search))}</div>`:''}
+    ${map?`<div class="o-mapview" data-map="${esc(map.type)}"></div>`:''}</div>`;
+}
+/* ---------------- Map view ----------------
+   Customers / vendors / processing companies on a map inside the app (Leaflet with Esri street tiles, no API key).
+   Each place with a Google Maps link or coordinates gets a pin: the company logo (or initials) in a round frame on a
+   red pin, with its name under it. A customer shows one pin per project; a vendor its address and factory sites.
+   Searching the page also filters the pins. */
+let _leaflet=null;
+function loadLeaflet(){
+  if(window.L?.map)return Promise.resolve(window.L);
+  return _leaflet||(_leaflet=new Promise((ok,bad)=>{
+    const css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    css.integrity='sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';css.crossOrigin='';document.head.append(css);
+    const js=document.createElement('script');js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    js.integrity='sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';js.crossOrigin='';
+    js.onload=()=>ok(window.L);js.onerror=()=>{_leaflet=null;js.remove();bad(new Error('The map could not load. Check the internet connection.'));};
+    document.head.append(js);
+  }));
+}
+/* every place of a company that can go on the map: {label, url, lat, lng} */
+function mapPlaces(type,r){
+  const out=[], seen=new Set();
+  const put=(label,p)=>{const k=p.url||(p.lat!=null?p.lat+','+p.lng:'');if(!k||seen.has(k))return;seen.add(k);out.push({label,...p});};
+  if(type==='customers')for(const l of customerProjects(state,r.id))put(l.name,{url:l.url||'',lat:l.lat,lng:l.lng});
+  put(type==='customers'?'Company address':'Company address',{url:r.mapUrl||''});
+  if(type!=='customers')for(const l of companyLocations(state,type,r.id))put(l.name===l.address?'Factory / site':l.name,{url:l.url||'',lat:l.lat,lng:l.lng});
+  return out;
+}
+function mapPin(r){
+  const face=validImage(r.image)?`<img src="${esc(r.image)}" alt="">`:`<span>${esc(initials(r.name))}</span>`;
+  return `<div class="mk"><div class="mk-face">${face}</div><div class="mk-tip"></div><div class="mk-name">${esc(r.name)}</div></div>`;
+}
+async function initMaps(root){
+  const boxes=[...(root?.querySelectorAll?.('.o-kanban-wrap.is-map .o-mapview:not([data-ready])')||[])];
+  for(const box of boxes){
+    box.dataset.ready='1';
+    const wrap=box.closest('.o-kanban-wrap'), type=box.dataset.map;
+    box.innerHTML='<div class="o-map-note">Loading map…</div>';
+    let L;
+    try{L=await loadLeaflet();}catch(e){box.innerHTML=`<div class="o-map-note">${esc(e.message)}</div>`;delete box.dataset.ready;continue;}
+    if(!box.isConnected)continue;
+    box.innerHTML='<div class="o-map"></div><div class="o-map-info" hidden></div>';
+    const map=L.map(box.firstElementChild,{zoomControl:true,attributionControl:true}).setView([25.2,55.3],9);
+    // Esri World Street Map: place names in English (the app is English-only), no key needed
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,
+      attribution:'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, OpenStreetMap contributors'}).addTo(map);
+    const markers=[], info=box.querySelector('.o-map-info');
+    let missing=0;
+    const visible=id=>{const c=wrap.querySelector(`.o-card[data-key="${CSS.escape(id)}"]`);return !c||!c.hidden;};
+    const refit=()=>{const shown=markers.filter(m=>map.hasLayer(m.marker));
+      if(shown.length)map.fitBounds(L.latLngBounds(shown.map(m=>m.marker.getLatLng())).pad(.25),{maxZoom:14});};
+    const filter=()=>{for(const m of markers){const on=visible(m.id);if(on&&!map.hasLayer(m.marker))m.marker.addTo(map);if(!on&&map.hasLayer(m.marker))m.marker.remove();}};
+    const note=()=>{info.hidden=!missing;info.textContent=missing?`${missing} ${missing===1?'place has':'places have'} no map location yet — add a Google Maps link to see ${missing===1?'it':'them'} here.`:'';};
+    const rows=state[type].filter(r=>r.active!==false);
+    await Promise.all(rows.map(async r=>{
+      const places=mapPlaces(type,r);
+      if(!places.length){missing++;return;}
+      await Promise.all(places.map(async p=>{
+        const pt=await placePoint(p).catch(()=>null);
+        if(!pt){missing++;return;}
+        if(!box.isConnected)return;
+        const marker=L.marker([pt.lat,pt.lng],{icon:L.divIcon({className:'mk-wrap',html:mapPin(r),iconSize:[120,74],iconAnchor:[60,52],popupAnchor:[0,-50]}),title:r.name});
+        const gm=mapsLink({url:p.url,lat:pt.lat,lng:pt.lng})||mapsLink(pt);
+        marker.bindPopup(`<div class="mk-pop">${companyAvatar(r,'co-avatar-sm')}<div><b>${esc(r.name)}</b><small>${esc(p.label)}</small>
+          <div class="mk-pop-acts"><button type="button" class="btn btn-sm btn-primary" onclick="masterView(${escapeArg(type)},${escapeArg(r.id)})">Open</button>
+          ${gm?`<a class="btn btn-sm" href="${esc(gm)}" target="_blank" rel="noopener noreferrer">Google Maps</a>`:''}</div></div></div>`);
+        markers.push({id:r.id,marker});
+        if(visible(r.id))marker.addTo(map);
+        refit();
+      }));
+    }));
+    note();refit();
+    setTimeout(()=>map.invalidateSize(),50);
+    // the page search (words, chips) hides cards: the pins follow it
+    let t=null;new MutationObserver(()=>{clearTimeout(t);t=setTimeout(()=>{filter();refit();},80);})
+      .observe(wrap.querySelector('.o-kanban'),{subtree:true,attributes:true,attributeFilter:['hidden']});
+  }
 }
 function companyPage(type){return simpleCompanyPage(type);}
 function masterPage(type){
@@ -10288,7 +10367,7 @@ function floatPlace(input){
 // re-measure when a hidden tab or a resized window shows fields
 document.addEventListener('focusin',e=>{if(e.target?.parentElement?.classList?.contains('fl-box'))floatPlace(e.target);});
 window.addEventListener('resize',()=>document.querySelectorAll('.fl-box>input').forEach(floatPlace));
-new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);signColor(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);}})
+new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);signColor(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);initMaps(n);}})
   .observe(document.documentElement,{childList:true,subtree:true});
 // small screens: tapping outside the open sidebar closes it
 document.addEventListener('click',e=>{
