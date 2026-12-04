@@ -369,7 +369,7 @@ Keywords: add customer, new supplier, processor, vendor, client, company, contac
 1. Open **Customers** (`#/customers`), **Suppliers** (`#/suppliers`) or **Processing Companies** (`#/processors`) from the sidebar group **Overview**.
 2. Click **New** (top right). Every company type uses one short form:
    - **Customers** (Odoo contact layout): Logo square | big Name, Email and Phone icon lines; then Code | Website rows; a Projects tab. Projects are added on the customer page (**+ Project**).
-   - **Vendors**: Name | small Code, Phone | Email, Company address | Google Maps link, Factory address 1 | Google Maps link 1 | **+**, Logo.
+   - **Vendors** (Odoo contact layout, like customers): Logo square | big Name, Email and Phone icon lines; then Address and Google Maps | Code rows; a **Factory addresses** tab with Factory address 1 | Google Maps link 1 | **+**.
    - **Processing companies**: Name | small Code, Phone | Email, Their work, Address | Google Maps link. Saving creates their **Processing site**, which holds AMBS stock, so parts can be transferred there (see "Send parts to a processing company and back").
 
 3. Click **Save**.
