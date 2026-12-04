@@ -119,6 +119,23 @@ Deno.serve(async request => {
       return ok ? answer({ ok: true }) : answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
     } catch { return answer({ message: 'Location could not be saved. It will be sent again shortly.' }, 503); }
   }
+  // The driver finishes the delivery: optional photo (kept with the trip), then the live location closes.
+  if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-finish')) {
+    try {
+      const body = await readBody(request);
+      const num = (v, lo, hi) => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null;
+      const link = typeof body?.token === 'string' && /^[a-f0-9]{40,80}$/.test(body.token) ? body.token : '';
+      const photo = typeof body?.photo === 'string' ? body.photo : null;
+      if (!link) return answer({ message: 'Invalid link.' }, 400);
+      if (photo !== null && (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(photo) || photo.length > 3000000)) {
+        return answer({ message: 'The photo could not be read. Take it again.' }, 400);
+      }
+      const trip = typeof body.tripId === 'string' && body.tripId.length <= 120 ? body.tripId : '';
+      const ok = await rpc('driver_finish', { p_token: link, p_trip: trip, p_photo: photo,
+        p_lat: num(body.lat, -90, 90), p_lng: num(body.lng, -180, 180) });
+      return ok ? answer({ ok: true }) : answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
+    } catch { return answer({ message: 'Could not send. Check the internet and tap again.' }, 503); }
+  }
   const driverLink = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-link');
   if (!['GET', 'PUT'].includes(request.method) && !driverLink) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
@@ -153,6 +170,14 @@ Deno.serve(async request => {
       if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
       const locations = await rpc('driver_locations', { p_email: email });
       return locations === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ locations });
+    }
+    if (new URL(request.url).pathname.endsWith('/driver-photos')) {
+      if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
+      const params = new URL(request.url).searchParams;
+      const trip = (params.get('trip') || '').slice(0, 120), driver = (params.get('driver') || '').slice(0, 120);
+      if (!trip && !driver) return answer({ message: 'Choose a trip or a driver.' }, 400);
+      const photos = await rpc('driver_photos', { p_email: email, p_trip: trip || null, p_driver: driver || null });
+      return photos === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ photos });
     }
     // Unsaved form drafts of this employee only (so a half-filled form follows them to another device).
     if (new URL(request.url).pathname.endsWith('/drafts')) {

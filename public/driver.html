@@ -27,6 +27,15 @@
   .status{font-size:13.5px;color:#5b6778;text-align:center;min-height:20px}
   .err{color:#b42318}
   .tips{font-size:13px;color:#5b6778;line-height:1.6;padding-left:18px;margin:0}
+  .photo{background:#1f8a4c;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px}
+  .photo svg{width:22px;height:22px}
+  .ghost{background:#fff;color:#1f2430;border:1px solid #d0d7e2}
+  .shot{display:flex;flex-direction:column;gap:12px}
+  .shot img{width:100%;max-height:52vh;object-fit:contain;border-radius:12px;background:#000}
+  .row{display:flex;gap:10px}.row button{flex:1}
+  .done .dot{background:#e7f6ec;color:#1f8a4c;animation:none}
+  #file{display:none}
+  [hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -38,20 +47,26 @@
     <p id="text">Tap the button so the office can see where you are during the delivery.</p>
   </div>
   <button type="button" class="go" id="btn">Start sharing</button>
+  <button type="button" class="photo" id="snap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Delivered — take photo</button>
+  <input type="file" id="file" accept="image/*" capture="environment">
+  <div class="shot" id="shot" hidden>
+    <img id="preview" alt="Delivery photo">
+    <div class="row"><button type="button" class="ghost" id="retake">Retake</button><button type="button" class="go" id="approve">Approve &amp; finish</button></div>
+  </div>
   <div class="status" id="status"></div>
   <ul class="tips">
     <li>Keep this page open while you drive (the screen stays on).</li>
     <li>When the phone asks, choose <b>Allow</b> for location.</li>
-    <li>Tap <b>Stop sharing</b> when the delivery is done.</li>
+    <li>At the delivery, tap <b>Delivered — take photo</b>, check the photo and tap <b>Approve &amp; finish</b>. The photo goes to the office and your location sharing closes.</li>
   </ul>
 </main>
 <script src="/assets/config.js"></script>
 <script>
 (() => {
-  const token = new URLSearchParams(location.search).get('t') || '';
+  const query = new URLSearchParams(location.search), token = query.get('t') || '', tripId = (query.get('trip') || '').slice(0, 120);
   const $ = id => document.getElementById(id);
   const card = $('card'), btn = $('btn'), status = $('status');
-  const endpoint = CLOUD_CONFIG.url.replace(/\/$/, '') + '/functions/v1/ambs-erp/driver-ping';
+  const base = CLOUD_CONFIG.url.replace(/\/$/, '') + '/functions/v1/ambs-erp', endpoint = base + '/driver-ping';
   let watch = null, lock = null, last = null, sentAt = 0, sentPos = null, timer = null, sending = false;
 
   const say = (text, bad) => { status.textContent = text; status.className = 'status' + (bad ? ' err' : ''); };
@@ -65,7 +80,7 @@
   if (!/^[a-f0-9]{40,80}$/.test(token)) {
     $('title').textContent = 'This link is not complete';
     $('text').textContent = 'Open the full link the office sent you on WhatsApp.';
-    btn.hidden = true; return;
+    btn.hidden = true; $('snap').hidden = true; return;
   }
   if (!('geolocation' in navigator)) {
     $('text').textContent = 'This phone cannot share its location from the browser.'; btn.hidden = true; return;
@@ -108,7 +123,8 @@
     $('text').textContent = 'The office can see where you are. Keep this page open.';
     btn.textContent = 'Stop sharing'; btn.className = 'stop';
   }
-  function stop() {
+  function stop(tell) {
+    if (tell) finish(null).catch(() => {});   // Stop sharing: the office map closes the live location too
     if (watch !== null) navigator.geolocation.clearWatch(watch);
     clearInterval(timer); watch = null; timer = null;
     try { lock?.release(); } catch { /* ignore */ }
@@ -118,7 +134,56 @@
     btn.textContent = 'Start sharing'; btn.className = 'go';
     say('');
   }
-  btn.addEventListener('click', () => watch === null ? start() : stop());
+  btn.addEventListener('click', () => watch === null ? start() : stop(true));
+
+  /* Delivery photo: take it, check it, Approve & finish -> photo to the office, live location closed. */
+  const file = $('file'), shot = $('shot'), preview = $('preview'), snap = $('snap'), approve = $('approve');
+  let photo = null;
+  async function finish(image) {
+    const res = await fetch(base + '/driver-finish', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CLOUD_CONFIG.key },
+      body: JSON.stringify({ token, tripId, photo: image, lat: last?.lat ?? null, lng: last?.lng ?? null }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.message || 'Could not send. Check the internet and tap again.');
+  }
+  function shrink(f) {   // a phone photo is several MB: send a sharp JPEG of at most 1600 px
+    return new Promise((ok, bad) => {
+      const img = new Image(), url = URL.createObjectURL(f);
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+        let q = .8, data = c.toDataURL('image/jpeg', q);
+        while (data.length > 2500000 && q > .4) { q -= .1; data = c.toDataURL('image/jpeg', q); }
+        ok(data);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); bad(new Error('This photo could not be opened. Take it again.')); };
+      img.src = url;
+    });
+  }
+  snap.addEventListener('click', () => file.click());
+  $('retake').addEventListener('click', () => file.click());
+  file.addEventListener('change', async () => {
+    const f = file.files[0]; file.value = '';
+    if (!f) return;
+    try { photo = await shrink(f); preview.src = photo; shot.hidden = false; snap.hidden = true; btn.hidden = true;
+      say('Check the photo, then tap Approve & finish.'); }
+    catch (e) { say(e.message, true); }
+  });
+  approve.addEventListener('click', async () => {
+    if (!photo) return;
+    approve.disabled = true; approve.textContent = 'Sending…';
+    try {
+      await finish(photo);
+      if (watch !== null) navigator.geolocation.clearWatch(watch);
+      clearInterval(timer); watch = null; timer = null;
+      try { lock?.release(); } catch { /* ignore */ }
+      card.classList.remove('on'); card.classList.add('done');
+      $('title').textContent = 'Delivery finished';
+      $('text').textContent = 'Photo sent to the office. Location sharing is closed. Thank you!';
+      shot.hidden = true; btn.hidden = true; snap.hidden = true;
+      say('Sent at ' + time(new Date()));
+    } catch (e) { say(e.message, true); approve.disabled = false; approve.textContent = 'Approve & finish'; }
+  });
   document.addEventListener('visibilitychange', () => { if (watch !== null && document.visibilityState === 'visible') { keepAwake(); send(true); } });
 })();
 </script>

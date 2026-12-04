@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1521';
+const AMBS_VERSION='2026.12.04-1542';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5408,7 +5408,7 @@ function driverMap(box,wrap,L,map){
     if(list===null){info.hidden=false;info.textContent='Live driver locations show on the website (they need the AMBS cloud).';return;}
     const seen=new Set();
     for(const p of list){
-      const d=get(state,'drivers',p.driverId);if(!d||d.active===false)continue;
+      const d=get(state,'drivers',p.driverId);if(!d||d.active===false||p.endedAt)continue;   // finished: sharing closed
       seen.add(d.id);
       const old=Date.now()-new Date(p.at).getTime()>DRIVER_STALE, where=driverWhere(d);
       const html=mapPin(d).replace('class="mk"',`class="mk${old?' mk-old':''}"`);
@@ -5436,12 +5436,18 @@ function driverMap(box,wrap,L,map){
   draw();setTimeout(()=>map.invalidateSize(),50);
 }
 /* The driver's private link to share their location (sent on WhatsApp). "New link" stops the old one working. */
+/* the driver's private link; with a trip, the delivery photo is kept with that trip */
+async function driverLinkUrl(driverId,tripId='',renew=false){
+  if(CLOUD.demo)return '';
+  const token=(await CLOUD.api('POST',{driverId,renew},'/driver-link')).token;
+  return location.origin+'/driver.html?t='+token+(tripId?'&trip='+encodeURIComponent(tripId):'');
+}
 async function driverLocationLink(id,renew=false){
   const d=get(state,'drivers',id);if(!d)return;
   if(CLOUD.demo){toast('Location links work on the website (they need the AMBS cloud).','warn');return;}
-  let token;
-  try{token=(await CLOUD.api('POST',{driverId:id,renew},'/driver-link')).token;}catch(e){toast(e.message,'bad');return;}
-  const url=location.origin+'/driver.html?t='+token, digits=waDigits(d.whatsapp||d.phone||'');
+  let url;
+  try{url=await driverLinkUrl(id,'',renew);}catch(e){toast(e.message,'bad');return;}
+  const digits=waDigits(d.whatsapp||d.phone||'');
   const msg=`Hello ${d.name}, please open this link and tap "Start sharing" so AMBS can see your location during deliveries:\n${url}`;
   const A=escapeArg(id);
   infoModal('Location link · '+d.name,`${note('The driver opens this link on the phone and taps Start sharing. Their position shows on the Drivers map (Map view) while the page stays open.')}
@@ -8123,9 +8129,19 @@ function tripView(id){
     ['System',esc(t.system||'—')],['Short description',esc(t.description||'—')],['Signed delivery note',t.paperStatus==='Signed & returned'?statusChip('ok','Signed & returned'):t.paperStatus==='Missing'?statusChip('bad','Missing'):statusChip('warn',t.paperStatus||'Pending')],
     t.transferId||t.receiptId?[t.receiptId?'Vendor pickup':'Stock transfer',esc(tripLines(t).map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')||'—')]:
       ['Dispatch job',esc(get(state,'jobs',t.jobId)?.no||'—')],['Recorded by',esc(t.by||'—')]
-  ].map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`+(t.notes?note(t.notes):''),
+  ].map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`+(t.notes?note(t.notes):'')+
+  (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="${esc(id)}"></div>`),
   actionGroup(d?small('Driver',`closeModal();driverView(${escapeArg(d.id)})`):'',
     dangerSmall('Delete trip',`closeModal();deleteTrip(${escapeArg(id)})`)));
+}
+/* Delivery photos the driver took and approved on the phone (driver.html), shown on the trip */
+async function loadTripPhotos(box){
+  if(!box||box.dataset.loaded)return;box.dataset.loaded='1';
+  let photos=[];
+  try{photos=(await CLOUD.api('GET',null,'/driver-photos?trip='+encodeURIComponent(box.dataset.tripPhotos))).photos||[];}catch{return;}
+  if(!photos.length||!box.isConnected)return;
+  box.innerHTML=`<h4 class="erp-sub-head">${ic('ok')} Delivery photo${photos.length>1?'s':''} from the driver</h4><div class="trip-photo-row">${photos.map(p=>
+    `<figure>${thumb(p.photo,'Delivery photo','trip-photo')}<figcaption>${esc(stamp(p.at))}${p.lat!=null?' · '+mapBtn(mapsLink({lat:p.lat,lng:p.lng}),'Where'):''}</figcaption></figure>`).join('')}</div>`;
 }
 const TRIP_EXPORT_COLUMNS=['Customer','Project','Packing No.','Date','Status','Priority','System','Short description','Driver name','Driver phone',
   'Vehicle','From','Delivery location','Google Maps link','Distance (km)','Delivery date','Signed delivery note','Driver papers'];
@@ -9466,18 +9482,22 @@ const AMBS_KIND=k=>k==='AMBS'?'AM':k;
 /* Papers handed to the driver (packing list, route sheet, its WhatsApp text) always say they come from the company,
    never which store or site; inside the app the real place is still shown. */
 const DRIVER_FROM='AM Building Solutions';
-function driverSheetText(t){
+function driverSheetText(t,live=''){
   const d=get(state,'drivers',t.driverId), {from,to}=tripEnds(t);
   return [`*${SET.company||'AMBS'} · Trip ${t.no}* · ${fmtDate(t.date)}`,
     `Route: ${AMBS_KIND(from.kind)} → ${AMBS_KIND(to.kind)}`,
     d?`Driver: ${d.name}${t.vehicle?' · '+t.vehicle:''}`:'',
     '',`*FROM:* ${DRIVER_FROM}`,from.map?'Map: '+from.map:'',
     '',`*TO:* ${to.name}`,to.address?to.address:'',to.map?'Map: '+to.map:'',
-    '',`*Distance:* ${t.km?nfmt(t.km,1)+' km':'not set'}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim();
+    '',`*Distance:* ${t.km?nfmt(t.km,1)+' km':'not set'}`,
+    ...(live?['',`*Live location & delivery photo:* open this link and tap Start sharing. At the delivery tap "Delivered — take photo", then Approve & finish.`,live]:[])
+  ].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim();
 }
-function driverSheetPDF(id){
+async function driverSheetPDF(id){
   if(!PDFR._ok())return;
   const t=get(state,'trips',id);if(!t)return;
+  // the driver's live-location link for this trip goes into the WhatsApp text (website only; never blocks the PDF)
+  const live=t.driverId?await Promise.race([driverLinkUrl(t.driverId,t.id).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),5000))]):'';
   const d=get(state,'drivers',t.driverId), {from,to}=tripEnds(t);
   const doc=PDFR._doc(), W=doc.internal.pageSize.getWidth();
   doc.setTextColor(0);doc.setDrawColor(0);
@@ -9506,7 +9526,7 @@ function driverSheetPDF(id){
   doc.setLineWidth(1.2);doc.rect(40,y,W-80,44);
   doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('DISTANCE',52,y+27);
   doc.setFontSize(18);doc.text(t.km?nfmt(t.km,1)+' km':'—',W-52,y+29,{align:'right'});
-  doc._share={text:driverSheetText(t),phone:d?.phone||''};
+  doc._share={text:driverSheetText(t,live),phone:d?.whatsapp||d?.phone||''};
   doc.save('AMBS_Driver_Route_'+String(t.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
 }
 
@@ -10435,7 +10455,7 @@ function floatPlace(input){
 // re-measure when a hidden tab or a resized window shows fields
 document.addEventListener('focusin',e=>{if(e.target?.parentElement?.classList?.contains('fl-box'))floatPlace(e.target);});
 window.addEventListener('resize',()=>document.querySelectorAll('.fl-box>input').forEach(floatPlace));
-new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);signColor(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);initMaps(n);}})
+new MutationObserver(list=>{for(const m of list)for(const n of m.addedNodes)if(n.nodeType===1){enhanceRows(n);signColor(n);enhanceTables(n);OSearch.addBoxes(n);OSearch.wire(n);addPdfViews(n);floatLabels(n);initMaps(n);(n.matches?.('[data-trip-photos]')?[n]:n.querySelectorAll?.('[data-trip-photos]')||[]).forEach(loadTripPhotos);}})
   .observe(document.documentElement,{childList:true,subtree:true});
 // small screens: tapping outside the open sidebar closes it
 document.addEventListener('click',e=>{
