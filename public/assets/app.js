@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1322';
+const AMBS_VERSION='2026.12.04-1328';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6728,13 +6728,15 @@ async function packingListPDF(kind,id){
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('PACKING LIST',40,84);
   const where=[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'';
   const fromLoc=get(state,'locations',job?.location||trip?.fromLocation||'');
-  const fromText=[from,fromLoc?.address,fromLoc?.city].filter(uniqText).join(', ')||'—';
+  // the store is shown only as a Google Maps link: the paper never prints its name or address
+  let fromMap=fromLoc?mapsLink(fromLoc):'';
+  if(!fromMap&&trip)try{fromMap=tripEnds(trip).from.map||'';}catch{}
   // who to call at the customer: their Store Keeper if one is saved, otherwise the first contact, otherwise the main phone
   const positions=companyPositions(customer).filter(c=>c.phone);
   const keeper=positions.find(c=>/store\s*keeper|storekeeper/i.test(c.position||''))||positions[0];
   const contact=keeper?[keeper.position,keeper.phone].filter(Boolean).join(' · '):customer?.phone||'—';
   const mapUrl=trip?.mapUrl||(site?mapsLink(site):'')||'';
-  const left=[['From',DRIVER_FROM],['Location',fromText],['Customer',customer?.name||trip?.customerName||'—'],
+  const left=[['From',DRIVER_FROM],['Location',fromMap?'':'No map link saved',fromMap],['Customer',customer?.name||trip?.customerName||'—'],
     ['Contact number',contact],['Location',where||'—',mapUrl]];
   const right=[['Packing No',String(no||'—')],
     ['Reference',[job?job.no+' · '+job.name:'',sale?sale.no+(sale.reference?' · PO '+sale.reference:''):''].filter(Boolean).join('\n')||'—'],
@@ -6747,7 +6749,8 @@ async function packingListPDF(kind,id){
     for(const [label,value,link] of rows){
       doc.setFontSize(9);doc.setFont('helvetica','bold');doc.setTextColor(60);doc.text(label+':',x,cy);
       doc.setFont('helvetica','normal');doc.setTextColor(20);
-      const t=String(value).split('\n').flatMap(v=>doc.splitTextToSize(v,colW-LBL-12));doc.text(t,x+LBL,cy);
+      // an empty value with a link: the link sits on the label's own line
+      const t=value===''?[]:String(value).split('\n').flatMap(v=>doc.splitTextToSize(v,colW-LBL-12));if(t.length)doc.text(t,x+LBL,cy);
       cy+=t.length*11;
       if(link){doc.setTextColor(26,115,232);doc.textWithLink('Open in Google Maps',x+LBL,cy,{url:link});cy+=11;}
       cy+=5;
