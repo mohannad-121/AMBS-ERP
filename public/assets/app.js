@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1701';
+const AMBS_VERSION='2026.12.04-1710';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7122,14 +7122,18 @@ async function packingListPDF(kind,id){
   if(!fromMap&&trip)try{fromMap=tripEnds(trip).from.map||'';}catch{}
   // who to call at the customer: their Store Keeper if one is saved, otherwise the first contact, otherwise the main phone
   // the project's contact person first; older customers without projects: their Store Keeper, first contact or phone
-  const project=get(state,'locations',job?.destination||sale?.siteId||'')||site;
+  // "To Location" = the customer's project (name + delivery address). An older delivery site from before projects
+  // existed gives way to the customer's project when they have exactly one.
+  const dest=get(state,'locations',job?.destination||sale?.siteId||trip?.toLocation||'')||site;
+  const liveProjects=customer?customerProjects(state,customer.id).filter(l=>l.project&&l.active!==false):[];
+  const project=dest?.project?dest:liveProjects.length===1?liveProjects[0]:dest;
   const positions=companyPositions(customer).filter(c=>c.phone);
   const keeper=positions.find(c=>/store\s*keeper|storekeeper/i.test(c.position||''))||positions[0];
   const contact=project?.contactName||project?.contactPhone?[project.contactName,project.contactPhone].filter(Boolean).join(' · '):
     keeper?[keeper.position,keeper.phone].filter(Boolean).join(' · '):customer?.phone||'—';
-  const mapUrl=trip?.mapUrl||(site?mapsLink(site):'')||'';
+  const mapUrl=(project&&project!==dest?mapsLink(project):'')||trip?.mapUrl||(project?mapsLink(project):'')||(site?mapsLink(site):'')||'';
   const left=[['From',DRIVER_FROM],['Location',fromMap?'':'No map link saved',fromMap],['Customer',customer?.name||trip?.customerName||'—'],
-    ['Contact number',contact],['Location',(project?.project?[project.name,project.address].filter(uniqText).join(', '):where)||'—',mapUrl]];
+    ['Contact number',contact],['To Location',(project?[project.name,project.address,project.city].filter(uniqText).join(', '):where)||'—',mapUrl]];
   const right=[['Packing No',String(no||'—')],
     ['Reference',[job?job.no+' · '+job.name:'',sale?sale.no+(sale.reference?' · PO '+sale.reference:''):''].filter(Boolean).join('\n')||'—'],
     ['Date',fmtDate(trip?.date||todayISO())],
