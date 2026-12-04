@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1632';
+const AMBS_VERSION='2026.12.04-1641';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7839,7 +7839,7 @@ const XLSX={
 };
 
 /* ---------------- Drivers & deliveries ----------------
-   A delivery trip can only go out with a driver whose official papers are on file and not expired. */
+   Driver documents are optional: any driver can take a trip. */
 const DRIVER_KINDS=['AMBS driver','Outside driver','Client pickup'];
 const VEHICLE_TYPES=['1-ton truck','3-ton truck','5-ton truck','7-ton truck','10-ton truck','Flatbed trailer'];
 /* "7-ton truck · Dubai A 12345" — shown on trips, packing lists and driver pickers */
@@ -7854,8 +7854,7 @@ const thisMonth=()=>todayISO().slice(0,7);
 function papersIssues(d,day=todayISO()){
   const issues=[];
   if(!d)return ['Driver not found'];
-  if(!driverDocsDone(d)&&!(d.hasPapers&&!DRIVER_DOCS.some(([k])=>d.docs?.[k])))
-    issues.push('Documents missing: '+DRIVER_DOCS.filter(([k])=>!d.docs?.[k]?.data).map(([,l])=>l.replace(/ \(.*/,'')).join(', '));
+  // documents are optional since Dec 2026 (some customers never ask for them): a driver can always deliver
   for(const [field,name] of DRIVER_PAPERS)if(d[field]&&d[field]<day)issues.push(name+' expired '+fmtDate(d[field]));
   return issues;
 }
@@ -7867,6 +7866,9 @@ function papersSoon(d){
 function papersChip(d){
   const issues=papersIssues(d);
   if(issues.length)return `<span data-tip="${esc(issues.join(' · '))}">${statusChip('bad','Papers missing')}</span>`;
+  const have=DRIVER_DOCS.filter(([k])=>d?.docs?.[k]?.data).length;
+  if(have<DRIVER_DOCS.length&&!(d?.hasPapers&&!have))
+    return `<span data-tip="${esc('Not attached: '+DRIVER_DOCS.filter(([k])=>!d?.docs?.[k]?.data).map(([,l])=>l.replace(/ \(.*/,'')).join(', '))}">${statusChip('neutral',have?have+' of 3 documents':'No documents')}</span>`;
   const soon=papersSoon(d);
   return soon.length?`<span data-tip="${esc(soon.join(' · '))}">${statusChip('warn','Expiring soon')}</span>`:statusChip('ok','Papers OK');
 }
@@ -7883,8 +7885,8 @@ function nextTripNo(s,date){
   do{no=prefix+String(n++).padStart(3,'0');}while(used.has(no));
   return no;
 }
-/* Driver documents are attachments: a photo or PDF of each. A driver can deliver when all three are attached
-   (drivers saved before Dec 2026 with "papers on file" ticked keep working until their documents are uploaded). */
+/* Driver documents are attachments: a photo or PDF of each. They are optional
+   (since Dec 2026): a driver can deliver with or without them. */
 const DRIVER_DOCS=[['license','Driving licence'],['mulkiya','Mulkiya (vehicle registration)'],['emiratesId','Emirates ID']];
 const driverDocsDone=d=>DRIVER_DOCS.every(([k])=>d?.docs?.[k]?.data);
 async function docValue(file){
@@ -7920,7 +7922,7 @@ function driverEdit(id){
     ${imageField(d.image,'Driver photo')}
     ${input('Notes','notes',d.notes,{full:true,extra:'placeholder="Optional"'})}
     <div class="field full"><h4 class="erp-sub-head">${ic('idcard')} Documents (photo or PDF)</h4>
-      <p class="field-hint">All three must be attached before this driver can deliver.</p></div>
+      <p class="field-hint">Optional — attach only the documents you need. The driver can take trips without them.</p></div>
     ${DRIVER_DOCS.map(([k,l])=>driverDocField(d,k,l)).join('')}
     </div>`,async f=>{
     const docs={...(old?.docs||{})};
@@ -8362,7 +8364,7 @@ function driverView(id){
         onclick="event.stopPropagation()" onchange="setTripPrice(${escapeArg(t.id)},this.value)">`,tripChip(t),esc(t.paperStatus||'—')];}),
     month?'No trips in '+monthName(month)+'.':'No trips yet.');
   const docs=DRIVER_DOCS.map(([k,l])=>[l,d.docs?.[k]?.data?`<button type="button" class="link-btn" onclick="openDriverDoc(${escapeArg(id)},'${k}')">${ic('pdf')}${esc(d.docs[k].name||'View')}</button>`:
-    statusChip('bad','Not attached')]);
+    statusChip('neutral','Not attached')]);
   infoModal(d.name,`<div class="co-hero">${logoUploader('drivers',d,'co-avatar-lg')}<div class="co-hero-main">
       <div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.phone||'no phone')} ${papersChip(d)}</div></div></div>`+
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+
