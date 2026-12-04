@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1355';
+const AMBS_VERSION='2026.12.04-1406';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4519,7 +4519,60 @@ function syncCompanySites(s,type,companyId,sites,{label,delivery}){
       active:true,delivery,ownerType:type,ownerId:companyId});
   });
 }
+/* Customer form in Odoo's contact layout: logo square on the left, the name as the big title with email and phone
+   on icon rows under it, then label-on-the-left rows (Code, Website). Same field names and saving as before. */
+const CF_ICON={mail:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5h18a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V6a1 1 0 011-1zm1 2.2V17h16V7.2l-8 5.3-8-5.3zM5.8 7l6.2 4.1L18.2 7H5.8z"/></svg>',
+  phone:'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 006.6 6.6l2.2-2.2a1 1 0 011-.25 11.4 11.4 0 003.6.57 1 1 0 011 1V20a1 1 0 01-1 1A17 17 0 013 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.45.57 3.57a1 1 0 01-.25 1z"/></svg>',
+  logo:'<svg viewBox="0 0 64 64" aria-hidden="true"><path fill="#9aa4b2" d="M14 54V14l22-6v46z"/><path fill="#c3cad5" d="M36 54V8l14 8v38z"/><path fill="#6b7685" d="M19 20h4v4h-4zm8-2h4v4h-4zm-8 9h4v4h-4zm8-1h4v4h-4zm-8 9h4v4h-4zm8-1h4v4h-4zm-8 9h4v4h-4zm8 0h4v4h-4zm12-23h3v4h-3zm0 9h3v4h-3zm0 9h3v4h-3z"/></svg>'};
+function customerEdit(id){
+  const old=get(state,'customers',id), row=old||{}, next=old?.code?'':nextCode(state,'customers');
+  const pic=validImage(row.image);
+  const form=formModal((old?'Edit ':'Add ')+'Customer',`<div class="cf">
+    <div class="cf-top">
+      <div class="cf-avatar" data-image-picker>
+        <label class="image-preview cf-pic" for="cf-photo" title="${pic?'Change logo':'Add logo'}">${pic?thumb(row.image,'Customer logo','thumb-preview'):
+          `<span class="cf-pic-empty">${CF_ICON.logo}<b>Add Logo</b></span>`}</label>
+        <input id="cf-photo" class="cf-file" name="photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Logo">
+        ${pic?`<label class="cf-remove"><input type="checkbox" name="removeImage"> Remove logo</label>`:''}
+      </div>
+      <div class="cf-main">
+        <input class="cf-name" name="name" value="${esc(row.name||'')}" placeholder="Customer name" autocomplete="off" aria-label="Name">
+        <label class="cf-line" title="Email">${CF_ICON.mail}<input name="email" type="email" value="${esc(row.email||'')}" placeholder="Email" autocomplete="off" aria-label="Email"></label>
+        <label class="cf-line" title="Phone">${CF_ICON.phone}<span class="cf-cc">+971</span><input name="phone" type="tel" inputmode="tel" value="${esc(uaeLocal(row.phone))}" placeholder="Phone" autocomplete="off" aria-label="Phone"></label>
+      </div>
+    </div>
+    <div class="cf-groups">
+      <div class="cf-group">
+        <div class="cf-row code-field"><label for="cf-code">Code</label><div class="cf-val"><input id="cf-code" name="code" value="${esc(row.code||'')}" autocomplete="off" spellcheck="false"
+          placeholder="${esc(next||'Code')}"${next?` data-auto-code="${esc(next)}"`:''}>${next?`<button type="button" class="code-hint" tabindex="-1" onclick="useAutoCode(this)">
+          <span class="k-desk">Press <kbd>Tab</kbd> to use ${esc(next)}</span><span class="k-touch">Tap to use ${esc(next)}</span></button>`:''}</div></div>
+      </div>
+      <div class="cf-group">
+        <div class="cf-row"><label for="cf-web">Website</label><div class="cf-val"><input id="cf-web" name="website" value="${esc(row.website||'')}" placeholder="e.g. https://www.emaar.com" autocomplete="off"></div></div>
+      </div>
+    </div>
+    <div class="cf-tabs"><span class="cf-tab on">Projects</span></div>
+    <div class="cf-tabpane">${old&&customerProjects(state,id).length?`<ul class="cf-projects">${customerProjects(state,id).map(l=>`<li>${ic('pin')}<b>${esc(l.name)}</b>${l.address&&l.address!==l.name?`<span>${esc(l.address)}</span>`:''}</li>`).join('')}</ul>`:''}
+      <div class="cf-hint">${ic('plus')} ${old?'Add or change projects from the customer page with <b>+ Project</b>.':'Save the customer, then add its projects with <b>+ Project</b>.'}</div></div>
+  </div>`,async f=>{
+    const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),active:old?.active!==false,
+      address:old?.address||'',mapUrl:old?.mapUrl||''};
+    data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
+    data.website=websiteText(valOf(f,'website'));
+    data.image=await imageValue(f,old?.image);
+    await commit(s=>{
+      const existing=get(s,'customers',data.id);
+      need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
+      codeCheck(s,'customers',data);
+      add(s.customers,{...data,at:now()});
+    });
+    return old?'Saved.':'Customer added.';
+  },{text:old?'Save changes':'Save customer'});
+  setTimeout(()=>{if(!old)form.querySelector('.cf-name')?.focus();},0);
+  return form;
+}
 function simpleCompanyEdit(type,id){
+  if(type==='customers')return customerEdit(id);
   const old=get(state,type,id), row=old||{}, vendor=type==='suppliers', proc=type==='processors', customer=type==='customers', title=ENTITY[type];
   const address=row.address||deliverySite(state,type,id)?.address||'';
   const ph=x=>`placeholder="${esc(x)}"`;

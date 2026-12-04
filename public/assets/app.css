@@ -2177,3 +2177,53 @@ body{font-feature-settings:"tnum","cv11"}
 .proj-links{display:flex;gap:12px;align-items:center;margin:-4px 0 12px}
 .co-top{margin:4px 0 16px}
 .co-top>.card{margin:0}
+/* Customer form — Odoo contact layout */
+.cf{padding:4px 4px 0}
+.cf-top{display:flex;gap:24px;align-items:flex-start}
+.cf-avatar{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:6px}
+.cf-pic{width:136px;height:136px;display:grid;place-items:center;border:1px solid var(--o-border,#dee2e6);border-radius:6px;background:#f8f9fa;cursor:pointer;overflow:hidden;position:relative;padding:0;min-height:0}
+.cf-pic:hover{border-color:#adb5bd}
+.cf-pic img,.cf-pic .thumb.thumb-preview{width:100%!important;height:100%!important;object-fit:cover;border-radius:0;border:0;box-shadow:none;background:#fff}
+.cf-pic-empty{display:grid;place-items:center;width:100%;height:100%;position:relative}
+.cf-pic-empty svg{width:88px;height:88px;opacity:.75}
+.cf-pic-empty b{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.55)}
+.cf-pic .image-preview-empty{display:grid;place-items:center;gap:4px;color:#8792a3;font-size:11px}
+.cf-pic .image-preview-name{display:none}
+.cf-pic .image-preview-error{padding:8px;font-size:11px;color:#b42318;text-align:center}
+.cf-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.cf-remove{white-space:nowrap;font-size:11.5px;color:var(--o-muted,#6c757d);display:flex;align-items:center;gap:5px;cursor:pointer}
+.cf-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.cf input:not([type=checkbox]){font:inherit;color:var(--o-text,#212529);background:transparent;border:0;border-bottom:1px solid transparent;outline:0;padding:4px 2px;min-width:0;width:100%;border-radius:0;transition:border-color .15s}
+.cf input:not([type=checkbox]):hover{border-bottom-color:#ced4da}
+.cf input:focus{border-bottom-color:var(--o-accent)}
+.cf input::placeholder{color:#9aa4b2}
+.cf input.cf-name{font-size:32px;font-weight:400;line-height:1.2;padding:2px 2px 4px;border-bottom-color:#ced4da;margin-bottom:8px}
+.cf-line{display:flex;align-items:center;gap:8px;max-width:420px;color:#6c757d}
+.cf-line svg{flex:0 0 18px;width:18px;height:18px}
+.cf .cf-line input{font-size:14px}
+.cf .cf-line .cf-cc{font-size:14px!important;font-weight:400!important;color:#6c757d!important;font-family:inherit!important;flex:0 0 auto}
+.cf-groups{display:grid;grid-template-columns:1fr 1fr;gap:8px 48px;margin-top:24px}
+.cf-row{display:grid;grid-template-columns:120px 1fr;align-items:start;gap:12px;padding:4px 0;position:relative}
+.cf-row>label{font-weight:600;font-size:14px;color:var(--o-text,#212529);padding-top:5px}
+.cf-val{position:relative;min-width:0}
+.cf .cf-val input{font-size:14px}
+.cf-row.code-field .code-hint{position:static;display:block;margin-top:3px}
+.cf-tabs{display:flex;margin-top:28px;border-bottom:1px solid var(--o-border,#dee2e6)}
+.cf-tab{padding:9px 20px;font-size:14px;border:1px solid var(--o-border,#dee2e6);border-bottom:0;border-top:2px solid var(--o-accent);border-radius:4px 4px 0 0;background:#fff;color:var(--o-accent);margin-bottom:-1px}
+.cf-tabpane{padding:18px 0 4px}
+.cf-projects{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px;max-width:560px}
+.cf-projects li{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--o-border-2,#eef1f5);border-radius:6px;font-size:13px}
+.cf-projects li svg{width:15px;height:15px;color:#8792a3;flex:0 0 15px}
+.cf-projects li span{color:#6c757d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cf-hint{display:block;text-align:center;line-height:1.5;max-width:560px;padding:20px;border:1px solid var(--o-border,#dee2e6);border-radius:6px;color:var(--o-accent);font-size:13.5px}
+.cf-hint svg{width:16px;height:16px;vertical-align:-3px;margin-right:4px}
+.cf-remove input{width:14px;height:14px;margin:0}
+@media (max-width:760px){
+  .cf-top{flex-direction:column;align-items:stretch;gap:14px}
+  .cf-avatar{align-items:flex-start}
+  .cf-pic{width:96px;height:96px}
+  .cf input.cf-name{font-size:24px}
+  .cf-groups{grid-template-columns:1fr;gap:0;margin-top:16px}
+  .cf-row{grid-template-columns:96px 1fr}
+}
+.cf-row.code-field:has(input:not(:placeholder-shown)) .code-hint{visibility:hidden}
