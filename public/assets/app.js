@@ -3266,7 +3266,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1447';
+const AMBS_VERSION='2026.12.04-1500';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3328,23 +3328,55 @@ function formHeader(actions,steps,current){
     <div class="o-statusbar">${list.map((s,i)=>`<span class="${i===at?'on':i<at&&current!=='Cancelled'?'done':''}">${esc(s)}</span>`).join('')}</div></div>`;
 }
 /* Sections of a record page become tabs (Odoo notebook). */
+/* Related lists on a record page work like Odoo smart buttons: each list (sales orders, trips, stock, …) is a button
+   with its count at the top of the page; clicking it opens that list on its own with a breadcrumb back to the record. */
+const SMART_ICON=[[/sales|invoice/i,'invoice'],[/dispatch|packing/i,'box'],[/deliver|trip|route/i,'truck'],[/purchase|receipt/i,'cart'],
+  [/production|order/i,'wrench'],[/movement|activity|history/i,'swap'],[/stock|balance|site/i,'layers'],[/report|date|month|summary/i,'chart'],
+  [/material|item|part|product|bom|supplies|recipe/i,'stack'],[/vendor|customer|contact|driver/i,'users']];
 function makeNotebook(sheet){
   const blocks=[...sheet.children].filter(el=>el.matches('section.card,.co-section')&&el.querySelector('.card-title'));
-  if(blocks.length<2)return;
-  const nav=document.createElement('div');nav.className='o-notebook-nav';nav.setAttribute('role','tablist');
-  blocks.forEach((b,i)=>{
-    const t=document.createElement('button');t.type='button';t.className='o-tab'+(i?'':' on');t.setAttribute('role','tab');
-    t.textContent=b.querySelector('.card-title').textContent.replace(/\s*·.*$/,'');
-    t.onclick=()=>{blocks.forEach((x,j)=>{x.hidden=j!==i;nav.children[j].classList.toggle('on',j===i);});};
-    nav.append(t);b.classList.add('o-pane');b.hidden=i>0;
-  });
-  blocks[0].before(nav);
+  if(!blocks.length)return;
+  const view=sheet.closest('#view')||document, titleOf=b=>b.querySelector('.card-title').textContent.replace(/\s*·.*$/,'').trim();
+  let row=sheet.querySelector(':scope > .co-smart-row');
+  if(!row){row=document.createElement('div');row.className='co-smart-row o-smart-auto';blocks[0].before(row);}
+  const targets=[...row.querySelectorAll('.co-smart[data-target]')].map(b=>b.dataset.target);
+  const bar=document.createElement('div');bar.className='o-drill-bar';bar.hidden=true;
+  bar.innerHTML=`<button type="button" class="o-drill-back">← Back</button><span class="o-drill-title"></span>`;
+  blocks[0].before(bar);
+  const cur=view.querySelector('.o-cp .o-bc-cur'), recTitle=cur?.textContent||'';
+  const close=()=>{
+    sheet.classList.remove('o-drilled');blocks.forEach(b=>{b.hidden=true;});bar.hidden=true;
+    if(cur){cur.textContent=recTitle;cur.classList.remove('o-bc-link','o-bc-rec');cur.onclick=null;cur.nextElementSibling?.matches('.o-bc-drill')&&cur.nextElementSibling.remove();}
+  };
+  const open=b=>{
+    close();sheet.classList.add('o-drilled');b.hidden=false;bar.hidden=false;
+    bar.querySelector('.o-drill-title').textContent=titleOf(b);bar.querySelector('.o-drill-back').textContent='← '+(recTitle||'Back');
+    if(cur){cur.classList.add('o-bc-link','o-bc-rec');cur.onclick=close;
+      cur.insertAdjacentHTML('afterend',`<span class="o-bc-drill"><span class="o-bc-sep">/</span><span class="o-bc-cur">${esc(titleOf(b))}</span></span>`);}
+    window.scrollTo(0,0);
+  };
+  bar.querySelector('.o-drill-back').onclick=close;
+  const tiles=[...row.querySelectorAll('.co-smart')], label=x=>(x.querySelector('small')?.textContent||'').replace(/\s*·.*$/,'').trim().toLowerCase();
+  for(const b of blocks){
+    if(/details|information/i.test(titleOf(b))){b.classList.add('o-inline');continue;}   // the record's own details stay on the page
+    b.classList.add('o-drawer');b.hidden=true;b._open=()=>open(b);
+    const hasList=!/report/i.test(titleOf(b))&&!!b.querySelector('.tbl,.o-card'), n=b.querySelector('.tbl')?dataRows(b).length:b.querySelectorAll('.o-card').length;
+    // a summary tile with the same name opens this list (and shows how many rows it has)
+    const same=tiles.find(x=>label(x)===titleOf(b).toLowerCase());
+    if(same){same.removeAttribute('onclick');same.onclick=()=>open(b);
+      const num=same.querySelector('b');if(hasList&&num&&/^\d+$/.test(num.textContent.trim()))num.textContent=n;continue;}
+    if(targets.some(t=>b.id===t||b.querySelector('#'+CSS.escape(t))))continue;
+    if(hasList&&!n)continue;   // nothing in it yet: no button (same as the summary tiles)
+    const t=titleOf(b), btn=document.createElement('button');btn.type='button';btn.className='co-smart';
+    btn.innerHTML=`${ic((SMART_ICON.find(([re])=>re.test(t))||[,'grid'])[1])}<span>${hasList?`<b>${esc(n)}</b>`:''}<small>${esc(t)}</small></span>`;
+    btn.onclick=()=>open(b);row.append(btn);
+  }
+  if(!row.children.length)row.remove();
 }
 function showSection(id){
   const el=document.getElementById(id);if(!el)return;
-  const pane=el.closest('.o-pane')||el;
-  if(pane.hidden){const nav=pane.parentElement.querySelector('.o-notebook-nav'),panes=[...pane.parentElement.querySelectorAll(':scope > .o-pane')];
-    nav?.children[panes.indexOf(pane)]?.click();}
+  const drawer=el.closest('.o-drawer');
+  if(drawer?._open)return drawer._open();
   el.scrollIntoView({behavior:'smooth',block:'start'});
 }
 /* History log beside a record (Odoo chatter), built from what the system already records. */
@@ -4844,7 +4876,7 @@ function companyView(type,id){
       ['wrench','Production orders',orders.length,openOrders.length+' open','co-orders']]
     }[type]).concat([
       ['layers','Stock at sites',stock.length,stock.length?'Item balances':'Nothing held','co-stock'],
-      ['swap','Item movements',new Set(flow.map(r=>r.e.id)).size,new Set(flow.map(r=>r.l.sku)).size+' items','co-activity'],
+      ['swap','Item movements',new Set(flow.map(r=>r.e.id)).size,new Set(flow.map(r=>r.l.sku)).size+' items','co-moves'],
       ['users','Contacts',contacts.length,contacts[0]?.name||'None yet','co-contacts']]); // projects / locations are shown first, above these
   const over=type==='customers'&&r.creditLimit>0&&openValue>r.creditLimit;
   const link=(href,text)=>text?`<a href="${esc(href)}" class="co-link"${href.startsWith('http')?' target="_blank" rel="noopener noreferrer"':''}>${esc(text)}</a>`:'—';
@@ -4881,11 +4913,11 @@ function companyView(type,id){
       <div class="co-hero-name">${esc(r.name)}</div>
       <div class="co-hero-sub">${esc(r.code)} · ${esc(COMPANY_KIND[type])} ${chip(r.active===false?'Archived':'Active')}</div>${tagChips(r.tags)}</div></div>`+
     (over?note('Open sales orders ('+nfmt(openValue,2)+' AED) are above this customer’s credit limit ('+nfmt(r.creditLimit,2)+' AED).','warn'):'')+
-    `<div class="co-smart-row">${smart.map(([icon,labelText,value,sub,target])=>`<button type="button" class="co-smart" onclick="${go(target)}">
+    `<div class="co-smart-row">${smart.map(([icon,labelText,value,sub,target])=>`<button type="button" class="co-smart" data-target="${esc(target)}" onclick="${go(target)}">
       ${ic(icon)}<span><b>${esc(value)}</b><small>${esc(labelText)}</small><em>${esc(sub)}</em></span></button>`).join('')}</div>`+
-    // projects (customers) / locations (vendors), right under the summary tiles
-    `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
     `<div class="co-details">${details.map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`+
+    // projects (customers) / locations (vendors), under the details
+    `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
     (r.notes?note(r.notes):'')+
     (type==='suppliers'?section('co-supplies',panel('Materials this vendor supplies',table(['Material','Category','Bundles','Units per bundle','Total units','On hand now'],
       supplies.map(x=>{const m=get(state,'materials',x.sku), per=Number(m.bundle)||0;
