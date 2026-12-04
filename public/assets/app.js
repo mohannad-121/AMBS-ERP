@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.04-1832';
+const AMBS_VERSION='2026.12.04-1857';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5467,7 +5467,68 @@ async function driverLocationLink(id,renew=false){
      ${digits?`<a class="btn btn-sm btn-primary" href="https://wa.me/${esc(digits)}?text=${esc(encodeURIComponent(msg))}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>`:''}
      <button type="button" class="btn btn-sm" title="The old link stops working" onclick="closeModal();driverLocationLink(${A},true)">New link</button>`);
 }
+/* One driver's live position on their page: the pin follows the driver every 15 s, with the current trip's destination. */
+async function driverLive(box){
+  const id=box.dataset.driverLive, d=get(state,'drivers',id), stateEl=box.closest('.drv-live-card')?.querySelector('[data-live-state]');
+  const say=(text,kind='')=>{if(stateEl){stateEl.textContent=text;stateEl.className='drv-live-state'+(kind?' is-'+kind:'');}};
+  if(!d)return;
+  if(CLOUD.demo){say('Website only');box.innerHTML='<div class="o-map-note">Live locations show on the website (they need the AMBS cloud).</div>';return;}
+  box.innerHTML='<div class="o-map-note">Loading map…</div>';
+  let L;
+  try{L=await loadLeaflet();}catch(e){box.innerHTML=`<div class="o-map-note">${esc(e.message)}</div>`;say('Map unavailable','bad');return;}
+  if(!box.isConnected)return;
+  box.innerHTML=`<div class="drv-live-map"></div><div class="drv-live-bar"><div class="drv-live-text" data-live-text></div><div class="drv-live-acts">
+    <button type="button" class="btn btn-sm" data-live-center hidden>${ic('pin')} Follow driver</button>
+    <a class="btn btn-sm" data-live-gm target="_blank" rel="noopener noreferrer" hidden>Google Maps</a>
+    <button type="button" class="btn btn-sm" onclick="driverLocationLink(${escapeArg(id)})">Location link</button></div></div>`;
+  const map=L.map(box.firstElementChild,{zoomControl:true}).setView([25.2,55.3],10);baseTiles(L,map);
+  const text=box.querySelector('[data-live-text]'), center=box.querySelector('[data-live-center]'), gm=box.querySelector('[data-live-gm]');
+  let pin=null, dest=null, line=null, follow=true, destKey='', fitted=false;
+  map.on('dragstart',()=>{follow=false;center.hidden=!pin;});
+  center.onclick=()=>{follow=true;center.hidden=true;if(pin)map.setView(pin.getLatLng(),Math.max(map.getZoom(),14));};
+  const km=(a,b)=>{const r=Math.PI/180,x=(b.lng-a.lng)*r*Math.cos((a.lat+b.lat)*r/2),y=(b.lat-a.lat)*r;return Math.sqrt(x*x+y*y)*6371;};
+  const draw=async()=>{
+    if(!box.isConnected)return clearInterval(timer);
+    let list;try{list=await driverLocations();}catch(e){say('Could not load','bad');text.textContent='Live location could not load: '+e.message;return;}
+    if(!box.isConnected)return;
+    const trip=driverTrips(id).find(t=>t.status==='On the way')||driverTrips(id).filter(t=>t.status==='Next').sort((a,b)=>(a.date||'').localeCompare(b.date||''))[0];
+    // where the driver is going: the trip's destination pin
+    const to=trip?tripEnds(trip).to:null, key=trip?trip.id+'|'+(to.map||''):'';
+    if(key!==destKey){
+      destKey=key;dest?.remove();dest=null;
+      const pt=to?.map?await placePoint({url:to.map}).catch(()=>null):null;
+      if(pt&&box.isConnected){dest=L.marker([pt.lat,pt.lng],{title:to.name,icon:L.divIcon({className:'mk-wrap',html:`<div class="mk mk-dest"><div class="mk-face"><span>${ic('cube')}</span></div><div class="mk-tip"></div><div class="mk-name">${esc(to.name)}</div></div>`,iconSize:[120,74],iconAnchor:[60,52],popupAnchor:[0,-50]})})
+        .bindPopup(`<b>${esc(to.name)}</b><br><small>${esc(to.address||'')}</small>`).addTo(map);}
+    }
+    const p=list.find(x=>x.driverId===id);
+    const tripLine=trip?` · ${trip.status==='On the way'?'On the way to':'Next trip to'} ${to.name} (${trip.no})`:'';
+    if(!p){
+      say('Not sharing','muted');
+      text.innerHTML=`${esc(d.name)} has not shared a location yet. Send the <b>Location link</b> on WhatsApp; the driver opens it and taps <b>Start sharing</b>.`+esc(tripLine);
+      if(dest&&!fitted){fitted=true;map.setView(dest.getLatLng(),12);}
+      return;
+    }
+    const ended=!!p.endedAt, old=Date.now()-new Date(p.at).getTime()>DRIVER_STALE, live=!ended&&!old;
+    const html=mapPin(d).replace('class="mk"',`class="mk${live?' mk-live':' mk-old'}"`);
+    if(!pin)pin=L.marker([p.lat,p.lng],{title:d.name,zIndexOffset:1000}).addTo(map);else pin.setLatLng([p.lat,p.lng]);
+    pin.setIcon(L.divIcon({className:'mk-wrap',html,iconSize:[120,74],iconAnchor:[60,52],popupAnchor:[0,-50]}));
+    line?.remove();line=null;
+    let left='';
+    if(dest&&live){line=L.polyline([pin.getLatLng(),dest.getLatLng()],{color:'#b3121b',weight:3,dashArray:'6 8',opacity:.7}).addTo(map);
+      left=` · ≈ ${nfmt(km(p,dest.getLatLng()),1)} km straight to the destination`;}
+    gm.hidden=false;gm.href=mapsLink({lat:p.lat,lng:p.lng});
+    say(live?'● Live':ended?'Sharing stopped':'Last seen '+driverAgo(p.at),live?'ok':'muted');
+    text.textContent=(live?'Updated '+driverAgo(p.at):ended?'Sharing stopped '+driverAgo(p.endedAt)+' (last position shown)':'No update for '+driverAgo(p.at).replace(' ago','')+' (phone page closed?)')+
+      (live&&p.speed>1?' · '+Math.round(p.speed*3.6)+' km/h':'')+(p.accuracy?' · accurate to '+Math.round(p.accuracy)+' m':'')+tripLine+left;
+    if(!fitted){fitted=true;
+      if(dest&&live)map.fitBounds(L.latLngBounds([pin.getLatLng(),dest.getLatLng()]).pad(.3),{maxZoom:15});else map.setView(pin.getLatLng(),15);}
+    else if(follow)map.panTo(pin.getLatLng());
+  };
+  const timer=setInterval(()=>{if(document.visibilityState==='visible')draw();},15000);
+  draw();setTimeout(()=>map.invalidateSize(),60);
+}
 async function initMaps(root){
+  for(const live of root?.querySelectorAll?.('[data-driver-live]:not([data-ready])')||[]){live.dataset.ready='1';driverLive(live);}
   const boxes=[...(root?.querySelectorAll?.('.o-kanban-wrap.is-map .o-mapview:not([data-ready])')||[])];
   for(const box of boxes){
     box.dataset.ready='1';
@@ -8460,12 +8521,15 @@ function driverView(id){
       <div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.phone||'no phone')} ${papersChip(d)}</div></div></div>`+
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
+    `<div class="card drv-live-card" id="drv-live"><div class="card-head"><div class="card-title">${ic('pin')} Live location</div><span class="drv-live-state" data-live-state>Loading…</span></div>
+      <div class="drv-live" data-driver-live="${esc(id)}"></div></div>`+
     panel('Trips · '+trips.length+(month?' · '+monthName(month):''),filter+tripTable)+
     panel('Driver details',`<div data-studio="drivers:details"><div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['WhatsApp',waButton(d.whatsapp)||'—'],...docs]
       .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}${studioDetailRows('drivers',d)}</div></div>`)+(d.notes?note(d.notes):'')+
     (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="" data-driver-photos="${esc(id)}"></div>`),
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
+      button('Live location',`document.getElementById('drv-live')?.scrollIntoView({behavior:'smooth',block:'start'})`,'btn-sm btn-primary','pin'),
       button('Location link',`driverLocationLink(${escapeArg(id)})`,'btn-sm','pin'),
       issues.length?'':button('New trip',`closeModal();tripEdit('',{driverId:${escapeArg(id)}})`,'btn-sm btn-primary','plus')));
 }
@@ -10968,8 +11032,9 @@ function studioApply(root){
   }
   if(Studio.on)Studio.mark();
 }
+const STUDIO_BUTTON=false;   // Dec 2026: the owner asked to hide the Studio button everywhere; set true to bring it back
 function studioButton(el,scope,where){
-  if(!Studio.canEdit()||isOwner())return;
+  if(!STUDIO_BUTTON||!Studio.canEdit()||isOwner())return;
   const btn=`<button type="button" class="studio-btn" data-studio-btn="${esc(scope)}:${esc(where)}" title="Studio — add, rename or hide fields" aria-label="Studio" onclick="Studio.open('${esc(scope)}','${esc(where)}')">${ic('wrench')}<span>Studio</span></button>`;
   let host=null;
   if(where==='list')host=el.querySelector('.o-search-hero')||el.querySelector('.card-head');
