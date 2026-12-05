@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1732';
+const AMBS_VERSION='2026.12.05-1747';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5454,11 +5454,11 @@ async function driverLinkUrl(driverId,tripId='',renew=false){
   const token=(await CLOUD.api('POST',{driverId,renew},'/driver-link')).token;
   return location.origin+'/driver.html?t='+token+(tripId?'&trip='+encodeURIComponent(tripId):'');
 }
-async function driverLocationLink(id,renew=false){
+async function driverLocationLink(id,renew=false,tripId=''){
   const d=get(state,'drivers',id);if(!d)return;
   if(CLOUD.demo){toast('Location links work on the website (they need the AMBS cloud).','warn');return;}
   let url;
-  try{url=await driverLinkUrl(id,'',renew);}catch(e){toast(e.message,'bad');return;}
+  try{url=await driverLinkUrl(id,tripId,renew);}catch(e){toast(e.message,'bad');return;}
   const digits=waDigits(d.whatsapp||d.phone||'');
   const msg=`Hello ${d.name}, please open this link and tap "Start sharing" so AMBS can see your location during deliveries:\n${url}`;
   const A=escapeArg(id);
@@ -5466,8 +5466,99 @@ async function driverLocationLink(id,renew=false){
     <div class="loc-link"><input class="inp" readonly value="${esc(url)}" onclick="this.select()" aria-label="Location link"></div>`,
     `<button type="button" class="btn btn-sm" onclick="navigator.clipboard.writeText(${escapeArg(url)}).then(()=>toast('Link copied.','ok'))">Copy link</button>
      ${digits?`<a class="btn btn-sm btn-primary" href="https://wa.me/${esc(digits)}?text=${esc(encodeURIComponent(msg))}" target="_blank" rel="noopener noreferrer">Send on WhatsApp</a>`:''}
-     <button type="button" class="btn btn-sm" title="The old link stops working" onclick="closeModal();driverLocationLink(${A},true)">New link</button>`);
+     <button type="button" class="btn btn-sm" title="The old link stops working" onclick="closeModal();driverLocationLink(${A},true,${escapeArg(tripId)})">New link</button>`);
 }
+/* ---- Trips follow the driver's phone ----
+   The phone only says where the driver is (the driver page is unchanged). The office app matches that position to the
+   driver's trip — the one on the way, else the earliest one waiting — and keeps the trip up to date by itself:
+   · the phone is live and has left the start point (or is driving, when the start has no map pin) → "On the way"
+   · the phone is within 300 m of the delivery site → "Arrived" time saved on the trip
+   "Delivered" stays a person's decision (photo approval or the button) because it takes the stock out of the store. */
+const TRIP_LEFT_KM=0.4, TRIP_ARRIVED_KM=0.3;
+const TripGPS={list:[],at:0,busy:null,timer:null,later:null,points:new Map(),
+  on(){return typeof CLOUD!=='undefined'&&!CLOUD.demo&&!!CLOUD.session;},
+  start(){
+    if(this.timer||!this.on())return;
+    this.timer=setInterval(()=>{if(document.visibilityState==='visible')this.load();},30000);
+    window.addEventListener('ambs-driver-moved',()=>this.load());
+    this.load();
+  },
+  /* the trip a driver's position belongs to (same rule as the driver's live map) */
+  tripFor(driverId){
+    const mine=driverTrips(driverId);
+    return mine.find(t=>t.status==='On the way')||mine.filter(t=>t.status==='Next')
+      .sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.no).localeCompare(String(b.no)))[0]||null;
+  },
+  pos(driverId){return this.list.find(p=>p.driverId===driverId)||null;},
+  live(p){return !!p&&!p.endedAt&&Date.now()-new Date(p.at).getTime()<=DRIVER_STALE;},
+  async point(url){
+    if(!url)return null;
+    if(!this.points.has(url))this.points.set(url,placePoint({url}).catch(()=>null));
+    return this.points.get(url);
+  },
+  /* phones send often: read the positions at most every 10 s */
+  load(){
+    if(!this.on())return;
+    const wait=10000-(Date.now()-this.at);
+    if(wait>0){if(!this.later)this.later=setTimeout(()=>{this.later=null;this.load();},wait);return;}
+    if(this.busy)return;
+    this.at=Date.now();
+    this.busy=(async()=>{
+      try{this.list=await driverLocations()||[];this.paint();await this.match();}catch{}
+      finally{this.busy=null;}
+    })();
+  },
+  async match(){
+    if(isOwner()||!state)return;
+    for(const p of this.list){
+      if(!this.live(p))continue;
+      const t=this.tripFor(p.driverId);if(!t)continue;
+      const created=new Date(t.createdAt||t.at||0).getTime();
+      if(new Date(p.at).getTime()<created)continue;   // a position from before the trip existed says nothing about it
+      const ends=tripEnds(t), here={lat:p.lat,lng:p.lng};
+      if(t.status==='Next'){
+        if(t.date&&t.date>todayISO())continue;      // a trip for another day does not start by itself
+        const a=await this.point(ends.from.map);
+        if(a?straightKm(a,here)>TRIP_LEFT_KM:(p.speed||0)>3)await this.save(t.id,'start',p);
+      }else if(t.status==='On the way'&&!t.arrivedAt){
+        const b=await this.point(ends.to.map);
+        if(b&&straightKm(b,here)<=TRIP_ARRIVED_KM)await this.save(t.id,'arrive',p);
+      }
+    }
+  },
+  async save(id,kind,p){
+    let no='';
+    try{
+      await commit(s=>{
+        const t=get(s,'trips',id);if(!t)return;
+        if(kind==='start'&&t.status==='Next'){
+          checkTripDriver(get(s,'drivers',t.driverId),'On the way',t.status);
+          t.status='On the way';t.departedAt=p.at;t.startedBy='gps';t.updated=now();no=t.no;
+        }
+        if(kind==='arrive'&&t.status==='On the way'&&!t.arrivedAt){t.arrivedAt=p.at;t.updated=now();no=t.no;}
+      });
+    }catch{return;}
+    if(!no)return;
+    toast(kind==='start'?'Trip '+no+' is on the way — the driver left the store.':'Trip '+no+': the driver reached the delivery site.','ok');
+    if(!_modalStack&&!App.editing&&!document.activeElement?.matches?.('input,select,textarea')){const y=scrollY;App.render();scrollTo(0,y);}
+    else this.paint();
+  },
+  /* the small live badges on trip rows and the trip page */
+  paint(){document.querySelectorAll('[data-trip-live]').forEach(el=>{const t=get(state,'trips',el.dataset.tripLive);el.innerHTML=t?tripLiveBadge(t):'';});}
+};
+/* where the driver of an open trip is, in one small badge */
+function tripLiveBadge(t){
+  if(!t||!['Next','On the way'].includes(t.status)||!t.driverId||!TripGPS.on())return '';
+  const p=TripGPS.pos(t.driverId), first=TripGPS.tripFor(t.driverId);
+  if(!p)return statusChip('neutral','Not sharing');
+  if(first&&first.id!==t.id&&TripGPS.live(p))return statusChip('neutral','Busy on '+first.no);   // live, but on another trip first
+  if(TripGPS.live(p)){
+    const tip='Updated '+driverAgo(p.at)+(p.speed>1?' · '+Math.round(p.speed*3.6)+' km/h':'');
+    return `<span data-tip="${esc(tip)}">${statusChip('ok','● '+(t.arrivedAt?'At the site':t.status==='On the way'?'Live':'Sharing'))}</span>`;
+  }
+  return statusChip('neutral',p.endedAt?'Sharing stopped':'Last seen '+driverAgo(p.at));
+}
+const tripLiveSlot=t=>['Next','On the way'].includes(t.status)&&t.driverId?` <span class="trip-live" data-trip-live="${esc(t.id)}">${tripLiveBadge(t)}</span>`:'';
 /* A driver on the map: a truck in a red badge with the driver's name above it. */
 function truckPin(d,cls=''){
   return `<div class="mk mk-truck${cls?' '+cls:''}"><div class="mk-name">${esc(d.name)}</div><div class="mk-face">${ic('truck')}</div><div class="mk-tip"></div></div>`;
@@ -5493,7 +5584,7 @@ function roadLine(a,b){
 const minutesText=m=>m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m+' min';
 /* One driver's live position on their page: the truck follows the driver every 15 s, on the trip's road route. */
 async function driverLive(box){
-  const id=box.dataset.driverLive, d=get(state,'drivers',id), stateEl=box.closest('.drv-live-card')?.querySelector('[data-live-state]');
+  const id=box.dataset.driverLive, d=get(state,'drivers',id), lockedTrip=box.dataset.liveTrip||'', stateEl=box.closest('.drv-live-card')?.querySelector('[data-live-state]');
   const say=(text,kind='')=>{if(stateEl){stateEl.textContent=text;stateEl.className='drv-live-state'+(kind?' is-'+kind:'');}};
   if(!d)return;
   if(CLOUD.demo){say('Website only');box.innerHTML='<div class="o-map-note">Live locations show on the website (they need the AMBS cloud).</div>';return;}
@@ -5505,7 +5596,7 @@ async function driverLive(box){
       <span><i class="lg-left"></i>Road still to drive</span><span><i class="lg-plan"></i>Whole trip route</span></div></div><div class="drv-live-acts">
     <button type="button" class="btn btn-sm" data-live-center hidden>${ic('truck')} Follow driver</button>
     <a class="btn btn-sm" data-live-gm target="_blank" rel="noopener noreferrer" hidden>Google Maps</a>
-    <button type="button" class="btn btn-sm" onclick="driverLocationLink(${escapeArg(id)})">Location link</button></div></div>`;
+    <button type="button" class="btn btn-sm" onclick="driverLocationLink(${escapeArg(id)},false,${escapeArg(lockedTrip)})">Location link</button></div></div>`;
   const map=L.map(box.firstElementChild,{zoomControl:true}).setView([25.2,55.3],10);baseTiles(L,map);
   const text=box.querySelector('[data-live-text]'), legend=box.querySelector('[data-live-legend]'), center=box.querySelector('[data-live-center]'), gm=box.querySelector('[data-live-gm]');
   const plan=L.layerGroup().addTo(map), ahead=L.layerGroup().addTo(map);
@@ -5519,7 +5610,7 @@ async function driverLive(box){
     if(!box.isConnected)return clearInterval(timer);
     let list;try{list=await driverLocations();}catch(e){say('Could not load','bad');text.textContent='Live location could not load: '+e.message;return;}
     if(!box.isConnected)return;
-    const trip=driverTrips(id).find(t=>t.status==='On the way')||driverTrips(id).filter(t=>t.status==='Next').sort((a,b)=>(a.date||'').localeCompare(b.date||''))[0];
+    const trip=lockedTrip?get(state,'trips',lockedTrip):TripGPS.tripFor(id);
     const ends=trip?tripEnds(trip):null, key=trip?[trip.id,ends.from.map,ends.to.map].join('|'):'';
     // the trip: start and destination pins and the whole road route between them (drawn once per trip)
     if(key!==tripKey){
@@ -5534,7 +5625,7 @@ async function driverLive(box){
       }
     }
     const p=list.find(x=>x.driverId===id);
-    const tripLine=trip?`${trip.status==='On the way'?'On the way':'Next trip'} (${trip.no}): ${ends.from.name} → ${ends.to.name}`:'No trip assigned';
+    const tripLine=trip?`${trip.status==='On the way'?(trip.arrivedAt?'At the delivery site':'On the way'):lockedTrip?'Waiting to leave':'Next trip'} (${trip.no}): ${ends.from.name} → ${ends.to.name}`:'No trip assigned';
     legend.hidden=!(from||dest);
     if(!p){
       say('Not sharing','muted');
@@ -8329,13 +8420,18 @@ function tripBody(t,d){
     `<p class="sub">${esc(t.description||'No items listed.')}</p>`;
   return `<div class="tv-hero"><div class="tv-hero-main"><div class="tv-hero-name">${esc(party||'—')}</div>
       <div class="tv-hero-sub">${esc([t.project,t.no].filter(Boolean).join(' · '))}</div></div>
-      <div class="tv-hero-chips">${chip(status)}${t.priority==='Urgent'?' '+statusChip('bad','Urgent'):''}</div></div>
+      <div class="tv-hero-chips">${chip(status)}${t.priority==='Urgent'?' '+statusChip('bad','Urgent'):''}${tripLiveSlot(t)}</div></div>
     <div class="tv-route"><div><span>From</span><b>${esc(t.from||'—')}</b></div><div class="tv-arrow">${ic('truck')}<small>${esc(t.km?nfmt(t.km,1)+' km':'')}</small></div>
       <div><span>To</span><b>${esc(t.location||'—')}</b>${t.mapUrl?`<div>${mapBtn(t.mapUrl,'Open in Google Maps')}</div>`:''}</div></div>
+    ${['Next','On the way'].includes(t.status)&&d?`<div class="card drv-live-card tv-live"><div class="card-head"><div class="card-title">${ic('pin')} Where is the driver now</div>
+        <span class="drv-live-state" data-live-state>Loading…</span></div>
+      <div class="drv-live" data-driver-live="${esc(d.id)}" data-live-trip="${esc(t.id)}"></div>
+      <div class="tv-live-note">${t.status==='Next'?'This trip changes to <b>On the way</b> by itself when the driver\'s phone is sharing and leaves the store.':'The trip is marked <b>Arrived</b> when the phone reaches the delivery site. It becomes <b>Delivered</b> when you approve the driver\'s delivery note photo.'}</div></div>`:''}
     <div class="tv-grid">
       ${card('driver','Driver',[row('Name',d?esc(d.name)+' '+papersChip(d):''),row('Phone',phone),row('Vehicle',esc(t.vehicle||''))])}
       ${card('cal','Dates',[row('Trip date',t.date?esc(fmtDate(t.date)):''),
-        row('Left the store',t.departedAt?esc(stamp(t.departedAt)):''),
+        row('Left the store',t.departedAt?esc(stamp(t.departedAt))+(t.startedBy==='gps'?' <small class="sub">· by GPS</small>':''):''),
+        row('Arrived at site',t.arrivedAt?esc(stamp(t.arrivedAt))+' <small class="sub">· by GPS</small>':''),
         row('Delivered',t.deliveredTime?esc(stamp(t.deliveredTime)):t.deliveredAt?esc(fmtDate(t.deliveredAt)):'')])}
       ${card('pdf','Paperwork',[row('Signed delivery note',paper),row(job?'Dispatch job':sale?'Sales order':'',link),
         row('Recorded by',esc(t.by||''))])}
@@ -8651,7 +8747,7 @@ function dlvTrips(){
         d?`<div class="dsp-item">${companyAvatar(d,'')}${cell(d.name,t.vehicle||'')}</div>`:'<span class="sub">—</span>',
         items.length?itemLinesCell(items.map(l=>({sku:l.sku,qty:l.qty})),`tripView(${args})`):`<span class="sub">${esc(t.description||'—')}</span>`,
         `<div class="addr-cell"><span>${esc(t.location||'—')}${t.km?`<small class="sub"> · ${esc(nfmt(t.km,1))} km</small>`:''}</span>${mapBtn(t.mapUrl)}</div>`,
-        tripChip(t),
+        tripChip(t)+tripLiveSlot(t),
         // tick = the signed delivery note came back; untick = pending again
         `<label class="paper-check${signed?' on':''}" onclick="event.stopPropagation()" title="${signed?'Signed note received — untick to set back to pending':'Tick when the signed delivery note is back'}">
           <input type="checkbox"${signed?' checked':''}${t.status==='Cancelled'?' disabled':''} onchange="tripPapers(${args},this.checked?'Signed & returned':'Pending')">
@@ -9149,7 +9245,7 @@ function trackingPage(){
       ['truck','Deliveries on the road',moving.length,moving.length?moving.map(t=>t.no).slice(0,2).join(', '):'Nothing moving','k-yellow','deliveries'],
       ['pulse','All-time movements',state.events.length,'Full history kept','k-ink']])+
     (moving.length?panel('On the road now',table(['Trip','Driver','Customer','To','Left at'],moving.map(t=>[
-      `<button type="button" class="link-btn" onclick="tripView(${escapeArg(t.id)})">${esc(t.no)}</button>`,esc(get(state,'drivers',t.driverId)?.name||'—'),
+      `<button type="button" class="link-btn" onclick="tripView(${escapeArg(t.id)})">${esc(t.no)}</button>`+tripLiveSlot(t),esc(get(state,'drivers',t.driverId)?.name||'—'),
       esc(t.customerName||'—'),`<div class="addr-cell"><span>${esc(t.location||'—')}</span>${mapBtn(t.mapUrl)}</div>`,esc(t.departedAt?stamp(t.departedAt):fmtDate(t.date))]))):'')+
     (pendingDeliveries().length?panel('Waiting to be delivered · from → to',pendingTable(pendingDeliveries())):'')+
     `<div class="card trk-filters"><div class="toolbar">
@@ -10521,7 +10617,7 @@ var Notify={
     if(!this.on())return;
     this.start();
     this.seen=this.counts(); // after our own saves: the new totals are not news
-    PhotoReview.start();
+    PhotoReview.start();TripGPS.start();
     const n=this.drafts().length+this.items().length+PhotoReview.list.length, b=$('#o-bell-n');
     if(b){b.textContent=n>99?'99+':String(n);b.hidden=!n;}
     if($('#o-notify'))this.toggle(true);
