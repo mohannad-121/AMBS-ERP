@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1922';
+const AMBS_VERSION='2026.12.05-1926';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4807,7 +4807,7 @@ function companyLocationsPanel(type,id){
 function projectsPanel(customerId){
   const list=customerProjects(state,customerId), C=escapeArg(customerId);
   const rows=list.map(l=>{const r=projectRecords(l.id);
-    return [`<button type="button" class="link-btn" onclick="projectView(${escapeArg(l.id)})"><b>${esc(l.name)}</b></button>`,
+    return [`<button type="button" class="link-btn" onclick="projectView(${escapeArg(l.id)})"><b>${esc(l.name)}</b></button>`+openBtn(`projectView(${escapeArg(l.id)})`),
       `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,esc(l.contactName||'—'),
       l.contactPhone?`<a class="co-link" href="tel:${esc(l.contactPhone.replace(/[^\d+]/g,''))}">${esc(l.contactPhone)}</a>`:'—',
       esc(r.sales.length+r.jobs.length),esc(r.trips.length),
@@ -11040,7 +11040,7 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
   window[fn].orig=orig;
 }
 /* Odoo-style lists: click anywhere on a row to open it. The row's own "View" button is hidden. */
-const ROW_OPEN=/^(?:closeModal\(\);)?(?:recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView)\(/;
+const ROW_OPEN=/^(?:closeModal\(\);)?(?:projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView)\(/;
 /* any quantity shown on its own as "-2 PCS" / "+5" turns red / green */
 const SIGNED_QTY=/^([+\-−])\s?\d[\d,]*(\.\d+)?(\s?[A-Za-z%²³]{1,8})?$/;
 function signColor(root){
