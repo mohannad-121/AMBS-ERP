@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-0218';
+const AMBS_VERSION='2026.12.05-1732';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8311,6 +8311,39 @@ function deleteTrip(id){
   if(!t)return;
   approval('Delete trip '+t.no,'Permanently remove this delivery trip from the record.',s=>{s.trips=s.trips.filter(x=>x.id!==id);},'Delete');
 }
+/* Trip page body: who/where at the top, then four small cards (where, driver, dates, paperwork) and what is on the truck.
+   Empty fields are left out so the page only shows what is known. */
+function tripBody(t,d){
+  const row=(k,v)=>v&&v!=='—'?`<div class="tv-row"><span>${esc(k)}</span><div>${v}</div></div>`:'';
+  const card=(icon,title,rows)=>{const body=rows.join('');return body?`<section class="tv-card"><h4>${ic(icon)} ${esc(title)}</h4>${body}</section>`:'';};
+  const vendor=!!t.receiptId, party=t.customerName||get(state,'customers',t.customerId)?.name||'';
+  const status=t.status==='Next'?'Open':t.status==='On the way'?'In progress':t.status;
+  const paper=t.paperStatus==='Signed & returned'?statusChip('ok','Signed & returned'):t.paperStatus==='Missing'?statusChip('bad','Missing'):statusChip('warn',t.paperStatus||'Pending');
+  const phone=d?.phone?`<a href="tel:${esc(String(d.phone).replace(/[^\d+]/g,''))}">${esc(d.phone)}</a>`+
+    (waDigits(d.phone)?` · <a href="https://wa.me/${esc(waDigits(d.phone))}" target="_blank" rel="noopener noreferrer">WhatsApp</a>`:''):'';
+  const job=t.jobId&&get(state,'jobs',t.jobId), sale=t.salesId&&get(state,'sales',t.salesId);
+  const link=job?small(job.no,`dispatchView(${escapeArg(job.id)})`):sale?small(sale.no,`salesView(${escapeArg(sale.id)})`):'';
+  const lines=tripLines(t);
+  const items=lines.length?`<table class="tv-items"><tbody>${lines.map(l=>{const it=item(state,l.sku);
+      return `<tr><td>${esc(labelOf(state,l.sku))}</td><td class="num"><b>${esc(qfmt(l.qty))}</b> ${esc(it?.unit||'')}</td></tr>`;}).join('')}</tbody></table>`:
+    `<p class="sub">${esc(t.description||'No items listed.')}</p>`;
+  return `<div class="tv-hero"><div class="tv-hero-main"><div class="tv-hero-name">${esc(party||'—')}</div>
+      <div class="tv-hero-sub">${esc([t.project,t.no].filter(Boolean).join(' · '))}</div></div>
+      <div class="tv-hero-chips">${chip(status)}${t.priority==='Urgent'?' '+statusChip('bad','Urgent'):''}</div></div>
+    <div class="tv-route"><div><span>From</span><b>${esc(t.from||'—')}</b></div><div class="tv-arrow">${ic('truck')}<small>${esc(t.km?nfmt(t.km,1)+' km':'')}</small></div>
+      <div><span>To</span><b>${esc(t.location||'—')}</b>${t.mapUrl?`<div>${mapBtn(t.mapUrl,'Open in Google Maps')}</div>`:''}</div></div>
+    <div class="tv-grid">
+      ${card('driver','Driver',[row('Name',d?esc(d.name)+' '+papersChip(d):''),row('Phone',phone),row('Vehicle',esc(t.vehicle||''))])}
+      ${card('cal','Dates',[row('Trip date',t.date?esc(fmtDate(t.date)):''),
+        row('Left the store',t.departedAt?esc(stamp(t.departedAt)):''),
+        row('Delivered',t.deliveredTime?esc(stamp(t.deliveredTime)):t.deliveredAt?esc(fmtDate(t.deliveredAt)):'')])}
+      ${card('pdf','Paperwork',[row('Signed delivery note',paper),row(job?'Dispatch job':sale?'Sales order':'',link),
+        row('Recorded by',esc(t.by||''))])}
+    </div>
+    <section class="tv-card tv-load"><h4>${ic('box')} ${esc(vendor?'Picked up from the vendor':t.transferId?'Stock moved':'On the truck')}</h4>
+      ${t.system?`<div class="sub">System: ${esc(t.system)}</div>`:''}${items}</section>`+
+    (t.notes?note(t.notes):'');
+}
 function tripView(id){
   const t=get(state,'trips',id), d=get(state,'drivers',t.driverId);
   const args=escapeArg(id);
@@ -8324,19 +8357,9 @@ function tripView(id){
       t.status==='Delivered'&&t.paperStatus&&t.paperStatus!=='Pending'?small('Mark note pending',`tripPapers(${args},'Pending')`):'',
       t.salesId||t.jobId?button('Print packing list',`packingListPDF('trip',${args})`,'btn-sm','pdf'):'',
       button('Driver route sheet',`driverSheetPDF(${args})`,'btn-sm','route'),
-      t.salesId?small('Sales order',`salesView(${escapeArg(t.salesId)})`):'',t.jobId?small('Dispatch job',`dispatchView(${escapeArg(t.jobId)})`):'',
       t.transferId&&get(state,'events',t.transferId)?small('Stock transfer',`eventView(${escapeArg(t.transferId)})`):'',
       t.purchaseId&&get(state,'purchases',t.purchaseId)?small('Purchase request',`purchaseView(${escapeArg(t.purchaseId)})`):''],
-      ['Next','On the way','Delivered'],t.status)+`<div class="co-details">${[
-    ['Status',chip(t.status==='Next'?'Open':t.status==='On the way'?'In progress':t.status)+' '+(t.priority==='Urgent'?statusChip('bad','Urgent'):'')],
-    ['Driver',d?`${esc(d.name)} ${papersChip(d)}`:'—'],['Driver phone',esc(d?.phone||'—')],['Vehicle',esc(t.vehicle||'—')],
-    [t.receiptId?'Vendor':'Customer',esc(t.customerName||get(state,'customers',t.customerId)?.name||'—')],['Project',esc(t.project||'—')],
-    ['Route',esc((t.from||'—')+' → '+(t.location||'—'))],['Delivery location on map',mapBtn(t.mapUrl,'Open in Google Maps')||'—'],['Distance',esc(t.km?nfmt(t.km,1)+' km':'—')],
-    ['Trip date',esc(fmtDate(t.date))],['Delivery date',esc(t.deliveredAt?fmtDate(t.deliveredAt):'—')],
-    ['System',esc(t.system||'—')],['Short description',esc(t.description||'—')],['Signed delivery note',t.paperStatus==='Signed & returned'?statusChip('ok','Signed & returned'):t.paperStatus==='Missing'?statusChip('bad','Missing'):statusChip('warn',t.paperStatus||'Pending')],
-    t.transferId||t.receiptId?[t.receiptId?'Vendor pickup':'Stock transfer',esc(tripLines(t).map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')||'—')]:
-      ['Dispatch job',esc(get(state,'jobs',t.jobId)?.no||'—')],['Recorded by',esc(t.by||'—')]
-  ].map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`+(t.notes?note(t.notes):'')+
+      ['Next','On the way','Delivered'],t.status)+tripBody(t,d)+
   (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="${esc(id)}"></div>`),
   actionGroup(d?small('Driver',`closeModal();driverView(${escapeArg(d.id)})`):'',
     dangerSmall('Delete trip',`closeModal();deleteTrip(${escapeArg(id)})`)));
