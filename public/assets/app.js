@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1928';
+const AMBS_VERSION='2026.12.05-1931';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8855,19 +8855,22 @@ function driverView(id){
     month?'No trips in '+monthName(month)+'.':'No trips yet.');
   const docs=DRIVER_DOCS.map(([k,l])=>[l,d.docs?.[k]?.data?`<button type="button" class="link-btn" onclick="openDriverDoc(${escapeArg(id)},'${k}')">${ic('pdf')}${esc(d.docs[k].name||'View')}</button>`:
     statusChip('neutral','Not attached')]);
+  /* the live map comes first while the driver is on a trip (On the way), otherwise it sits at the bottom of the page */
+  const onTrip=all.some(t=>t.status==='On the way');
+  const liveCard=`<div class="card drv-live-card${onTrip?' drv-live-now':''}" id="drv-live"><div class="card-head"><div class="card-title">${ic('pin')} Live location${onTrip?' · on a trip now':''}</div><span class="drv-live-state" data-live-state>Loading…</span></div>
+      <div class="drv-live" data-driver-live="${esc(id)}"></div></div>`;
   infoModal(d.name,`<div class="co-hero">${logoUploader('drivers',d,'co-avatar-lg')}<div class="co-hero-main">
       <div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.phone||'no phone')} ${papersChip(d)}</div></div></div>`+
+    (onTrip?liveCard:'')+
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
-    `<div class="card drv-live-card" id="drv-live"><div class="card-head"><div class="card-title">${ic('pin')} Live location</div><span class="drv-live-state" data-live-state>Loading…</span></div>
-      <div class="drv-live" data-driver-live="${esc(id)}"></div></div>`+
     panel('Trips · '+trips.length+(month?' · '+monthName(month):''),filter+tripTable)+
     panel('Driver details',`<div data-studio="drivers:details"><div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['WhatsApp',waButton(d.whatsapp)||'—'],...docs]
       .map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}${studioDetailRows('drivers',d)}</div></div>`)+(d.notes?note(d.notes):'')+
-    (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="" data-driver-photos="${esc(id)}"></div>`),
+    (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="" data-driver-photos="${esc(id)}"></div>`)+
+    (onTrip?'':liveCard),
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
-      button('Live location',`document.getElementById('drv-live')?.scrollIntoView({behavior:'smooth',block:'start'})`,'btn-sm btn-primary','pin'),
       (()=>{const t=TripGPS.tripFor(id);return t?button(t.linkSentAt?'Send trip again':'Send trip + live link',`tripSend(${escapeArg(t.id)})`,'btn-sm'+(t.linkSentAt?'':' btn-primary'),'send'):
         button('Location link',`driverLocationLink(${escapeArg(id)})`,'btn-sm','pin');})(),
       issues.length?'':button('New trip',`closeModal();tripEdit('',{driverId:${escapeArg(id)}})`,'btn-sm btn-primary','plus')));
