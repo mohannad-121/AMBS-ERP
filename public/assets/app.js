@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1917';
+const AMBS_VERSION='2026.12.05-1922';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7128,42 +7128,60 @@ function cancelJob(id){
     for(const t of s.trips)if(t.jobId===id&&['Next','On the way'].includes(t.status))t.status='Cancelled';
   });
 }
-/* Packing & Dispatch as a timeline (same look as Live Tracking and Deliveries):
-   grouped by the day the job was created, one card per job, coloured by status. */
+/* Packing & Dispatch (same look as Deliveries / Inventory): one tile per status, then one easy row per job */
+const DSP_STEPS=[['','All jobs','Every dispatch job'],['Open','To deliver','Packed, nothing sent yet'],['Partially delivered','Partly delivered','Some sent, rest to go'],
+  ['Delivered','Delivered','Fully delivered'],['Cancelled','Cancelled','Closed without delivering']];
+const DSP_ORDER={'Open':0,'Partially delivered':1,'Delivered':2,'Cancelled':3};
 const Dsp={
-  f:{q:'',status:''},
-  set(name,value){this.f[name]=value;const box=$('#dispatch-results');if(box)box.innerHTML=this.results();},
+  f:{q:'',status:''},limit:40,
+  set(name,value){this.f[name]=value;this.limit=40;const box=name==='q'?$('#dsp-rows'):$('#dsp-wrap');if(box)box.outerHTML=name==='q'?dspRows():dspWrap();},
+  more(){this.limit+=40;const box=$('#dsp-rows');if(box)box.outerHTML=dspRows();},
   filtered(){
-    const f=this.f, q=searchKey(f.q);
-    return state.jobs.filter(j=>(!f.status||j.status===f.status)&&(!q||searchKey([j.no,j.name,get(state,'customers',j.customerId)?.name,
-      j.destinationSnapshot?.name,labelOf(state,j.productId),locName(state,j.location)].join(' ')).includes(q))).sort(dateSort);
+    const f=this.f, q=String(f.q||'').split('|').map(searchKey).filter(Boolean);
+    return state.jobs.filter(j=>(!f.status||j.status===f.status)&&(!q.length||(t=>q.every(w=>t.includes(w)))(searchKey([j.no,j.name,get(state,'customers',j.customerId)?.name,
+      j.destinationSnapshot?.name,get(state,'locations',j.destination)?.name,labelOf(state,j.productId),item(state,j.productId)?.code,locName(state,j.location),j.status,
+      get(state,'drivers',dspTrip(j)?.driverId)?.name,dspTrip(j)?.no].join(' ')))))
+      .sort((a,b)=>(DSP_ORDER[a.status]??9)-(DSP_ORDER[b.status]??9)||dateSort(a,b));
   },
-  /* one simple row per job: when, job, customer, item, how much is delivered, driver, status */
-  results(){
-    const rows=this.filtered();
-    if(!rows.length)return `<p class="tl-empty">${state.jobs.length?'No dispatch jobs match.':'No dispatch jobs yet. Click New to pack a product for a customer.'}</p>`;
-    return table(['Date','Job','Customer','Item','Delivered','Driver','Status',''],rows.map(j=>{
-      const args=escapeArg(j.id), it=item(state,j.productId), customer=get(state,'customers',j.customerId);
-      const site=get(state,'locations',j.destination)||j.destinationSnapshot||{};
-      const trip=state.trips.find(t=>t.jobId===j.id&&t.status!=='Cancelled'), driver=trip&&get(state,'drivers',trip.driverId)?.name;
-      const open=['Open','Partially delivered'].includes(j.status), pct=j.qty?Math.round(j.delivered/j.qty*100):0;
-      return [esc(fmtDate(j.at)),cell(j.no,j.name)+openBtn(`dispatchView(${args})`),cell(customer?.name||'—',site.name&&site.name!==customer?.name?site.name:''),
-        `<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}${cell(it?.name||'—',it?.code||'')}</div>`,
-        `<div class="dsp-qty"><b>${esc(j.delivered)} / ${esc(j.qty)}</b> <span class="sub">${esc(it?.unit||'')}</span><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
-        driver?esc(driver):open?button('Assign driver',`assignDelivery('job',${args})`,'btn-sm btn-primary'):'—',
-        chip(j.status),button('Packing list',`packingListPDF('job',${args})`,'btn-sm','pdf')];
-    }),'No dispatch jobs.',rows.map(j=>[j.no,j.name,get(state,'customers',j.customerId)?.name,labelOf(state,j.productId)].join(' ')));
-  }
+  results(){return dspWrap();}
 };
+const dspTrip=j=>state.trips.find(t=>t.jobId===j.id&&t.status!=='Cancelled');
+function dspRows(){
+  const rows=Dsp.filtered(), shown=rows.slice(0,Dsp.limit);
+  const html=shown.map(j=>{
+    const args=escapeArg(j.id), it=item(state,j.productId), customer=get(state,'customers',j.customerId);
+    const site=get(state,'locations',j.destination)||j.destinationSnapshot||{}, trip=dspTrip(j), d=trip&&get(state,'drivers',trip.driverId);
+    const open=['Open','Partially delivered'].includes(j.status), pct=j.qty?Math.round(j.delivered/j.qty*100):0;
+    const drv=trip?`<div class="dl-drv">${d?companyAvatar(d,''):''}<div><b>${esc(d?.name||'No driver')}</b><small>Trip ${esc(trip.no)} · ${esc(trip.status)}</small></div></div>`:
+      open?'<span class="sub">No driver yet</span>':'';
+    const next=open&&!trip?button('Assign driver',`assignDelivery('job',${args})`,'btn-sm btn-primary','truck'):
+      button('Packing list',`packingListPDF('job',${args})`,'btn-sm','pdf');
+    return `<div class="dl-row dsp-row dsp-st-${esc(String(j.status).replace(/\s+/g,'-').toLowerCase())}" onclick="if(!event.target.closest('button,a'))dispatchView(${args})">
+      <div class="dl-a"><button type="button" class="dl-no" onclick="dispatchView(${args})">${esc(j.no)}</button><small>${esc(fmtDate(j.at))}</small></div>
+      <div class="dl-b"><b>${esc(customer?.name||'—')}</b>${j.name?`<small>${esc(j.name)}</small>`:''}
+        <small class="dl-addr">${ic('pin')}<span>${esc(site.name||'—')}</span></small></div>
+      <div class="dl-c"><div class="dsp-item">${recordPicture(it||{},'thumb-sm')}<div><b>${esc(it?.name||labelOf(state,j.productId)||'—')}</b><small>${esc(it?.code||'')} · from ${esc(locName(state,j.location))}</small></div></div></div>
+      <div class="dl-d"><div class="dsp-qty"><b>${esc(j.delivered)} / ${esc(j.qty)}</b> <span class="sub">${esc(it?.unit||'')} delivered</span><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>${drv}</div>
+      <div class="dl-e"><div class="dsp-chip">${chip(j.status)}</div>${next}</div></div>`;
+  }).join('');
+  const empty=state.jobs.length?'Nothing matches. Try another tile or search.':'No dispatch jobs yet. Click New to pack a product for a customer.';
+  return `<div id="dsp-rows"><div class="dl-list">${html||`<div class="dl-empty">${empty}</div>`}</div>
+    ${rows.length>shown.length?`<div class="dl-foot"><button type="button" class="btn btn-sm" onclick="Dsp.more()">Show more (${rows.length-shown.length} left)</button></div>`:
+      rows.length?`<div class="dl-foot"><span class="sub">${rows.length} job${rows.length===1?'':'s'}</span></div>`:''}</div>`;
+}
+function dspWrap(){
+  const n=k=>k?state.jobs.filter(j=>j.status===k).length:state.jobs.length, noDriver=state.jobs.filter(j=>['Open','Partially delivered'].includes(j.status)&&!dspTrip(j)).length;
+  const steps=DSP_STEPS.filter(([k])=>k!=='Cancelled'||n(k)).map(([k,t,sub],i)=>`<button type="button" class="dl-step${Dsp.f.status===k?' on':''}${k==='Open'&&noDriver?' warn':''}" onclick="Dsp.set('status','${k}')">
+      <span class="dl-step-no">${k?i:'≡'}</span><span class="dl-step-txt"><b>${esc(t)}</b><small>${esc(k==='Open'&&noDriver?noDriver+' need a driver':sub)}</small></span><span class="dl-step-n">${n(k)}</span></button>`);
+  const tile=DSP_STEPS.find(([k])=>k===Dsp.f.status);
+  return `<div id="dsp-wrap"><div class="dl-steps" style="grid-template-columns:repeat(${steps.length},minmax(0,1fr))">${steps.join('')}</div>
+    <section class="card dl-card" data-studio="jobs:list"><div class="dl-head mv-head"><h3>${ic('box')} ${esc(tile?.[1]||'All jobs')}</h3>
+      <div class="mv-tools"><div class="search">${ic('search')}<input class="inp" aria-label="Search dispatch jobs" placeholder="Search job, customer, item, driver…"
+        value="${esc(Dsp.f.q)}" data-suggest="job,trip,item,customer,driver" oninput="Dsp.set('q',this.value)"></div></div></div>
+    ${dspRows()}</section></div>`;
+}
 function dispatchPage(){
-  const f=Dsp.f, opt=(rows,sel,all)=>`<option value="">${esc(all)}</option>`+rows.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
-  return head('Operations',TITLES.dispatch,button('New','dispatchEdit()','btn-primary'))+
-    '<div class="trk-scope">'+
-    `<section class="card erp-table" data-studio="jobs:list"><div class="card-head"><div class="card-title">Dispatch jobs</div></div>
-      <div class="toolbar trip-filters"><div class="search">${ic('search')}<input class="inp" aria-label="Search dispatch jobs" placeholder="Search job no., reference, customer, item…"
-        value="${esc(f.q)}" oninput="Dsp.set('q',this.value)"></div>
-        <select class="sel" aria-label="Status" onchange="Dsp.set('status',this.value)">${opt(same(['Open','Partially delivered','Delivered','Cancelled']),f.status,'All statuses')}</select></div>
-      <div id="dispatch-results" class="card-body-flush">${Dsp.results()}</div></section></div>`;
+  return head('Operations',TITLES.dispatch,button('New','dispatchEdit()','btn-primary'))+dspWrap();
 }
 
 /* Sales orders: customer orders for any stock item, delivered in one or more shipments. */
@@ -10216,6 +10234,8 @@ function pageSuggest(q,kinds){
       .map(t=>({title:t.no+' · '+(t.customerName||''),sub:[t.status,get(state,'drivers',t.driverId)?.name,fmtDate(t.date)].filter(Boolean).join(' · '),pic:ic('truck'),el:go(()=>tripView(t.id))}))),
     order:()=>{const seen=new Set();add('Waiting',pendingDeliveries().filter(p=>!seen.has(p.doc)&&m([p.doc,p.kind,p.to,p.from,labelOf(state,p.sku),item(state,p.sku)?.name].join(' '))&&seen.add(p.doc))
       .map(p=>({title:p.doc,sub:[p.kind,p.to].filter(Boolean).join(' · '),pic:ic('alert'),el:go(()=>new Function(p.open)())})));},
+    job:()=>add('Dispatch job',state.jobs.filter(j=>m([j.no,j.name,get(state,'customers',j.customerId)?.name,labelOf(state,j.productId),j.status].join(' '))).sort(dateSort)
+      .map(j=>({title:j.no+' · '+(get(state,'customers',j.customerId)?.name||''),sub:[j.status,labelOf(state,j.productId),j.delivered+' / '+j.qty].join(' · '),pic:ic('box'),el:go(()=>dispatchView(j.id))}))),
     driver:()=>add('Driver',current(state,'drivers').filter(d=>m([d.name,d.phone,vehicleLabel(d)].join(' ')))
       .map(d=>({title:d.name,sub:vehicleLabel(d)||d.phone||'',pic:companyAvatar(d,''),el:go(()=>driverView(d.id))}))),
     customer:()=>add('Customer',current(state,'customers').filter(c=>m([c.name,c.code].join(' ')))
