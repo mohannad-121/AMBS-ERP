@@ -2471,3 +2471,5 @@ body.studio-on{padding-right:360px}
 .ts-steps>div{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink)}
 .ts-steps b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--o-primary,#a4161a);color:#fff;font-size:11.5px;flex:none}
 .ts-msg{width:100%;font-family:inherit;font-size:12.5px;line-height:1.45;white-space:pre-wrap;resize:vertical;background:var(--paper,#f9fafb)}
+.drv-send{padding:2px 8px!important;min-height:0!important;height:22px;font-size:11px!important;gap:4px}
+.drv-send svg{width:12px;height:12px}
