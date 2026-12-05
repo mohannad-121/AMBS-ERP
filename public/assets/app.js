@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1747';
+const AMBS_VERSION='2026.12.05-1751';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5544,7 +5544,10 @@ const TripGPS={list:[],at:0,busy:null,timer:null,later:null,points:new Map(),
     else this.paint();
   },
   /* the small live badges on trip rows and the trip page */
-  paint(){document.querySelectorAll('[data-trip-live]').forEach(el=>{const t=get(state,'trips',el.dataset.tripLive);el.innerHTML=t?tripLiveBadge(t):'';});}
+  paint(){
+    document.querySelectorAll('[data-trip-live]').forEach(el=>{const t=get(state,'trips',el.dataset.tripLive);el.innerHTML=t?tripLiveBadge(t):'';});
+    document.querySelectorAll('[data-driver-live-badge]').forEach(el=>{el.innerHTML=driverLiveBadge(get(state,'drivers',el.dataset.driverLiveBadge));});
+  }
 };
 /* where the driver of an open trip is, in one small badge */
 function tripLiveBadge(t){
@@ -5558,6 +5561,17 @@ function tripLiveBadge(t){
   }
   return statusChip('neutral',p.endedAt?'Sharing stopped':'Last seen '+driverAgo(p.at));
 }
+/* a driver's live position in one badge: live now (and doing what), last seen, or not sharing */
+function driverLiveBadge(d){
+  if(!d||!TripGPS.on())return '';
+  const p=TripGPS.pos(d.id), t=TripGPS.tripFor(d.id);
+  if(!p)return statusChip('neutral','Not sharing');
+  if(!TripGPS.live(p))return statusChip('neutral',p.endedAt?'Sharing stopped':'Last seen '+driverAgo(p.at));
+  const doing=t?.status==='On the way'?(t.arrivedAt?'At the site':'On the way'):'Live';
+  const tip='Updated '+driverAgo(p.at)+(p.speed>1?' · '+Math.round(p.speed*3.6)+' km/h':'')+(t?' · '+t.no+' → '+(t.location||t.customerName||''):'');
+  return `<span data-tip="${esc(tip)}">${statusChip('ok','● '+doing)}</span>`;
+}
+const driverLiveSlot=d=>`<span class="trip-live" data-driver-live-badge="${esc(d.id)}">${driverLiveBadge(d)}</span>`;
 const tripLiveSlot=t=>['Next','On the way'].includes(t.status)&&t.driverId?` <span class="trip-live" data-trip-live="${esc(t.id)}">${tripLiveBadge(t)}</span>`:'';
 /* A driver on the map: a truck in a red badge with the driver's name above it. */
 function truckPin(d,cls=''){
@@ -8758,7 +8772,9 @@ function dlvTrips(){
 function driversPage(){
   const drivers=state.drivers.slice().sort((a,b)=>a.name.localeCompare(b.name));
   const blocked=drivers.filter(d=>d.active!==false&&!papersOk(d));
-  return head('Master Data',TITLES.drivers,button('New','driverEdit()','btn-primary'))+
+  return head('Master Data',TITLES.drivers,
+      button('Live map',"const b=document.querySelector('.o-view-btn[data-v=map]');if(b)switchView(b,'map')",'','pin'),
+      button('New','driverEdit()','btn-primary'))+
     (blocked.length?note('⛔ No delivery can go out with: '+blocked.map(d=>d.name+' ('+papersIssues(d)[0]+')').join(' · '),'bad'):'')+
     kanban(drivers.map(d=>{
       const trips=driverTrips(d.id), where=driverWhere(d);
@@ -8767,12 +8783,12 @@ function driversPage(){
           <div class="o-card-line">${esc(vehicleLabel(d)||d.kind||'')}</div>
           ${d.phone?`<div class="o-card-line">${ic('phone')}${esc(d.phone)}</div>`:''}
           ${d.whatsapp?`<div class="o-card-line">${waButton(d.whatsapp)}</div>`:''}
-          <div class="o-card-tags">${papersChip(d)}<span class="o-tag">${trips.length} trip${trips.length===1?'':'s'} · ${esc(nfmt(tripKm(trips),0))} km</span></div>
+          <div class="o-card-tags">${driverLiveSlot(d)}${papersChip(d)}<span class="o-tag">${trips.length} trip${trips.length===1?'':'s'} · ${esc(nfmt(tripKm(trips),0))} km</span></div>
           <div class="o-card-line o-muted">${esc(where.text)}</div></div>`};
     }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',map:{type:'drivers'},studio:'drivers',empty:'Add your drivers: name, phone, plate number and documents.',
-      list:{columns:['Driver','Phone','Vehicle','Documents','Trips','Distance','Where now'],
+      list:{columns:['Driver','Live','Phone','Vehicle','Documents','Trips','Distance','Where now'],
         rows:drivers.map(d=>{const trips=driverTrips(d.id);return [`<div class="record-media co-media">${companyAvatar(d)}<div>${cell(d.name,d.code||'')}</div></div>`+openBtn(`driverView(${escapeArg(d.id)})`),
-          esc(d.phone||'—'),esc(vehicleLabel(d)||'—'),papersChip(d),esc(trips.length),esc(nfmt(tripKm(trips),1)+' km'),esc(driverWhere(d).text)];})}});
+          driverLiveSlot(d),esc(d.phone||'—'),esc(vehicleLabel(d)||'—'),papersChip(d),esc(trips.length),esc(nfmt(tripKm(trips),1)+' km'),esc(driverWhere(d).text)];})}});
 }
 /* ---------------- Deliveries (operations): created from confirmed sales orders and dispatch jobs ----------------
    The employee only assigns a driver and the km; customer, site, map and items come from the order.
