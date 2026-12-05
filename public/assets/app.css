@@ -2581,3 +2581,21 @@ body.studio-on{padding-right:360px}
 @media(max-width:1500px){.mv-steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.mv-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .mv-row{padding-top:9px;padding-bottom:9px}
+/* Inventory: type tiles + easy rows */
+.inv-steps{grid-template-columns:repeat(var(--n,5),minmax(0,1fr))}
+.inv-steps .dl-step-no svg{width:14px;height:14px}
+.inv-row{grid-template-columns:minmax(0,1.5fr) 110px minmax(0,1.8fr) 130px 190px}
+.inv-name{display:flex;align-items:center;gap:10px}
+.inv-name>div{min-width:0}.inv-name b{display:block;font-size:13px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inv-name small{display:block;font-size:11px;color:var(--muted);font-family:var(--mono)}
+.inv-row .inv-where{max-width:none}
+.inv-row .dl-d{text-align:right}
+.inv-row .inv-acts{flex-direction:row;align-items:center}
+.inv-low{border-left-color:#d64545}
+@media(max-width:1280px){.inv-steps{grid-template-columns:repeat(3,minmax(0,1fr))}.inv-row{grid-template-columns:minmax(0,1fr) 130px auto;grid-template-areas:"a d e" "b c c"}.inv-row .dl-b{display:none}}
+@media(max-width:720px){.inv-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.inv-row{grid-template-columns:1fr auto;grid-template-areas:"a d" "c c" "e e"}.inv-row .inv-acts{justify-content:flex-start}}
+/* page-wide suggestions: wider list so names and details are readable */
+.o-osearch:has(input[data-suggest]) .o-sdrop{right:auto;width:min(560px,calc(100vw - 32px))}
+.o-osearch:has(input[data-suggest]) .o-ssug>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.o-osearch:has(input[data-suggest]) .o-ssug>small{flex:0 1 55%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.mv-tools .o-osearch:has(input[data-suggest]) .o-sdrop{left:auto;right:0}

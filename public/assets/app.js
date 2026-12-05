@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1911';
+const AMBS_VERSION='2026.12.05-1917';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6678,36 +6678,52 @@ function stockActionCards(){
     ${act('plus','Correct a quantity','Add or remove stock when a number is wrong (damaged, lost, found).',"inventoryForm('adjust')")}
     ${act('check','Count stock','Enter what you counted on the shelf — the difference is fixed for you.',"inventoryForm('count')")}</div>`;
 }
-/* Inventory: one row per item — its total and where it is — with type tabs, a location filter and quick Move / Correct buttons */
-const INV_TABS=[['','All items'],['Raw material','Raw materials'],['Part','Parts'],['Part variant','Part variants'],['Product','Products']];
-const Inv={kind:'',loc:'',set(k,v){this[k]=v;const box=$('#inv-stock');if(box)box.outerHTML=invStock();}};
-function invStock(){
+/* Inventory: one tile per item type, then one easy row per item — its total, where it is, Move / Correct */
+const INV_TABS=[['','All items','Everything in stock'],['Raw material','Raw materials','Bought to make parts'],['Part','Parts','Made or bought parts'],['Part variant','Part variants','Sizes and finishes'],['Product','Products','Finished sets to sell']];
+const Inv={kind:'',loc:'',q:'',limit:40,
+  set(k,v){this[k]=v;this.limit=40;const box=k==='q'?$('#inv-rows'):$('#inv-stock');if(box)box.outerHTML=k==='q'?invRows():invStock();},
+  more(){this.limit+=40;const box=$('#inv-rows');if(box)box.outerHTML=invRows();}};
+function invData(){
   const balances=stockRows(state).filter(b=>Math.abs(b.qty)>EPS), bySku=new Map();
   for(const b of balances){if(!bySku.has(b.sku))bySku.set(b.sku,[]);bySku.get(b.sku).push(b);}
-  let items=[...bySku.keys()].sort(byItemCode(x=>x));
-  const count=k=>items.filter(id=>!k||skuKind(id)===k).length;
-  const tabs=INV_TABS.filter(([k])=>!k||count(k)).map(([k,l])=>`<button type="button" class="mv-tab${Inv.kind===k?' on':''}" onclick="Inv.set('kind','${k}')">${esc(l)} <b>${count(k)}</b></button>`).join('');
   const locs=[...new Set(balances.map(b=>b.location))].map(id=>[id,locName(state,id)]).sort((a,b)=>a[1].localeCompare(b[1]));
   if(Inv.loc&&!locs.some(([id])=>id===Inv.loc))Inv.loc='';
-  items=items.filter(id=>(!Inv.kind||skuKind(id)===Inv.kind)&&(!Inv.loc||bySku.get(id).some(b=>b.location===Inv.loc)));
-  const rows=items.map(id=>{
-    const it=item(state,id), unit=it?.unit||'', here=bySku.get(id).sort((a,b)=>b.qty-a.qty);
+  const all=[...bySku.keys()].sort(byItemCode(x=>x)).filter(id=>!Inv.loc||bySku.get(id).some(b=>b.location===Inv.loc));
+  return {bySku,locs,all};
+}
+function invRows(){
+  const {bySku,all}=invData(), q=String(Inv.q||'').split('|').map(searchKey).filter(Boolean);
+  const items=all.filter(id=>(!Inv.kind||skuKind(id)===Inv.kind)&&(!q.length||(t=>q.every(w=>t.includes(w)))(searchKey([labelOf(state,id),item(state,id)?.name,item(state,id)?.code,skuKind(id),...bySku.get(id).map(b=>locName(state,b.location))].join(' ')))));
+  const rows=items.slice(0,Inv.limit).map(id=>{
+    const it=item(state,id), unit=it?.unit||'', here=bySku.get(id).sort((a,b)=>b.qty-a.qty), args=escapeArg(id);
     const shown=Inv.loc?here.filter(b=>b.location===Inv.loc):here, total=shown.reduce((n,b)=>n+b.qty,0), main=shown[0]?.location||'';
     const where=here.slice(0,3).map(b=>`<span class="inv-loc${b.location===Inv.loc?' on':''}">${ic('pin')}${esc(locName(state,b.location))} <b>${esc(qfmt(b.qty))}</b></span>`).join('')+
       (here.length>3?`<span class="sub">+${here.length-3} more</span>`:'');
-    return [`<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}${cell(it?.name||labelOf(state,id),it?.code||'')}</div>`+openBtn(`trackItem(${escapeArg(id)})`),
-      `<span class="inv-kind">${esc(skuKind(id))}</span>`,`<div class="inv-where">${where}</div>`,
-      `<span class="inv-total${total<=EPS?' low':''}">${esc(qfmt(total))}<small>${esc(unit)}</small></span>`,
-      `<div class="inv-acts">${button('Move',`inventoryForm('transfer',{sku:${escapeArg(id)},location:${escapeArg(main)}})`,'btn-sm','swap')}
-        ${button('Correct',`inventoryForm('adjust',{sku:${escapeArg(id)},location:${escapeArg(main)}})`,'btn-sm','plus')}</div>`];
-  });
-  return `<section class="card erp-table" id="inv-stock"><div class="card-head"><div class="card-title">Stock on hand</div>
-      <select class="sel inv-locsel" aria-label="Location" onchange="Inv.set('loc',this.value)"><option value="">All locations</option>
-        ${locs.map(([id,n])=>`<option value="${esc(id)}"${id===Inv.loc?' selected':''}>${esc(n)}</option>`).join('')}</select></div>
-    <div class="mv-tabs">${tabs}</div>
-    ${table(['Item','Type','Where it is',Inv.loc?'On hand here':'Total on hand',''],rows,
-      bySku.size?'Nothing matches these filters.':'No stock yet. Receive a purchase or use “Correct a quantity” to add opening stock.',
-      items.map(id=>labelOf(state,id)+' '+bySku.get(id).map(b=>locName(state,b.location)).join(' ')))}</section>`;
+    return `<div class="dl-row inv-row${total<=EPS?' inv-low':''}" onclick="if(!event.target.closest('button,a'))trackItem(${args})" title="Click to see where it went">
+      <div class="dl-a inv-name">${recordPicture(it||{},'thumb-sm')}<div><b>${esc(it?.name||labelOf(state,id))}</b><small>${esc(it?.code||'')}</small></div></div>
+      <div class="dl-b"><span class="inv-kind">${esc(skuKind(id))}</span></div>
+      <div class="dl-c"><div class="inv-where">${where}</div></div>
+      <div class="dl-d"><span class="inv-total${total<=EPS?' low':''}">${esc(qfmt(total))}<small>${esc(unit)}</small></span>${Inv.loc?'<small class="sub">here</small>':''}</div>
+      <div class="dl-e inv-acts">${button('Move',`inventoryForm('transfer',{sku:${args},location:${escapeArg(main)}})`,'btn-sm','swap')}
+        ${button('Correct',`inventoryForm('adjust',{sku:${args},location:${escapeArg(main)}})`,'btn-sm','plus')}</div></div>`;
+  }).join('');
+  const empty=bySku.size?'Nothing matches. Try another tile, location or search.':'No stock yet. Receive a purchase or use “Correct a quantity” to add opening stock.';
+  return `<div id="inv-rows"><div class="dl-list">${rows||`<div class="dl-empty">${empty}</div>`}</div>
+    ${items.length>Inv.limit?`<div class="dl-foot"><button type="button" class="btn btn-sm" onclick="Inv.more()">Show more (${items.length-Inv.limit} left)</button></div>`:
+      items.length?`<div class="dl-foot"><span class="sub">${items.length} item${items.length===1?'':'s'}</span></div>`:''}</div>`;
+}
+function invStock(){
+  const {locs,all}=invData();
+  const count=k=>all.filter(id=>!k||skuKind(id)===k).length;
+  const tiles=INV_TABS.filter(([k])=>!k||count(k)).map(([k,t,sub])=>`<button type="button" class="dl-step${Inv.kind===k?' on':''}" onclick="Inv.set('kind','${k}')">
+      <span class="dl-step-no">${k?ic(k==='Raw material'?'layers':k==='Product'?'box':k==='Part'?'factory':'grid'):'≡'}</span><span class="dl-step-txt"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${count(k)}</span></button>`).join('');
+  const tile=INV_TABS.find(([k])=>k===Inv.kind);
+  return `<div id="inv-stock"><div class="dl-steps inv-steps" style="--n:${INV_TABS.filter(([k])=>!k||count(k)).length}">${tiles}</div>
+    <section class="card dl-card"><div class="dl-head mv-head"><h3>${ic('layers')} ${esc(tile?.[1]||'All items')} · stock on hand</h3>
+      <div class="mv-tools"><div class="search">${ic('search')}<input class="inp" aria-label="Search stock" placeholder="Search item, code, location…" value="${esc(Inv.q)}" data-suggest="item,move" oninput="Inv.set('q',this.value)"></div>
+      <select class="sel" aria-label="Location" onchange="Inv.set('loc',this.value)"><option value="">All locations</option>
+        ${locs.map(([id,n])=>`<option value="${esc(id)}"${id===Inv.loc?' selected':''}>${esc(n)}</option>`).join('')}</select></div></div>
+    ${invRows()}</section></div>`;
 }
 function inventoryPage(){
   const old=legacy.stockChecks?.length?`<details class="mv-legacy"><summary>Old stock checks from the previous system (${legacy.stockChecks.length})</summary>${legacySection('stockChecks','Legacy stock checks')}</details>`:'';
@@ -6765,7 +6781,7 @@ function mvWrap(){
   const months=[...new Set(state.events.map(e=>(e.at||'').slice(0,7)).filter(Boolean))].sort().reverse();
   const tile=MV_STEPS.find(([k])=>k===Mv.kind);
   return `<div id="mv-wrap">${mvSteps()}<section class="card dl-card mv-card2"><div class="dl-head mv-head"><h3>${ic('swap')} ${esc(tile?.[1]||'All movements')}</h3>
-      <div class="mv-tools"><div class="search">${ic('search')}<input class="inp" aria-label="Search movements" placeholder="Search item, place, company, reference…" value="${esc(Mv.q)}" oninput="Mv.set('q',this.value)"></div>
+      <div class="mv-tools"><div class="search">${ic('search')}<input class="inp" aria-label="Search movements" placeholder="Search item, place, company, reference…" value="${esc(Mv.q)}" data-suggest="item,move,customer" oninput="Mv.set('q',this.value)"></div>
       <select class="sel" aria-label="Month" onchange="Mv.set('month',this.value)"><option value="">All months</option>${months.map(m=>`<option value="${m}"${m===Mv.month?' selected':''}>${esc(new Date(m+'-15').toLocaleDateString('en-GB',{month:'long',year:'numeric'}))}</option>`).join('')}</select></div></div>
     ${mvRows()}</section></div>`;
 }
@@ -8920,7 +8936,7 @@ function dlvTrips(){
   const f=Drv.f, drivers=state.drivers.slice().sort((a,b)=>a.name.localeCompare(b.name));
   const title=(DLV_STEPS.find(([k])=>k===f.status)||[])[1]||'All trips';
   return `<section class="card dl-card" id="dlv-trips" data-studio="trips:list"><div class="dl-head dl-head-row"><h3>${ic('truck')} ${esc(f.status?title:'Delivery trips')}</h3>
-      <div class="dl-filters"><div class="search">${ic('search')}<input class="inp" aria-label="Search trips" placeholder="Search trip, customer, driver, place…" value="${esc(f.q)}" oninput="Drv.set('q',this.value)"></div>
+      <div class="dl-filters"><div class="search">${ic('search')}<input class="inp" aria-label="Search trips" placeholder="Search trip, customer, driver, place…" value="${esc(f.q)}" data-suggest="trip,order,driver,customer,item" oninput="Drv.set('q',this.value)"></div>
         <select class="sel" aria-label="Driver" onchange="Drv.set('driver',this.value)"><option value="">All drivers</option>
         ${drivers.map(d=>`<option value="${esc(d.id)}"${d.id===f.driver?' selected':''}>${esc(d.name)}</option>`).join('')}</select>
         <input class="inp" type="month" aria-label="Month" value="${esc(f.month)}" onchange="Drv.set('month',this.value)"></div></div>
@@ -9431,6 +9447,15 @@ function trackingPage(){
     ${step(2,'waiting','Waiting to be delivered','Orders not delivered yet',docs,docs?'warn':'')}
     ${step(3,'items','Where items are now','Stock in each store and site',inStock)}
     ${step(4,'history','Movement history','Every stock in / out · '+todayMoves.length+' today',state.events.length)}</div>`;
+  const list=view==='items'||view==='history';
+  const search=`<div class="card trk-filters"><div class="toolbar">
+      <div class="search">${ic('search')}<input class="inp" aria-label="Search items" placeholder="Search item, trip, driver, customer, order…" value="${esc(f.q)}" data-suggest="item,trip,order,driver,customer,move" oninput="Trk.set('q',this.value)"></div>
+      ${list?`<select class="sel" aria-label="Item type" onchange="Trk.set('kind',this.value)">${opt(same(['Raw material','Part','Part variant','Product']),f.kind,'All item types')}</select>
+      <select class="sel" aria-label="Location" onchange="Trk.set('location',this.value)">${opt(locs,f.location,'All locations')}</select>`:''}
+      ${view==='history'?`<select class="sel" aria-label="Movement type" onchange="Trk.set('type',this.value)">${opt(same(types),f.type,'All movements')}</select>
+      <label class="trk-date">From <input class="inp" type="date" value="${esc(f.from)}" onchange="Trk.set('from',this.value)"></label>
+      <label class="trk-date">To <input class="inp" type="date" value="${esc(f.to)}" onchange="Trk.set('to',this.value)"></label>`:''}
+      ${list&&Object.values(f).some(Boolean)?button('Clear','Trk.reset()','btn-sm','refresh'):''}</div></div>`;
   let body='';
   if(view==='road')body=`<section class="card dl-card"><div class="dl-head"><h3>${ic('truck')} On the road now <span class="dl-count dl-count-live">${moving.length}</span></h3>
       <p>Trips that are on the way. A trip turns <b>On the way</b> by itself when its driver starts sharing the live location. Click a trip to see the driver on the map.</p></div>
@@ -9439,17 +9464,9 @@ function trackingPage(){
   else if(view==='waiting')body=`<section class="card dl-card"><div class="dl-head"><h3>${ic('alert')} Waiting to be delivered <span class="dl-count">${docs}</span></h3>
       <p>What is still to deliver, item by item: from where, to which customer, and its trip or driver.</p></div>
     ${waiting.length?`<div class="dl-list">${trkWaiting(waiting)}</div>`:'<div class="dl-empty">Nothing is waiting to be delivered.</div>'}</section>`;
-  else body=`<div class="card trk-filters"><div class="toolbar">
-      <div class="search">${ic('search')}<input class="inp" aria-label="Search items" placeholder="Search item, code, reference, company…" value="${esc(f.q)}" oninput="Trk.set('q',this.value)"></div>
-      <select class="sel" aria-label="Item type" onchange="Trk.set('kind',this.value)">${opt(same(['Raw material','Part','Part variant','Product']),f.kind,'All item types')}</select>
-      <select class="sel" aria-label="Location" onchange="Trk.set('location',this.value)">${opt(locs,f.location,'All locations')}</select>
-      ${view==='history'?`<select class="sel" aria-label="Movement type" onchange="Trk.set('type',this.value)">${opt(same(types),f.type,'All movements')}</select>
-      <label class="trk-date">From <input class="inp" type="date" value="${esc(f.from)}" onchange="Trk.set('from',this.value)"></label>
-      <label class="trk-date">To <input class="inp" type="date" value="${esc(f.to)}" onchange="Trk.set('to',this.value)"></label>`:''}
-      ${Object.values(f).some(Boolean)?button('Clear','Trk.reset()','btn-sm','refresh'):''}</div></div>
-    <div id="track-results">${Trk.results()}</div>`;
+  else body=`<div id="track-results">${Trk.results()}</div>`;
   return head('Overview',TITLES.tracking,liveChip(),button('Movements PDF','trackPDF()','','pdf'),button('Movements Excel','trackExport()','','xls'))+
-    `<div class="trk-scope">${steps}${body}</div>`;
+    `<div class="trk-scope">${steps}${search}${body}</div>`;
 }
 function trackRows(){return ledger().filter(r=>Trk.match(r)).reverse();}
 /* Live Tracking as a PDF: where each item is now, a monthly summary with from -> to, then every movement — all with item photos.
@@ -10182,6 +10199,34 @@ function driverSheetDoc(t,live=''){
 
 /* ---------------- Odoo-style search: type, pick a suggested record or "Search <field> for: …" (Enter = top option), a field choice becomes a facet.
    Several values of one field = OR, different facets = AND. Backspace on an empty box removes the last facet. ---------------- */
+/* search suggestions taken from the whole system, for the pages that filter their own lists.
+   kinds: which groups, in the order they should come first (item, trip, order, driver, customer, move) */
+function pageSuggest(q,kinds){
+  const m=t=>OSearch.match(q,t), out=[], go=fn=>({click:fn});
+  const add=(group,list)=>{for(const r of list.slice(0,3))out.push({...r,sub:group+(r.sub?' · '+r.sub:'')});};
+  const ga={
+    item:()=>{const held=new Map();for(const b of stockRows(state))if(Math.abs(b.qty)>EPS){if(!held.has(b.sku))held.set(b.sku,[]);held.get(b.sku).push(b);}
+      const ids=new Set([...held.keys(),...state.events.flatMap(e=>e.lines.map(l=>l.sku))]);
+      add('Item',[...ids].map(id=>({id,it:item(state,id)})).filter(({id,it})=>m([it?.name,it?.code,labelOf(state,id),skuKind(id)].join(' ')))
+        .map(({id,it})=>{const h=held.get(id)||[], tot=h.reduce((n,b)=>n+b.qty,0);
+          return {title:it?.name||labelOf(state,id),sub:[it?.code,qfmt(tot,it?.unit)+' on hand',h.length?h.map(b=>locName(state,b.location)).slice(0,2).join(', '):''].filter(Boolean).join(' · '),
+            pic:recordPicture(it||{name:labelOf(state,id)},'thumb-sm'),el:go(()=>trackItem(id))};}));},
+    trip:()=>add('Trip',state.trips.filter(t=>t.status!=='Cancelled'&&m([t.no,t.customerName,t.project,t.location,t.status,get(state,'drivers',t.driverId)?.name,t.description].join(' ')))
+      .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))
+      .map(t=>({title:t.no+' · '+(t.customerName||''),sub:[t.status,get(state,'drivers',t.driverId)?.name,fmtDate(t.date)].filter(Boolean).join(' · '),pic:ic('truck'),el:go(()=>tripView(t.id))}))),
+    order:()=>{const seen=new Set();add('Waiting',pendingDeliveries().filter(p=>!seen.has(p.doc)&&m([p.doc,p.kind,p.to,p.from,labelOf(state,p.sku),item(state,p.sku)?.name].join(' '))&&seen.add(p.doc))
+      .map(p=>({title:p.doc,sub:[p.kind,p.to].filter(Boolean).join(' · '),pic:ic('alert'),el:go(()=>new Function(p.open)())})));},
+    driver:()=>add('Driver',current(state,'drivers').filter(d=>m([d.name,d.phone,vehicleLabel(d)].join(' ')))
+      .map(d=>({title:d.name,sub:vehicleLabel(d)||d.phone||'',pic:companyAvatar(d,''),el:go(()=>driverView(d.id))}))),
+    customer:()=>add('Customer',current(state,'customers').filter(c=>m([c.name,c.code].join(' ')))
+      .map(c=>({title:c.name,sub:c.code||'',pic:companyAvatar(c,''),el:go(()=>companyView('customers',c.id))}))),
+    move:()=>add('Movement',state.events.slice().sort(dateSort).filter(e=>m(mvText(e)))
+      .map(e=>{const [,icon,title]=FEED_KIND[e.type]||['','pulse',evType(e.type)];
+        return {title:title+' · '+fmtDate(e.at),pic:ic(icon),sub:e.lines.map(l=>(item(state,l.sku)?.name||labelOf(state,l.sku))+' '+(l.delta>0?'+':'')+qfmt(l.delta)).slice(0,2).join(', '),el:go(()=>eventView(e.id))};}))
+  };
+  for(const k of String(kinds||'').split(','))try{ga[k]?.();}catch(e){console.error(e);}
+  return out.slice(0,8);
+}
 const OSearch={
   heads(card){
     const ths=[...(card.querySelector('.tbl thead tr')?.children||[])];
@@ -10193,6 +10238,9 @@ const OSearch={
     return this.tokens(value).every(token=>t.includes(token)||words.some(w=>w.startsWith(token)||(token.length>=4&&searchDistance(token,w)<=(token.length>=8?2:1))));
   },
   suggest(card,q){
+    // pages that filter their own lists (Live Tracking, Deliveries, Stock Movements…) suggest from everything on the page
+    const own=card.querySelector('input[data-suggest]');
+    if(own)return pageSuggest(q,own.dataset.suggest);
     const cards=[...card.querySelectorAll('.o-card')], listMode=card.classList.contains('is-list')||!cards.length;
     const els=listMode?dataRows(card):cards, out=[];
     for(const el of els){
