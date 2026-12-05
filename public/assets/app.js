@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1751';
+const AMBS_VERSION='2026.12.05-1805';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5549,16 +5549,49 @@ const TripGPS={list:[],at:0,busy:null,timer:null,later:null,points:new Map(),
     document.querySelectorAll('[data-driver-live-badge]').forEach(el=>{el.innerHTML=driverLiveBadge(get(state,'drivers',el.dataset.driverLiveBadge));});
   }
 };
+/* Send the trip to its driver: one WhatsApp message with the route, the items and the live tracking link for THIS trip
+   (the delivery-note photo then lands on this trip too). The trip remembers when it was sent. */
+async function tripSend(id,fresh=false){
+  const t=get(state,'trips',id);if(!t)return;
+  const d=get(state,'drivers',t.driverId);
+  if(!d)return toast('Choose a driver for this trip first.','warn');
+  let live='';
+  if(!CLOUD.demo){try{live=await driverLinkUrl(d.id,t.id);}catch(e){toast('The live link could not be made: '+e.message,'bad');}}
+  let items=[];try{items=tripLines(t);}catch{}
+  const text=[`Hello ${d.name},`,'',driverSheetText(t,live),
+    ...(items.length?['','*Items:*',...items.map(l=>'• '+labelOf(state,l.sku)+' × '+qfmt(l.qty)+' '+(item(state,l.sku)?.unit||''))]:[])].join('\n');
+  const digits=waDigits(d.whatsapp||d.phone||''), I=escapeArg(id), T=escapeArg(text);
+  const wa=digits?`https://wa.me/${digits}?text=${encodeURIComponent(text)}`:'';
+  infoModal((fresh?'Send to the driver · ':'Send trip · ')+t.no,
+    (fresh?note('Saved. Now send '+d.name+' the trip — one tap opens WhatsApp with the message ready.','ok'):'')+
+    `<div class="ts-steps"><div><b>1</b>Send this message to ${esc(d.name)}${digits?' ('+esc(d.whatsapp||d.phone)+')':''}</div>
+      <div><b>2</b>${esc(d.name)} opens the link and taps <i>Start sharing</i></div>
+      <div><b>3</b>You see the driver live on the trip; it turns <i>On the way</i> when they leave the store</div></div>
+    ${live?'':note(CLOUD.demo?'The live tracking link works on the website only (it needs the AMBS cloud). The message is sent without it.':'The message has no live link — try again in a moment.','warn')}
+    <textarea class="inp ts-msg" rows="12" readonly aria-label="WhatsApp message">${esc(text)}</textarea>`,
+    `${wa?`<a class="btn btn-sm btn-primary" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" onclick="tripSent(${I},'WhatsApp',${live?'true':'false'});closeModal()">${ic('send')} Send on WhatsApp</a>`:
+      note('This driver has no phone or WhatsApp number — copy the message instead.','warn')}
+     <button type="button" class="btn btn-sm${wa?'':' btn-primary'}" onclick="navigator.clipboard.writeText(${T}).then(()=>{toast('Message copied.','ok');tripSent(${I},'copied',${live?'true':'false'});})">${ic('copy')} Copy message</button>`);
+}
+/* remember that the driver got this trip's link (shown on the trip, its badge and the Deliveries list) */
+async function tripSent(id,how,withLink){
+  if(!withLink||isOwner())return;
+  try{await commit(s=>{const t=get(s,'trips',id);if(t){t.linkSentAt=now();t.linkSentBy=whoami();t.linkSentHow=how;t.updated=now();}});
+    setTimeout(()=>{if(!_modalStack){const y=scrollY;App.render();scrollTo(0,y);}else TripGPS.paint();},400);}catch{}
+}
 /* where the driver of an open trip is, in one small badge */
 function tripLiveBadge(t){
   if(!t||!['Next','On the way'].includes(t.status)||!t.driverId||!TripGPS.on())return '';
   const p=TripGPS.pos(t.driverId), first=TripGPS.tripFor(t.driverId);
-  if(!p)return statusChip('neutral','Not sharing');
+  const waiting=()=>t.linkSentAt?`<span data-tip="Sent ${esc(stamp(t.linkSentAt))} · waiting for the driver to tap Start sharing">${statusChip('warn','Link sent · not sharing yet')}</span>`:
+    statusChip('bad','Live link not sent');
+  if(!p||!TripGPS.live(p)&&t.linkSentAt&&new Date(t.linkSentAt)>new Date(p.at))return waiting();
   if(first&&first.id!==t.id&&TripGPS.live(p))return statusChip('neutral','Busy on '+first.no);   // live, but on another trip first
   if(TripGPS.live(p)){
     const tip='Updated '+driverAgo(p.at)+(p.speed>1?' · '+Math.round(p.speed*3.6)+' km/h':'');
     return `<span data-tip="${esc(tip)}">${statusChip('ok','● '+(t.arrivedAt?'At the site':t.status==='On the way'?'Live':'Sharing'))}</span>`;
   }
+  if(!t.linkSentAt&&t.status==='Next')return waiting();
   return statusChip('neutral',p.endedAt?'Sharing stopped':'Last seen '+driverAgo(p.at));
 }
 /* a driver's live position in one badge: live now (and doing what), last seen, or not sharing */
@@ -5610,7 +5643,8 @@ async function driverLive(box){
       <span><i class="lg-left"></i>Road still to drive</span><span><i class="lg-plan"></i>Whole trip route</span></div></div><div class="drv-live-acts">
     <button type="button" class="btn btn-sm" data-live-center hidden>${ic('truck')} Follow driver</button>
     <a class="btn btn-sm" data-live-gm target="_blank" rel="noopener noreferrer" hidden>Google Maps</a>
-    <button type="button" class="btn btn-sm" onclick="driverLocationLink(${escapeArg(id)},false,${escapeArg(lockedTrip)})">Location link</button></div></div>`;
+    ${lockedTrip?`<button type="button" class="btn btn-sm" onclick="tripSend(${escapeArg(lockedTrip)})">${ic('send')} Send to driver</button>`:
+      `<button type="button" class="btn btn-sm" onclick="driverLocationLink(${escapeArg(id)})">Location link</button>`}</div></div>`;
   const map=L.map(box.firstElementChild,{zoomControl:true}).setView([25.2,55.3],10);baseTiles(L,map);
   const text=box.querySelector('[data-live-text]'), legend=box.querySelector('[data-live-legend]'), center=box.querySelector('[data-live-center]'), gm=box.querySelector('[data-live-gm]');
   const plan=L.layerGroup().addTo(map), ahead=L.layerGroup().addTo(map);
@@ -8280,8 +8314,10 @@ function tripEdit(id,preset={}){
     ${input('Delivery date','deliveredAt',t.deliveredAt,{type:'date'})}
     ${select('Signed delivery note','paperStatus',same(PAPER_STATUS),t.paperStatus||'Pending',false)}
     ${jobs.length?select('Dispatch job (optional)','jobId',jobs.map(j=>[j.id,j.no+' · '+(get(state,'customers',j.customerId)?.name||'')]),t.jobId||'',false,'Not linked'):''}
-    ${area('Notes','notes',t.notes)}</div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
-    const customerId=valOf(f,'customer'), driverId=valOf(f,'driverId'), status=valOf(f,'status')||'Next';
+    ${area('Notes','notes',t.notes)}
+    ${t.status!=='Delivered'?`<div class="field full fsec-switch trip-send-tick"><label><input type="checkbox" name="sendLink"${!old?.linkSentAt?' checked':''}><span>Send the driver this trip and the live tracking link on WhatsApp
+        <small>Next you get a ready WhatsApp message. The driver taps the link and Start sharing — then you see them live on this trip.</small></span></label></div>`:''}</div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
+    const customerId=valOf(f,'customer'), driverId=valOf(f,'driverId'), status=valOf(f,'status')||'Next', send=checked(f,'sendLink');
     const kmRaw=valOf(f,'km'), km=kmRaw===''?0:qty(kmRaw,'Distance',true);
     const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
     need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
@@ -8289,7 +8325,8 @@ function tripEdit(id,preset={}){
       customerId,customerName:customerId?get(state,'customers',customerId)?.name||'':valOf(f,'customerSearch'),
       toLocation:valOf(f,'toLocation'),project:get(state,'locations',valOf(f,'toLocation'))?.name||valOf(f,'project'),from:valOf(f,'from'),location:valOf(f,'location'),mapUrl:readMapUrl(f,'mapUrl'),km,priority:valOf(f,'priority')||'Normal',
       system:valOf(f,'system'),description:valOf(f,'description'),status,deliveredAt:valOf(f,'deliveredAt'),
-      paperStatus:valOf(f,'paperStatus')||'Pending',jobId:valOf(f,'jobId'),notes:valOf(f,'notes'),by:old?.by||whoami()};
+      paperStatus:valOf(f,'paperStatus')||'Pending',jobId:valOf(f,'jobId'),notes:valOf(f,'notes'),by:old?.by||whoami(),
+      ...(old&&old.driverId!==driverId?{linkSentAt:'',linkSentBy:''}:{})};
     need(driverId,'Choose the driver for this trip.');
     data.x=studioRead(f,'trips',old);
     if(status==='Delivered'&&!data.deliveredAt)data.deliveredAt=todayISO();
@@ -8305,6 +8342,7 @@ function tripEdit(id,preset={}){
       if(data.jobId)need(get(s,'jobs',data.jobId),'Choose a valid dispatch job.');
       add(s.trips,{...data,at:old?.at||now(),updated:now()});
     });
+    if(send&&['Next','On the way'].includes(status))setTimeout(()=>tripSend(data.id,true),60);
     return old?'Trip saved.':'Trip '+data.no+' created.';
   },{text:old?'Save trip':'Create trip',studio:'trips',row:old||{}});
   const showPapers=()=>{
@@ -8447,7 +8485,8 @@ function tripBody(t,d){
         row('Left the store',t.departedAt?esc(stamp(t.departedAt))+(t.startedBy==='gps'?' <small class="sub">· by GPS</small>':''):''),
         row('Arrived at site',t.arrivedAt?esc(stamp(t.arrivedAt))+' <small class="sub">· by GPS</small>':''),
         row('Delivered',t.deliveredTime?esc(stamp(t.deliveredTime)):t.deliveredAt?esc(fmtDate(t.deliveredAt)):'')])}
-      ${card('pdf','Paperwork',[row('Signed delivery note',paper),row(job?'Dispatch job':sale?'Sales order':'',link),
+      ${card('pdf','Paperwork',[row('Live link sent',t.linkSentAt?esc(stamp(t.linkSentAt))+(t.linkSentBy?' <small class="sub">· '+esc(t.linkSentBy)+'</small>':''):['Next','On the way'].includes(t.status)?statusChip('bad','Not yet'):''),
+        row('Signed delivery note',paper),row(job?'Dispatch job':sale?'Sales order':'',link),
         row('Recorded by',esc(t.by||''))])}
     </div>
     <section class="tv-card tv-load"><h4>${ic('box')} ${esc(vendor?'Picked up from the vendor':t.transferId?'Stock moved':'On the truck')}</h4>
@@ -8458,7 +8497,8 @@ function tripView(id){
   const t=get(state,'trips',id), d=get(state,'drivers',t.driverId);
   const args=escapeArg(id);
   infoModal('Trip '+t.no,formHeader([
-      t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm btn-primary'):'',
+      ['Next','On the way'].includes(t.status)&&t.driverId?button(t.linkSentAt?'Send again to driver':'Send to driver',`tripSend(${args})`,'btn-sm'+(t.linkSentAt?'':' btn-primary'),'send'):'',
+      t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm'+(t.linkSentAt?' btn-primary':'')):'',
       t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
       ['Next','On the way'].includes(t.status)?small('Edit',`tripEdit(${args})`):'',
       // the signed delivery note comes back after the delivery: record it here
@@ -8753,7 +8793,8 @@ function dlvTrips(){
     ${table(['Date','Trip','Customer','Driver','Items','Deliver to','Status','Paper status',''],rows.map(t=>{
       const d=get(state,'drivers',t.driverId), args=escapeArg(t.id);
       let items=[];try{items=tripLines(t);}catch{}
-      const next=t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm btn-primary','truck'):
+      const next=t.status==='Next'&&!t.linkSentAt&&t.driverId?button('Send to driver',`tripSend(${args})`,'btn-sm btn-primary','send'):
+        t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm btn-primary','truck'):
         t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary','ok'):'';
       const signed=t.paperStatus==='Signed & returned';
       return [`<span class="mv-date">${esc(fmtDate(t.date))}</span>`,cell(t.no,t.project||'')+openBtn(`tripView(${args})`),
@@ -8834,8 +8875,10 @@ function assignDelivery(kind,docId,tripId=''){
     ${kind==='sale'?select('Ship from','fromLocation',locOptions(),old?.fromLocation||bestSource(info.items),false,'Choose the store'):''}
     ${select('Priority','priority',same(['Normal','Urgent']),old?.priority||'Normal',false)}
     ${old?select('Signed delivery note','paperStatus',same(PAPER_STATUS),old.paperStatus||'Pending',false):''}
+    ${!old||old.status!=='Delivered'?`<div class="field full fsec-switch trip-send-tick"><label><input type="checkbox" name="sendLink"${!old?.linkSentAt?' checked':''}><span>Send the driver this trip and the live tracking link on WhatsApp
+        <small>Next you get a ready WhatsApp message. The driver taps the link and Start sharing — then you see them live on this trip.</small></span></label></div>`:''}
     </div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
-    const driverId=valOf(f,'driverId'), kmRaw=valOf(f,'km'), studioX=studioRead(f,'trips',old);
+    const driverId=valOf(f,'driverId'), kmRaw=valOf(f,'km'), studioX=studioRead(f,'trips',old), newId=tripId||key(), send=checked(f,'sendLink');
     need(driverId,'Choose the driver.');
     const fromLocation=kind==='job'?doc.location:valOf(f,'fromLocation');
     need(fromLocation,'Choose the store the goods leave from.');
@@ -8847,13 +8890,15 @@ function assignDelivery(kind,docId,tripId=''){
       const i=deliveryInfo(kind,d,s), date=valOf(f,'date')||todayISO();
       const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
       need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
-      add(s.trips,{...old,x:studioX,id:tripId||key(),no:old?.no||nextTripNo(s,date),date,driverId,vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
+      add(s.trips,{...old,x:studioX,id:newId,no:old?.no||nextTripNo(s,date),date,driverId,
+        ...(old&&old.driverId!==driverId?{linkSentAt:'',linkSentBy:''}:{}),vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
         price:Math.round(price*100)/100,toLocation:kind==='job'?d.destination:(d.siteId||''),
         priority:valOf(f,'priority')||'Normal',[kind==='job'?'jobId':'salesId']:docId,customerId:i.customerId,customerName:i.customerName,
         project:old?.project||i.project,from:locName(s,fromLocation),fromLocation,location:old?.location||i.location,mapUrl:old?.mapUrl||i.mapUrl,
         system:old?.system||'',description:old?.description||i.description,status:old?.status||'Next',
         paperStatus:valOf(f,'paperStatus')||old?.paperStatus||'Pending',by:old?.by||whoami(),at:old?.at||now(),updated:now()});
     });
+    if(send)setTimeout(()=>tripSend(newId,true),60);
     return old?'Delivery saved.':'Driver assigned — the trip is ready to start.';
   },{text:old?'Save':'Assign driver',studio:'trips',row:old||{}});
   const showPapers=()=>{
