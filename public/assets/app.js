@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1906';
+const AMBS_VERSION='2026.12.05-1911';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6715,35 +6715,63 @@ function inventoryPage(){
 }
 /* Stock Movements: every receipt, transfer, adjustment, count and delivery */
 /* Stock Movements: three plain actions on top, then one history list with simple filters (in / out / moved / made / corrections) */
-const MV_TABS=[['','All'],['in','Stock in'],['out','Stock out'],['move','Moved'],['make','Production'],['fix','Corrections']];
 /* one line of text that ends in "…" when it does not fit; the full text shows on hover */
 const one=t=>t?`<span class="one" title="${esc(t)}">${esc(t)}</span>`:'';
 const mvKind=e=>(FEED_KIND[e.type]||['fix'])[0];
-const Mv={kind:'',set(k){this.kind=k;const box=$('#mv-history');if(box){box.outerHTML=mvHistory();}}};
-function mvHistory(){
-  const all=state.events, rows=all.filter(e=>!Mv.kind||mvKind(e)===Mv.kind).slice().sort(dateSort);
-  const tabs=MV_TABS.map(([k,l])=>{const n=k?all.filter(e=>mvKind(e)===k).length:all.length;
-    return `<button type="button" class="mv-tab mv-k-${k||'all'}${Mv.kind===k?' on':''}" onclick="Mv.set('${k}')">${esc(l)} <b>${n}</b></button>`;}).join('');
-  return `<section class="card erp-table mv-card" id="mv-history"><div class="card-head"><div class="card-title">History</div></div>
-    <div class="mv-tabs" role="tablist">${tabs}</div>
-    ${table(['Date','What happened','Items & quantities','Where','Company','Reference',''],rows.map(e=>{
-      const [kind,icon,title]=FEED_KIND[e.type]||['fix','pulse',evType(e.type)], linked=eventLinks(state,e);
-      const locs=[...new Set(e.lines.map(l=>locName(state,l.location)))];
-      const where=kind==='move'&&e.lines.length===2?`<span class="mv-route">${esc(locName(state,(e.lines.find(l=>l.delta<0)||e.lines[0]).location))}<b>→</b>${esc(locName(state,(e.lines.find(l=>l.delta>0)||e.lines[1]).location))}</span>`:
-        esc(locs.join(', '));
-      const time=stamp(e.at).slice(fmtDate(e.at).length).trim();
-      return [one(fmtDate(e.at)+(time?' · '+time:'')),
-        `<span class="mv-what mv-k-${kind}" title="${esc(title+(e.by?' · by '+e.by:''))}">${ic(icon)}<span class="one">${esc(title)}</span></span>`,
-        eventLinesCell(e),`<span class="one" title="${esc(kind==='move'?'':locs.join(', '))}">${where}</span>`,
-        one([linked.company,linked.site].filter(Boolean).join(' · '))||'<span class="sub">—</span>',
-        one(String(e.note||'').split(' · ').filter(Boolean).join(' · '))||'<span class="sub">—</span>',
-        small('View',`eventView(${escapeArg(e.id)})`)];
-    }),Mv.kind?'No movements of this kind yet.':'No stock movements yet. Use the buttons above to move, correct or count stock.')}</section>`;
+/* Stock Movements: the three actions, then one tile per kind of movement, then the history as easy rows grouped by day */
+const MV_STEPS=[['','All movements','Everything, newest first'],['in','Stock in','Received, opening stock'],['out','Stock out','Delivered to customers'],
+  ['move','Moved','From one place to another'],['make','Production','Made in the factory'],['fix','Corrections','Counts and fixes']];
+const Mv={kind:'',q:'',month:'',limit:40,
+  set(k,v){if(k==='kind'||k==='q'||k==='month'){this[k]=v;this.limit=40;}
+    if(k==='q'){const box=$('#mv-rows');if(box)box.outerHTML=mvRows();return;}
+    const box=$('#mv-wrap');if(box)box.outerHTML=mvWrap();},
+  more(){this.limit+=40;const box=$('#mv-rows');if(box)box.outerHTML=mvRows();}};
+function mvText(e){
+  const [,,title]=FEED_KIND[e.type]||['','',evType(e.type)], l=eventLinks(state,e);
+  return searchKey([title,e.type,e.by,e.note,l.company,l.site,...e.lines.flatMap(x=>{const it=item(state,x.sku);return [it?.name,it?.code,labelOf(state,x.sku),locName(state,x.location)];})].filter(Boolean).join(' '));
+}
+function mvBase(){return state.events.filter(e=>!Mv.month||(e.at||'').slice(0,7)===Mv.month);}
+function mvSteps(){
+  const base=mvBase();
+  return `<div class="dl-steps mv-steps">${MV_STEPS.map(([k,t,sub],i)=>{const n=k?base.filter(e=>mvKind(e)===k).length:base.length;
+    return `<button type="button" class="dl-step mv-k-${k||'all'}${Mv.kind===k?' on':''}" onclick="Mv.set('kind','${k}')">
+      <span class="dl-step-no">${k?ic(FEED_KIND[Object.keys(FEED_KIND).find(x=>FEED_KIND[x][0]===k)][1]):'≡'}</span><span class="dl-step-txt"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${n}</span></button>`;}).join('')}</div>`;
+}
+function mvRows(){
+  const q=String(Mv.q||'').split('|').map(searchKey).filter(Boolean);
+  const rows=mvBase().filter(e=>(!Mv.kind||mvKind(e)===Mv.kind)&&(!q.length||(t=>q.every(w=>t.includes(w)))(mvText(e)))).slice().sort(dateSort);
+  const shown=rows.slice(0,Mv.limit);let day='',html='';
+  for(const e of shown){
+    const d=(e.at||'').slice(0,10);
+    if(d!==day){day=d;html+=`<div class="mv-day">${esc(d?feedDay(d):'No date')}</div>`;}
+    const [kind,icon,title]=FEED_KIND[e.type]||['fix','pulse',evType(e.type)], l=eventLinks(state,e);
+    const locs=[...new Set(e.lines.map(x=>locName(state,x.location)))];
+    const where=kind==='move'&&e.lines.length===2?`<span class="mv-route">${esc(locName(state,(e.lines.find(x=>x.delta<0)||e.lines[0]).location))}<b>→</b>${esc(locName(state,(e.lines.find(x=>x.delta>0)||e.lines[1]).location))}</span>`:esc(locs.join(', '));
+    const who=[l.company,l.site].filter(Boolean).join(' · '), ref=String(e.note||'').split(' · ').filter(Boolean).join(' · ');
+    const time=stamp(e.at).slice(fmtDate(e.at).length).trim();
+    html+=`<div class="dl-row mv-row mv-r-${kind}" onclick="if(!event.target.closest('button,a'))eventView(${escapeArg(e.id)})">
+      <div class="dl-a"><b class="mv-time">${esc(time||fmtDate(e.at))}</b><small>${esc(fmtDate(e.at))}</small></div>
+      <div class="dl-b"><span class="mv-what mv-k-${kind}">${ic(icon)}<span><b>${esc(title)}</b>${e.by?`<small>by ${esc(e.by)}</small>`:''}</span></span></div>
+      <div class="dl-c"><small class="dl-addr">${ic('pin')}<span title="${esc(locs.join(', '))}">${where||'—'}</span></small></div>
+      <div class="dl-d">${eventLinesCell(e)}</div>
+      <div class="dl-e mv-e">${who?`<b title="${esc(who)}">${esc(who)}</b>`:''}${ref?`<small title="${esc(ref)}">${esc(ref)}</small>`:''}${!who&&!ref?'<small>—</small>':''}</div></div>`;
+  }
+  const empty=Mv.q||Mv.kind||Mv.month?'Nothing matches. Try another tile, month or search.':'No stock movements yet. Use the buttons above to move, correct or count stock.';
+  return `<div id="mv-rows"><div class="dl-list">${html||`<div class="dl-empty">${empty}</div>`}</div>
+    ${rows.length>shown.length?`<div class="dl-foot"><button type="button" class="btn btn-sm" onclick="Mv.more()">Show more (${rows.length-shown.length} left)</button></div>`:
+      rows.length?`<div class="dl-foot"><span class="sub">${rows.length} movement${rows.length===1?'':'s'}</span></div>`:''}</div>`;
+}
+function mvWrap(){
+  const months=[...new Set(state.events.map(e=>(e.at||'').slice(0,7)).filter(Boolean))].sort().reverse();
+  const tile=MV_STEPS.find(([k])=>k===Mv.kind);
+  return `<div id="mv-wrap">${mvSteps()}<section class="card dl-card mv-card2"><div class="dl-head mv-head"><h3>${ic('swap')} ${esc(tile?.[1]||'All movements')}</h3>
+      <div class="mv-tools"><div class="search">${ic('search')}<input class="inp" aria-label="Search movements" placeholder="Search item, place, company, reference…" value="${esc(Mv.q)}" oninput="Mv.set('q',this.value)"></div>
+      <select class="sel" aria-label="Month" onchange="Mv.set('month',this.value)"><option value="">All months</option>${months.map(m=>`<option value="${m}"${m===Mv.month?' selected':''}>${esc(new Date(m+'-15').toLocaleDateString('en-GB',{month:'long',year:'numeric'}))}</option>`).join('')}</select></div></div>
+    ${mvRows()}</section></div>`;
 }
 function movementsPage(){
   const old=legacy.movements?.length?`<details class="mv-legacy"><summary>Old records from the previous system (${legacy.movements.length})</summary>${legacySection('movements','Legacy movements')}</details>`:'';
-  return head('Operations',TITLES.movement)+
-    stockActionCards()+mvHistory()+old;
+  return head('Operations',TITLES.movement)+stockActionCards()+mvWrap()+old;
 }
 const PR={
   newFor(sku,count){App.go('purchase');purchaseEdit('',{sku,qty:count});}
