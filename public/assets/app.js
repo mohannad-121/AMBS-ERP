@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1836';
+const AMBS_VERSION='2026.12.05-1846';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8316,27 +8316,38 @@ function tripEdit(id,preset={}){
   }
   const drivers=state.drivers.filter(d=>d.active!==false||d.id===t.driverId);
   const jobs=state.jobs.filter(j=>['Open','Partially delivered'].includes(j.status)||j.id===t.jobId);
-  const form=formModal(old?'Edit trip '+old.no:'New delivery trip',`<div class="trip-papers" data-papers></div><div class="form-grid">
-    ${select('Driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),t.driverId||'',false,'Choose a driver…')}
-    ${input('Vehicle','vehicle',t.vehicle,{extra:'placeholder="Filled from the driver, e.g. Dubai F 45231"'})}
-    ${searchable('Customer','customer',pair(current(state,'customers').concat(t.customerId&&!current(state,'customers').some(c=>c.id===t.customerId)?[get(state,'customers',t.customerId)].filter(Boolean):[]),c=>c.name+(c.code?' · '+c.code:'')),t.customerId||'')}
-    ${select('Project','toLocation',[],'',false,'Choose the customer first')}
-    ${input('Project (not in the list)','project',t.project,{extra:'placeholder="e.g. Skyflame 2"'})}
-    ${input('From','from',t.from,{extra:'placeholder="e.g. AMBS store, DIP"'})}
-    ${input('Delivery location','location',t.location,{extra:'placeholder="e.g. Dubai Hills, Building 3, Gate 2"'})}
-    ${mapField('Delivery location (Google Maps link)',t.mapUrl,'Filled from the customer, or paste https://maps.app.goo.gl/…')}
-    ${input('Distance (km)','km',t.km??'',{type:'number',extra:'min="0" step="0.1" placeholder="e.g. 38"'})}
-    ${input('Price (AED)','price',t.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'})}
-    ${input('Packing no.','no',t.no||nextTripNo(state,t.date),{extra:'placeholder="e.g. PL2026-11-001"'})}
-    ${input('Trip date','date',t.date,{type:'date'})}
-    ${select('Priority','priority',same(['Normal','Urgent']),t.priority||'Normal',false)}
-    ${suggestedInput('System','system',t.system||'',TRIP_SYSTEMS)}
-    ${input('Short description','description',t.description,{extra:'placeholder="e.g. Full safety net system, 13 sets"'})}
-    ${select('Status','status',same(TRIP_STATUS),t.status||'Next',false)}
-    ${input('Delivery date','deliveredAt',t.deliveredAt,{type:'date'})}
-    ${select('Signed delivery note','paperStatus',same(PAPER_STATUS),t.paperStatus||'Pending',false)}
-    ${jobs.length?select('Dispatch job (optional)','jobId',jobs.map(j=>[j.id,j.no+' · '+(get(state,'customers',j.customerId)?.name||'')]),t.jobId||'',false,'Not linked'):''}
-    ${area('Notes','notes',t.notes)}
+  // "From" is one of our stores (so the GPS knows where the trip starts); an old trip typed by hand keeps its text
+  const stores=custody(), fromId=t.fromLocation||(stores.find(l=>[locName(state,l.id),l.name].some(n=>n.toLowerCase()===String(t.from||'').toLowerCase()))||
+    (String(t.from||'').toLowerCase()==='ambs store'||!t.from?stores.find(l=>!l.ownerId):null))?.id||'';
+  const form=formModal(old?'Edit trip '+old.no:'New delivery trip',`<div class="inv-form trip-form">
+    ${formSection('users','Customer & where to','Pick the customer and the project — the address and map fill in by themselves',
+      searchable('Customer','customer',pair(current(state,'customers').concat(t.customerId&&!current(state,'customers').some(c=>c.id===t.customerId)?[get(state,'customers',t.customerId)].filter(Boolean):[]),c=>c.name+(c.code?' · '+c.code:'')),t.customerId||'')+
+      select('Project','toLocation',[],'',false,'Choose the customer first')+
+      input('Project (not in the list)','project',t.project,{extra:'placeholder="e.g. Skyflame 2"'})+
+      input('Delivery address','location',t.location,{full:true,extra:'placeholder="e.g. Dubai Hills, Building 3, Gate 2"'})+
+      mapField('Delivery location (Google Maps link)',t.mapUrl,'Filled from the project, or paste https://maps.app.goo.gl/…'))}
+    ${formSection('driver','Driver','Who drives and in which vehicle',
+      `<div class="field full trip-papers" data-papers></div>`+
+      select('Driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),t.driverId||'',false,'Choose a driver…')+
+      input('Vehicle','vehicle',t.vehicle,{extra:'placeholder="Filled from the driver, e.g. Dubai F 45231"'}))}
+    ${formSection('route','Trip','Where it leaves from, when, and the distance (worked out by itself)',
+      select('From (store)','fromLocation',pair(stores,l=>locName(state,l.id)),fromId,false,'Other place — type it')+
+      input('Distance (km)','km',t.km??'',{type:'number',extra:'min="0" step="0.1" placeholder="Worked out from the map"'})+
+      input('From (other place)','from',fromId?'':t.from,{full:true,extra:'placeholder="e.g. Vendor factory, Al Quoz"'})+
+      input('Trip date','date',t.date,{type:'date'})+
+      select('Priority','priority',same(['Normal','Urgent']),t.priority||'Normal',false)+
+      input('Price (AED)','price',t.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'}))}
+    ${formSection('box','What is delivered','',
+      suggestedInput('System','system',t.system||'',TRIP_SYSTEMS)+
+      input('Short description','description',t.description,{extra:'placeholder="e.g. Full safety net system, 13 sets"'})+
+      (jobs.length?select('Dispatch job (optional)','jobId',jobs.map(j=>[j.id,j.no+' · '+(get(state,'customers',j.customerId)?.name||'')]),t.jobId||'',false,'Not linked'):'')+
+      area('Notes','notes',t.notes))}
+    ${old?formSection('check','Status & paperwork','',
+      select('Status','status',same(TRIP_STATUS),t.status||'Next',false)+
+      input('Delivery date','deliveredAt',t.deliveredAt,{type:'date'})+
+      select('Signed delivery note','paperStatus',same(PAPER_STATUS),t.paperStatus||'Pending',false)+
+      input('Packing no.','no',t.no,{extra:'placeholder="e.g. PL2026-11-001"'})):
+      `<input type="hidden" name="no" value="${esc(nextTripNo(state,t.date))}">`}
     ${t.status!=='Delivered'?`<div class="field full fsec-switch trip-send-tick"><label><input type="checkbox" name="sendLink"${!old?.linkSentAt?' checked':''}><span>Send the driver this trip and the live tracking link on WhatsApp
         <small>Next you get a ready WhatsApp message. The driver taps the link and Start sharing — then you see them live on this trip.</small></span></label></div>`:''}</div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
     const customerId=valOf(f,'customer'), driverId=valOf(f,'driverId'), status=valOf(f,'status')||'Next', send=checked(f,'sendLink');
@@ -8345,7 +8356,8 @@ function tripEdit(id,preset={}){
     need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
     const data={...old,id:id||key(),no:valOf(f,'no'),price:Math.round(price*100)/100,date:valOf(f,'date')||todayISO(),driverId,vehicle:valOf(f,'vehicle'),
       customerId,customerName:customerId?get(state,'customers',customerId)?.name||'':valOf(f,'customerSearch'),
-      toLocation:valOf(f,'toLocation'),project:get(state,'locations',valOf(f,'toLocation'))?.name||valOf(f,'project'),from:valOf(f,'from'),location:valOf(f,'location'),mapUrl:readMapUrl(f,'mapUrl'),km,priority:valOf(f,'priority')||'Normal',
+      toLocation:valOf(f,'toLocation'),project:get(state,'locations',valOf(f,'toLocation'))?.name||valOf(f,'project'),
+      fromLocation:valOf(f,'fromLocation'),from:valOf(f,'fromLocation')?locName(state,valOf(f,'fromLocation')):valOf(f,'from'),location:valOf(f,'location'),mapUrl:readMapUrl(f,'mapUrl'),km,priority:valOf(f,'priority')||'Normal',
       system:valOf(f,'system'),description:valOf(f,'description'),status,deliveredAt:valOf(f,'deliveredAt'),
       paperStatus:valOf(f,'paperStatus')||'Pending',jobId:valOf(f,'jobId'),notes:valOf(f,'notes'),by:old?.by||whoami(),
       ...(old&&old.driverId!==driverId?{linkSentAt:'',linkSentBy:''}:{})};
@@ -8392,18 +8404,23 @@ function tripEdit(id,preset={}){
     if(!form.elements.location.value)form.elements.location.value=[j.destinationSnapshot?.name,j.destinationSnapshot?.address].filter(uniqText).join(', ');
     if(!form.elements.mapUrl.value)form.elements.mapUrl.value=mapsLink(get(state,'locations',j.destination)||{})||companyMap('customers',c);
     if(!form.elements.description.value)form.elements.description.value=labelOf(state,j.productId)+' × '+j.qty;
-    if(!form.elements.from.value||form.elements.from.value==='AMBS store')form.elements.from.value=locName(state,j.location);
+    if(j.location&&stores.some(l=>l.id===j.location)){form.elements.fromLocation.value=j.location;syncFrom();}
     recalcKm();
   });
   // "From" is free text: it matches a saved location by name (e.g. Main Store); "to" is the Google Maps link.
   const fromPlace=()=>{
+    const store=get(state,'locations',valOf(form,'fromLocation'));if(store)return store;
     const text=valOf(form,'from').toLowerCase();
     if(!text)return null;
     const all=current(state,'locations');
     return all.find(l=>locName(state,l.id).toLowerCase()===text||l.name.toLowerCase()===text)||
       (text==='ambs store'?custody().find(l=>!l.ownerId):null)||(coordsFromUrl(text)?{url:text}:null);
   };
-  const recalcKm=autoKm(form,()=>[fromPlace(),valOf(form,'mapUrl')?{url:valOf(form,'mapUrl')}:null],['from','mapUrl','customer']);
+  const fromText=form.elements.from.closest('.field');
+  function syncFrom(){fromText.style.display=valOf(form,'fromLocation')?'none':'';}
+  syncFrom();
+  const recalcKm=autoKm(form,()=>[fromPlace(),valOf(form,'mapUrl')?{url:valOf(form,'mapUrl')}:null],['from','fromLocation','mapUrl','customer']);
+  form.elements.fromLocation.addEventListener('change',()=>{syncFrom();setTimeout(recalcKm);});
   form.elements.customer.addEventListener('change',()=>setTimeout(recalcKm));
   /* Project: picked from the customer's projects; it fills the delivery location and Google Maps link, and the
      packing list prints it as "To Location". A project that is not saved yet can still be typed below. */
