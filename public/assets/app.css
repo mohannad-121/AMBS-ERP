@@ -2599,3 +2599,19 @@ body.studio-on{padding-right:360px}
 .o-osearch:has(input[data-suggest]) .o-ssug>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .o-osearch:has(input[data-suggest]) .o-ssug>small{flex:0 1 55%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
 .mv-tools .o-osearch:has(input[data-suggest]) .o-sdrop{left:auto;right:0}
+/* Packing & Dispatch rows */
+.dsp-row{grid-template-columns:118px minmax(0,1.3fr) minmax(0,1.4fr) minmax(0,1.2fr) 168px}
+.dsp-row .dsp-item{min-width:0}.dsp-row .dsp-item>div{min-width:0}
+.dsp-row .dsp-item b{display:block;font-size:12.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsp-row .dsp-item small{display:block;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsp-row .dsp-qty{min-width:0;margin-bottom:6px}
+.dsp-st-open{border-left-color:#f0b44c}.dsp-st-partially-delivered{border-left-color:#3b6fd8}.dsp-st-delivered{border-left-color:#2e9e62}.dsp-st-cancelled{border-left-color:#c4c9cf}
+@media(max-width:1280px){.dl-steps[style*="repeat(5"],.dl-steps[style*="repeat(4"]{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:720px){.dl-steps[style*="repeat("]{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.dsp-row .dl-e{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.dsp-chip{flex-basis:100%;display:flex;justify-content:flex-end}
+@media(max-width:720px){.dsp-chip{justify-content:flex-end}}
+@media(max-width:1280px){.dsp-row{grid-template-columns:118px minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"a b c e" "a d d e"}}
+@media(max-width:720px){.dsp-row{grid-template-columns:1fr auto;grid-template-areas:"a e" "b b" "c c" "d d"}}
+.o-ssug-pic>svg{position:static!important;transform:none!important;width:16px!important;height:16px!important;display:block;margin:0;color:#8a929a}
+.dl-card:has(.mv-head){overflow:visible}.dl-card:has(.mv-head)>.dl-head{border-radius:12px 12px 0 0}
