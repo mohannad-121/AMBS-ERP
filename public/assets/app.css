@@ -2461,3 +2461,8 @@ body.studio-on{padding-right:360px}
   .tv-arrow{flex-direction:row;gap:8px;min-width:0}
   .tv-hero{flex-direction:column}
 }
+/* Trip page: the driver's live position for a trip that is waiting or on the way */
+.tv-live{margin-bottom:12px}
+.tv-live .drv-live{min-height:300px}
+.tv-live-note{padding:8px 14px 12px;font-size:12px;color:var(--muted)}
+.trip-live:empty{display:none}
