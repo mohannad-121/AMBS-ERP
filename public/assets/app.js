@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1926';
+const AMBS_VERSION='2026.12.05-1928';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4792,10 +4792,20 @@ function projectView(siteId){
       (projectBusy(siteId)?'':dangerSmall('Remove project',`projectRemove(${S})`)));
 }
 /* Vendor (and processing company) locations: factories and sites, with their map and whether AMBS stock is kept there. */
+/* the company's own address as a small box (vendors page → Locations → Company address) */
+function companyAddressBox(type,id){
+  const r=get(state,type,id);if(!r)return;
+  const map=companyMap(type,r);
+  infoModal('Company address · '+r.name,
+    kv([[ENTITY[type]||'Company',r.name],['Address',r.address||'—'],['Phone',r.phone||'—'],['Email',r.email||'—']])+
+    `<div class="proj-links">${mapBtn(map||'','Open in Google Maps')}</div>`,
+    isOwner()?'':button('Edit',`closeModal();masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'));
+}
 function companyLocationsPanel(type,id){
   const r=get(state,type,id), list=companyLocations(state,type,id), T=escapeArg(type), I=escapeArg(id), canAdd=type==='suppliers';
   const office=r?.address||companyMap(type,r)?[{office:true,name:'Company address',address:r.address||'',url:companyMap(type,r)}]:[];
-  const rows=[...office,...list].map(l=>[l.office?`<b>${esc(l.name)}</b>`:`<button type="button" class="link-btn" onclick="locationPopup(${escapeArg(l.id)})"><b>${esc(l.name===l.address?'Factory / site':l.name)}</b></button>`,
+  const rows=[...office,...list].map(l=>[l.office?`<button type="button" class="link-btn" onclick="companyAddressBox(${T},${I})"><b>${esc(l.name)}</b></button>`+openBtn(`companyAddressBox(${T},${I})`):
+      `<button type="button" class="link-btn" onclick="locationPopup(${escapeArg(l.id)})"><b>${esc(l.name===l.address?'Factory / site':l.name)}</b></button>`+openBtn(`locationPopup(${escapeArg(l.id)})`),
     `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,
     l.office?'—':l.stock?statusChip('ok','Yes'):'No',
     l.office?`<button type="button" class="co-mini" onclick="masterEdit(${T},${I})">Edit</button>`:canAdd?`<button type="button" class="co-mini" onclick="companySiteEdit(${T},${I},${escapeArg(l.id)})">Edit</button>`:'']);
@@ -11040,7 +11050,7 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
   window[fn].orig=orig;
 }
 /* Odoo-style lists: click anywhere on a row to open it. The row's own "View" button is hidden. */
-const ROW_OPEN=/^(?:closeModal\(\);)?(?:projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView)\(/;
+const ROW_OPEN=/^(?:closeModal\(\);)?(?:companyAddressBox|projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView)\(/;
 /* any quantity shown on its own as "-2 PCS" / "+5" turns red / green */
 const SIGNED_QTY=/^([+\-−])\s?\d[\d,]*(\.\d+)?(\s?[A-Za-z%²³]{1,8})?$/;
 function signColor(root){
