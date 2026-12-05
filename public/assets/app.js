@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1805';
+const AMBS_VERSION='2026.12.05-1817';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5598,6 +5598,12 @@ function tripLiveBadge(t){
 function driverLiveBadge(d){
   if(!d||!TripGPS.on())return '';
   const p=TripGPS.pos(d.id), t=TripGPS.tripFor(d.id);
+  // not live but a trip is waiting or on the way: say where its live link stands (not sent / sent, waiting) and offer to send it
+  if(t&&!TripGPS.live(p)){
+    const sendBtn=!t.linkSentAt||!p||new Date(t.linkSentAt)>new Date(p.at)?
+      ` <button type="button" class="btn btn-sm drv-send" onclick="event.stopPropagation();tripSend(${escapeArg(t.id)})">${ic('send')}${t.linkSentAt?'Send again':'Send link'}</button>`:'';
+    return `<span data-tip="${esc('Trip '+t.no+' → '+(t.location||t.customerName||'')+(t.linkSentAt?' · link sent '+stamp(t.linkSentAt):''))}">${tripLiveBadge(t)}</span>`+sendBtn;
+  }
   if(!p)return statusChip('neutral','Not sharing');
   if(!TripGPS.live(p))return statusChip('neutral',p.endedAt?'Sharing stopped':'Last seen '+driverAgo(p.at));
   const doing=t?.status==='On the way'?(t.arrivedAt?'At the site':'On the way'):'Live';
@@ -8177,7 +8183,9 @@ const driverTrips=id=>state.trips.filter(t=>t.driverId===id);
 const tripKm=trips=>trips.filter(t=>t.status!=='Cancelled').reduce((n,t)=>n+(Number(t.km)||0),0);
 function driverWhere(d){
   const moving=driverTrips(d.id).find(t=>t.status==='On the way');
-  return moving?{text:'On the way → '+(moving.location||moving.customerName||'customer'),kind:'info',trip:moving}:{text:'At base / available',kind:'neutral'};
+  if(moving)return {text:'On the way → '+(moving.location||moving.customerName||'customer'),kind:'info',trip:moving};
+  const next=driverTrips(d.id).filter(t=>t.status==='Next').sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.no).localeCompare(String(b.no)))[0];
+  return next?{text:'Next trip '+next.no+' → '+(next.location||next.customerName||'customer'),kind:'neutral',trip:next}:{text:'At base / available',kind:'neutral'};
 }
 function nextTripNo(s,date){
   const ym=(date||todayISO()).slice(0,7), prefix='PL'+ym.replace('-','-')+'-';
@@ -8733,7 +8741,7 @@ function driverView(id){
   const tiles=[['route','Trips · '+period,trips.length,trips.filter(t=>t.status==='Delivered').length+' delivered'],
     ['pulse','Distance · '+period,nfmt(tripKm(trips),1)+' km',live.length?'avg '+nfmt(tripKm(trips)/live.length,1)+' km / trip':'—'],
     ['chart','Trip prices · '+period,nfmt(live.reduce((n,t)=>n+tripPrice(t),0),2)+' AED',live.filter(t=>tripPrice(t)).length+' priced'],
-    ['pin','Where now',where.trip?'On the way':'At base',where.trip?(where.trip.location||where.trip.customerName||''):'Available']];
+    ['pin','Where now',where.trip?(where.trip.status==='On the way'?'On the way':'Next trip'):'At base',where.trip?(where.trip.location||where.trip.customerName||''):'Available']];
   const ends=t=>{const e=tripEnds(t);return [e.from.name,e.to.name];};
   const filter=`<div class="drv-filter"><label>${ic('cal')} Month <select class="sel" onchange="Drv.dm[${escapeArg(id)}]=this.value;App.render()">
       <option value="">All months</option>${months.map(m=>`<option value="${m}" ${m===month?'selected':''}>${esc(monthName(m))} · ${all.filter(t=>monthKey(t.date)===m).length} trips</option>`).join('')}</select></label></div>`;
@@ -8758,7 +8766,8 @@ function driverView(id){
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
       button('Live location',`document.getElementById('drv-live')?.scrollIntoView({behavior:'smooth',block:'start'})`,'btn-sm btn-primary','pin'),
-      button('Location link',`driverLocationLink(${escapeArg(id)})`,'btn-sm','pin'),
+      (()=>{const t=TripGPS.tripFor(id);return t?button(t.linkSentAt?'Send trip again':'Send trip + live link',`tripSend(${escapeArg(t.id)})`,'btn-sm'+(t.linkSentAt?'':' btn-primary'),'send'):
+        button('Location link',`driverLocationLink(${escapeArg(id)})`,'btn-sm','pin');})(),
       issues.length?'':button('New trip',`closeModal();tripEdit('',{driverId:${escapeArg(id)}})`,'btn-sm btn-primary','plus')));
 }
 const monthName=m=>{const [y,mo]=String(m).split('-').map(Number);return y&&mo?new Date(y,mo-1,1).toLocaleDateString('en-GB',{month:'long',year:'numeric'}):m;};
