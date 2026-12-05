@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1817';
+const AMBS_VERSION='2026.12.05-1836';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5560,19 +5560,33 @@ async function tripSend(id,fresh=false){
   let items=[];try{items=tripLines(t);}catch{}
   const text=[`Hello ${d.name},`,'',driverSheetText(t,live),
     ...(items.length?['','*Items:*',...items.map(l=>'• '+labelOf(state,l.sku)+' × '+qfmt(l.qty)+' '+(item(state,l.sku)?.unit||''))]:[])].join('\n');
-  const digits=waDigits(d.whatsapp||d.phone||''), I=escapeArg(id), T=escapeArg(text);
-  const wa=digits?`https://wa.me/${digits}?text=${encodeURIComponent(text)}`:'';
+  const digits=waDigits(d.whatsapp||d.phone||''), I=escapeArg(id);
+  const wa=`https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  // the route sheet PDF is made now, so the click can share it at once (browsers allow sharing only right after a click)
+  let file=null;
+  try{if(window.jspdf?.jsPDF){const f=new File([driverSheetDoc(t,live).output('blob')],driverSheetName(t),{type:'application/pdf'});
+    if(navigator.canShare?.({files:[f]}))file=f;}}catch{}
+  TripShare.set={id,text,file,wa,live:!!live};
   infoModal((fresh?'Send to the driver · ':'Send trip · ')+t.no,
-    (fresh?note('Saved. Now send '+d.name+' the trip — one tap opens WhatsApp with the message ready.','ok'):'')+
-    `<div class="ts-steps"><div><b>1</b>Send this message to ${esc(d.name)}${digits?' ('+esc(d.whatsapp||d.phone)+')':''}</div>
+    (fresh?note('Saved. Now send '+d.name+' the trip.','ok'):'')+
+    `<div class="ts-steps"><div><b>1</b><span>${file?`Press <i>Send to driver</i>, choose <b>WhatsApp</b>, then <b>${esc(d.name)}</b> — the <b>route sheet PDF</b> and this message go together`:
+      `Press <i>Send to driver</i> — WhatsApp opens${digits?' on '+esc(d.name)+'’s chat':''} with this message ready`}</span></div>
       <div><b>2</b>${esc(d.name)} opens the link and taps <i>Start sharing</i></div>
       <div><b>3</b>You see the driver live on the trip; it turns <i>On the way</i> when they leave the store</div></div>
     ${live?'':note(CLOUD.demo?'The live tracking link works on the website only (it needs the AMBS cloud). The message is sent without it.':'The message has no live link — try again in a moment.','warn')}
-    <textarea class="inp ts-msg" rows="12" readonly aria-label="WhatsApp message">${esc(text)}</textarea>`,
-    `${wa?`<a class="btn btn-sm btn-primary" href="${esc(wa)}" target="_blank" rel="noopener noreferrer" onclick="tripSent(${I},'WhatsApp',${live?'true':'false'});closeModal()">${ic('send')} Send on WhatsApp</a>`:
-      note('This driver has no phone or WhatsApp number — copy the message instead.','warn')}
-     <button type="button" class="btn btn-sm${wa?'':' btn-primary'}" onclick="navigator.clipboard.writeText(${T}).then(()=>{toast('Message copied.','ok');tripSent(${I},'copied',${live?'true':'false'});})">${ic('copy')} Copy message</button>`);
+    <textarea class="inp ts-msg" rows="10" readonly aria-label="WhatsApp message">${esc(text)}</textarea>`,
+    `<button type="button" class="btn btn-sm btn-primary" onclick="TripShare.go()">${ic('send')} Send to driver</button>`);
 }
+/* the one Send button: share the PDF + message (phones, Windows), otherwise WhatsApp with the message */
+const TripShare={set:null,
+  async go(){
+    const x=this.set;if(!x)return;
+    if(x.file){
+      try{await navigator.share({files:[x.file],text:x.text,title:x.file.name});}
+      catch(e){if(e?.name==='AbortError')return;window.open(x.wa,'_blank','noopener');}
+    }else window.open(x.wa,'_blank','noopener');
+    tripSent(x.id,x.file?'PDF shared':'WhatsApp',x.live);closeModal();
+  }};
 /* remember that the driver got this trip's link (shown on the trip, its badge and the Deliveries list) */
 async function tripSent(id,how,withLink){
   if(!withLink||isOwner())return;
@@ -10010,6 +10024,11 @@ async function driverSheetPDF(id){
   const t=get(state,'trips',id);if(!t)return;
   // the driver's live-location link for this trip goes into the WhatsApp text (website only; never blocks the PDF)
   const live=t.driverId?await Promise.race([driverLinkUrl(t.driverId,t.id).catch(()=>''),new Promise(r=>setTimeout(()=>r(''),5000))]):'';
+  driverSheetDoc(t,live).save(driverSheetName(t));
+}
+const driverSheetName=t=>'AMBS_Driver_Route_'+String(t.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf';
+/* the route sheet as a jsPDF document (not saved): the PDF button and "Send to driver" both use it */
+function driverSheetDoc(t,live=''){
   const d=get(state,'drivers',t.driverId), {from,to}=tripEnds(t);
   const doc=PDFR._doc(), W=doc.internal.pageSize.getWidth();
   doc.setTextColor(0);doc.setDrawColor(0);
@@ -10038,8 +10057,17 @@ async function driverSheetPDF(id){
   doc.setLineWidth(1.2);doc.rect(40,y,W-80,44);
   doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('DISTANCE',52,y+27);
   doc.setFontSize(18);doc.text(t.km?nfmt(t.km,1)+' km':'—',W-52,y+29,{align:'right'});
+  y+=58;
+  // the live tracking link is in the PDF too: some phones drop the message text when a file is shared
+  if(live){
+    doc.setLineWidth(1.2);doc.rect(40,y,W-80,62);
+    doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('LIVE TRACKING',52,y+20);
+    doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text('When you leave, open this link and tap Start sharing. At the delivery, scan the signed note.',52,y+36);
+    doc.setFont('helvetica','bold');doc.textWithLink('Open the live tracking link',52,y+52,{url:live});
+    doc.setLineWidth(.4);doc.line(52,y+54,52+doc.getTextWidth('Open the live tracking link'),y+54);
+  }
   doc._share={text:driverSheetText(t,live),phone:d?.whatsapp||d?.phone||''};
-  doc.save('AMBS_Driver_Route_'+String(t.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
+  return doc;
 }
 
 /* ---------------- Odoo-style search: type, pick a suggested record or "Search <field> for: …" (Enter = top option), a field choice becomes a facet.
