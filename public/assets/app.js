@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1858';
+const AMBS_VERSION='2026.12.05-1906';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8856,12 +8856,8 @@ function dlvItems(lines){
   return lines.slice(0,2).map(l=>`<div class="dl-item"><span>${esc(name(l.sku))}</span><b>${esc(qfmt(l.qty))} ${esc(item(state,l.sku)?.unit||'')}</b></div>`).join('')+
     (lines.length>2?`<small class="sub">+ ${lines.length-2} more item${lines.length-2===1?'':'s'}</small>`:'');
 }
-function dlvRows(){
-  const st=Drv.f.status;
-  const rows=dlvBase().filter(t=>!st||t.status===st)
-    .sort((a,b)=>(DLV_ORDER[a.status]??9)-(DLV_ORDER[b.status]??9)||(b.date||'').localeCompare(a.date||'')||String(b.no).localeCompare(String(a.no)));
-  const shown=rows.slice(0,Drv.limit);
-  const body=shown.map(t=>{
+/* one trip as an easy row: trip · customer & where · driver & live · items · status & next step */
+function dlvTripRow(t){
     const d=get(state,'drivers',t.driverId), args=escapeArg(t.id);
     let items=[];try{items=tripLines(t);}catch{}
     const signed=t.paperStatus==='Signed & returned';
@@ -8880,7 +8876,13 @@ function dlvRows(){
         ${tripLiveSlot(t)}</div>
       <div class="dl-d">${items.length?dlvItems(items):`<span class="sub">${esc(t.description||'—')}</span>`}</div>
       <div class="dl-e">${tripChip(t)}${paper}${next}</div></div>`;
-  }).join('');
+}
+function dlvRows(){
+  const st=Drv.f.status;
+  const rows=dlvBase().filter(t=>!st||t.status===st)
+    .sort((a,b)=>(DLV_ORDER[a.status]??9)-(DLV_ORDER[b.status]??9)||(b.date||'').localeCompare(a.date||'')||String(b.no).localeCompare(String(a.no)));
+  const shown=rows.slice(0,Drv.limit);
+  const body=shown.map(dlvTripRow).join('');
   return `<div id="dlv-rows">${rows.length?`<div class="dl-list">${body}</div>`+
       (rows.length>shown.length?`<div class="dl-more"><button type="button" class="btn btn-sm" onclick="Drv.more()">Show ${Math.min(40,rows.length-shown.length)} more (${rows.length-shown.length} left)</button></div>`:''):
       `<div class="dl-empty">No trips here${Drv.f.q||Drv.f.driver||Drv.f.month?' — try clearing the search or filters':''}.</div>`}
@@ -9247,6 +9249,20 @@ function pendingDeliveries(sku=''){
   }
   return rows;
 }
+/* what is still to deliver, one row per order: order · to where · trip & driver · items · next step */
+function trkWaiting(rows){
+  const docs=[];for(const p of rows){let g=docs.find(x=>x.doc===p.doc);if(!g)docs.push(g={...p,lines:[]});g.lines.push({sku:p.sku,qty:p.qty});}
+  return docs.map(g=>{
+    const t=g.trip, d=t&&get(state,'drivers',t.driverId);
+    const act=t?button('Open trip',`tripView(${escapeArg(t.id)})`,'btn-sm','truck'):g.jobId?button('Assign driver',`assignDelivery('job',${escapeArg(g.jobId)})`,'btn-sm btn-primary','truck'):
+      g.salesId?button('Assign driver',`assignDelivery('sale',${escapeArg(g.salesId)})`,'btn-sm btn-primary','truck'):'';
+    return `<div class="dl-row${t?' dl-st-'+esc(String(t.status).replace(/\s+/g,'-').toLowerCase()):' dl-wait'}">
+      <div class="dl-a"><button type="button" class="dl-no" onclick="${g.open}">${esc(g.doc)}</button><small>${esc(g.kind)}</small></div>
+      <div class="dl-b"><b>${esc(g.to||'—')}</b><small class="dl-addr">${ic('pin')}<span>${t?.from?'From '+esc(t.from):g.from==='Chosen when delivering'?'Store picked when the driver is assigned':'From '+esc(g.from||'—')}</span>${mapBtn(g.map)}</small></div>
+      <div class="dl-c">${t?`<div class="dl-drv">${d?companyAvatar(d,''):''}<div><b>${esc(d?.name||'No driver yet')}</b><small>Trip ${esc(t.no)}${t.date?' · '+esc(fmtDate(t.date)):''}</small></div></div>${tripLiveSlot(t)}`:'<span class="sub">No trip yet</span>'}</div>
+      <div class="dl-d">${dlvItems(g.lines)}</div>
+      <div class="dl-e">${t?tripChip(t):statusChip('warn','No driver')}${act}</div></div>`;}).join('');
+}
 function pendingTable(rows,withItem=true){
   return table(['Document',...(withItem?['Item']:[]),'Still to deliver','From → To','Trip / driver'],rows.map(p=>{const it=item(state,p.sku);return [
     `<button type="button" class="link-btn" onclick="${p.open}">${esc(p.doc)}</button><div class="sub">${esc(p.kind)}</div>`,
@@ -9324,7 +9340,8 @@ function feedEntry(g){
       <div class="tl-lines">${lines}</div>${meta?`<div class="tl-meta">${meta}</div>`:''}</div></div>`;
 }
 const Trk={
-  f:{q:'',kind:'',location:'',type:'',from:'',to:''},
+  f:{q:'',kind:'',location:'',type:'',from:'',to:''},view:'',
+  show(v){this.view=v;const y=scrollY;App.render();scrollTo(0,Math.min(y,($('.dl-steps')?.offsetTop||0)));},
   set(name,value){this.f[name]=value;const box=$('#track-results');if(box)box.innerHTML=this.results();},
   reset(){this.f={q:'',kind:'',location:'',type:'',from:'',to:''};App.render();},
   /* the filters on screen; the PDF and Excel exports use the same ones */
@@ -9362,11 +9379,11 @@ const Trk={
     return `<div class="trk-summary">${[['Items',items.length],['Movements',tl.total],['Stock in',feed.filter(r=>r.l.delta>0&&r.e.type!=='Transfer Stock').length,'trk-in'],
       ['Stock out',feed.filter(r=>r.l.delta<0&&r.e.type!=='Transfer Stock').length,'trk-out'],['Moved between locations',new Set(feed.filter(r=>r.e.type==='Transfer Stock').map(r=>r.e.id)).size]]
       .map(([k,v,c])=>`<span>${esc(k)} <b class="${c||''}">${v}</b></span>`).join('')}</div>`+
-      panel('Where every item is now · click a row to track it',table(['Item','Type','On hand','Locations','Last movement','Moves',''],itemRows,
-        qs.length?'No items match these filters.':'No stock movements yet. Search an item name to look up items that never moved.'))+
+      (this.view==='items'?panel('Where every item is now · click a row to track it',table(['Item','Type','On hand','Locations','Last movement','Moves',''],itemRows,
+        qs.length?'No items match these filters.':'No stock movements yet. Search an item name to look up items that never moved.')):
       `<section class="card erp-table tl-card"><div class="card-head"><div class="card-title">Movement feed${tl.total>tl.shown?' · newest '+tl.shown+' of '+tl.total:''}</div>
         <div class="tl-legend">${[['in','Stock in'],['out','Stock out'],['move','Moved'],['make','Production'],['fix','Correction']].map(([k,t])=>`<span class="tl-${k}"><i></i>${t}</span>`).join('')}</div></div>
-        <div class="tl-feed">${tl.html}</div></section>`;
+        <div class="tl-feed">${tl.html}</div></section>`);
   }
 };
 function trackingPage(){
@@ -9376,23 +9393,35 @@ function trackingPage(){
   const locs=state.locations.filter(l=>l.stock||stockRows(state).some(b=>b.location===l.id)).map(l=>[l.id,locName(state,l.id)]);
   const moving=state.trips.filter(t=>t.status==='On the way'), today=todayISO();
   const todayMoves=state.events.filter(e=>(e.at||'').slice(0,10)===today);
-  return head('Overview',TITLES.tracking,liveChip(),button('Movements PDF','trackPDF()','','pdf'),button('Movements Excel','trackExport()','','xls'),button('Clear filters','Trk.reset()','','refresh'))+
-    '<div class="trk-scope">'+kpiRow([['layers','Items in stock',new Set(stockRows(state).filter(b=>b.qty>EPS).map(b=>b.sku)).size,'Across '+new Set(stockRows(state).map(b=>b.location)).size+' locations','k-ink'],
-      ['swap','Movements today',todayMoves.length,todayMoves.reduce((n,e)=>n+e.lines.length,0)+' item lines','k-ok'],
-      ['truck','Deliveries on the road',moving.length,moving.length?moving.map(t=>t.no).slice(0,2).join(', '):'Nothing moving','k-yellow','deliveries'],
-      ['pulse','All-time movements',state.events.length,'Full history kept','k-ink']])+
-    (moving.length?panel('On the road now',table(['Trip','Driver','Customer','To','Left at'],moving.map(t=>[
-      `<button type="button" class="link-btn" onclick="tripView(${escapeArg(t.id)})">${esc(t.no)}</button>`+tripLiveSlot(t),esc(get(state,'drivers',t.driverId)?.name||'—'),
-      esc(t.customerName||'—'),`<div class="addr-cell"><span>${esc(t.location||'—')}</span>${mapBtn(t.mapUrl)}</div>`,esc(t.departedAt?stamp(t.departedAt):fmtDate(t.date))]))):'')+
-    (pendingDeliveries().length?panel('Waiting to be delivered · from → to',pendingTable(pendingDeliveries())):'')+
-    `<div class="card trk-filters"><div class="toolbar">
+  const waiting=pendingDeliveries(), docs=new Set(waiting.map(p=>p.doc)).size;
+  const inStock=new Set(stockRows(state).filter(b=>b.qty>EPS).map(b=>b.sku)).size;
+  const view=Trk.view||(moving.length?'road':'history');
+  /* four views on top; only the chosen one shows below */
+  const step=(no,key,title,sub,count,tone='')=>`<button type="button" class="dl-step${view===key?' on':''}${tone?' '+tone:''}" onclick="Trk.show('${key}')">
+      <span class="dl-step-no">${no}</span><span class="dl-step-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${count}</span></button>`;
+  const steps=`<div class="dl-steps trk-steps">${step(1,'road','On the road','Drivers driving to customers now',moving.length,moving.length?'live':'')}
+    ${step(2,'waiting','Waiting to be delivered','Orders not delivered yet',docs,docs?'warn':'')}
+    ${step(3,'items','Where items are now','Stock in each store and site',inStock)}
+    ${step(4,'history','Movement history','Every stock in / out · '+todayMoves.length+' today',state.events.length)}</div>`;
+  let body='';
+  if(view==='road')body=`<section class="card dl-card"><div class="dl-head"><h3>${ic('truck')} On the road now <span class="dl-count dl-count-live">${moving.length}</span></h3>
+      <p>Trips that are on the way. A trip turns <b>On the way</b> by itself when its driver starts sharing the live location. Click a trip to see the driver on the map.</p></div>
+    ${moving.length?`<div class="dl-list">${moving.sort((a,b)=>String(b.departedAt||'').localeCompare(String(a.departedAt||''))).map(dlvTripRow).join('')}</div>`:
+      `<div class="dl-empty">No driver is on the road right now. ${button('Go to Deliveries',"App.go('deliveries')",'btn-sm')}</div>`}</section>`;
+  else if(view==='waiting')body=`<section class="card dl-card"><div class="dl-head"><h3>${ic('alert')} Waiting to be delivered <span class="dl-count">${docs}</span></h3>
+      <p>What is still to deliver, item by item: from where, to which customer, and its trip or driver.</p></div>
+    ${waiting.length?`<div class="dl-list">${trkWaiting(waiting)}</div>`:'<div class="dl-empty">Nothing is waiting to be delivered.</div>'}</section>`;
+  else body=`<div class="card trk-filters"><div class="toolbar">
       <div class="search">${ic('search')}<input class="inp" aria-label="Search items" placeholder="Search item, code, reference, company…" value="${esc(f.q)}" oninput="Trk.set('q',this.value)"></div>
       <select class="sel" aria-label="Item type" onchange="Trk.set('kind',this.value)">${opt(same(['Raw material','Part','Part variant','Product']),f.kind,'All item types')}</select>
       <select class="sel" aria-label="Location" onchange="Trk.set('location',this.value)">${opt(locs,f.location,'All locations')}</select>
-      <select class="sel" aria-label="Movement type" onchange="Trk.set('type',this.value)">${opt(same(types),f.type,'All movements')}</select>
+      ${view==='history'?`<select class="sel" aria-label="Movement type" onchange="Trk.set('type',this.value)">${opt(same(types),f.type,'All movements')}</select>
       <label class="trk-date">From <input class="inp" type="date" value="${esc(f.from)}" onchange="Trk.set('from',this.value)"></label>
-      <label class="trk-date">To <input class="inp" type="date" value="${esc(f.to)}" onchange="Trk.set('to',this.value)"></label></div></div>
-    <div id="track-results">${Trk.results()}</div></div>`;
+      <label class="trk-date">To <input class="inp" type="date" value="${esc(f.to)}" onchange="Trk.set('to',this.value)"></label>`:''}
+      ${Object.values(f).some(Boolean)?button('Clear','Trk.reset()','btn-sm','refresh'):''}</div></div>
+    <div id="track-results">${Trk.results()}</div>`;
+  return head('Overview',TITLES.tracking,liveChip(),button('Movements PDF','trackPDF()','','pdf'),button('Movements Excel','trackExport()','','xls'))+
+    `<div class="trk-scope">${steps}${body}</div>`;
 }
 function trackRows(){return ledger().filter(r=>Trk.match(r)).reverse();}
 /* Live Tracking as a PDF: where each item is now, a monthly summary with from -> to, then every movement — all with item photos.

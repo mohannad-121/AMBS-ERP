@@ -2544,3 +2544,14 @@ body.studio-on{padding-right:360px}
   .dl-filters .search .inp{width:100%}
   .dl-filters,.dl-filters .search{width:100%}
 }
+/* Live tracking: 4 views, same look as Deliveries */
+.trk-steps{grid-template-columns:repeat(4,minmax(0,1fr))}
+.dl-step.live .dl-step-no{background:#d7f3e3;color:#17663d}
+.dl-step.on.live .dl-step-no{background:var(--o-primary,#a4161a);color:#fff}
+.dl-count-live{background:#d7f3e3;color:#17663d}
+.trk-scope .dl-empty .btn{margin-left:8px}
+.trk-scope .tl-card,.trk-scope .panel{overflow-x:auto}
+@media(max-width:1280px){.trk-steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.trk-steps{grid-template-columns:1fr}}
+.dl-drv>div{min-width:0}
+.dl-wait{border-left-color:#f0b44c}
