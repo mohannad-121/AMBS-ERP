@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1828';
+const AMBS_VERSION='2026.12.06-1840';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5276,6 +5276,26 @@ function filterTable(el){
   });
   card.querySelector('.pill-legend').textContent=query.length?`${matches} matches`:`${matches} ${card.dataset.noun||'records'}`;
 }
+/* "Where it is" cell for stock lists: the place with the most stock on one line, then "in N places" which opens the full list.
+   Rows stay one height however many places an item is in. */
+const WHERE={};
+function whereCell(key,title,unit,here){
+  here=here.filter(([,q])=>Math.abs(q)>EPS).sort((a,b)=>b[1]-a[1]);
+  if(!here.length)return '<span class="sub">Nowhere</span>';
+  WHERE[key]={title,unit,here};
+  const [l,q]=here[0], name=locName(state,l);
+  return `<div class="wh"><div class="wh-main" title="${esc(name)}">${ic('pin')}<span class="wh-name">${esc(name)}</span><b>${esc(qfmt(q))}</b></div>
+    ${here.length>1?`<button type="button" class="wh-more" onclick="event.stopPropagation();whereAll(${escapeArg(key)})">in ${here.length} places · see all</button>`:''}</div>`;
+}
+function whereAll(key){
+  const w=WHERE[key];if(!w)return;
+  const total=w.here.reduce((t,[,q])=>t+q,0)||1;
+  openModal(`<div class="modal-head"><div><h3>Where it is</h3><div class="msub">${esc(w.title)} · ${esc(qfmt(total))} ${esc(w.unit||'')} in ${w.here.length} places</div></div>
+      <button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
+    <div class="modal-body"><div class="wh-list">${w.here.map(([l,q])=>`<div class="wh-row"><span class="wh-row-name">${ic('pin')}${esc(locName(state,l))}</span>
+      <span class="wh-bar"><i style="width:${Math.max(2,Math.round(q/total*100))}%"></i></span><b>${esc(qfmt(q))}</b><span class="sub">${esc(w.unit||'')}</span></div>`).join('')}</div></div>
+    <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`);
+}
 /* Raw materials: explained actions, stock tabs + category filter, one plain row per material with where it is, what is on order and quick Order / Correct */
 const MAT_TABS=[['','All'],['in','In stock'],['out','Out of stock'],['order','On order'],['archived','Archived']];
 const Mat={tab:'',cat:'',set(k,v){this[k]=v;const box=$('#mat-list');if(box)box.outerHTML=matList();}};
@@ -5304,7 +5324,7 @@ function matList(){
       return [`<div class="dsp-item">${recordPicture(m,'thumb-sm')}${cell(m.name,[m.code,m.dimensions].filter(Boolean).join(' · '))}</div>`+openBtn(`masterView('materials',${id})`),
         m.category?`<span class="inv-kind">${esc(m.category)}</span>`:'<span class="sub">—</span>',
         `<span class="inv-total${onHand<=EPS?' low':''}">${esc(qfmt(onHand))}<small>${esc(m.unit)}</small></span>${m.bundle?`<div class="sub">${esc(qfmt(m.bundle))} per bundle</div>`:''}`,
-        here.length?`<div class="inv-where">${here.slice(0,2).map(b=>`<span class="inv-loc">${ic('pin')}${esc(locName(state,b.location))} <b>${esc(qfmt(b.qty))}</b></span>`).join('')}${here.length>2?`<span class="sub">+${here.length-2} more</span>`:''}</div>`:'<span class="sub">Nowhere</span>',
+        whereCell('m:'+m.id,m.name,m.unit,here.map(b=>[b.location,b.qty])),
         onOrder>EPS?`<b class="num">${esc(qfmt(onOrder))}</b> <span class="sub">${esc(m.unit)}</span>`:'<span class="sub">—</span>',
         vendors.length?esc(vendors.slice(0,2).map(v=>v.name).join(', '))+(vendors.length>2?` <span class="sub">+${vendors.length-2}</span>`:''):'<span class="sub">—</span>',
         m.active===false?'<span class="sub">Archived</span>':`<div class="inv-acts">${button('Order',`purchaseEdit('',{sku:${id}})`,'btn-sm'+(onHand<=EPS?' btn-primary':''),'cart')}
@@ -5863,7 +5883,7 @@ function partList(){
       const sub=[r.code,made?'Made by us':'Bought',r.category,r.size,r.color,r.dimensions].filter(Boolean).join(' · ');
       return [`<div class="bom-item">${recordPicture(r,'thumb-sm')}<div><b>${esc(r.name)}</b><small>${esc(sub)}</small></div></div>`+openBtn(`masterView('parts',${id})`),
         `<span class="inv-total${onHand<=EPS?' low':''}">${esc(qfmt(onHand))}<small>${esc(r.unit)}</small></span>`,
-        here.length?`<div class="inv-where">${here.slice(0,2).map(([l,q])=>`<span class="inv-loc">${ic('pin')}<span class="one">${esc(locName(state,l))}</span> <b>${esc(qfmt(q))}</b></span>`).join('')}${here.length>2?`<span class="sub">+${here.length-2} more</span>`:''}</div>`:'<span class="sub">Nowhere</span>',
+        whereCell('p:'+r.id,r.name,r.unit,here),
         !made?'<span class="sub">—</span>':recipe?chip(recipe.approved?'Approved':'Review required'):`<button type="button" class="btn btn-sm" onclick="recipeEdit('parts',${id})">${ic('plus')}Create</button>`,
         r.active===false?'<span class="sub">Archived</span>':`<div class="inv-acts">${made?button('Make',`orderEdit(${id})`,'btn-sm'+(onHand<=EPS?' btn-primary':''),'wrench'):button('Order',`purchaseEdit('',{sku:${id}})`,'btn-sm'+(onHand<=EPS?' btn-primary':''),'cart')}
           ${button('Correct',`inventoryForm('adjust',{sku:${id},location:${main}})`,'btn-sm','plus')}</div>`];
@@ -5908,7 +5928,7 @@ function prodList(){
       const sub=[r.code,r.category,r.size,r.color,r.dimensions].filter(Boolean).join(' · ');
       return [`<div class="bom-item">${recordPicture(r,'thumb-sm')}<div><b>${esc(r.name)}</b><small>${esc(sub)}</small></div></div>`+openBtn(`masterView('products',${id})`),
         `<span class="inv-total${onHand<=EPS?' low':''}">${esc(qfmt(onHand))}<small>${esc(r.unit)}</small></span>`,
-        here.length?`<div class="inv-where">${here.slice(0,2).map(([l,q])=>`<span class="inv-loc">${ic('pin')}<span class="one">${esc(locName(state,l))}</span> <b>${esc(qfmt(q))}</b></span>`).join('')}${here.length>2?`<span class="sub">+${here.length-2} more</span>`:''}</div>`:'<span class="sub">Nowhere</span>',
+        whereCell('r:'+r.id,r.name,r.unit,here),
         recipe?`${chip(recipe.approved?'Approved':'Review required')}<div class="sub">${recipe.lines.length} part${recipe.lines.length===1?'':'s'}</div>`:
           `<button type="button" class="btn btn-sm" onclick="recipeEdit('products',${id})">${ic('plus')}Create</button>`,
         r.active===false?'<span class="sub">Archived</span>':`<div class="inv-acts">${button('Pack',`App.go('dispatch');dispatchEdit()`,'btn-sm','box')}
