@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1910';
+const AMBS_VERSION='2026.12.06-1919';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8011,6 +8011,7 @@ function settingsPage(){
           ${actionGroup(button('Export Backup (JSON)','exportBackup()','btn-primary','download'),
             button('Import Backup',"document.getElementById('backup-file').click()",'','refresh'))}
           <input type="file" id="backup-file" accept=".json,application/json" hidden onchange="previewBackup(this)"></div></section>
+      ${Sample.card()}
     </div>`+
     panel('Locations',table(['Location','Company','Address','City','Status'],state.locations.map(l=>[
       esc(l.name)+openBtn(`locationView(${escapeArg(l.id)})`),esc(l.ownerId?get(state,l.ownerType,l.ownerId)?.name:'AMBS'),
@@ -8209,6 +8210,63 @@ function nativeBackup(d){
   }
   return {data:d.state,rows};
 }
+/* Sample data — browser demo only (never on the cloud workspace): a ready-made week of work made with the real forms
+   (store, materials, vendors, customers and projects, drivers, parts, BOMs, purchases received, production, dispatch jobs,
+   trips on the road and delivered, sales orders). Dates are moved so the week always ends today. One button: Load when the
+   workspace is empty, Remove when the sample is loaded. */
+const Sample={
+  loaded(){try{return localStorage.getItem('ambs-sample')==='1';}catch(e){return false;}},
+  empty(s){return LIVE.every(n=>n==='parts'?s.parts.every(isDefaultWorkbookPart):!s[n].length);},
+  card(){
+    if(!CLOUD.demo||isOwner())return '';
+    const load=this.empty(state), remove=!load&&this.loaded();
+    if(!load&&!remove)return '';
+    return `<section class="card settings-card"><div class="card-head"><div class="card-title">Practice with sample data</div></div>
+      <div class="card-body"><p>${load?'Fill this browser workspace with a week of example work — vendors, customers, purchases, production, deliveries — to explore every page or practise with the Guide. Only this browser; nothing is sent to the cloud.':
+        'The sample data is loaded. Remove it when you are done practising to start with an empty workspace.'}</p>
+        ${load?button('Load sample data','Sample.load()','btn-primary','download'):button('Remove sample data','Sample.remove()','btn-danger','trash')}</div></section>`;
+  },
+  file(){
+    if(window.AMBS_SAMPLE)return Promise.resolve(window.AMBS_SAMPLE);
+    return new Promise((ok,fail)=>{const sc=document.createElement('script');sc.src='/assets/sample-data.js?v='+AMBS_VERSION;
+      sc.onload=()=>window.AMBS_SAMPLE?ok(window.AMBS_SAMPLE):fail(Error('Sample data could not be read.'));sc.onerror=()=>fail(Error('Sample data could not be downloaded.'));document.head.append(sc);});
+  },
+  shift(data,days){
+    const re=/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z)?$/;
+    const walk=v=>{
+      if(typeof v==='string'&&re.test(v)){const t=new Date(Date.parse(v.length===10?v+'T00:00:00Z':v)+days*864e5).toISOString();return v.length===10?t.slice(0,10):t;}
+      if(Array.isArray(v))return v.map(walk);
+      if(v&&typeof v==='object')return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,walk(x)]));
+      return v;
+    };
+    return walk(data);
+  },
+  async put(make){
+    const next=await transaction(['erpV3'],'readwrite',(t,done,abort)=>{
+      const store=t.objectStore('erpV3'), r=store.get('state');
+      r.onsuccess=()=>{try{const data=make(r.result.data);validateState(data);store.put({id:'state',data});done(data);}catch(e){abort(e);}};
+    });
+    reflect(next);App.render();
+  },
+  async load(){
+    try{
+      need(CLOUD.demo,'Sample data is only for the browser demo.');
+      const file=await this.file();
+      const days=Math.round((Date.parse(todayISO())-Date.parse(file._anchor))/864e5);
+      const sample=this.shift(file.state,days);
+      await this.put(cur=>{need(this.empty(cur),'Sample data can only be loaded into an empty workspace.');return {...sample,settings:cur.settings};});
+      try{localStorage.setItem('ambs-sample','1');}catch(e){}
+      App.render();toast('Sample data loaded: a week of work to explore.','ok');
+    }catch(e){toast(e.message,'bad');}
+  },
+  remove(){
+    confirmModal({title:'Remove the sample data?',message:'Everything in this browser workspace is deleted, including anything you added while practising. Your company profile is kept.',
+      confirmText:'Remove sample data',danger:true,onConfirm:async()=>{
+        try{await this.put(cur=>emptyStateData(cur.settings));try{localStorage.removeItem('ambs-sample');}catch(e){}App.render();toast('Sample data removed.','ok');}
+        catch(e){toast(e.message,'bad');}
+      }});
+  }
+};
 async function exportBackup(){
   try{
     const names=[...LEGACY,'erpV3'];
