@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1840';
+const AMBS_VERSION='2026.12.06-1847';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3605,20 +3605,90 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page,studi
   form.noValidate=true;form.querySelectorAll('[required]').forEach(el=>el.removeAttribute('required'));
   form.onsubmit=async e=>{
     e.preventDefault(); if(submit.disabled)return;
-    error.textContent=''; submit.disabled=true;
+    error.textContent=''; clearFieldErrors(form); submit.disabled=true;
     try{
+      precheckFields(form);
       const message=await save(form);
       Drafts.finish(form);
       if(back)closeModal(back);else App.editing=false;
       App.render();
       toast(message||'Saved.','ok');
-    }catch(err){error.textContent=err.message; error.scrollIntoView({block:'nearest'});}
+    }catch(err){error.textContent=err.message; if(!markFieldError(form,err.message))error.scrollIntoView({block:'nearest'});}
     finally{submit.disabled=false;}
   };
+  form.addEventListener('input',e=>{const box=e.target.closest?.('.is-bad');if(box){box.classList.remove('is-bad');(box.querySelector(':scope > .field-err')||(box.nextElementSibling?.classList.contains('field-err')?box.nextElementSibling:null))?.remove();}});
   wirePicks(form);
   wireImagePreviews(form);
   if(studio){form.dataset.studio=studio+':form';form._studioRow=row||{};studioApply(form);}
   return form;
+}
+/* Form errors: besides the banner, the field the message is about turns red with the message under it, and gets the focus.
+   The field is found from the message: its label ("Enter a valid email address." → Email) or its name. */
+const CTRL='input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]),select,textarea';
+/* the box to mark for a control: its .field, else the label around it, else the control itself */
+const ctrlBox=el=>el.closest('.field')||el.closest('label')||el;
+function ctrlTitle(el){
+  const f=el.closest('.field');
+  const t=f?(f.querySelector('label')?.childNodes[0]?.textContent||''):'';
+  return (t.trim()||el.getAttribute('aria-label')||el.closest('label')?.title||el.placeholder||'').replace(/[*:…]/g,'').trim();
+}
+function clearFieldErrors(form){form.querySelectorAll('.is-bad').forEach(b=>b.classList.remove('is-bad'));form.querySelectorAll('.field-err').forEach(e=>e.remove());}
+function showFieldError(el,message){
+  const box=ctrlBox(el);box.classList.add('is-bad');
+  if(box.nextElementSibling?.classList.contains('field-err')||box.querySelector(':scope > .field-err'))return;
+  const err=document.createElement('div');err.className='field-err';err.textContent=message;
+  if(box.classList.contains('field'))box.append(err);else box.after(err);
+}
+/* "enter a name." has the word "name"; "enter a username." does not */
+function hasWord(text,word){
+  let i=text.indexOf(word);
+  const edge=c=>!c||!/[a-z0-9]/.test(c);
+  while(i>=0){if(edge(text[i-1])&&edge(text[i+word.length]))return true;i=text.indexOf(word,i+1);}
+  return false;
+}
+function markFieldError(form,message){
+  const text=String(message||'').toLowerCase();
+  let best=null,score=0;
+  for(const el of form.querySelectorAll(CTRL)){
+    if(!el.offsetParent)continue;
+    const title=ctrlTitle(el).toLowerCase(), name=String(el.name||'').toLowerCase().replace(/^.*_/,'').replace(/[^a-z0-9]/g,'');
+    let sc=0;
+    if(title.length>2&&hasWord(text,title))sc=title.length+10;
+    else if(name.length>2&&hasWord(text,name))sc=name.length;
+    if(sc>score){score=sc;best=el;}
+  }
+  if(!best)return false;
+  showFieldError(best,message);
+  ctrlBox(best).scrollIntoView({block:'center',behavior:'smooth'});best.focus({preventScroll:true});
+  return true;
+}
+/* Checked on every form before saving, so all wrong emails show at once instead of one error at a time. */
+function precheckFields(form){
+  const bad=[...form.querySelectorAll('input[name=email],input[type=email]')].filter(e=>e.offsetParent&&e.value.trim()&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e.value.trim()));
+  if(!bad.length)return;
+  bad.forEach(e=>showFieldError(e,'Enter a valid email address.'));
+  bad[0].focus();
+  const err=Error('Enter a valid email address.');throw err;
+}
+/* Empty lists: when the empty message names a button ("Click “New part” to add one."), show that button right there. */
+function emptyActions(root){
+  if(!root||(typeof isOwner==='function'&&isOwner()))return;
+  root.querySelectorAll('td[colspan],.o-empty,.dl-empty').forEach(cell=>{
+    if(cell.querySelector('.empty-cta,button'))return;
+    const m=cell.textContent.match(/Click (?:“([^”]+)”|"([^"]+)"|(New|\+ ?[A-Z][a-z]+))(?=\s|\.|$)/);
+    if(!m)return;
+    const label=(m[1]||m[2]||m[3]).replace(/^\+ ?/,'+ ').trim(), plain=label.replace(/^\+ /,'').toLowerCase();
+    const target=[...root.querySelectorAll('button,a.btn')].find(b=>{
+      if(!b.offsetParent||cell.contains(b))return false;
+      const t=(b.querySelector('b')?.textContent||b.textContent).replace(/\s+/g,' ').trim().replace(/^\+ ?/,'').toLowerCase();
+      return t===plain;
+    });
+    if(!target)return;
+    const btn=document.createElement('button');btn.type='button';btn.className='btn btn-primary btn-sm';
+    btn.innerHTML=ic('plus')+esc(label.replace(/^\+ /,''));
+    btn.onclick=e=>{e.stopPropagation();target.click();};
+    const box=document.createElement('div');box.className='empty-cta';box.append(btn);cell.append(box);
+  });
 }
 function infoModal(title,body,footer=''){
   if(typeof App!=='undefined'&&App.recordRendering){
@@ -8990,7 +9060,9 @@ function dlvTrips(){
       <div class="dl-filters"><div class="search">${ic('search')}<input class="inp" aria-label="Search trips" placeholder="Search trip, customer, driver, place…" value="${esc(f.q)}" data-suggest="trip,order,driver,customer,item" oninput="Drv.set('q',this.value)"></div>
         <select class="sel" aria-label="Driver" onchange="Drv.set('driver',this.value)"><option value="">All drivers</option>
         ${drivers.map(d=>`<option value="${esc(d.id)}"${d.id===f.driver?' selected':''}>${esc(d.name)}</option>`).join('')}</select>
-        <input class="inp" type="month" aria-label="Month" value="${esc(f.month)}" onchange="Drv.set('month',this.value)"></div></div>
+        <select class="sel" aria-label="Month" onchange="Drv.set('month',this.value)"><option value="">All months</option>
+        ${[...new Set([monthKey(new Date().toISOString().slice(0,10)),f.month,...state.trips.map(t=>monthKey(t.date))].filter(Boolean))].sort().reverse()
+          .map(k=>`<option value="${esc(k)}"${k===f.month?' selected':''}>${esc(new Date(k+'-01T00:00').toLocaleString('en-GB',{month:'long',year:'numeric'}))}</option>`).join('')}</select></div></div>
     ${dlvRows()}</section>`;
 }
 function dlvWrap(){return `<div id="dlv-wrap">${dlvSteps()}${dlvQueue()}${dlvTrips()}</div>`;}
@@ -9503,8 +9575,8 @@ function trackingPage(){
       ${list?`<select class="sel" aria-label="Item type" onchange="Trk.set('kind',this.value)">${opt(same(['Raw material','Part','Part variant','Product']),f.kind,'All item types')}</select>
       <select class="sel" aria-label="Location" onchange="Trk.set('location',this.value)">${opt(locs,f.location,'All locations')}</select>`:''}
       ${view==='history'?`<select class="sel" aria-label="Movement type" onchange="Trk.set('type',this.value)">${opt(same(types),f.type,'All movements')}</select>
-      <label class="trk-date">From <input class="inp" type="date" value="${esc(f.from)}" onchange="Trk.set('from',this.value)"></label>
-      <label class="trk-date">To <input class="inp" type="date" value="${esc(f.to)}" onchange="Trk.set('to',this.value)"></label>`:''}
+      <span class="trk-range"><label class="trk-date">From <input class="inp" type="date" value="${esc(f.from)}" onchange="Trk.set('from',this.value)"></label>
+      <label class="trk-date">To <input class="inp" type="date" value="${esc(f.to)}" onchange="Trk.set('to',this.value)"></label></span>`:''}
       ${list&&Object.values(f).some(Boolean)?button('Clear','Trk.reset()','btn-sm','refresh'):''}</div></div>`;
   let body='';
   if(view==='road')body=`<section class="card dl-card"><div class="dl-head"><h3>${ic('truck')} On the road now <span class="dl-count dl-count-live">${moving.length}</span></h3>
@@ -9689,8 +9761,8 @@ function moveLabel(e,l){
 function reportBar(call){
   const f=Trk.f;
   return `<div class="report-bar card-body" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-    <label class="trk-date">From <input class="inp" type="date" name="repFrom" value="${esc(f.from)}"></label>
-    <label class="trk-date">To <input class="inp" type="date" name="repTo" value="${esc(f.to)}"></label>
+    <span class="trk-range"><label class="trk-date">From <input class="inp" type="date" name="repFrom" value="${esc(f.from)}"></label>
+    <label class="trk-date">To <input class="inp" type="date" name="repTo" value="${esc(f.to)}"></label></span>
     <span style="display:flex;gap:6px">${button('PDF',call('pdf'),'btn-sm btn-primary','pdf')}${button('Excel',call('xlsx'),'btn-sm','xls')}</span>
     <span class="hint">Leave the dates empty for the full history.</span></div>`;
 }
@@ -10621,6 +10693,7 @@ const App={
       if(bar){const head=view.querySelector(':scope > .view-head,:scope > .o-cp');head?head.insertAdjacentHTML('afterend',bar):view.insertAdjacentHTML('afterbegin',bar);}
     }
     stripWrites($('#view'));
+    emptyActions($('#view'));
     Notify.sync();VersionCheck.start();
     startClock();
     Mobile.sync();
@@ -10643,8 +10716,10 @@ const Mobile={
   tabbar(){
     let bar=$('#m-tabbar');
     if(!bar){bar=document.createElement('nav');bar.id='m-tabbar';bar.setAttribute('aria-label','App tabs');document.body.append(bar);}
-    const tabs=this.tabs(), inTabs=tabs.some(([r])=>r===App.route);
-    bar.innerHTML=tabs.map(([r,i,l])=>`<button type="button" class="m-tab${App.route===r?' on':''}" onclick="Mobile.go('${r}')"${App.route===r?' aria-current="page"':''}>${ic(i)}<span>${esc(l)}</span></button>`).join('')+
+    // pages that belong to a tab light that tab up (Dashboard → Home, stock pages → Stock) instead of "More"
+    const cur={dashboard:'home',inventory:'tracking',movement:'tracking'}[App.route]||App.route;
+    const tabs=this.tabs(), inTabs=tabs.some(([r])=>r===cur);
+    bar.innerHTML=tabs.map(([r,i,l])=>`<button type="button" class="m-tab${cur===r?' on':''}" onclick="Mobile.go('${r}')"${cur===r?' aria-current="page"':''}>${ic(i)}<span>${esc(l)}</span></button>`).join('')+
       `<button type="button" class="m-tab${inTabs?'':' on'}" onclick="Mobile.more()">${ic('grid')}<span>More</span></button>`;
   },
   go(route){
