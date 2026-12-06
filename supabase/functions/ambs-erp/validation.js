@@ -61,7 +61,8 @@ function evalFormula(input){
   }catch(error){return {ok:false,err:error.message};}
 }
 
-function validImage(value){return typeof value==='string' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(value);}
+// A picture is either inline data or a reference to the pictures table (see index.js /pictures).
+function validImage(value){return typeof value==='string' && (/^ambs-pic:[0-9a-f]{64}$/.test(value)||/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(value));}
 
 function codeCheck(s,table,row){
   need(row.code?.trim()&&row.name?.trim(),'Code and name are required.');
