@@ -115,6 +115,13 @@ The owner cannot add, edit, delete, change status or upload photos: those button
 
 Every save and stock movement records the signed-in person (their name, or their email). Records saved before this was added show as "Someone".
 
+## Guide button: learn the whole job from A to Z 🎓
+Keywords: guide, tutorial, lessons, training, learn, teach me, walkthrough, academy, how do I start, new user, onboarding, شرح, تعليم
+
+Click **Guide** in the top bar (on a phone, the **?** icon in the red header). It opens a short course in 6 chapters: find your way around, set up your company (profile, store, raw materials, vendors, customers, drivers), buy materials, make parts and products, sell and deliver, and check and report.
+
+Open a lesson to read why it matters, then click **Start lesson**. A small guide card walks you through the real system: it highlights the exact menu item or button to click and ticks each step off by itself when you have really done it (for example, when the record is saved). **Take me there** opens the right page for you, **Skip** moves on, **–** makes the card small and **×** closes it. Your progress is kept in this browser, so you can stop and continue later.
+
 ## Get started: first-day setup checklist ✅
 Keywords: start, getting started, first time, setup, new system, empty system, where do I begin, first steps, begin, onboarding, من وين ابدا, بداية
 
