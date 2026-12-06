@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1904';
+const AMBS_VERSION='2026.12.06-1910';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3613,7 +3613,11 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page,studi
       if(back)closeModal(back);else App.editing=false;
       App.render();
       toast(message||'Saved.','ok');
-    }catch(err){error.textContent=err.message; if(!markFieldError(form,err.message))error.scrollIntoView({block:'nearest'});}
+    }catch(err){
+      // the error shows once: under the field it is about (cursor moves there), or in the top banner when it is not about one field
+      if(markFieldError(form,err.message))error.textContent='';
+      else{error.textContent=err.message;error.scrollIntoView({block:'nearest'});}
+    }
     finally{submit.disabled=false;}
   };
   form.addEventListener('input',e=>{const box=e.target.closest?.('.is-bad');if(box){box.classList.remove('is-bad');(box.querySelector(':scope > .field-err')||(box.nextElementSibling?.classList.contains('field-err')?box.nextElementSibling:null))?.remove();}});
@@ -11261,6 +11265,7 @@ function enhanceTables(root){
 /* Floating titles (Uiverse "wave" input): in forms, a text box's own title sits inside the empty box and its letters jump up
    one by one when you click in or type. The example hint (placeholder) shows as soon as the title is up. Titles, names
    and values are unchanged — the field's label stays in the page (hidden visually) and the moving letters are a copy. */
+const FLOAT_FIXED=/^(date|datetime-local|month|week|time)$/;
 const FLOAT_SKIP=/^(checkbox|radio|file|hidden|date|datetime-local|month|week|time|color|range|search|submit|button|reset|image)$/;
 function floatTitle(field){
   const label=field.querySelector(':scope > label');
@@ -11271,9 +11276,12 @@ function floatTitle(field){
 }
 function floatLabels(root){
   if(!root?.querySelectorAll)return;
-  const inputs=root.matches?.('input.inp')?[root]:root.querySelectorAll('.field input.inp');
+  // dropdowns, dates and notes get the same notched title, always sitting on the border (they always show something)
+  const CTRLS='input.inp,select.sel,textarea.inp';
+  const inputs=root.matches?.(CTRLS)?[root]:root.querySelectorAll('.field input.inp,.field select.sel,.field textarea.inp');
   for(const input of inputs){
-    if(FLOAT_SKIP.test(input.type))continue;
+    const fixed=input.tagName!=='INPUT'||FLOAT_FIXED.test(input.type);
+    if(!fixed&&FLOAT_SKIP.test(input.type))continue;
     const field=input.closest('.field');
     if(!field||!input.closest('.erp-modal-body,.auth-card')||input.closest('.search,.o-gsearch,.o-search-hero,.pp-search,.tbl'))continue;
     if(field.querySelectorAll('input.inp:not([type=hidden]),select,textarea').length>1)continue;
@@ -11281,13 +11289,14 @@ function floatLabels(root){
     if(!title)continue;
     let box=input.parentElement?.classList.contains('fl-box')?input.parentElement:null;
     if(!box){box=document.createElement('span');box.className='fl-box';input.before(box);box.append(input);}
+    box.classList.toggle('fl-fixed',fixed);
     let text=box.querySelector(':scope > .fl-text');
     if(text?.dataset.title===title)continue;
     if(!text){text=document.createElement('span');text.className='fl-text';text.setAttribute('aria-hidden','true');box.append(text);}
     text.dataset.title=title;
     const step=Math.min(50,600/Math.max(1,title.length));
     text.innerHTML=[...title].map((ch,i)=>`<span style="transition-delay:${document.body.classList.contains('fl-wave')?Math.round(i*step):0}ms">${ch===' '?'&nbsp;':esc(ch)}</span>`).join('');
-    if(!input.getAttribute('placeholder'))input.setAttribute('placeholder',' ');
+    if(!fixed&&!input.getAttribute('placeholder'))input.setAttribute('placeholder',' ');
     field.classList.add('fl-on');
     floatPlace(input);
   }
