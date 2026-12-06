@@ -122,6 +122,13 @@ Click **Guide** in the top bar (on a phone, the **?** icon in the red header). I
 
 Open a lesson to read why it matters, then click **Start lesson**. A small guide card walks you through the real system: it highlights the exact menu item or button to click and ticks each step off by itself when you have really done it (for example, when the record is saved). **Take me there** opens the right page for you, **Skip** moves on, **–** makes the card small and **×** closes it. Your progress is kept in this browser, so you can stop and continue later.
 
+## Sample data for practice (browser demo) 🧪
+Keywords: sample data, demo data, example data, test data, practice, training, fill with data, empty system, بيانات تجريبية
+
+In the **browser demo** (opened on this computer, not the cloud site), **Settings & Data → Practice with sample data → Load sample data** fills an empty workspace with a week of example work: a store, raw materials, two vendors, three customers with projects, two drivers, parts with BOMs, a product kit, purchases (received, ordered, draft), production orders, dispatch jobs, trips (delivered, on the road, ready to leave, waiting for a driver) and sales orders. Dates move so the week always ends today. Use it to explore every page or practise with the **Guide**.
+
+When you are done, **Remove sample data** empties the browser workspace again (the company profile is kept). The button never appears on the cloud workspace, so real data is never touched.
+
 ## Get started: first-day setup checklist ✅
 Keywords: start, getting started, first time, setup, new system, empty system, where do I begin, first steps, begin, onboarding, من وين ابدا, بداية
 
