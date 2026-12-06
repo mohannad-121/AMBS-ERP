@@ -3353,6 +3353,39 @@ async function commit(change){
   reflect(next);
 }
 
+/* Light / dark. Follows this device's setting until the user picks one; picking the device's own setting again goes back
+   to following it. Every open AMBS tab switches together, and so does a device that changes at sunset. */
+const Theme={
+  KEY:'ambs-theme',
+  mq:matchMedia('(prefers-color-scheme: dark)'),
+  device(){return this.mq.matches?'dark':'light';},
+  current(){let t='';try{t=localStorage.getItem(this.KEY)||'';}catch(e){}return t==='dark'||t==='light'?t:this.device();},
+  icon(t){return t==='dark'
+    ?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>'
+    :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 019.8 3.5a8.5 8.5 0 1010.7 10.7z"/></svg>';},
+  label(t){return t==='dark'?'Switch to light mode':'Switch to dark mode';},
+  button(){const t=this.current();return `<button type="button" class="theme-btn" onclick="Theme.toggle()" title="${this.label(t)}" aria-label="${this.label(t)}">${this.icon(t)}</button>`;},
+  apply(fade){
+    const t=this.current(), root=document.documentElement;
+    if(fade&&root.dataset.theme!==t){root.classList.add('theme-fade');clearTimeout(this.fadeT);this.fadeT=setTimeout(()=>root.classList.remove('theme-fade'),400);}
+    root.dataset.theme=t;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',t==='dark'?'#1a1d23':'#9b1c1c');
+    document.querySelectorAll('.theme-btn').forEach(b=>{b.innerHTML=this.icon(t);b.title=b.ariaLabel=this.label(t);});
+  },
+  toggle(){
+    const next=this.current()==='dark'?'light':'dark';
+    try{if(next===this.device())localStorage.removeItem(this.KEY);else localStorage.setItem(this.KEY,next);}catch(e){}
+    this.apply(true);
+  },
+  init(){
+    this.mq.addEventListener?.('change',()=>this.apply(true));
+    addEventListener('storage',e=>{if(e.key===this.KEY||e.key===null)this.apply(true);});
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)this.apply(false);});
+    this.apply(false);
+  }
+};
+Theme.init();
+
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',bom:'Bills of Materials',products:'Products',production:'Production',
@@ -3363,7 +3396,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-2258';
+const AMBS_VERSION='2026.12.06-2316';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -10825,7 +10858,7 @@ const App={
         <div class="o-gs-results" id="o-gs-results" role="listbox" hidden></div></div>
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
-        ${typeof Guide!=='undefined'?Guide.button():''}
+        ${typeof Guide!=='undefined'?Guide.button():''}${Theme.button()}
         ${isOwner()?'':`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${ic('bell')}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
         <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${ic('history')}</button>
         <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${ic('refresh')}</button>

@@ -1820,6 +1820,9 @@ body.fl-wave .auth-card .field.fl-on{padding-top:22px;--fl-up:-34px}
 @media(max-width:780px){
   .o-nav-right>.o-bell{display:grid!important;place-items:center;width:44px;height:44px;padding:0;border-radius:50%;color:#fff}
   .o-nav-right>.o-bell svg{width:22px;height:22px}
+  #topbar .o-nav-right>.theme-btn{display:grid!important;place-items:center;width:40px;height:44px;color:#fff}
+  #topbar .o-nav-right>.theme-btn svg{width:21px;height:21px}
+  #topbar .o-nav-right>.theme-btn:hover{background:rgba(255,255,255,.12)}
   .o-nav-right>.o-bell .o-bell-n{top:6px;right:6px;background:#fff;color:var(--o-accent,#9b1c1c)}
   .ntf-panel{top:calc(var(--m-head,56px) + var(--m-safe-t,0px) + 6px);right:8px;left:8px;width:auto}
   .ntf-card{left:8px;right:8px;width:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px))}
@@ -2469,7 +2472,7 @@ body.studio-on{padding-right:360px}
 /* Send the trip to the driver: three short steps and the WhatsApp message */
 .ts-steps{display:grid;gap:8px;margin:4px 0 12px}
 .ts-steps>div{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ink)}
-.ts-steps b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--o-primary,#a4161a);color:#fff;font-size:11.5px;flex:none}
+.ts-steps>div>b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--o-primary,#a4161a);color:#fff;font-size:11.5px;flex:none}
 .ts-msg{width:100%;font-family:inherit;font-size:12.5px;line-height:1.45;white-space:pre-wrap;resize:vertical;background:var(--paper,#f9fafb)}
 .drv-send{padding:2px 8px!important;min-height:0!important;height:22px;font-size:11px!important;gap:4px}
 .drv-send svg{width:12px;height:12px}
