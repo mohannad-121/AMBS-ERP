@@ -2763,3 +2763,14 @@ td[colspan]>.empty-cta,.o-empty>.empty-cta,.dl-empty>.empty-cta{display:block}
 .inv-view.on{color:var(--o-accent);border-bottom-color:var(--o-accent)}
 .inv-view.on span{background:var(--o-accent-soft);color:var(--o-accent)}
 @media(max-width:760px){.inv-views{overflow-x:auto}.inv-view{flex:1;justify-content:center;padding:10px 8px}}
+/* One label style in forms: dropdowns, dates and notes use the same notched title as text boxes, always on the border */
+body:not(.fl-wave) .fl-box.fl-fixed>.fl-text{top:0;left:8px!important;transform:translateY(-50%) scale(.8);background:#fff;color:#000;padding:0 6px;font-weight:600}
+body:not(.fl-wave) .fl-box.fl-fixed:focus-within>.fl-text{color:var(--o-accent,#9b1c1c)}
+body:not(.fl-wave) .fl-box.fl-fixed>.sel,body:not(.fl-wave) .fl-box.fl-fixed>textarea.inp,body:not(.fl-wave) .fl-box.fl-fixed>input.inp{border-radius:10px!important;border-color:#bbbbbb!important;transition:box-shadow .2s ease,border-color .2s ease}
+body:not(.fl-wave) .fl-box.fl-fixed>.sel:focus,body:not(.fl-wave) .fl-box.fl-fixed>textarea.inp:focus,body:not(.fl-wave) .fl-box.fl-fixed>input.inp:focus{border-color:#bbbbbb!important;box-shadow:0 0 0 1px #f3e3e3,0 0 0 3px var(--o-accent,#9b1c1c)!important}
+.fl-box.fl-fixed>textarea.inp{display:block;width:100%;padding-top:12px}
+.fl-box.fl-fixed>textarea.inp~.fl-text{top:0}
+/* Readability: small grey text (sidebar footer, version, field hints, units, sub-lines) at least 4.5:1 contrast */
+:root{--muted-2:#5f6870}
+.o-side-foot,.o-version{color:#5f6870!important;opacity:1!important}
+.inv-total small,.mv-act small,.code-hint,.field .hint{color:#5f6870}
