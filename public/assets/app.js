@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1847';
+const AMBS_VERSION='2026.12.06-1856';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5403,7 +5403,7 @@ function matList(){
     rows.map(({m,vendors})=>[m.code,m.name,m.category,m.dimensions,...vendors.map(v=>v.name)].filter(Boolean).join(' ')))}</section>`;
 }
 function materialPage(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const out=state.materials.filter(m=>m.active!==false&&physical(state,m.id)<=EPS).length;
   return head('Master Data','Raw Materials',button('Stock report',"App.go('reports')",'btn-sm','pdf'))+
@@ -5961,7 +5961,7 @@ function partList(){
     rows.map(({r})=>[r.code,r.name,r.packingName,r.category,r.size,r.color,r.dimensions].filter(Boolean).join(' ')))}</section>`;
 }
 function partsPage(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const out=partInfo().filter(x=>x.r.active!==false&&x.onHand<=EPS).length;
   return head('Master Data',TITLES.parts)+
@@ -6007,7 +6007,7 @@ function prodList(){
     rows.map(({r})=>[r.code,r.name,r.category,r.size,r.color].filter(Boolean).join(' ')))}</section>`;
 }
 function productsPage(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const nobom=prodInfo().filter(x=>x.r.active!==false&&!x.recipe).length;
   return head('Master Data',TITLES.products)+
@@ -6120,7 +6120,7 @@ function bomList(){
     }),Bom.tab?'Nothing here.':'No parts or products yet.',rows.map(([,r])=>[r.code,r.name].join(' ')))}</section>`;
 }
 function recipePage(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const live=[...state.parts,...state.products].filter(x=>x.active!==false);
   const missing=live.filter(r=>bomState(r)==='Missing').length, review=live.filter(r=>bomState(r)==='Review required').length;
@@ -6537,7 +6537,7 @@ function prdList(){
     rows.map(o=>[o.no,o.notes,labelOf(state,o.sku),get(state,'customers',o.customerId)?.name,procOf(state,o.processorId)?.name].join(' ')))}</section>`;
 }
 function productionPage(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const making=state.orders.filter(o=>o.status==='Released').length, plans=state.plans.slice().sort(dateSort);
   return head('Operations','Production')+
@@ -6772,7 +6772,7 @@ function quickAdjust(sku){
 }
 /* the three stock actions as explained cards (Inventory and Stock Movements pages) */
 function stockActionCards(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   return `<div class="mv-acts">${act('swap','Move stock','Send items from one location to another.',"inventoryForm('transfer')")}
     ${act('plus','Correct a quantity','Add or remove stock when a number is wrong (damaged, lost, found).',"inventoryForm('adjust')")}
@@ -7083,7 +7083,7 @@ function purList(){
     rows.map(p=>[p.no,p.notes,get(state,'suppliers',p.supplierId)?.name,...p.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
 }
 function purchasingPage(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const waiting=state.purchases.filter(p=>p.status==='Ordered').length;
   const oldRecs=(legacy.purchaseRequests?.length||0)+(legacy.receipts?.length||0);
@@ -7443,7 +7443,7 @@ function salList(){
     rows.map(o=>[o.no,o.reference,get(state,'customers',o.customerId)?.name,...o.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
 }
 function salesPage(){
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const toDeliver=state.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)).length, late=state.sales.filter(salLate).length;
   const deliveries=state.events.filter(e=>e.type==='Sales delivery');
@@ -9934,7 +9934,7 @@ function dashboard(){
   const todo=attentionItems();
   const hour=new Date().getHours(), hello=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
   const who=typeof CLOUD!=='undefined'&&CLOUD.name?', '+CLOUD.name.split(' ')[0]:'';
-  const act=(icon,title,text,action)=>`<button type="button" class="mv-act" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
+  const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const stat=(icon,value,label,go,bad)=>`<button type="button" class="db-stat${bad&&value?' bad':''}" onclick="App.go('${go}')">${ic(icon)}<b>${esc(value)}</b><span>${esc(label)}</span></button>`;
   const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,8);

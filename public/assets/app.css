@@ -2743,3 +2743,14 @@ td[colspan]>.empty-cta,.o-empty>.empty-cta,.dl-empty>.empty-cta{display:block}
 /* Live Tracking filters: search shrinks so From / To fit on the same line */
 .trk-filters .toolbar .search{flex:1 1 220px!important;max-width:320px!important}
 .trk-range .inp{width:132px}
+/* Links use the brand red instead of teal (breadcrumbs, link buttons, "back", map buttons). Teal stays only for info notes. */
+:root{--o-link:var(--o-accent,#9b1c1c);--o-link-h:var(--o-accent-d,#7f1515)}
+.o-bc-link,.o-bc-rec,.o-drill-back,.help-toggle{color:var(--o-link)!important}
+.link-btn{color:var(--o-link)!important}
+.btn.btn-map{color:var(--o-link)!important}
+.o-bc-link:hover,.o-bc-rec:hover,.o-drill-back:hover,.help-toggle:hover,.link-btn:hover{color:var(--o-link-h)!important}
+/* "New …" action tiles (New raw material, New product, New sales order…) are filled dark red so the main action stands out */
+.mv-act.mv-act-new{background:var(--o-accent-d,#7f1515);border-color:var(--o-accent-d,#7f1515);color:#fff}
+.mv-act.mv-act-new:hover{background:#6a1010;border-color:#6a1010;box-shadow:0 4px 14px rgba(127,21,21,.3)}
+.mv-act.mv-act-new .mv-act-ic{background:rgba(255,255,255,.16);color:#fff}
+.mv-act.mv-act-new small{color:rgba(255,255,255,.82)}
