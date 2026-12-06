@@ -49,7 +49,7 @@ Keywords: master data, data entry, operations, deliveries, assign driver, to del
 Keywords: edit, save, discard, status bar, smart buttons, tabs, history, sort, filter, group by, pages, more details
 
 - **New** and **Edit** open on the page itself (not a pop-up). The top shows the path, e.g. *Customers / Emaar / Edit Customer*, with **Save** and **Discard**.
-- Sales orders, purchases, production orders, plans, dispatch jobs and trips have a **status bar** (e.g. Draft → Confirmed → Delivered) with the next step as a button on the left: Confirm, Assign driver, Mark ordered, Receive, Release, Mark completed, Start trip, Delivered.
+- Sales orders, purchases, production orders, plans, dispatch jobs and trips have a **status bar** (e.g. Draft → Confirmed → Delivered) with the next step as a button on the left: Confirm, Assign driver, Mark ordered, Receive, Release, Receive pieces, Start trip, Mark as delivered.
 - **Start trip** is one click. **Mark as delivered** asks once, because it takes the goods out of stock.
 - Record pages show fields in two columns and a **History** log on the right (created, updated, stock movements, trips). Related lists (sales orders, deliveries, stock, movements, BOMs…) are small **smart buttons** with their count at the top right of the page, like Odoo: click one to open that list on its own; click the record's name in the breadcrumb (or **← name**) to go back. Lists with nothing in them have no button.
 - In lists: click a column header to **sort** (click again to reverse), use the status buttons (**All / Draft / Confirmed …**) to filter, **Group by…** to group rows, and the ‹ › pager when there are more than 80 rows.
@@ -92,7 +92,7 @@ Keywords: where is delete, where is pdf, missing button, button gone, button dis
 
 AMBS shows only the buttons you need right now (like Odoo):
 - **Lists** have no buttons on the rows. **Click the row or card** to open the record.
-- On a record page, the **next step** (Confirm, Assign driver, Mark ordered, Receive, Release, Mark completed, Start trip, Delivered) and **Edit** are at the top.
+- On a record page, the **next step** (Confirm, Assign driver, Mark ordered, Receive, Release, Receive pieces, Start trip, Mark as delivered) and **Edit** are at the top.
 - Everything else is in the **⚙ Actions** menu at the top right of the record: **PDF**, **Excel**, **Packing list** (sales orders), **Partial delivery**, **Cancel** / **Cancel order** / **Cancel job**, **Archive** / **Restore**, **Variants** (parts), links such as **Driver**, **Sales order**, **Dispatch job**, and **Delete** (always last, in red).
 - **Print packing list** stays visible on dispatch jobs and trips.
 - Production plans: **+ New production plan** is at the top of the **Production plans** section on Production.
@@ -162,7 +162,7 @@ Goal: parts are made in the store and a product is defined.
 1. **Add the parts**: **Master Data → Parts → New** (`#/parts`), source **Manufactured**, unit PCS. Example: `Edge protection post 1.2 m` and `Handrail tube 2.0 m`.
 2. **Part BOMs**: **Master Data → Bills of Materials → New** (`#/bom`) → pick the part → raw material + formula (post: SHS `1/5`, then bolts `2`; handrail: SHS `1/4`). The next line appears when the current one is complete → **Create BOM**.
 3. **Product**: **Master Data → Products → New** (`#/products`) — `Edge Protection Kit`, unit SET → **Save**. Then **Bills of Materials → New** → the kit → post **2**, handrail **2** → **Create BOM**.
-4. **Make the parts**: **Operations → Production → New** (`#/production`) → part, quantity 20, location Main Store → **Save** → open it → **Release** → **Mark completed**. Repeat for the handrail.
+4. **Make the parts**: **Operations → Production → New** (`#/production`) → part, quantity 20, location Main Store → **Save** → open it → **Release** → **Receive pieces**. Repeat for the handrail.
 
 Check: Parts show 20 posts and 20 handrails; raw materials went down (SHS 50 → 41, bolts 500 → 460); Live Tracking shows *Main Store → Used in production* and *Made in production → Main Store*.
 
@@ -1120,7 +1120,7 @@ Keywords: workflow, process, step by step, full cycle, how to start, دورة ا
 3. **Plan** (optional): on **Production**, use **New Production Plan** to see the raw material shortages for the products you need. Click **Reserve** to hold the demand.
 4. **Buy**: on **Purchasing**, **New** → open it → **Mark ordered**.
 5. **Receive**: **Receive** with the vendor's delivery note. Stock increases at the receiving location.
-6. **Produce**: on **Production**, **New** → open it → **Release** → **Mark completed**. Raw materials are consumed and the part is added. Use **Transfer Stock** if materials are at another location.
+6. **Produce**: on **Production**, **New** → open it → **Release** → **Receive pieces**. Raw materials are consumed and the part is added. Use **Transfer Stock** if materials are at another location.
 7. **Sell / dispatch**: record the customer order on **Sales Orders** and **Confirm** it (any item), or use **Packing & Dispatch → New** with **Pack from parts** for packed product kits. **Print packing list**.
 8. **Deliver**: **Deliveries → Assign driver** → trip **Start trip** → **Delivered**. Parts are deducted, or moved to the customer site if tracked.
 9. **Close the plan**: **Close reservation**.
