@@ -2743,3 +2743,9 @@ td[colspan]>.empty-cta,.o-empty>.empty-cta,.dl-empty>.empty-cta{display:block}
 /* Live Tracking filters: search shrinks so From / To fit on the same line */
 .trk-filters .toolbar .search{flex:1 1 220px!important;max-width:320px!important}
 .trk-range .inp{width:132px}
+/* Links use the brand red instead of teal (breadcrumbs, link buttons, "back", map buttons). Teal stays only for info notes. */
+:root{--o-link:var(--o-accent,#9b1c1c);--o-link-h:var(--o-accent-d,#7f1515)}
+.o-bc-link,.o-bc-rec,.o-drill-back,.help-toggle{color:var(--o-link)!important}
+.link-btn{color:var(--o-link)!important}
+.btn.btn-map{color:var(--o-link)!important}
+.o-bc-link:hover,.o-bc-rec:hover,.o-drill-back:hover,.help-toggle:hover,.link-btn:hover{color:var(--o-link-h)!important}
