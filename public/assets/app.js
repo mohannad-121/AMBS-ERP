@@ -3363,7 +3363,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-2000';
+const AMBS_VERSION='2026.12.06-2213';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -10430,6 +10430,7 @@ function driverSheetText(t,live=''){
     '',`*FROM:* ${DRIVER_FROM}`,from.map?'Map: '+from.map:'',
     '',`*TO:* ${to.name}`,to.address?to.address:'',to.map?'Map: '+to.map:'',
     '',`*Distance:* ${t.km?nfmt(t.km,1)+' km':'not set'}`,
+    +t.price>0?`*Price:* AED ${nfmt(+t.price,2)}`:'',
     ...(live?['',`*Live location & delivery note:* open this link and tap Start sharing. At the delivery tap "Delivered", scan the signed delivery note and tap Send for approval.`,live]:[])
   ].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim();
 }
@@ -10472,6 +10473,12 @@ function driverSheetDoc(t,live=''){
   doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('DISTANCE',52,y+27);
   doc.setFontSize(18);doc.text(t.km?nfmt(t.km,1)+' km':'—',W-52,y+29,{align:'right'});
   y+=58;
+  if(+t.price>0){
+    doc.setLineWidth(1.2);doc.rect(40,y,W-80,44);
+    doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('PRICE',52,y+27);
+    doc.setFontSize(18);doc.text('AED '+nfmt(+t.price,2),W-52,y+29,{align:'right'});
+    y+=58;
+  }
   // the live tracking link is in the PDF too: some phones drop the message text when a file is shared
   if(live){
     doc.setLineWidth(1.2);doc.rect(40,y,W-80,62);
