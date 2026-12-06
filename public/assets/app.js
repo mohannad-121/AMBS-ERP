@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1621';
+const AMBS_VERSION='2026.12.06-1828';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8982,18 +8982,17 @@ function driversPage(){
       button('New','driverEdit()','btn-primary'))+
     (blocked.length?note('⛔ No delivery can go out with: '+blocked.map(d=>d.name+' ('+papersIssues(d)[0]+')').join(' · '),'bad'):'')+
     kanban(drivers.map(d=>{
-      const trips=driverTrips(d.id), where=driverWhere(d);
+      const trips=driverTrips(d.id);
       return {key:d.id,open:`driverView(${escapeArg(d.id)})`,search:[d.code,d.name,d.phone,d.kind,d.vehicleType,d.plateNo].filter(Boolean).join(' '),
         html:`${companyAvatar(d,'co-avatar-md')}<div class="o-card-main"><div class="o-card-title">${esc(d.name)}</div>
           <div class="o-card-line">${esc(vehicleLabel(d)||d.kind||'')}</div>
           ${d.phone?`<div class="o-card-line">${ic('phone')}${esc(d.phone)}</div>`:''}
           ${d.whatsapp?`<div class="o-card-line">${waButton(d.whatsapp)}</div>`:''}
-          <div class="o-card-tags">${driverLiveSlot(d)}${papersChip(d)}<span class="o-tag">${trips.length} trip${trips.length===1?'':'s'} · ${esc(nfmt(tripKm(trips),0))} km</span></div>
-          <div class="o-card-line o-muted">${esc(where.text)}</div></div>`};
+          <div class="o-card-tags">${driverLiveSlot(d)}${papersChip(d)}<span class="o-tag">${trips.length} trip${trips.length===1?'':'s'} · ${esc(nfmt(tripKm(trips),0))} km</span></div></div>`};
     }),{placeholder:'Search drivers by name, phone or vehicle…',noun:'drivers',map:{type:'drivers'},studio:'drivers',empty:'Add your drivers: name, phone, plate number and documents.',
-      list:{columns:['Driver','Live','Phone','Vehicle','Documents','Trips','Distance','Where now'],
+      list:{columns:['Driver','Live','Phone','Vehicle','Documents','Trips','Distance'],
         rows:drivers.map(d=>{const trips=driverTrips(d.id);return [`<div class="record-media co-media">${companyAvatar(d)}<div>${cell(d.name,d.code||'')}</div></div>`+openBtn(`driverView(${escapeArg(d.id)})`),
-          driverLiveSlot(d),esc(d.phone||'—'),esc(vehicleLabel(d)||'—'),papersChip(d),esc(trips.length),esc(nfmt(tripKm(trips),1)+' km'),esc(driverWhere(d).text)];})}});
+          driverLiveSlot(d),`<span style="white-space:nowrap">${esc(d.phone||'—')}</span>`,esc(vehicleLabel(d)||'—'),papersChip(d),esc(trips.length),`<span style="white-space:nowrap">${esc(nfmt(tripKm(trips),1)+' km')}</span>`];})}});
 }
 /* ---------------- Deliveries (operations): created from confirmed sales orders and dispatch jobs ----------------
    The employee only assigns a driver and the km; customer, site, map and items come from the order.
@@ -10087,7 +10086,7 @@ window.addEventListener('keydown',e=>{
   }
 });
 
-/* Every PDF button gets a "View" button next to it: View opens the PDF viewer, the PDF button downloads it. */
+/* Every PDF button gets a "View PDF" button next to it: View opens the PDF viewer, the PDF button downloads it. */
 const PdfMode={want:'',at:0,view(){this.want='view';this.at=Date.now();},dl(){this.want='';},
   take(){const v=this.want==='view'&&Date.now()-this.at<120000;this.want='';return v;}};
 const PDF_CALL=/(?:PDF\(|PDFR\.(?:weigh|nest)\(|\bpdf\(|'pdf'[,)])/;
@@ -10099,7 +10098,7 @@ function addPdfViews(root){
     b.dataset.pdfx='1';
     const v=b.cloneNode(false);v.dataset.pdfx='1';
     v.className=b.className.replace(/\bbtn-primary\b/,'').trim();
-    v.innerHTML=ic('eye')+'View';v.title='View the PDF before downloading';
+    v.innerHTML=ic('eye')+'View PDF';v.title='View the PDF before downloading';
     v.setAttribute('onclick','PdfMode.view();'+call);
     b.setAttribute('onclick','PdfMode.dl();'+call);
     if(b.textContent.trim()==='PDF')b.innerHTML=ic('download')+'Download PDF';
