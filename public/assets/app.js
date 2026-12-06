@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1621';
+const AMBS_VERSION='2026.12.06-1823';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -10087,7 +10087,7 @@ window.addEventListener('keydown',e=>{
   }
 });
 
-/* Every PDF button gets a "View" button next to it: View opens the PDF viewer, the PDF button downloads it. */
+/* Every PDF button gets a "View PDF" button next to it: View opens the PDF viewer, the PDF button downloads it. */
 const PdfMode={want:'',at:0,view(){this.want='view';this.at=Date.now();},dl(){this.want='';},
   take(){const v=this.want==='view'&&Date.now()-this.at<120000;this.want='';return v;}};
 const PDF_CALL=/(?:PDF\(|PDFR\.(?:weigh|nest)\(|\bpdf\(|'pdf'[,)])/;
@@ -10099,7 +10099,7 @@ function addPdfViews(root){
     b.dataset.pdfx='1';
     const v=b.cloneNode(false);v.dataset.pdfx='1';
     v.className=b.className.replace(/\bbtn-primary\b/,'').trim();
-    v.innerHTML=ic('eye')+'View';v.title='View the PDF before downloading';
+    v.innerHTML=ic('eye')+'View PDF';v.title='View the PDF before downloading';
     v.setAttribute('onclick','PdfMode.view();'+call);
     b.setAttribute('onclick','PdfMode.dl();'+call);
     if(b.textContent.trim()==='PDF')b.innerHTML=ic('download')+'Download PDF';
