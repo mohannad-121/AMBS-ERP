@@ -193,6 +193,30 @@ Deno.serve(async request => {
       return ok ? answer({ ok: true }) : answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
     } catch { return answer({ message: 'Could not send. Check the internet and tap again.' }, 503); }
   }
+  // Trip request ("ticket"): the driver's page reads it and answers it with the ticket's own token (no sign-in).
+  if (request.method === 'GET' && new URL(request.url).pathname.endsWith('/offer')) {
+    try {
+      const offer = new URL(request.url).searchParams.get('o') || '';
+      if (!/^[a-f0-9]{64}$/.test(offer)) return answer({ message: 'This link is not complete.' }, 400);
+      const ticket = await rpc('offer_read', { p_token: offer });
+      return ticket ? answer(ticket) : answer({ message: 'This trip request no longer exists. Ask the office.' }, 404);
+    } catch { return answer({ message: 'Not reachable right now.' }, 503); }
+  }
+  if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/offer-answer')) {
+    try {
+      const body = await readBody(request);
+      const offer = typeof body?.token === 'string' && /^[a-f0-9]{64}$/.test(body.token) ? body.token : '';
+      if (!offer || typeof body.accept !== 'boolean') return answer({ message: 'Invalid answer.' }, 400);
+      const result = await rpc('offer_answer', { p_token: offer, p_accept: body.accept });
+      if (!result) return answer({ message: 'This trip request no longer exists. Ask the office.' }, 404);
+      // open AMBS tabs hear "offer" and update the trip at once
+      await fetch(endpoint.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
+        body: JSON.stringify({ messages: [{ topic: 'ambs-driver-photos', event: 'offer', payload: { at: Date.now() }, private: true }] }),
+        signal: AbortSignal.timeout(2500) }).catch(() => {});
+      return answer(result);
+    } catch { return answer({ message: 'Could not send. Check the internet and tap again.' }, 503); }
+  }
   // The driver's page asks whether the office approved the photo (and whether sharing is closed).
   if (request.method === 'GET' && new URL(request.url).pathname.endsWith('/driver-status')) {
     try {
@@ -205,7 +229,8 @@ Deno.serve(async request => {
   const driverLink = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-link');
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
-  if (!['GET', 'PUT'].includes(request.method) && !driverLink && !driverReview && !picturesCall) return answer({ message: 'Method not allowed.' }, 405);
+  const offerCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/trip-offer');
+  if (!['GET', 'PUT'].includes(request.method) && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
   try {
@@ -233,6 +258,25 @@ Deno.serve(async request => {
       if (!driver) return answer({ message: 'Choose a driver.' }, 400);
       const link = await rpc('driver_link', { p_email: email, p_driver: driver, p_renew: body.renew === true });
       return link ? answer({ token: link }) : answer({ message: 'This account does not have AMBS access.' }, 403);
+    }
+    // Trip requests: the office sends one (ticket = what the driver sees) and reads the drivers' answers.
+    if (new URL(request.url).pathname.endsWith('/trip-offer')) {
+      if (request.method !== 'POST') return answer({ message: 'Method not allowed.' }, 405);
+      let body;
+      try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
+      const trip = typeof body?.tripId === 'string' && body.tripId.length <= 120 ? body.tripId : '';
+      const driver = typeof body?.driverId === 'string' && body.driverId.length <= 120 ? body.driverId : '';
+      const ticket = body?.ticket;
+      if (!trip || !driver || !ticket || typeof ticket !== 'object' || Array.isArray(ticket) || JSON.stringify(ticket).length > 12000) {
+        return answer({ message: 'Invalid trip request.' }, 400);
+      }
+      const token = await rpc('offer_create', { p_email: email, p_trip: trip, p_driver: driver, p_ticket: ticket });
+      return token ? answer({ token }) : answer({ message: 'This account cannot send trips.' }, 403);
+    }
+    if (new URL(request.url).pathname.endsWith('/trip-offers')) {
+      if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
+      const offers = await rpc('offers', { p_email: email });
+      return offers === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ offers });
     }
     if (new URL(request.url).pathname.endsWith('/driver-locations')) {
       if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);

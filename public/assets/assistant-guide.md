@@ -13,6 +13,16 @@ On a phone AMBS works like a phone app:
 - Small windows (confirmations, receipts) slide up from the bottom.
 - **Install it like an app**: on iPhone open the site in Safari → **Share** → **Add to Home Screen**. On Android open it in Chrome → **⋮** → **Add to Home screen** / **Install app**. It then opens full screen with the red AM icon, like any other app.
 
+## Sending a trip to a driver: the trip request (ticket) 🎫
+- Every time a driver is assigned (Assign driver, a new or edited trip, a stock transfer with a driver), the **Send to the driver** window opens by itself — there is no tick box any more.
+- **Send to driver** opens WhatsApp with a **trip request**: from where → to where (map links), the customer's phone, the distance, the **price** and the items, plus one link to **accept or decline**. The live-location link is *not* in it.
+- The driver opens the link: a small AMBS assistant shows the ticket and asks *Do you accept this trip?* — the driver taps **Accept** (or types **OK** / yes) or **Decline** (asked to confirm).
+- **Accepted** → the driver taps **Start live location** and sharing starts; the office sees the trip live. The trip shows *Accepted · not sharing yet* until then.
+- **Declined** → no trip: the trip is set to *Cancelled* (noted "Declined by the driver") and the order is back under **Waiting for a driver** to assign someone else.
+- Until the driver answers, the trip shows *Waiting for the driver to accept*. The answer arrives in real time with a pop-up (bell) for the person who made the trip. Sending again makes a new request and the old link stops working.
+- The driver's **route sheet PDF** and the drivers' trip register PDF show only where the goods go (**TO**), not where they leave from.
+- Trip requests work on the website only (they need the AMBS cloud).
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.
