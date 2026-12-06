@@ -17,16 +17,22 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/assets/app.css?v=2026.12.06-1840">
-<script src="/assets/config.js?v=2026.12.06-1840" defer></script>
-<script src="/assets/jspdf.js?v=2026.12.06-1840" defer></script>
-<script src="/assets/catalog.js?v=2026.12.06-1840" defer></script>
-<script src="/assets/app.js?v=2026.12.06-1840" defer></script>
-<script src="/assets/lightbox.js?v=2026.12.06-1840" defer></script>
-<script src="/assets/guide.js?v=2026.12.06-1840" defer></script>
-<script src="/assets/assistant.js?v=2026.12.06-1840" defer></script>
-<script src="/assets/page-theme.js?v=2026.12.06-1840" defer></script>
-<!-- ================= AM ERP LOADER — CSS ================= -->
+<link rel="stylesheet" href="/assets/app.css?v=2026.12.06-1847">
+<script src="/assets/config.js?v=2026.12.06-1847" defer></script>
+<script src="/assets/jspdf.js?v=2026.12.06-1847" defer></script>
+<script src="/assets/catalog.js?v=2026.12.06-1847" defer></script>
+<script src="/assets/app.js?v=2026.12.06-1847" defer></script>
+<script src="/assets/lightbox.js?v=2026.12.06-1847" defer></script>
+<script src="/assets/guide.js?v=2026.12.06-1847" defer></script>
+<script src="/assets/assistant.js?v=2026.12.06-1847" defer></script>
+<script src="/assets/page-theme.js?v=2026.12.06-1847" defer></script>
+<script>
+/* AMBS intro: plays once a day. Every other load, and anyone who prefers reduced motion, goes straight to the app. */
+(function(){try{var d=new Date().toDateString(),r=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(r||localStorage.getItem('ambs-intro')===d)document.documentElement.classList.add('am-skip');else localStorage.setItem('ambs-intro',d);}catch(e){}})();
+</script>
+<style>html.am-skip #am-loader{display:none!important}</style>
+<!-- ================= AMBS LOADER — CSS ================= -->
 <style>
   html.am-lock, html.am-lock body { overflow: hidden !important; }
 
@@ -256,8 +262,8 @@
   }
 </style>
 </head><body>
-<!-- ================= AM ERP LOADER — HTML ================= -->
-<div id="am-loader" role="status" aria-live="polite" aria-label="Loading AM ERP">
+<!-- ================= AMBS LOADER — HTML ================= -->
+<div id="am-loader" role="status" aria-live="polite" aria-label="Loading AMBS">
   <div class="am-panel am-panel--top"></div>
   <div class="am-panel am-panel--bottom"></div>
   <canvas class="am-net"></canvas>
@@ -293,8 +299,8 @@
       <text class="am-pct-label" y="22">LOADING</text>
     </svg>
 
-    <h1 class="am-type" aria-label="AM ERP"><span class="am-cursor"></span></h1>
-    <div class="am-sub">ENTERPRISE RESOURCE PLANNING</div>
+    <h1 class="am-type" aria-label="AMBS"><span class="am-cursor"></span></h1>
+    <div class="am-sub">PRODUCTION SYSTEM</div>
     <div class="am-status"><span class="am-dot"></span><span class="am-status-text">&nbsp;</span></div>
   </div>
 </div>
@@ -313,18 +319,19 @@
   </div>
 </div>
 <div id="toasts"></div>
-<!-- ================= AM ERP LOADER — JS ================= -->
+<!-- ================= AMBS LOADER — JS ================= -->
 <script>
 (function () {
-  var TOTAL        = 4000;  // المدة الكاملة: 4 ثواني
-  var PROGRESS_END = 3200;  // وقت وصول النسبة لـ 100%
-  var EXIT_AT      = 3350;  // بداية حركة الخروج
-  var TITLE        = 'AM ERP';
-  var GOLD_FROM    = 3;     // من أي حرف يبدأ اللون الأصفر (ERP)
-  var MODULES      = ['FINANCE', 'INVENTORY', 'SALES', 'HR', 'PURCHASING', 'ACCOUNTING'];
+  var TOTAL        = 1900;  // المدة الكاملة: أقل من ثانيتين
+  var PROGRESS_END = 1450;  // وقت وصول النسبة لـ 100%
+  var EXIT_AT      = 1550;  // بداية حركة الخروج
+  var TITLE        = 'AMBS';
+  var GOLD_FROM    = 2;     // من أي حرف يبدأ اللون الأصفر (BS)
+  var MODULES      = ['PURCHASING', 'PRODUCTION', 'INVENTORY', 'SALES', 'DISPATCH', 'DELIVERY'];
 
   var root = document.getElementById('am-loader');
   if (!root) return;
+  if (document.documentElement.classList.contains('am-skip')) { root.parentNode.removeChild(root); return; }
   document.documentElement.classList.add('am-lock');
 
   var NS = 'http://www.w3.org/2000/svg';
@@ -378,7 +385,7 @@
       s.className = 'am-ch' + (i >= GOLD_FROM ? ' am-ch--gold' : '');
       s.textContent = ch === ' ' ? ' ' : ch;
       typeEl.insertBefore(s, cursor);
-    }, 350 + i * 180);
+    }, 200 + i * 120);
   });
 
   /* ----- نص الحالة (decode effect) ----- */

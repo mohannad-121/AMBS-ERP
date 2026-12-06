@@ -2715,3 +2715,31 @@ body.studio-on{padding-right:360px}
 .wh-bar{height:6px;border-radius:3px;background:var(--o-border-2);overflow:hidden}
 .wh-bar i{display:block;height:100%;background:var(--o-accent);opacity:.75}
 @media(max-width:560px){.wh-row{grid-template-columns:minmax(0,1fr) auto auto}.wh-bar{display:none}}
+
+/* ================= UX quick wins (Dec 2026) ================= */
+/* form errors next to the field */
+.field.is-bad .inp,.field.is-bad .sel,.field.is-bad select,.field.is-bad textarea,.field.is-bad input:not([type=checkbox]):not([type=radio]):not([type=file]){border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(192,57,43,.12)!important}
+.field.is-bad>label{color:var(--bad)}
+label.is-bad input,input.is-bad,select.is-bad,textarea.is-bad{border-color:var(--bad)!important;box-shadow:0 0 0 3px rgba(192,57,43,.12)!important}
+label.is-bad{color:var(--bad)}
+.field-err{margin-top:4px;font-size:11.5px;font-weight:600;color:var(--bad)}
+/* empty lists get the button they talk about */
+.empty-cta{margin-top:10px}
+td[colspan]>.empty-cta,.o-empty>.empty-cta,.dl-empty>.empty-cta{display:block}
+/* From / To date filter stays on one line */
+.trk-range{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;flex:0 0 auto}
+.trk-range .inp{width:140px}
+/* grey text a little darker for readability (WCAG AA) */
+:root{--o-muted:#5f6870;--muted:#5f6870}
+@media(max-width:760px){
+  /* phone top bar: fewer icons so the page title fits (Home is in the bottom bar, history stays on desktop) */
+  #topbar .o-apps-btn,#topbar #o-hist-btn{display:none!important}
+}
+/* "Add Logo" sits under the picture, readable, instead of white text on top of it */
+.cf-pic-empty{display:flex!important;flex-direction:column;justify-content:center;align-items:center;gap:6px}
+.cf-pic-empty svg{width:64px;height:64px}
+.cf-pic-empty b{position:static!important;display:block!important;color:var(--o-text-2)!important;text-shadow:none!important;font-size:12.5px!important}
+@media(max-width:760px){.cf-pic-empty svg{width:44px;height:44px}.cf-pic-empty b{font-size:11px!important}}
+/* Live Tracking filters: search shrinks so From / To fit on the same line */
+.trk-filters .toolbar .search{flex:1 1 220px!important;max-width:320px!important}
+.trk-range .inp{width:132px}
