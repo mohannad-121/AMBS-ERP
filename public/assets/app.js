@@ -3363,7 +3363,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-2213';
+const AMBS_VERSION='2026.12.06-2258';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -10415,8 +10415,12 @@ function tripEnds(t){
   const to=side(toLoc,customerTrip?{kind:'Customer',name:t.customerName||t.location||'Customer'}:{kind:'AMBS',name:t.location||'—'});
   const fromAddr=[fromLoc?.address,fromLoc?.city].filter(uniqText).join(', ')||(t.from&&t.from!==from.name?t.from:'');
   const toAddr=t.location&&t.location!==to.name?t.location:[toLoc?.address,toLoc?.city].filter(uniqText).join(', ');
+  // who to call at the delivery: the site's contact person, else the customer's own phone
+  const toCo=toLoc?locationCompany(state,toLoc):null;
+  const cust=to.kind==='AMBS'?null:toCo?.row||(t.customerId?get(state,'customers',t.customerId):null);
+  const phone=toLoc?.contactPhone||cust?.phone||'', contact=toLoc?.contactPhone?toLoc.contactName||'':'';
   return {from:{...from,address:fromAddr,map:t.fromMapUrl||(fromLoc?mapsLink(fromLoc):'')},
-    to:{...to,address:toAddr,map:t.mapUrl||(toLoc?mapsLink(toLoc):'')}};
+    to:{...to,address:toAddr,map:t.mapUrl||(toLoc?mapsLink(toLoc):''),phone,contact}};
 }
 const AMBS_KIND=k=>k==='AMBS'?'AM':k;
 /* Papers handed to the driver (packing list, route sheet, its WhatsApp text) always say they come from the company,
@@ -10428,7 +10432,7 @@ function driverSheetText(t,live=''){
     `Route: ${AMBS_KIND(from.kind)} → ${AMBS_KIND(to.kind)}`,
     d?`Driver: ${d.name}${t.vehicle?' · '+t.vehicle:''}`:'',
     '',`*FROM:* ${DRIVER_FROM}`,from.map?'Map: '+from.map:'',
-    '',`*TO:* ${to.name}`,to.address?to.address:'',to.map?'Map: '+to.map:'',
+    '',`*TO:* ${to.name}`,to.address?to.address:'',to.phone?`*Customer phone:* ${to.phone}${to.contact?' ('+to.contact+')':''}`:'',to.map?'Map: '+to.map:'',
     '',`*Distance:* ${t.km?nfmt(t.km,1)+' km':'not set'}`,
     +t.price>0?`*Price:* AED ${nfmt(+t.price,2)}`:'',
     ...(live?['',`*Live location & delivery note:* open this link and tap Start sharing. At the delivery tap "Delivered", scan the signed delivery note and tap Send for approval.`,live]:[])
@@ -10456,15 +10460,17 @@ function driverSheetDoc(t,live=''){
   doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('Route: '+AMBS_KIND(from.kind)+'  ->  '+AMBS_KIND(to.kind),40,140);
   let y=160;
   const block=(title,p)=>{
-    doc.setLineWidth(.8);doc.rect(40,y,W-80,104);
+    const h=p.phone?120:104;
+    doc.setLineWidth(.8);doc.rect(40,y,W-80,h);
     doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(title+' · '+p.kind.toUpperCase(),52,y+18);
     doc.setFontSize(14);const name=doc.splitTextToSize(p.name||'—',W-104);doc.text(name.slice(0,2),52,y+38);
     doc.setFont('helvetica','normal');doc.setFontSize(10);
     const addr=doc.splitTextToSize(p.address||'',W-104).slice(0,2);if(addr.length)doc.text(addr,52,y+38+name.slice(0,2).length*15);
-    if(p.map){doc.setFont('helvetica','bold');doc.textWithLink('Open location in Google Maps',52,y+92,{url:p.map});
-      doc.setLineWidth(.4);doc.line(52,y+94,52+doc.getTextWidth('Open location in Google Maps'),y+94);}
-    else{doc.setFont('helvetica','italic');doc.text('No map link saved',52,y+92);}
-    y+=118;
+    if(p.phone){doc.setFont('helvetica','bold');doc.text('Customer phone: '+p.phone+(p.contact?' ('+p.contact+')':''),52,y+h-30);doc.setFont('helvetica','normal');}
+    if(p.map){doc.setFont('helvetica','bold');doc.textWithLink('Open location in Google Maps',52,y+h-12,{url:p.map});
+      doc.setLineWidth(.4);doc.line(52,y+h-10,52+doc.getTextWidth('Open location in Google Maps'),y+h-10);}
+    else{doc.setFont('helvetica','italic');doc.text('No map link saved',52,y+h-12);}
+    y+=h+14;
   };
   block('FROM',{kind:'AMBS',name:DRIVER_FROM,address:'',map:from.map});
   doc.setLineWidth(1.4);doc.line(W/2,y-12,W/2,y+2);doc.triangle(W/2-5,y+1,W/2+5,y+1,W/2,y+9,'F');y+=14;
