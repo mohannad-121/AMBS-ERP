@@ -3191,7 +3191,19 @@ function renderConnectedApp(){
 
 // Existing ERP screens use this transaction interface. Its working copy is in memory
 // and each write is committed to Supabase through a revision-checked transaction.
+// Save clashes: when a colleague saved in the same moment (409), the change is applied again on top of their
+// latest data, a few times, instead of asking the user to reload. Nothing is overwritten: each try re-reads the
+// workspace and the server re-checks it.
 async function transaction(names,mode,work){
+  for(let attempt=1;;attempt++){
+    try{return await transactionOnce(names,mode,work);}
+    catch(error){
+      if(error?.status!==409||mode!=='readwrite'||attempt>=4)throw error;
+      await new Promise(r=>setTimeout(r,150*attempt+Math.random()*250));
+    }
+  }
+}
+async function transactionOnce(names,mode,work){
   const remote=await CLOUD.api();
   if(!remote.snapshot)throw Error('AMBS has not been initialized.');
   const snapshot=remote.snapshot;
@@ -3265,7 +3277,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1921';
+const AMBS_VERSION='2026.12.06-1925';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
