@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.05-1931';
+const AMBS_VERSION='2026.12.06-1621';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -10554,6 +10554,7 @@ const App={
         <div class="o-gs-results" id="o-gs-results" role="listbox" hidden></div></div>
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
+        ${typeof Guide!=='undefined'?Guide.button():''}
         ${isOwner()?'':`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${ic('bell')}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
         <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${ic('history')}</button>
         <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${ic('refresh')}</button>
