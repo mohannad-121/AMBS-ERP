@@ -13,6 +13,13 @@ On a phone AMBS works like a phone app:
 - Small windows (confirmations, receipts) slide up from the bottom.
 - **Install it like an app**: on iPhone open the site in Safari → **Share** → **Add to Home Screen**. On Android open it in Chrome → **⋮** → **Add to Home screen** / **Install app**. It then opens full screen with the red AM icon, like any other app.
 
+## Dark mode 🌙
+- The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
+- Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.
+- Choosing your device's own setting again makes AMBS follow the device again.
+- Every open AMBS tab switches together. The choice is kept on each device (set it once per phone / computer).
+- PDFs, photos and printed papers are never darkened.
+
 ## What changed in November 2026 (owner requests) 🆕
 Keywords: vendor, supplier renamed, driver, delivery, trip, papers, tracking, live, excel, phone +971, required
 

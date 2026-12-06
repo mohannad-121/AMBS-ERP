@@ -13,19 +13,25 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
 <meta name="theme-color" content="#9b1c1c">
+<script>
+/* Dark mode before the first paint (no white flash): the saved choice, else this device's own setting. */
+(function(){try{var t=localStorage.getItem('ambs-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+  document.documentElement.dataset.theme=t;}catch(e){}})();
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%239b1c1c'/%3E%3Ctext x='32' y='40' font-family='Arial' font-weight='800' font-size='26' fill='%23fff' text-anchor='middle'%3EAM%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/assets/app.css?v=2026.12.06-2258">
-<script src="/assets/config.js?v=2026.12.06-2258" defer></script>
-<script src="/assets/jspdf.js?v=2026.12.06-2258" defer></script>
-<script src="/assets/catalog.js?v=2026.12.06-2258" defer></script>
-<script src="/assets/app.js?v=2026.12.06-2258" defer></script>
-<script src="/assets/lightbox.js?v=2026.12.06-2258" defer></script>
-<script src="/assets/guide.js?v=2026.12.06-2258" defer></script>
-<script src="/assets/assistant.js?v=2026.12.06-2258" defer></script>
-<script src="/assets/page-theme.js?v=2026.12.06-2258" defer></script>
+<link rel="stylesheet" href="/assets/app.css?v=2026.12.06-2316">
+<link rel="stylesheet" href="/assets/dark.css?v=2026.12.06-2316">
+<script src="/assets/config.js?v=2026.12.06-2316" defer></script>
+<script src="/assets/jspdf.js?v=2026.12.06-2316" defer></script>
+<script src="/assets/catalog.js?v=2026.12.06-2316" defer></script>
+<script src="/assets/app.js?v=2026.12.06-2316" defer></script>
+<script src="/assets/lightbox.js?v=2026.12.06-2316" defer></script>
+<script src="/assets/guide.js?v=2026.12.06-2316" defer></script>
+<script src="/assets/assistant.js?v=2026.12.06-2316" defer></script>
+<script src="/assets/page-theme.js?v=2026.12.06-2316" defer></script>
 <script>
 /* AMBS intro: plays once a day. Every other load, and anyone who prefers reduced motion, goes straight to the app. */
 (function(){try{var d=new Date().toDateString(),r=matchMedia('(prefers-reduced-motion: reduce)').matches;
