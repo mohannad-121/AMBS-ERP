@@ -217,6 +217,32 @@ Deno.serve(async request => {
       return answer(result);
     } catch { return answer({ message: 'Could not send. Check the internet and tap again.' }, 503); }
   }
+  // The driver cancels the trip on the road (accident, breakdown…): live link token + trip id + reason.
+  if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-trip-cancel')) {
+    try {
+      const body = await readBody(request);
+      const link = typeof body?.token === 'string' && /^[a-f0-9]{40,80}$/.test(body.token) ? body.token : '';
+      const trip = typeof body?.tripId === 'string' && body.tripId.length <= 120 ? body.tripId : '';
+      const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+      if (!link || !trip || !reason) return answer({ message: 'Choose a reason.' }, 400);
+      if (!await rpc('trip_driver_cancel', { p_link: link, p_trip: trip, p_reason: reason })) {
+        return answer({ message: 'This trip cannot be cancelled from here any more. Call the office.' }, 409);
+      }
+      await fetch(endpoint.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
+        body: JSON.stringify({ messages: [{ topic: 'ambs-driver-photos', event: 'offer', payload: { at: Date.now() }, private: true }] }),
+        signal: AbortSignal.timeout(2500) }).catch(() => {});
+      return answer({ ok: true });
+    } catch { return answer({ message: 'Could not send. Check the internet and try again.' }, 503); }
+  }
+  // The driver's live page checks whether the office cancelled this trip.
+  if (request.method === 'GET' && new URL(request.url).pathname.endsWith('/driver-trip')) {
+    try {
+      const params = new URL(request.url).searchParams, link = params.get('t') || '', trip = (params.get('trip') || '').slice(0, 120);
+      if (!/^[a-f0-9]{40,80}$/.test(link) || !trip) return answer({ message: 'Invalid link.' }, 400);
+      return answer({ trip: await rpc('trip_state', { p_link: link, p_trip: trip }) });
+    } catch { return answer({ message: 'Not reachable right now.' }, 503); }
+  }
   // The driver's page asks whether the office approved the photo (and whether sharing is closed).
   if (request.method === 'GET' && new URL(request.url).pathname.endsWith('/driver-status')) {
     try {
@@ -229,7 +255,7 @@ Deno.serve(async request => {
   const driverLink = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-link');
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
-  const offerCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/trip-offer');
+  const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
   if (!['GET', 'PUT'].includes(request.method) && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
@@ -272,6 +298,16 @@ Deno.serve(async request => {
       }
       const token = await rpc('offer_create', { p_email: email, p_trip: trip, p_driver: driver, p_ticket: ticket });
       return token ? answer({ token }) : answer({ message: 'This account cannot send trips.' }, 403);
+    }
+    if (new URL(request.url).pathname.endsWith('/trip-cancel')) {
+      if (request.method !== 'POST') return answer({ message: 'Method not allowed.' }, 405);
+      let body;
+      try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
+      const trip = typeof body?.tripId === 'string' && body.tripId.length <= 120 ? body.tripId : '';
+      const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
+      if (!trip || !reason) return answer({ message: 'Choose a reason.' }, 400);
+      const ok = await rpc('trip_office_cancel', { p_email: email, p_trip: trip, p_reason: reason });
+      return ok ? answer({ ok: true }) : answer({ message: 'This account cannot cancel trips.' }, 403);
     }
     if (new URL(request.url).pathname.endsWith('/trip-offers')) {
       if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);

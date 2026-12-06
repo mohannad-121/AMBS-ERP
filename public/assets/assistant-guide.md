@@ -21,6 +21,9 @@ On a phone AMBS works like a phone app:
 - **Declined** → no trip: the trip is set to *Cancelled* (noted "Declined by the driver") and the order is back under **Waiting for a driver** to assign someone else.
 - Until the driver answers, the trip shows *Waiting for the driver to accept*. The answer arrives in real time with a pop-up (bell) for the person who made the trip. Sending again makes a new request and the old link stops working.
 - The driver's **route sheet PDF** and the drivers' trip register PDF show only where the goods go (**TO**), not where they leave from.
+- **Accepting is asked twice**: after *Accept* (or typing OK) the driver must tap *Yes, I accept* — a tap by mistake does not take the trip.
+- **Cancel on the road** (accident, breakdown…): the driver taps *Can’t continue? Cancel this trip* on the live page (or *Cancel it* in the chat), chooses a reason and confirms. Sharing stops, the trip turns *Cancelled* with the reason, the order goes back to *Waiting for a driver*, and **everyone online** gets a ⚠ pop-up to call the driver.
+- **The office can cancel too**: open the trip → ⚙ **Actions → Cancel trip**, choose the reason (accident, breakdown, driver not available, customer cancelled, other) and add details. The driver's phone shows *The office cancelled this trip* with the reason within 30 seconds and stops sharing. Nothing leaves the stock.
 - Trip requests work on the website only (they need the AMBS cloud).
 
 ## Dark mode 🌙

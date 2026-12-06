@@ -3396,7 +3396,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-2335';
+const AMBS_VERSION='2026.12.07-0003';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5864,18 +5864,25 @@ const TripOffers={list:[],timer:null,busy:false,
       const sig=l=>l.map(o=>o.token+':'+o.status).sort().join(','), changed=sig(list)!==sig(this.list);
       this.list=list;
       const answered=list.filter(o=>{const t=get(state,'trips',o.tripId);
-        return t&&t.offerToken===o.token&&t.status==='Next'&&(o.status==='declined'||o.status==='accepted'&&!t.acceptedAt);});
+        return t&&t.offerToken===o.token&&(t.status==='Next'&&(o.status==='declined'||o.status==='accepted'&&!t.acceptedAt)||
+          o.status==='driver_cancelled'&&['Next','On the way'].includes(t.status));});
       if(answered.length){
         try{await commit(s=>{for(const o of answered){const t=get(s,'trips',o.tripId);
-          if(!t||t.offerToken!==o.token||t.status!=='Next')continue;
-          if(o.status==='declined')Object.assign(t,{status:'Cancelled',declinedAt:o.answeredAt||now(),notes:[t.notes,'Declined by the driver.'].filter(Boolean).join('\n'),updated:now()});
+          if(!t||t.offerToken!==o.token||!['Next','On the way'].includes(t.status))continue;
+          if(o.status==='driver_cancelled')Object.assign(t,{status:'Cancelled',cancelReason:o.reason||'',cancelledBy:'driver',cancelledAt:o.answeredAt||now(),
+            notes:[t.notes,'Cancelled by the driver: '+(o.reason||'no reason given')].filter(Boolean).join('\n'),updated:now()});
+          else if(t.status!=='Next')continue;
+          else if(o.status==='declined')Object.assign(t,{status:'Cancelled',declinedAt:o.answeredAt||now(),notes:[t.notes,'Declined by the driver.'].filter(Boolean).join('\n'),updated:now()});
           else Object.assign(t,{acceptedAt:o.answeredAt||now(),updated:now()});}});}catch{}
-        const me=whoami(), mine=answered.filter(o=>{const t=get(state,'trips',o.tripId);return !t?.by||t.by===me;});
+        // a cancel on the road is urgent: everyone online is told; accept / decline goes to whoever made the trip
+        const me=whoami(), mine=answered.filter(o=>{const t=get(state,'trips',o.tripId);return o.status==='driver_cancelled'||!t?.by||t.by===me;});
         const line=o=>{const t=get(state,'trips',o.tripId), who=get(state,'drivers',o.driverId)?.name||'The driver';
-          return o.status==='accepted'?who+' accepted trip '+(t?.no||''):who+' declined trip '+(t?.no||'')+' — the order is waiting for a driver again';};
+          return o.status==='accepted'?who+' accepted trip '+(t?.no||''):
+            o.status==='driver_cancelled'?who+' cancelled trip '+(t?.no||'')+': '+(o.reason||'no reason given')+'. Call the driver':
+            who+' declined trip '+(t?.no||'')+' — the order is waiting for a driver again';};
         if(mine.length){
-          Notify.alert('Trip request answered',mine.map(o=>({text:(o.status==='accepted'?'✅ ':'✖ ')+line(o),
-            go:o.status==='accepted'?`tripView(${escapeArg(o.tripId)})`:`App.go('deliveries')`})),mine.map(line).join('. ')+'.');
+          Notify.alert(mine.some(o=>o.status==='driver_cancelled')?'⚠ Trip cancelled by the driver':'Trip request answered',mine.map(o=>({text:(o.status==='accepted'?'✅ ':o.status==='driver_cancelled'?'⚠ ':'✖ ')+line(o),
+            go:o.status==='declined'?`App.go('deliveries')`:`tripView(${escapeArg(o.tripId)})`})),mine.map(line).join('. ')+'.');
           if(document.visibilityState!=='visible'&&'Notification' in window&&Notification.permission==='granted')
             for(const o of mine){try{const n=new Notification('Trip request answered',{body:line(o),tag:'ambs-offer-'+o.token});n.onclick=()=>{window.focus();n.close();};}catch{}}
         }
@@ -8901,6 +8908,24 @@ function tripStatus(id,status){
       if(status==='Delivered')trip.deliveredTime=now();
     },status==='On the way'?'Start trip':'Mark delivered');
 }
+/* Cancel a trip that has not been delivered (an accident, a breakdown, the customer cancelled…), with a reason.
+   The driver's phone is told (it stops sharing and shows the reason) and the order waits for a driver again. */
+const TRIP_CANCEL_REASONS=['Accident on the road','Vehicle broke down','Driver not available','Customer cancelled','Other'];
+function tripCancel(id){
+  const t=get(state,'trips',id);if(!t)return;
+  const who=get(state,'drivers',t.driverId)?.name||'the driver';
+  formModal('Cancel trip · '+t.no,note('The trip stops here. '+(t.offerToken?who+'’s phone is told and stops sharing the location. ':'')+
+      (t.jobId||t.salesId?'The order goes back to Waiting for a driver. ':'')+'Nothing leaves the stock.','warn')+
+    `<div class="form-grid">${select('Reason','reason',same(TRIP_CANCEL_REASONS),'',true,'Choose the reason')}${input('Details (optional)','details','',{extra:'placeholder="e.g. Minor accident at Al Khail Road, nobody hurt"'})}</div>`,async f=>{
+    const reason=[valOf(f,'reason'),valOf(f,'details')].filter(Boolean).join(' — ');
+    need(valOf(f,'reason'),'Choose the reason.');
+    await commit(s=>{const x=get(s,'trips',id);need(x&&['Next','On the way'].includes(x.status),'This trip already changed.');
+      Object.assign(x,{status:'Cancelled',cancelReason:reason,cancelledBy:whoami(),cancelledAt:now(),
+        notes:[x.notes,'Cancelled by the office: '+reason].filter(Boolean).join('\n'),updated:now()});});
+    if(t.offerToken&&!CLOUD.demo)try{await CLOUD.api('POST',{tripId:id,reason},'/trip-cancel');}catch(e){toast('The driver’s phone could not be told: '+e.message+'. Call '+who+'.','warn');}
+    return 'Trip '+t.no+' cancelled.';
+  },{text:'Cancel trip',danger:true});
+}
 /* the customer's signed delivery note (packing list) came back — or is missing */
 async function tripPapers(id,status){
   try{
@@ -8964,6 +8989,7 @@ function tripView(id){
       t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm'+(t.linkSentAt?' btn-primary':'')):'',
       t.status==='On the way'?button('Mark as delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
       ['Next','On the way'].includes(t.status)?small('Edit',`tripEdit(${args})`):'',
+      ['Next','On the way'].includes(t.status)&&!isOwner()?small('Cancel trip',`closeModal();tripCancel(${args})`):'',
       // the signed delivery note comes back after the delivery: record it here
       t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?button('Mark note signed',`tripPapers(${args},'Signed & returned')`,'btn-sm btn-primary','ok'):'',
       t.status==='Delivered'&&t.paperStatus!=='Missing'?small('Mark note missing',`tripPapers(${args},'Missing')`):'',

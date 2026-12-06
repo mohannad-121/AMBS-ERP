@@ -87,6 +87,16 @@
   .composer input:focus{border-color:#9b1c1c}
   .composer button{width:48px;height:48px;padding:0;border-radius:50%;background:#9b1c1c;color:#fff;display:grid;place-items:center;flex:none}
   .composer svg{width:20px;height:20px}
+  .msg-link{align-self:center;background:none;border:0;width:auto;padding:8px;font-size:14px;font-weight:600;color:#9b1c1c;text-decoration:underline}
+  /* cancel a trip on the road */
+  .cancel-trip{background:none;color:#9b1c1c;border:0;font-size:15px;font-weight:600;text-decoration:underline;padding:10px}
+  .cancel-box{text-align:left;display:flex;flex-direction:column;gap:10px;border-color:#f3b4b4}
+  .cancel-box h1{font-size:19px;margin:0}
+  .reasons{display:flex;flex-direction:column;gap:8px}
+  .reasons button{background:#fff;color:#1f2430;border:2px solid #d0d7e2;font-size:16px;padding:14px;text-align:left}
+  .reasons button.on{border-color:#9b1c1c;background:#fde8e8;color:#7a1414}
+  .cancel-box input{border:1px solid #d0d7e2;border-radius:12px;padding:13px 14px;font-size:16px;width:100%}
+  .cancelled .dot{background:#fde8e8;color:#b42318;animation:none}
 </style>
 </head>
 <body>
@@ -123,14 +133,22 @@
     <div class="row"><button type="button" class="ghost" id="retake">Scan again</button><button type="button" class="go" id="approve">Send for approval</button></div>
   </div>
   <div class="status" id="status"></div>
+  <button type="button" class="cancel-trip" id="cancelTrip" hidden>Can’t continue? Cancel this trip</button>
+  <div class="card cancel-box" id="cancelBox" hidden>
+    <h1>Cancel this trip?</h1>
+    <p>Choose why. The office sees it at once and your location sharing stops.</p>
+    <div class="reasons" id="reasons"><button type="button">Accident on the road</button><button type="button">Vehicle broke down</button><button type="button">Other reason</button></div>
+    <input id="cancelOther" placeholder="Write the reason" maxlength="200" hidden>
+    <div class="row"><button type="button" class="ghost" id="cancelBack">Back</button><button type="button" class="stop" id="cancelYes">Cancel trip</button></div>
+  </div>
   <ul class="tips">
     <li><b>Keep this page open on the screen while you drive.</b> If you lock the phone or open another app (WhatsApp, Google Maps), the phone pauses sharing until you come back to this page.</li>
     <li>When the phone asks, choose <b>Allow</b> for location.</li>
     <li>At the delivery, tap <b>Delivered — scan delivery note</b> and take a picture of the signed delivery note on a flat surface. The page finds the paper — move the green corners if needed, tap <b>Done</b>, check the scan and tap <b>Send for approval</b>. Keep the page open: when the office approves, the delivery is done and sharing closes.</li>
   </ul>
 </main>
-<script src="/assets/config.js?v=2026.12.06-2335"></script>
-<script src="/assets/docscan.js?v=2026.12.06-2335"></script>
+<script src="/assets/config.js?v=2026.12.07-0003"></script>
+<script src="/assets/docscan.js?v=2026.12.07-0003"></script>
 <script>
 /* Trip request (?o=…): the office sent a ticket — from, to, price, items. A small assistant asks the driver to accept.
    Accept (button, or typing OK / yes) -> the live-location link for this trip opens and starts sharing.
@@ -148,6 +166,7 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const scroll = () => requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
   let data = null, busy = false, step = 'ask';
+  const REASONS = ['Accident on the road', 'Vehicle broke down', 'Other reason'];
 
   function add(cls, html) { const el = document.createElement('div'); el.className = 'msg ' + cls; el.innerHTML = html; chat.append(el); scroll(); return el; }
   async function bot(html, pause = 550) { const t = add('bot typing', '•••'); await wait(pause); t.className = 'msg bot'; t.innerHTML = html; scroll(); return t; }
@@ -185,13 +204,48 @@
     } catch (e) { await bot('⚠️ ' + esc(e.message)); ask(); return false; }
     finally { busy = false; }
   }
+  // accepting is asked twice, so a tap by mistake does not take the trip
+  async function confirmAccept() {
+    step = 'confirmAccept';
+    const k = data.ticket || {};
+    await bot('Please confirm: you take trip <b>' + esc(k.no) + '</b> to <b>' + esc(k.to?.name) + '</b>' + (k.price ? ' for <b>AED ' + esc(Number(k.price).toFixed(2)) + '</b>' : '') + '?');
+    quick([['Yes, I accept', 'yes', l => { me(l); accept(); }], ['No, go back', 'no', l => { me(l); ask(); }]]);
+  }
   async function accept() {
     composer.hidden = true;
     if (!await answer(true)) return;
     if (data.status !== 'accepted') return closed();
     await bot('Great, the trip is yours ✅');
     await bot('Tap <b>Start live location</b> when you are ready to go. The office will see you on the map during the trip.');
-    liveButton();
+    liveButton(); cancelLink();
+  }
+  // after accepting: something happened (an accident, a breakdown) -> cancel with a reason, confirmed
+  function cancelLink() {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'msg-link'; b.textContent = 'Can’t do this trip any more? Cancel it';
+    b.onclick = () => { b.remove(); me('Cancel the trip'); cancelAsk(); };
+    chat.append(b); scroll();
+  }
+  async function cancelAsk() {
+    step = 'reason'; composer.hidden = false; input.placeholder = 'Or write the reason';
+    await bot('What happened?');
+    quick(REASONS.map(r => [r, 'no', l => { me(l); if (r === 'Other reason') { bot('Write the reason below.'); input.focus(); } else cancelConfirm(r); }]));
+  }
+  async function cancelConfirm(reason) {
+    step = 'confirmCancel'; composer.hidden = true;
+    await bot('Cancel trip <b>' + esc(data.ticket?.no) + '</b> because: <i>' + esc(reason) + '</i>? The office is told at once and your location sharing stops.');
+    quick([['Yes, cancel the trip', 'no', async l => { me(l); await cancelSend(reason); }], ['No, keep the trip', 'yes', l => { me(l); bot('OK, the trip stays yours.').then(() => { liveButton(); cancelLink(); }); }]]);
+  }
+  async function cancelSend(reason) {
+    if (busy) return; busy = true;
+    try {
+      const res = await fetch(base + '/driver-trip-cancel', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CLOUD_CONFIG.key },
+        body: JSON.stringify({ token: data.link, tripId: data.tripId, reason }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.message || 'Could not send. Check the internet and try again.');
+      chat.querySelectorAll('.live-go').forEach(b => b.remove());
+      await bot('The trip is cancelled and the office has been told. Stay safe 🙏 — call the office if you need help.');
+    } catch (e) { await bot('⚠️ ' + esc(e.message)); cancelLink(); }
+    finally { busy = false; }
   }
   async function decline() {
     step = 'confirm';
@@ -202,12 +256,14 @@
   }
   function ask() {
     step = 'ask'; composer.hidden = false;
-    quick([['✅ Accept', 'yes', l => { me(l); accept(); }], ['Decline', 'no', l => { me(l); decline(); }]]);
+    quick([['✅ Accept', 'yes', l => { me(l); confirmAccept(); }], ['Decline', 'no', l => { me(l); decline(); }]]);
   }
   async function closed() {
     composer.hidden = true;
-    if (data.status === 'accepted') { await bot('You accepted this trip ✅'); liveButton(); }
+    if (data.status === 'accepted') { await bot('You accepted this trip ✅'); liveButton(); cancelLink(); }
     else if (data.status === 'declined') await bot('You declined this trip.');
+    else if (data.status === 'driver_cancelled') await bot('You cancelled this trip' + (data.reason ? ': <i>' + esc(data.reason) + '</i>' : '') + '.');
+    else if (data.status === 'office_cancelled') await bot('The office cancelled this trip' + (data.reason ? ': <i>' + esc(data.reason) + '</i>' : '') + '. You do not need to do it.');
     else await bot('This request was replaced or cancelled by the office. Use the newest message they sent you.');
   }
   composer.addEventListener('submit', async e => {
@@ -217,8 +273,10 @@
     const yes = /^(ok+|okay|okey|oky|k|yes|yeah|yep|y|accept(ed)?|sure|done|go|confirm(ed)?|👍|✅|نعم|ايوه|أيوه|موافق|اوكي|أوكي|تمام)\b/i.test(text) || /^(👍|✅)/.test(text);
     const no = /^(no|nope|n|decline|reject|cancel|not|can'?t|لا|مش)\b/i.test(text);
     chat.querySelector('.quick')?.remove();
+    if (step === 'reason') { input.placeholder = 'Type OK to accept'; return cancelConfirm(text.slice(0, 200)); }
+    if (step === 'confirmAccept') { if (yes) return accept(); return ask(); }
     if (step === 'confirm') { if (yes) { composer.hidden = true; if (await answer(false)) { if (data.status === 'declined') await bot('OK, you declined this trip. Thank you — the office has been told.'); else closed(); } } else ask(); return; }
-    if (yes) return accept();
+    if (yes) return confirmAccept();
     if (no) return decline();
     await bot('Tap <b>Accept</b> or <b>Decline</b> below — or type <b>OK</b> to accept.'); ask();
   });
@@ -475,6 +533,47 @@
     } catch (e) { say(e.message, true); }
     finally { approve.disabled = false; approve.textContent = 'Send for approval'; }
   });
+  /* Cancel on the road (only for a trip's own link): reason, then Cancel trip. And every 30 s: did the office cancel it? */
+  const cancelBtn = $('cancelTrip'), cancelBox = $('cancelBox'), other = $('cancelOther');
+  let reason = '';
+  function tripOver(title, text) {
+    if (watch !== null) navigator.geolocation.clearWatch(watch);
+    clearInterval(timer); clearInterval(poll); clearInterval(tripPoll); watch = null; timer = null;
+    try { lock?.release(); } catch { /* ignore */ }
+    mode('cancelled', title, text);
+    btn.hidden = true; snap.hidden = true; shot.hidden = true; cancelBtn.hidden = true; cancelBox.hidden = true; $('app').hidden = true; document.querySelector('.tips').hidden = true;
+    say('');
+  }
+  if (tripId) cancelBtn.hidden = false;
+  cancelBtn.addEventListener('click', () => { cancelBox.hidden = false; cancelBtn.hidden = true; cancelBox.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  $('cancelBack').addEventListener('click', () => { cancelBox.hidden = true; cancelBtn.hidden = false; });
+  $('reasons').querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    $('reasons').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    reason = b.textContent; other.hidden = reason !== 'Other reason'; if (!other.hidden) other.focus();
+  }));
+  $('cancelYes').addEventListener('click', async () => {
+    const why = reason === 'Other reason' ? other.value.trim() : reason;
+    if (!why) { say(reason ? 'Write the reason.' : 'Choose a reason first.', true); return; }
+    const yes = $('cancelYes'); yes.disabled = true; yes.textContent = 'Sending…';
+    try {
+      const res = await fetch(base + '/driver-trip-cancel', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CLOUD_CONFIG.key },
+        body: JSON.stringify({ token, tripId, reason: why }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.message || 'Could not send. Check the internet and try again.');
+      tripOver('Trip cancelled', 'The office has been told (' + why + '). Your location is no longer shared. Stay safe — call the office if you need help.');
+    } catch (e) { say(e.message, true); }
+    finally { yes.disabled = false; yes.textContent = 'Cancel trip'; }
+  });
+  let tripPoll = null;
+  async function tripCheck() {
+    try {
+      const res = await fetch(base + '/driver-trip?t=' + token + '&trip=' + encodeURIComponent(tripId), { headers: { apikey: CLOUD_CONFIG.key }, cache: 'no-store' });
+      const st = (await res.json().catch(() => ({}))).trip;
+      if (st?.status === 'office_cancelled') tripOver('The office cancelled this trip', (st.reason ? 'Reason: ' + st.reason + '. ' : '') + 'You do not need to do it. Your location is no longer shared.');
+      else if (st?.status === 'driver_cancelled') tripOver('Trip cancelled', 'You cancelled this trip' + (st.reason ? ' (' + st.reason + ')' : '') + '. Your location is no longer shared.');
+    } catch { /* try again later */ }
+  }
+  if (tripId) { tripCheck(); tripPoll = setInterval(tripCheck, 30000); }
   // just accepted a trip request: start sharing straight away (the driver tapped Start live location)
   if (query.get('go') === '1') { start(); history.replaceState(null, '', location.pathname + '?t=' + token + (tripId ? '&trip=' + encodeURIComponent(tripId) : '')); }
   // opened again while a photo is still waiting: show that, and keep sharing
