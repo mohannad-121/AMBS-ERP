@@ -42,6 +42,57 @@ async function readBody(request) {
   return JSON.parse(text + decoder.decode());
 }
 
+/* Pictures live in ambs_erp.pictures; the snapshot holds "ambs-pic:<sha-256>" references to them. */
+const PIC_REF = /^ambs-pic:([0-9a-f]{64})$/;
+const PIC_DATA = /^data:(?:image\/(?:png|jpeg|jpg|webp|gif)|application\/pdf);base64,[A-Za-z0-9+/]+=*$/;
+const PIC_BIG = 2048;
+async function sha256(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+function eachString(value, visit) {
+  if (typeof value === 'string') visit(value);
+  else if (Array.isArray(value)) for (const item of value) eachString(item, visit);
+  else if (value && typeof value === 'object') for (const key in value) eachString(value[key], visit);
+}
+function mapStrings(value, change) {
+  if (typeof value === 'string') return change(value);
+  if (Array.isArray(value)) return value.map(item => mapStrings(item, change));
+  if (value && typeof value === 'object') {
+    const copy = {};
+    for (const key in value) copy[key] = mapStrings(value[key], change);
+    return copy;
+  }
+  return value;
+}
+const isInline = text => text.length >= PIC_BIG && text.startsWith('data:') && PIC_DATA.test(text);
+// The same workspace with inline pictures written as references, so a save that only moved pictures out compares equal.
+async function asRefs(value) {
+  const ids = new Map();
+  eachString(value, text => { if (isInline(text) && !ids.has(text)) ids.set(text, null); });
+  for (const text of ids.keys()) ids.set(text, 'ambs-pic:' + await sha256(text));
+  return ids.size ? mapStrings(value, text => ids.get(text) ?? text) : value;
+}
+async function pictures(request, email) {
+  let body;
+  try { body = await readBody(request); } catch { return answer({ message: 'Pictures are too large to send at once.' }, 400); }
+  const add = Array.isArray(body?.add) ? body.add : [], get = Array.isArray(body?.get) ? body.get : [];
+  if (add.length > 200 || get.length > 200) return answer({ message: 'Too many pictures at once.' }, 400);
+  if (add.length) {
+    for (const item of add) {
+      if (typeof item?.id !== 'string' || typeof item.data !== 'string' || item.data.length > 9000000 ||
+        !PIC_DATA.test(item.data) || await sha256(item.data) !== item.id) return answer({ message: 'A picture could not be read. Upload it again.' }, 400);
+    }
+    if (!await rpc('pictures_add', { p_email: email, p_items: add.map(({ id, data }) => ({ id, data })) })) {
+      return answer({ message: 'This account cannot add pictures.' }, 403);
+    }
+  }
+  const ids = get.filter(id => typeof id === 'string' && /^[0-9a-f]{64}$/.test(id));
+  if (!ids.length) return answer({ pictures: {} });
+  const found = await rpc('pictures_get', { p_email: email, p_ids: ids });
+  return found === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ pictures: found });
+}
+
 /* Google Maps short links (maps.app.goo.gl/…) only reveal their coordinates after a redirect, which a browser
    cannot follow across origins. This expands one link, following redirects only while they stay on Google. */
 const SHORT_MAP = /^https:\/\/(?:maps\.app\.goo\.gl\/[A-Za-z0-9_-]+|goo\.gl\/maps\/[A-Za-z0-9_-]+)\/?(?:\?[^#]*)?$/;
@@ -153,7 +204,8 @@ Deno.serve(async request => {
   }
   const driverLink = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-link');
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
-  if (!['GET', 'PUT'].includes(request.method) && !driverLink && !driverReview) return answer({ message: 'Method not allowed.' }, 405);
+  const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
+  if (!['GET', 'PUT'].includes(request.method) && !driverLink && !driverReview && !picturesCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
   try {
@@ -215,6 +267,10 @@ Deno.serve(async request => {
       const photos = await rpc('driver_photos', { p_email: email, p_trip: trip || null, p_driver: driver || null });
       return photos === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ photos });
     }
+    if (new URL(request.url).pathname.endsWith('/pictures')) {
+      if (request.method !== 'POST') return answer({ message: 'Method not allowed.' }, 405);
+      return await pictures(request, email);
+    }
     // Unsaved form drafts of this employee only (so a half-filled form follows them to another device).
     if (new URL(request.url).pathname.endsWith('/drafts')) {
       if (request.method === 'GET') {
@@ -243,12 +299,20 @@ Deno.serve(async request => {
     if (!current.snapshot && !boss) return answer({ message: 'An administrator needs to initialize AMBS.' }, 403);
     try {
       validateSnapshot(data.snapshot);
-      const prior = current.snapshot?.state;
+      // Every picture the save points at must already be stored.
+      const refs = new Set();
+      eachString(data.snapshot, text => { const m = PIC_REF.exec(text); if (m) refs.add(m[1]); });
+      if (refs.size && (await rpc('pictures_missing', { p_ids: [...refs] })).length) {
+        return answer({ message: 'A picture did not finish uploading. Save again.' }, 422);
+      }
+      // Compare with pictures written as references on both sides: moving a picture out of the snapshot is no change.
+      const before = current.snapshot && await asRefs(current.snapshot), after = before && await asRefs(data.snapshot);
+      const prior = before?.state;
       if (prior) {
-        const candidate = data.snapshot.state;
+        const candidate = after.state;
         if (!boss && (canonical(prior.settings) !== canonical(candidate.settings) ||
-          Object.keys(current.snapshot.legacy).some(name => name !== 'weighDocs' &&
-            canonical(current.snapshot.legacy[name]) !== canonical(data.snapshot.legacy[name])))) {
+          Object.keys(before.legacy).some(name => name !== 'weighDocs' &&
+            canonical(before.legacy[name]) !== canonical(after.legacy[name])))) {
           return answer({ message: 'Only an administrator can edit company settings or import the archive.' }, 403);
         }
         // Ledger entries already posted to stock are immutable.

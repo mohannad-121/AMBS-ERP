@@ -2882,6 +2882,83 @@ const DEMO_STORE = {
   }
 };
 
+/* Pictures (photos, logos, scanned papers) are kept out of the workspace record: a save stores each new picture once
+   in the pictures table, keyed by its SHA-256, and the record keeps only "ambs-pic:<hash>". Loading puts the pictures
+   back from this tab's cache, fetching only the ones it has not seen. So saving and reloading stay small however many
+   photos are added. Small pictures (under 2 KB) simply stay inline. */
+const PICS = {
+  data: new Map(),   // hash -> picture
+  hashes: new Map(), // picture -> hash
+  stored: new Set(), // hashes the server already has
+  REF: /^ambs-pic:([0-9a-f]{64})$/,
+  big: text => text.length >= 2048 && /^data:(?:image\/(?:png|jpeg|jpg|webp|gif)|application\/pdf);base64,/.test(text),
+  each(value, visit) {
+    if (typeof value === 'string') visit(value);
+    else if (Array.isArray(value)) for (const item of value) this.each(item, visit);
+    else if (value && typeof value === 'object') for (const key in value) this.each(value[key], visit);
+  },
+  map(value, change) {
+    if (typeof value === 'string') return change(value);
+    if (Array.isArray(value)) return value.map(item => this.map(item, change));
+    if (value && typeof value === 'object') {
+      const copy = {};
+      for (const key in value) copy[key] = this.map(value[key], change);
+      return copy;
+    }
+    return value;
+  },
+  async hash(text) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  },
+  send(body) { return CLOUD.raw('POST', body, '/pictures').then(r => r.pictures || {}); },
+  // A copy of the snapshot ready to save: new pictures uploaded (in parts of up to ~6 MB), all of them as references.
+  async pack(snapshot) {
+    const found = new Set();
+    this.each(snapshot, text => { if (this.big(text)) found.add(text); });
+    let batch = [], size = 0;
+    const flush = async () => {
+      if (!batch.length) return;
+      await this.send({ add: batch });
+      for (const item of batch) this.stored.add(item.id);
+      batch = []; size = 0;
+    };
+    for (const text of found) {
+      let id = this.hashes.get(text);
+      if (!id) { id = await this.hash(text); this.hashes.set(text, id); this.data.set(id, text); }
+      if (this.stored.has(id)) continue;
+      if (size && size + text.length > 6e6) await flush();
+      batch.push({ id, data: text }); size += text.length;
+    }
+    await flush();
+    return found.size ? this.map(snapshot, text => found.has(text) ? 'ambs-pic:' + this.hashes.get(text) : text) : snapshot;
+  },
+  // The snapshot with its pictures back in place. A picture the server no longer has becomes "no picture".
+  async unpack(snapshot) {
+    const need = new Set();
+    let refs = false;
+    this.each(snapshot, text => {
+      const m = this.REF.exec(text);
+      if (m) { refs = true; if (!this.data.has(m[1])) need.add(m[1]); }
+    });
+    if (!refs) return snapshot;
+    const ids = [...need];
+    for (let i = 0; i < ids.length; i += 25) {
+      const got = await this.send({ get: ids.slice(i, i + 25) });
+      for (const [id, text] of Object.entries(got)) {
+        if (typeof text !== 'string' || !this.big(text)) continue;
+        this.data.set(id, text); this.hashes.set(text, id); this.stored.add(id);
+      }
+    }
+    return this.map(snapshot, text => {
+      const m = this.REF.exec(text);
+      if (!m) return text;
+      this.stored.add(m[1]);
+      return this.data.get(m[1]) ?? '';
+    });
+  }
+};
+
 const CLOUD = {
   demo: ['localhost', '127.0.0.1'].includes(location.hostname),
   session: null,
@@ -2909,7 +2986,16 @@ const CLOUD = {
       expires_at: data.expires_at ?? Math.floor(Date.now()/1000)+data.expires_in };
     sessionStorage.setItem(this.sessionKey, JSON.stringify(this.session));
   },
+  // The workspace (path '') travels with its pictures moved out to the pictures table; screens always see
+  // the full pictures (see PICS). Every other call goes straight through.
   async api(method = 'GET', data, path = '') {
+    if (path || this.demo) return this.raw(method, data, path);
+    if (method === 'PUT') return this.raw('PUT', { ...data, snapshot: await PICS.pack(data.snapshot) });
+    const remote = await this.raw(method, data);
+    if (remote?.snapshot) remote.snapshot = await PICS.unpack(remote.snapshot);
+    return remote;
+  },
+  async raw(method = 'GET', data, path = '') {
     if (this.demo) {
       if (method === 'GET') return { ...await DEMO_STORE.read(), role: 'admin', identity: 'This browser' };
       if (method === 'PUT') return DEMO_STORE.write(data.revision, data.snapshot);
@@ -3277,7 +3363,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1925';
+const AMBS_VERSION='2026.12.06-2000';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
