@@ -42,7 +42,7 @@ Keywords: master data, data entry, operations, deliveries, assign driver, to del
 - **Inventory** (`#/inventory`): the balance table is **sorted by item code** (Part-002 before Part-010, then by location), and so is the **Stock Movement Report PDF** (every section: **Stock**, the **Monthly summary** and **Movement details** — newest first within each item); click any row of it to open that item's details — its picture, where it is now, the balance over time and every movement, with PDF / Excel by dates. The details page also has **Transfer**, **Adjust** and **Count** buttons that open the stock form with that item and the location holding most of it already filled in; after you confirm, the new movement shows in the item's PDF / Excel report.
 - **Deliveries are not typed in.** When a sales order is **confirmed** or a dispatch job is saved, it appears in **Operations → Deliveries → To deliver** with the customer, delivery address, map and items already filled.
 - Click **Assign driver**: choose the driver (blocked if papers are missing), the km, and for sales orders the store it ships from. That creates the trip.
-- On the trip click **Start**, then **Delivered** — Delivered also takes the goods out of stock and closes the order. No separate "record delivery" step is needed.
+- On the trip click **Start**, then **Mark as delivered** — Mark as delivered also takes the goods out of stock and closes the order. No separate "record delivery" step is needed.
 - **Other trip** is only for trips that are not linked to an order.
 
 ## Working with records (Nov 2026)
@@ -50,7 +50,7 @@ Keywords: edit, save, discard, status bar, smart buttons, tabs, history, sort, f
 
 - **New** and **Edit** open on the page itself (not a pop-up). The top shows the path, e.g. *Customers / Emaar / Edit Customer*, with **Save** and **Discard**.
 - Sales orders, purchases, production orders, plans, dispatch jobs and trips have a **status bar** (e.g. Draft → Confirmed → Delivered) with the next step as a button on the left: Confirm, Assign driver, Mark ordered, Receive, Release, Mark completed, Start trip, Delivered.
-- **Start trip** is one click. **Delivered** asks once, because it takes the goods out of stock.
+- **Start trip** is one click. **Mark as delivered** asks once, because it takes the goods out of stock.
 - Record pages show fields in two columns and a **History** log on the right (created, updated, stock movements, trips). Related lists (sales orders, deliveries, stock, movements, BOMs…) are small **smart buttons** with their count at the top right of the page, like Odoo: click one to open that list on its own; click the record's name in the breadcrumb (or **← name**) to go back. Lists with nothing in them have no button.
 - In lists: click a column header to **sort** (click again to reverse), use the status buttons (**All / Draft / Confirmed …**) to filter, **Group by…** to group rows, and the ‹ › pager when there are more than 80 rows.
 - The raw-material form is split into clear sections: **Material** (name + code, category, unit, dimensions, photo), **Stock** (bundle quantity, opening stock), **Section & rates** (section profile, stock length, AED per kg / per piece) and **Notes & status**. Parts and products use the same sectioned layout.
@@ -169,7 +169,7 @@ Goal: a product is packed, delivered to a customer by a driver with valid papers
 4. **Assign a driver**: **Operations → Deliveries** (`#/deliveries`) → the job is under **To deliver** → **Assign driver**. The driver without papers is **blocked** (correct). Choose the good driver, km → **Assign driver**. The trip gets a number like **PL2026-11-001**.
 5. **Packing list**: open the trip (click its row) → **Print packing list**. The PDF lists every line **sorted by item code**: a very large picture with the item code as a small line at the top of the picture box (there is no separate Code column), then item, quantity and unit, under a slim product band; check each line while loading and get the signatures.
    A dispatch job's **Requested quantity** may be **0** (for example to set the job up now and fill in the quantity later).
-6. **Deliver**: on the trip → **Start trip** → **Delivered** → confirm. This takes the goods out of stock and closes the job.
+6. **Deliver**: on the trip → **Start trip** → **Mark as delivered** → confirm. This takes the goods out of stock and closes the job.
 7. **Export**: **Deliveries → PDF / Excel**; the driver's page → **⚙ Actions → PDF / Excel**; **Live Tracking → Export movements**; **Reports → Stock PDF**.
 
 Check: the parts went down by (5 × parts per kit); Live Tracking shows *Main Store → customer* with the trip and driver; the customer's **Deliveries** tab shows the trip; the Dashboard counts it.
@@ -190,7 +190,7 @@ Keywords: blocked driver, papers missing, expired licence, cannot assign driver,
 A driver can only be given a trip when **all** of these are true:
 - the **Driving licence**, **Mulkiya** and **Emirates ID** are all attached (drivers saved earlier with the old "papers on file" tick keep working until their documents are uploaded).
 
-Otherwise **Assign driver**, **Start trip** and **Delivered** are refused with a message naming the problem (e.g. "papers not on file", "licence expired"). Fix it: open the driver → **Edit** → attach the missing document(s) → **Save**. The Dashboard card **Driver papers** counts drivers with problems.
+Otherwise **Assign driver**, **Start trip** and **Mark as delivered** are refused with a message naming the problem (e.g. "papers not on file", "licence expired"). Fix it: open the driver → **Edit** → attach the missing document(s) → **Save**. The Dashboard card **Driver papers** counts drivers with problems.
 
 ## Deliveries page: what is waiting and what is on the road 📦
 Keywords: deliveries page, to deliver, waiting for driver, ready to leave, on the road, delivery trips, trip list, filter trips, delivery status, التوصيلات
@@ -226,9 +226,9 @@ Keywords: start trip, on the way, delivered, mark delivered, finish delivery, cl
 
 1. Open the trip (click its row in **Deliveries**).
 2. **Start trip** (one click) → status **On the way**; Live Tracking and the driver card show it on the road.
-3. When the customer has the goods → **Delivered** → confirm.
+3. When the customer has the goods → **Mark as delivered** → confirm.
 
-**Delivered** takes the goods out of the store (parts for *Pack from parts*, products for *Finished stock*, or the sales order lines), posts the movement *store → customer* with the trip and driver, and closes the order (**Delivered**). When the driver brings back the customer's **signed delivery note** (packing list), tick its **Paper status** box in the **Delivery trips** list on the Deliveries main page (ticked = *Signed*, unticked = *Pending*; works for any trip that isn't cancelled), or open the delivered trip and click **Mark note signed** (or **Mark note missing**; **Mark note pending** undoes it). The change is shown in the trip's history. Before delivery the papers status can also be set with **Edit**. Note: this is different from the driver's **Official papers** (licence / Mulkiya on file). **⚙ Actions** has **Driver**, **Sales order** / **Dispatch job** links and **Delete trip**.
+**Mark as delivered** takes the goods out of the store (parts for *Pack from parts*, products for *Finished stock*, or the sales order lines), posts the movement *store → customer* with the trip and driver, and closes the order (**Mark as delivered**). When the driver brings back the customer's **signed delivery note** (packing list), tick its **Paper status** box in the **Delivery trips** list on the Deliveries main page (ticked = *Signed*, unticked = *Pending*; works for any trip that isn't cancelled), or open the delivered trip and click **Mark note signed** (or **Mark note missing**; **Mark note pending** undoes it). The change is shown in the trip's history. Before delivery the papers status can also be set with **Edit**. Note: this is different from the driver's **Official papers** (licence / Mulkiya on file). **⚙ Actions** has **Driver**, **Sales order** / **Dispatch job** links and **Delete trip**.
 
 ## Other trip (not linked to an order)
 Keywords: other trip, manual trip, trip without order, return trip, collect, transfer trip, رحلة اخرى

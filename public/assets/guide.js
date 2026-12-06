@@ -145,7 +145,7 @@ const CH=[
    steps:[go('deliveries','Deliveries','Operations'),
     {t:'Print the packing list',at:['btn:^Print packing list$','btn:^Packing list$'],say:'Open the trip (click its row) and click <b>Print packing list</b>. Check every line while loading. Press Next when done.',tip:'For loading the truck'},
     {t:'Start the trip',at:'btn:^Start trip$',say:'Click <b>Start trip</b> when the truck leaves.',tip:'Truck is leaving',done:more('onway')},
-    {t:'Mark it delivered',at:'btn:^Delivered$',say:'When the customer has the goods, click <b>Delivered</b> and confirm.',tip:'Goods delivered',done:more('delivered')}],
+    {t:'Mark it delivered',at:'btn:^(Mark as )?delivered$',say:'When the customer has the goods, click <b>Mark as delivered</b> and confirm.',tip:'Goods delivered',done:more('delivered')}],
    recap:'Delivered. The goods left the store and the customer\'s page shows the trip.'},
   {id:'sales',min:3,t:'Sales orders (other sales)',
    why:['For a simple sale of any item (not a packed kit), use a <b>Sales Order</b>: write it, <b>Confirm</b> it, then deliver it fully or in parts.'],

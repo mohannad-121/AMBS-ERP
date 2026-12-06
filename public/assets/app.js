@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1901';
+const AMBS_VERSION='2026.12.06-1904';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8704,7 +8704,7 @@ function tripView(id){
   infoModal('Trip '+t.no,formHeader([
       ['Next','On the way'].includes(t.status)&&t.driverId?button(t.linkSentAt?'Send again to driver':'Send to driver',`tripSend(${args})`,'btn-sm'+(t.linkSentAt?'':' btn-primary'),'send'):'',
       t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm'+(t.linkSentAt?' btn-primary':'')):'',
-      t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
+      t.status==='On the way'?button('Mark as delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
       ['Next','On the way'].includes(t.status)?small('Edit',`tripEdit(${args})`):'',
       // the signed delivery note comes back after the delivery: record it here
       t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?button('Mark note signed',`tripPapers(${args},'Signed & returned')`,'btn-sm btn-primary','ok'):'',
@@ -9033,7 +9033,7 @@ function dlvTripRow(t){
     const signed=t.paperStatus==='Signed & returned';
     const next=t.status==='Next'&&!t.linkSentAt&&t.driverId?button('Send to driver',`tripSend(${args})`,'btn-sm btn-primary','send'):
       t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm','truck'):
-      t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary','ok'):'';
+      t.status==='On the way'?button('Mark as delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary','ok'):'';
     const paper=t.status==='Delivered'?`<label class="paper-check${signed?' on':''}" onclick="event.stopPropagation()" title="${signed?'Signed note received — untick to set back to pending':'Tick when the signed delivery note is back'}">
         <input type="checkbox"${signed?' checked':''} onchange="tripPapers(${args},this.checked?'Signed & returned':'Pending')">
         <span>${signed?'Note signed':t.paperStatus==='Missing'?'Note missing':'Note not back'}</span></label>`:'';
