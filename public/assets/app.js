@@ -3265,7 +3265,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.06-1856';
+const AMBS_VERSION='2026.12.06-1904';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3283,7 +3283,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
   ['Master Data',[['materials','stack'],['parts','nut'],['products','box'],['bom','tree']]],
-  ['Operations',[['sales','invoice'],['purchase','cart'],['production','wrench'],['inventory','layers'],['movement','swap'],['dispatch','truck'],['deliveries','route']]],
+  ['Operations',[['sales','invoice'],['purchase','cart'],['production','wrench'],['inventory','layers'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
@@ -6770,7 +6770,7 @@ function quickAdjust(sku){
   const at=stockRows(state).filter(b=>b.sku===sku).sort((a,b)=>b.qty-a.qty)[0]?.location||custody()[0]?.id||'';
   inventoryForm('adjust',{sku,location:at});
 }
-/* the three stock actions as explained cards (Inventory and Stock Movements pages) */
+/* the three stock actions as explained cards (Inventory page) */
 function stockActionCards(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
@@ -6780,7 +6780,8 @@ function stockActionCards(){
 }
 /* Inventory: one tile per item type, then one easy row per item — its total, where it is, Move / Correct */
 const INV_TABS=[['','All items','Everything in stock'],['Raw material','Raw materials','Bought to make parts'],['Part','Parts','Made or bought parts'],['Part variant','Part variants','Sizes and finishes'],['Product','Products','Finished sets to sell']];
-const Inv={kind:'',loc:'',q:'',limit:40,
+const Inv={kind:'',loc:'',q:'',limit:40,view:'',
+  show(v){this.view=v;App.render();},
   set(k,v){this[k]=v;this.limit=40;const box=k==='q'?$('#inv-rows'):$('#inv-stock');if(box)box.outerHTML=k==='q'?invRows():invStock();},
   more(){this.limit+=40;const box=$('#inv-rows');if(box)box.outerHTML=invRows();}};
 function invData(){
@@ -6825,10 +6826,18 @@ function invStock(){
         ${locs.map(([id,n])=>`<option value="${esc(id)}"${id===Inv.loc?' selected':''}>${esc(n)}</option>`).join('')}</select></div></div>
     ${invRows()}</section></div>`;
 }
+/* Inventory = what is in stock now + every movement (was two pages: Inventory and Stock Movements), with the same three actions on top */
 function inventoryPage(){
-  const old=legacy.stockChecks?.length?`<details class="mv-legacy"><summary>Old stock checks from the previous system (${legacy.stockChecks.length})</summary>${legacySection('stockChecks','Legacy stock checks')}</details>`:'';
-  return head('Operations',TITLES.inventory)+stockActionCards()+invStock()+old;
+  const moves=Inv.view==='moves';
+  const legacyMoves=legacy.movements?.length?`<details class="mv-legacy"><summary>Old records from the previous system (${legacy.movements.length})</summary>${legacySection('movements','Legacy movements')}</details>`:'';
+  const legacyChecks=legacy.stockChecks?.length?`<details class="mv-legacy"><summary>Old stock checks from the previous system (${legacy.stockChecks.length})</summary>${legacySection('stockChecks','Legacy stock checks')}</details>`:'';
+  const tab=(v,icon,label,n)=>`<button type="button" role="tab" class="inv-view${Inv.view===v?' on':''}" aria-selected="${Inv.view===v}" onclick="Inv.show('${v}')">${ic(icon)}${esc(label)}<span>${n}</span></button>`;
+  const items=new Set(stockRows(state).filter(b=>Math.abs(b.qty)>EPS).map(b=>b.sku)).size;
+  return head('Operations',TITLES.inventory)+stockActionCards()+
+    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',state.events.length)}</div>`+
+    (moves?mvWrap()+legacyMoves:invStock()+legacyChecks);
 }
+function movementsPage(){Inv.view='moves';return inventoryPage();}
 /* Stock Movements: every receipt, transfer, adjustment, count and delivery */
 /* Stock Movements: three plain actions on top, then one history list with simple filters (in / out / moved / made / corrections) */
 /* one line of text that ends in "…" when it does not fit; the full text shows on hover */
@@ -6884,10 +6893,6 @@ function mvWrap(){
       <div class="mv-tools"><div class="search">${ic('search')}<input class="inp" aria-label="Search movements" placeholder="Search item, place, company, reference…" value="${esc(Mv.q)}" data-suggest="item,move,customer" oninput="Mv.set('q',this.value)"></div>
       <select class="sel" aria-label="Month" onchange="Mv.set('month',this.value)"><option value="">All months</option>${months.map(m=>`<option value="${m}"${m===Mv.month?' selected':''}>${esc(new Date(m+'-15').toLocaleDateString('en-GB',{month:'long',year:'numeric'}))}</option>`).join('')}</select></div></div>
     ${mvRows()}</section></div>`;
-}
-function movementsPage(){
-  const old=legacy.movements?.length?`<details class="mv-legacy"><summary>Old records from the previous system (${legacy.movements.length})</summary>${legacySection('movements','Legacy movements')}</details>`:'';
-  return head('Operations',TITLES.movement)+stockActionCards()+mvWrap()+old;
 }
 const PR={
   newFor(sku,count){App.go('purchase');purchaseEdit('',{sku,qty:count});}
@@ -8699,7 +8704,7 @@ function tripView(id){
   infoModal('Trip '+t.no,formHeader([
       ['Next','On the way'].includes(t.status)&&t.driverId?button(t.linkSentAt?'Send again to driver':'Send to driver',`tripSend(${args})`,'btn-sm'+(t.linkSentAt?'':' btn-primary'),'send'):'',
       t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm'+(t.linkSentAt?' btn-primary':'')):'',
-      t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
+      t.status==='On the way'?button('Mark as delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
       ['Next','On the way'].includes(t.status)?small('Edit',`tripEdit(${args})`):'',
       // the signed delivery note comes back after the delivery: record it here
       t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?button('Mark note signed',`tripPapers(${args},'Signed & returned')`,'btn-sm btn-primary','ok'):'',
@@ -9028,7 +9033,7 @@ function dlvTripRow(t){
     const signed=t.paperStatus==='Signed & returned';
     const next=t.status==='Next'&&!t.linkSentAt&&t.driverId?button('Send to driver',`tripSend(${args})`,'btn-sm btn-primary','send'):
       t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm','truck'):
-      t.status==='On the way'?button('Delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary','ok'):'';
+      t.status==='On the way'?button('Mark as delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary','ok'):'';
     const paper=t.status==='Delivered'?`<label class="paper-check${signed?' on':''}" onclick="event.stopPropagation()" title="${signed?'Signed note received — untick to set back to pending':'Tick when the signed delivery note is back'}">
         <input type="checkbox"${signed?' checked':''} onchange="tripPapers(${args},this.checked?'Signed & returned':'Pending')">
         <span>${signed?'Note signed':t.paperStatus==='Missing'?'Note missing':'Note not back'}</span></label>`:'';
@@ -10607,6 +10612,8 @@ const App={
   go(r){
     Mobile.closeMore();document.body.classList.remove('m-searching');
     const previous=this.route;this.record=null;this.editing=false;
+    if(r==='movement'){Inv.view='moves';r='inventory';}   // Stock Movements is now a tab of Inventory; old links still work
+    else if(r==='inventory'&&previous!=='inventory')Inv.view='';
     this.route=r==='purchase-new'?'purchase':r==='plan-new'?'production':r;
     location.hash='#/'+this.route;
     this.toggleNavigation(false);
@@ -10717,7 +10724,7 @@ const Mobile={
     let bar=$('#m-tabbar');
     if(!bar){bar=document.createElement('nav');bar.id='m-tabbar';bar.setAttribute('aria-label','App tabs');document.body.append(bar);}
     // pages that belong to a tab light that tab up (Dashboard → Home, stock pages → Stock) instead of "More"
-    const cur={dashboard:'home',inventory:'tracking',movement:'tracking'}[App.route]||App.route;
+    const cur={dashboard:'home',inventory:'tracking'}[App.route]||App.route;
     const tabs=this.tabs(), inTabs=tabs.some(([r])=>r===cur);
     bar.innerHTML=tabs.map(([r,i,l])=>`<button type="button" class="m-tab${cur===r?' on':''}" onclick="Mobile.go('${r}')"${cur===r?' aria-current="page"':''}>${ic(i)}<span>${esc(l)}</span></button>`).join('')+
       `<button type="button" class="m-tab${inTabs?'':' on'}" onclick="Mobile.more()">${ic('grid')}<span>More</span></button>`;

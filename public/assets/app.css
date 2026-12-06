@@ -2754,3 +2754,12 @@ td[colspan]>.empty-cta,.o-empty>.empty-cta,.dl-empty>.empty-cta{display:block}
 .mv-act.mv-act-new:hover{background:#6a1010;border-color:#6a1010;box-shadow:0 4px 14px rgba(127,21,21,.3)}
 .mv-act.mv-act-new .mv-act-ic{background:rgba(255,255,255,.16);color:#fff}
 .mv-act.mv-act-new small{color:rgba(255,255,255,.82)}
+/* Inventory: "Stock on hand" and "Movements" tabs (the old Stock Movements page lives here now) */
+.inv-views{display:flex;gap:4px;margin:0 0 14px;border-bottom:1px solid var(--o-border)}
+.inv-view{display:inline-flex;align-items:center;gap:7px;margin-bottom:-1px;padding:10px 16px;border:0;border-bottom:2px solid transparent;background:none;font:inherit;font-size:13.5px;font-weight:600;color:var(--o-text-2);cursor:pointer}
+.inv-view svg{width:16px;height:16px}
+.inv-view span{min-width:20px;padding:1px 7px;border-radius:999px;background:var(--o-border-2);font-size:11px;color:var(--o-text-2);text-align:center}
+.inv-view:hover{color:var(--o-text)}
+.inv-view.on{color:var(--o-accent);border-bottom-color:var(--o-accent)}
+.inv-view.on span{background:var(--o-accent-soft);color:var(--o-accent)}
+@media(max-width:760px){.inv-views{overflow-x:auto}.inv-view{flex:1;justify-content:center;padding:10px 8px}}
