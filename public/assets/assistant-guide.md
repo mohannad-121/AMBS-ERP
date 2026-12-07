@@ -58,6 +58,12 @@ On a phone AMBS works like a phone app:
 - The confirmed order itself appears in **Deliveries**, ready for a driver, as before.
 - Deleting a sales order also removes its untouched draft production orders and purchase requests; anything already released or ordered stays, without the link.
 
+## Reordering rules and the Replenishment page (Dec 2026) 🔁
+- On a **raw material** (Stock section) or a **part**, fill **Reorder at (min)** and **Order up to (max)**. Leave both empty for no rule.
+- **Operations › Replenishment** lists every item with a rule: on hand, **forecast** (on hand + being made or bought − what open production and confirmed sales orders need), min / max and **To order**. When the forecast drops below the min, AMBS suggests ordering up to the max; raw materials round up to whole bundles.
+- **Create drafts** makes draft production orders for parts we make first, then draft purchase requests per vendor (the vendor that lists the material), using the new forecast. Nothing is ordered until you confirm each draft. Items no vendor lists stay on the page as *Buy (no vendor lists it)*.
+- Rules on parts with variants are not used yet: stock is kept per variant.
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.

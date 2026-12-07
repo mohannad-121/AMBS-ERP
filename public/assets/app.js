@@ -3391,13 +3391,13 @@ Theme.init();
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
   tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',
-  sales:'Sales Orders',purchase:'Purchasing',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
+  sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1107';
+const AMBS_VERSION='2026.12.07-1110';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3415,7 +3415,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
   ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree'],['workcenters','factory']]],
-  ['Operations',[['sales','invoice'],['purchase','cart'],['production','wrench'],['inventory','layers'],['dispatch','truck'],['deliveries','route']]],
+  ['Operations',[['sales','invoice'],['purchase','cart'],['replenish','refresh'],['production','wrench'],['inventory','layers'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
@@ -4575,8 +4575,8 @@ function materialFields(row,old){
       suggestedInput('Unit','unit',row.unit||'PCS',unitChoices(),true)+
       input('Dimensions / specifications','dimensions',row.dimensions)+
       imageField(row.image,'Material photo'))+
-    formSection('layers','Stock','Bundle size and the balance you start with',
-      number('Bundle quantity (units per bundle)','bundle',row.bundle??0,0,1)+
+    formSection('layers','Stock','Bundle size, the balance you start with and when to reorder',
+      number('Bundle quantity (units per bundle)','bundle',row.bundle??0,0,1)+reorderFields(row)+
       (old?input('Opening / initial stock','opening',qfmt(opening),{extra:'readonly'}):
         number('Opening / initial stock','opening',0,0,'any'))+
       (!old?`<div class="full" data-opening-location hidden>${select('Opening stock custody location','openingLocation',locOptions(),'',false,
@@ -5195,7 +5195,7 @@ function masterEdit(type,id){
         input('Category','category',row.category,{extra:'list="erp-categories"'}))+
       suggestedInput('Stock unit','unit',row.unit||'PCS',unitChoices(),true)+
       (product?number('Quantity','orderQty',row.orderQty??1,0,1):
-        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+
+        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+reorderFields(row)+
         input('Dimensions / specifications','dimensions',row.dimensions))+
       imageField(row.image,product?'Product photo':'Part photo'))+
     (product?packingParts(packing.rows,packing.quantities,true,row.orderQty??1):'')+
@@ -5231,6 +5231,7 @@ function masterEdit(type,id){
     if(opening&&!data.active)data.active=true;   // a new material with opening stock is active (an archived one cannot hold stock)
     need(!opening||openingLocation,'Choose a custody location for opening stock.');
     if(STUDIO_SCOPES[type])data.x=studioRead(f,type,old);
+    if(type==='parts'||type==='materials')readReorder(f,data);
     if(type==='parts'||product)data.attrs=readPartAttrs(f,old);
     const attrsChanged=type==='parts'&&attrsKey(data.attrs)!==attrsKey(old?.attrs);
     let made=0;
@@ -7940,6 +7941,61 @@ function salesOptionPickers(sku,chosen={}){
   const p=get(state,'products',sku), opts=p?partAttrLines(state,p):[];
   return opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,`<select class="sel" data-sopt="${esc(a.id)}">${choiceOptions(values.map(v=>[v.id,v.name]),chosen?.[a.id]||'','Choose '+a.name.toLowerCase()+'…')}</select>`)).join('')}</div>`:'';
 }
+/* Reordering rules (Odoo min / max): when the forecast (on hand + being made or bought − already needed) drops below
+   "Reorder at", order up to "Order up to". Buy for materials and bought parts, make for parts we manufacture. */
+function reorderFields(row){
+  return number('Reorder at (min)','reorderMin',row.reorderMin??'',0,'any',false)+number('Order up to (max)','reorderMax',row.reorderMax??'',0,'any',false)+
+    '<div class="field full material-help">Leave both empty for no rule. When the forecast drops below <b>Reorder at</b>, Operations › Replenishment suggests ordering up to <b>Order up to</b>.</div>';
+}
+function readReorder(f,data){
+  const min=valOf(f,'reorderMin'), max=valOf(f,'reorderMax');
+  delete data.reorderMin;delete data.reorderMax;
+  if(min===''&&max==='')return;
+  data.reorderMin=qty(min||0,'Reorder at',true);data.reorderMax=qty(max||min||0,'Order up to',true);
+  need(data.reorderMax>=data.reorderMin,'“Order up to” must be at least “Reorder at”.');
+}
+function replenishRows(s){
+  const hasRule=r=>r.active!==false&&Number.isFinite(r.reorderMin);
+  return [...s.materials.filter(hasRule).map(r=>({r,kind:'materials'})),...s.parts.filter(hasRule).map(r=>({r,kind:'parts'}))].map(({r,kind})=>{
+    const withVariants=kind==='parts'&&s.variants.some(v=>v.partId===r.id&&v.active!==false);
+    const forecast=withVariants?0:freeStock(s,r.id,''), make=kind==='parts'&&r.source==='Manufactured';
+    const gap=Math.max(r.reorderMax,r.reorderMin)-forecast;
+    const toOrder=withVariants||forecast>=r.reorderMin-EPS?0:make?Math.ceil(gap-EPS):kind==='materials'?suggestBuy(gap,+r.bundle||0):Math.ceil(gap-EPS);
+    return {r,kind,make,withVariants,onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,vendor:make?null:vendorFor(s,r.id)};
+  }).sort((a,b)=>(b.toOrder>0)-(a.toOrder>0)||String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
+}
+function replenishPage(){
+  const rows=replenishRows(state), due=rows.filter(x=>x.toOrder>0&&(x.make||x.vendor));
+  return head('Operations',TITLES.replenish,due.length?button('Create drafts for '+due.length+' item'+(due.length===1?'':'s'),'replenishOrder()','btn-primary','cart'):'')+
+    `<section class="card erp-table"><div class="card-head"><div class="card-title">Replenishment</div></div>
+    <p class="sub card-body">Items with a reordering rule (set <b>Reorder at</b> / <b>Order up to</b> on a raw material or part). Forecast = on hand + being made or bought − what open orders need. Below the minimum, AMBS suggests ordering up to the maximum (raw materials round up to whole bundles).</p>
+    ${table(['Item','On hand','Forecast','Min / Max','To order','How'],rows.map(x=>[
+      `<b>${esc(x.r.name)}</b> <small class="sub">${esc(x.r.code)}</small>`+openBtn(`masterView(${escapeArg(x.kind)},${escapeArg(x.r.id)})`),
+      esc(qfmt(x.onHand,x.r.unit)),x.withVariants?'<span class="sub">per variant</span>':`<span class="${x.forecast<x.r.reorderMin-EPS?'inv-total low':''}">${esc(qfmt(x.forecast,x.r.unit))}</span>`,
+      esc(nfmt(x.r.reorderMin,2)+' / '+nfmt(x.r.reorderMax,2)),
+      x.toOrder>0?`<b>${esc(qfmt(x.toOrder,x.r.unit))}</b>`:x.withVariants?'<span class="sub">Rules on parts with variants are not used yet</span>':statusChip('ok','Enough'),
+      esc(x.make?'Make (production order)':x.vendor?'Buy from '+x.vendor.name:'Buy (no vendor lists it)')]),
+      'No reordering rules yet. Open a raw material or part, and fill Reorder at and Order up to.',rows.map(x=>[x.r.code,x.r.name].join(' ')))}</section>`;
+}
+function replenishOrder(){
+  const due=replenishRows(state).filter(x=>x.toOrder>0&&(x.make||x.vendor));
+  approval('Create replenishment drafts','Creates draft purchase requests per vendor and draft production orders for '+due.length+' item'+(due.length===1?'':'s')+' below their minimum. Nothing is ordered until you confirm each draft.',s=>{
+    const home=homeLocation(s);
+    need(home,'Add a stock location in Settings & Data first.');
+    const buy=new Map();
+    // parts to make first: their raw materials then count in the forecast of what to buy
+    for(const x of replenishRows(s).filter(x=>x.toOrder>0&&x.make)){
+      const source=expandPart(s,x.r.id,x.toOrder,''), steps=orderSteps(s,x.r.id,'',x.toOrder);
+      add(s.orders,{id:key(),no:operationNo('MO'),location:home.id,partId:x.r.id,sku:x.r.id,qty:x.toOrder,...(steps.length?{steps}:{}),source,materials:aggregate(source),
+        notes:'Replenishment (below '+nfmt(x.r.reorderMin,2)+')',status:'Draft',at:now()});
+    }
+    for(const x of replenishRows(s).filter(x=>x.toOrder>0&&!x.make&&x.vendor)){
+      if(!buy.has(x.vendor.id))buy.set(x.vendor.id,[]);
+      buy.get(x.vendor.id).push({sku:x.r.id,qty:x.toOrder,received:0});
+    }
+    for(const [supplierId,lines] of buy)add(s.purchases,{id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location:home.id,notes:'Replenishment',lines,status:'Draft',at:now()});
+  },'Create drafts');
+}
 function salesStatus(id,status){
   const copy={Confirmed:['Confirm Sales Order','Confirm this order so it can be delivered. It then appears in Operations → Deliveries, ready to assign a driver. Lines can still be edited until the first delivery.','Confirm Order'],
     Cancelled:['Cancel Sales Order','Close the undelivered balance. Delivered quantities and posted stock stay recorded.','Cancel Order']}[status];
@@ -8690,6 +8746,8 @@ function validateState(s){
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
+  for(const r of [...s.materials,...s.parts])need((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin,
+    'Invalid reordering rule on '+r.code+'.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
@@ -11389,7 +11447,7 @@ const App={
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
-      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
+      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
