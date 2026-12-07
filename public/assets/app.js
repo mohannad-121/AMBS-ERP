@@ -3397,7 +3397,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1103';
+const AMBS_VERSION='2026.12.07-1107';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5362,6 +5362,11 @@ function deleteOperation(type,id){
     const row=get(s,type,id);
     need(sameCloudRecord(row,old),'This record changed. Reopen it before deleting.');
     if(['jobs','sales'].includes(type))s.trips=s.trips.filter(t=>!((t.jobId===id||t.salesId===id)&&t.status!=='Delivered'));
+    if(type==='sales'){
+      s.orders=s.orders.filter(o=>!(o.salesId===id&&o.status==='Draft'&&!o.received));
+      s.purchases=s.purchases.filter(p=>!(p.salesId===id&&p.status==='Draft'&&p.lines.every(l=>!l.received)));
+      for(const r of [...s.orders,...s.purchases])if(r.salesId===id)delete r.salesId;
+    }
     need(!recordIsUsed(s,type,id),'This record has linked history and cannot be deleted.');
     if(type==='orders')need(row.status!=='Completed','Completed production orders cannot be deleted.');
     if(type==='purchases')need(row.lines.every(line=>line.received===0),'A purchase with receipts cannot be deleted.');
@@ -7808,12 +7813,15 @@ function salesEdit(id){
     ${searchable('Customer','customer',pair(current(state,'customers')),old?.customerId)}
     ${select('Project (optional)','site',[],'',false,'No project')}
     ${input('Customer PO / reference (optional)','reference',old?.reference)}
+    ${input('Customer PO date (optional)','referenceDate',old?.referenceDate,{type:'date'})}
     ${input('Order date','date',old?.date||todayISO(),{type:'date',required:true})}
     ${input('Requested delivery date (optional)','due',old?.due,{type:'date'})}
     ${area('Notes','notes',old?.notes)}</div><div data-sales></div><div data-sales-total></div>${studioSlot('sales',old||{},'more','grid')}`,async f=>{
       const studioX=studioRead(f,'sales',old);
-      const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty'),price:fieldValue(l,'price')}));
+      const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty'),price:fieldValue(l,'price'),
+        options:Object.fromEntries([...l.querySelectorAll('[data-sopt]')].map(el=>[el.dataset.sopt,el.value]))}));
       need(items.length,'Add at least one order line.');
+      for(const l of items)need(Object.values(l.options).every(Boolean),'Choose every option for '+labelOf(state,l.sku)+'.');
       need(items.every(l=>l.sku),'Choose an item on every order line.');
       need(new Set(items.map(l=>l.sku)).size===items.length,'Use one line per item.');
       await commit(s=>{
@@ -7822,15 +7830,16 @@ function salesEdit(id){
           'This order changed or has deliveries. Reopen it before saving.');
         const customerId=live(s,'customers',valOf(f,'customer')).id, siteId=valOf(f,'site');
         checkedCompanySite(s,'customers',customerId,siteId);
-        const date=valOf(f,'date'), due=valOf(f,'due');
+        const date=valOf(f,'date'), due=valOf(f,'due'), referenceDate=valOf(f,'referenceDate');
         need(isoDate(date),'Enter the order date.');
+        need(!referenceDate||isoDate(referenceDate),'Enter a valid customer PO date.');
         need(!due||isoDate(due)&&due>=date,'The requested delivery date cannot be before the order date.');
         const orderLines=items.map(l=>{
           const row=stockItem(s,l.sku);
           return {sku:l.sku,qty:componentQty(l.qty,row.unit,'Ordered quantity'),
-            price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0};
+            price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{})};
         });
-        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),date,due,
+        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),date,due,
           notes:valOf(f,'notes'),lines:orderLines,status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return old?'Sales order updated.':'Sales order saved.';
@@ -7839,24 +7848,116 @@ function salesEdit(id){
   const lines=repeat(form,'[data-sales]',(l,n)=>`<legend>Order line</legend><div class="form-grid">
     ${searchable('Item / SKU',n+'_sku',pair(skus()),l.sku)}
     ${number('Ordered quantity',n+'_qty',l.qty??'',0,'any')}
-    ${input('Unit price (AED, optional)',n+'_price',l.price||'',{type:'number',extra:'min="0" step="0.01"'})}</div>`,
+    ${input('Unit price (AED, optional)',n+'_price',l.price||'',{type:'number',extra:'min="0" step="0.01"'})}</div><div data-sopts>${salesOptionPickers(l.sku,l.options)}</div>`,
     old?.lines||[{}],'Add Line');
+  form.addEventListener('change',e=>{if(e.target.name?.endsWith('_sku')){const box=$('[data-sopts]',e.target.closest('fieldset'));if(box)box.innerHTML=salesOptionPickers(e.target.value);}});
   const total=()=>{
     const sum=lines().reduce((n,l)=>n+(Number(fieldValue(l,'qty'))||0)*(Number(fieldValue(l,'price'))||0),0);
     $('[data-sales-total]',form).innerHTML=sum>0?note('Order total · '+nfmt(sum,2)+' AED'):'';
   };
   form.addEventListener('input',total);form.addEventListener('change',total);total();
 }
+
+/* Confirming a sales order fills what is short, as Odoo does: draft production orders for parts we make and draft
+   purchase requests per vendor for raw materials and bought items, all linked to the order (salesId). */
+function homeLocation(s){return custody(s).find(l=>!l.ownerId)||custody(s)[0];}
+function freeStock(s,sku,salesId){
+  const onHand=custody(s).reduce((n,l)=>n+availability(s,sku,l.id),0);
+  const left=(o,l)=>Math.max(0,l.qty-(l.received||0));
+  const open=s.orders.filter(o=>['Draft','Released'].includes(o.status)&&(!salesId||o.salesId!==salesId)); // this order's own new drafts are its demand, not supply
+  const making=open.filter(o=>o.sku===sku).reduce((n,o)=>n+Math.max(0,o.qty-(o.received||0)),0);
+  const buying=s.purchases.filter(p=>['Draft','Ordered'].includes(p.status)).reduce((n,p)=>n+p.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+left(p,l),0),0);
+  const selling=s.sales.filter(o=>o.id!==salesId&&SALES_OPEN.includes(o.status)&&o.status!=='Draft').reduce((n,o)=>n+o.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+Math.max(0,l.qty-l.delivered),0),0);
+  const using=open.reduce((n,o)=>n+(o.materials||[]).filter(m=>m.sku===sku).reduce((a,m)=>a+m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1),0),0);
+  return onHand+making+buying-selling-using;
+}
+const vendorFor=(s,sku)=>s.suppliers.find(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku));
+function replenishSale(s,o){
+  const home=homeLocation(s);
+  need(home,'Add a stock location in Settings & Data first.');
+  const skip=[], made=[], bought=new Map(), noVendor=new Set();
+  const want=new Map(), bump=(m,k,q)=>m.set(k,(m.get(k)||0)+q);
+  for(const l of o.lines){
+    const left=l.qty-l.delivered;if(left<=EPS)continue;
+    if(!get(s,'products',l.sku)){bump(want,l.sku,left);continue;}
+    const short=left-Math.max(0,freeStock(s,l.sku,o.id));
+    if(short<=EPS)continue;
+    const recipe=get(s,'recipes',l.sku);
+    if(!(recipe?.kind==='product'&&recipe.approved&&recipe.lines.length)){skip.push(labelOf(s,l.sku)+' has no approved Product BOM');continue;}
+    for(const p of productParts(s,l.sku,Math.ceil(short-EPS),l.options||{})){
+      if(!p.variantId&&s.variants.some(v=>v.partId===p.partId&&v.active!==false)){skip.push(labelOf(s,p.partId)+': variant chosen when packing');continue;}
+      bump(want,p.variantId||p.partId,p.qty);
+    }
+  }
+  const raw=new Map();
+  for(const [sku,q] of want){
+    const short=q-Math.max(0,freeStock(s,sku,o.id));
+    if(short<=EPS)continue;
+    const row=item(s,sku), part=get(s,'parts',row?.partId||sku);
+    if(part&&part.source==='Manufactured'){
+      const count=Math.ceil(short-EPS), variant=row.partId?sku:'';
+      let source;
+      try{source=expandPart(s,part.id,count,variant);}catch(e){skip.push(e.message);continue;}
+      const steps=orderSteps(s,part.id,variant,count);
+      const no=operationNo('MO');
+      add(s.orders,{id:key(),no,location:home.id,partId:part.id,sku,qty:count,...(steps.length?{steps}:{}),source,materials:aggregate(source),
+        customerId:o.customerId,customerSiteId:o.siteId||'',notes:'For '+o.no+(o.reference?' · '+o.reference:''),salesId:o.id,status:'Draft',at:now()});
+      made.push(no);
+      for(const m of aggregate(source))bump(raw,m.sku,m.qty);
+    }else bump(raw,sku,q); // bought / stocked part or raw material: its shortage is checked below
+  }
+  for(const [sku,q] of raw){
+    const short=q-Math.max(0,freeStock(s,sku,o.id));
+    if(short<=EPS)continue;
+    const row=item(s,sku), qtyBuy=get(s,'materials',sku)?suggestBuy(short,+row.bundle||0):Math.ceil(short-EPS);
+    const v=vendorFor(s,sku);
+    if(!v){noVendor.add(label(row));continue;}
+    if(!bought.has(v.id))bought.set(v.id,[]);
+    bought.get(v.id).push({sku,qty:qtyBuy,received:0});
+  }
+  const pos=[];
+  for(const [supplierId,lines] of bought){
+    const no=operationNo('PR');pos.push(no);
+    add(s.purchases,{id:key(),no,supplierId,supplierSiteId:'',location:home.id,notes:'For '+o.no+(o.reference?' · '+o.reference:''),lines,salesId:o.id,status:'Draft',at:now()});
+  }
+  return {made,pos,noVendor:[...noVendor],skip};
+}
+function replenishText(r){
+  const parts=[];
+  if(r.made.length)parts.push(r.made.length+' draft production order'+(r.made.length===1?'':'s'));
+  if(r.pos.length)parts.push(r.pos.length+' draft purchase request'+(r.pos.length===1?'':'s'));
+  return (parts.length?'Created '+parts.join(' and ')+'.':'Everything is in stock or already on order.')+
+    (r.noVendor.length?' Buy by hand (no vendor lists it yet): '+r.noVendor.join(', ')+'.':'')+
+    (r.skip.length?' Not planned: '+r.skip.join('; ')+'.':'');
+}
+/* What confirming the order created: production orders and purchase requests with their status */
+function linkedDocsPanel(id){
+  const rows=[...state.orders.filter(o=>o.salesId===id).map(o=>['Production order',o.no,labelOf(state,o.sku)+' × '+o.qty,orderStatusText(o),`orderView(${escapeArg(o.id)})`]),
+    ...state.purchases.filter(p=>p.salesId===id).map(p=>['Purchase request',p.no,(get(state,'suppliers',p.supplierId)?.name||'—')+' · '+p.lines.length+' line'+(p.lines.length===1?'':'s'),p.status,`purchaseView(${escapeArg(p.id)})`])];
+  return rows.length?panel('Created by this order',table(['Document','Number','What','Status'],rows.map(([k,no,what,st,open])=>[esc(k),`<b>${esc(no)}</b>`+openBtn('closeModal();'+open),esc(what),chip(st)]))):'';
+}
+function salesOptionPickers(sku,chosen={}){
+  const p=get(state,'products',sku), opts=p?partAttrLines(state,p):[];
+  return opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,`<select class="sel" data-sopt="${esc(a.id)}">${choiceOptions(values.map(v=>[v.id,v.name]),chosen?.[a.id]||'','Choose '+a.name.toLowerCase()+'…')}</select>`)).join('')}</div>`:'';
+}
 function salesStatus(id,status){
   const copy={Confirmed:['Confirm Sales Order','Confirm this order so it can be delivered. It then appears in Operations → Deliveries, ready to assign a driver. Lines can still be edited until the first delivery.','Confirm Order'],
     Cancelled:['Cancel Sales Order','Close the undelivered balance. Delivered quantities and posted stock stay recorded.','Cancel Order']}[status];
-  approval(copy[0],copy[1],s=>{
+  const work=s=>{
     const o=get(s,'sales',id);
     need(o&&(status==='Confirmed'?o.status==='Draft':SALES_OPEN.includes(o.status)),'This order status has changed.');
     if(status==='Confirmed'){live(s,'customers',o.customerId);o.lines.forEach(l=>stockItem(s,l.sku));}
     if(status==='Cancelled')for(const t of s.trips)if(t.salesId===id&&['Next','On the way'].includes(t.status))t.status='Cancelled';
     o.status=status;
-  },copy[2]);
+    return status==='Confirmed'?replenishSale(s,o):null;
+  };
+  if(status!=='Confirmed')return approval(copy[0],copy[1],work,copy[2]);
+  let preview;
+  try{preview=replenishText(work(JSON.parse(JSON.stringify(state))));}catch(e){preview=e.message;}
+  formModal(copy[0],note(copy[1])+note('On confirm: '+preview.replace(/^Created/,'AMBS creates')),async()=>{
+    let result;await commit(s=>{result=work(s);});
+    return 'Order confirmed. '+replenishText(result);
+  },{text:copy[2]});
 }
 function salesDeliver(id){
   const o=get(state,'sales',id), eventId=key(), sources=custody();
@@ -7911,13 +8012,13 @@ function salesView(id){
       SALES_OPEN.includes(o.status)?small('Cancel order',`salesStatus(${args},'Cancelled')`):''],
       ['Draft','Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),o.status)+
     kv([['Status',o.status],['Customer',label(get(state,'customers',o.customerId))],
-    ['Project',get(state,'locations',o.siteId)?.name],['Customer PO / reference',o.reference],['Order date',fmtDate(o.date)],
+    ['Project',get(state,'locations',o.siteId)?.name],['Customer PO / reference',o.reference],['Customer PO date',o.referenceDate?fmtDate(o.referenceDate):''],['Order date',fmtDate(o.date)],
     ['Requested delivery',o.due?fmtDate(o.due):''],['Delivered',salesProgress(o)+'%'],['Order total',total?nfmt(total,2)+' AED':''],['Notes',o.notes]])+
     textTable(['Item / SKU','Ordered','Delivered','Outstanding','In stock (all locations)','Unit price','Line total'],o.lines.map(l=>{
       const u=item(state,l.sku)?.unit;
-      return [labelOf(state,l.sku),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),qfmt(physical(state,l.sku),u),
+      return [labelOf(state,l.sku)+(l.options?' · '+comboText(state,l.options):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
-    }))+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id))),
+    }))+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id))),
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
       o.lines.every(l=>l.delivered===0)?dangerSmall('Delete',`deleteOperation('sales',${escapeArg(id)})`):''));
@@ -8321,7 +8422,7 @@ function recordPDF(type,id){
   }else if(type==='sales'){
     columns=['Item / SKU','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)'];
     lines=row.lines.map(l=>{const u=item(state,l.sku)?.unit;
-      return [labelOf(state,l.sku),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(l.qty-l.delivered,u),l.price?nfmt(l.price,2):'',l.price?nfmt(l.price*l.qty,2):''];});
+      return [labelOf(state,l.sku)+(l.options?' · '+comboText(state,l.options):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(l.qty-l.delivered,u),l.price?nfmt(l.price,2):'',l.price?nfmt(l.price*l.qty,2):''];});
     lines.unshift(['Customer',label(get(state,'customers',row.customerId)),'Project',get(state,'locations',row.siteId)?.name||'—','Status',row.status],
       ['Order date',fmtDate(row.date),'Requested delivery',row.due?fmtDate(row.due):'—','Customer PO',row.reference||'—']);
     if(salesTotal(row))lines.push(['Order total','','','','',nfmt(salesTotal(row),2)]);
@@ -8586,6 +8687,9 @@ function validateState(s){
     get(s,'workcenters',o.workcenterId)&&Number.isFinite(o.minutes)&&o.minutes>=0&&(o.apply==null||Array.isArray(o.apply)&&o.apply.every(anyValue))),'A BOM operation is invalid.');
   for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'),
     'A production order has invalid work steps.');
+  for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
+    'A sales order has an invalid PO date or product option.');
+  for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
