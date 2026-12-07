@@ -3397,7 +3397,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1132';
+const AMBS_VERSION='2026.12.07-1136';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6254,10 +6254,11 @@ function productsPage(){
 function variantsView(id){
   const rows=state.variants.filter(v=>v.partId===id);
   const part=get(state,'parts',id), ticked=new Set(attrCombos(state,part).map(comboKey));
-  infoModal(label(part)+' · Variants',table(['SKU','Name','Values','Status','Actions'],rows.map(v=>[
+  const rule=v=>Number.isFinite(v.reorderMin)?nfmt(v.reorderMin,2)+' / '+nfmt(v.reorderMax,2):Number.isFinite(part?.reorderMin)?'Part rule':'—';
+  infoModal(label(part)+' · Variants',table(['SKU','Name','Values','Min / Max','Status','Actions'],rows.map(v=>[
     esc(v.code),`<div class="record-media">${recordPicture(v)}<div>${esc(v.name)}</div></div>`,
     esc(v.combo?comboText(state,v.combo):[v.size,v.color].filter(Boolean).join(', '))+(v.combo&&v.active!==false&&!ticked.has(comboKey(v.combo))?' <span class="o-tag">Value no longer ticked</span>':''),
-    chip(v.active===false?'Archived':'Active'),
+    esc(rule(v)),chip(v.active===false?'Archived':'Active'),
     actionGroup(small('View',`closeModal();masterView('variants',${escapeArg(v.id)})`),
       small('Edit',`closeModal();variantEdit(${escapeArg(id)},${escapeArg(v.id)})`),
       small(v.active===false?'Restore':'Archive',`closeModal();masterArchive('variants',${escapeArg(v.id)})`),
@@ -6265,14 +6266,18 @@ function variantsView(id){
   ])),button('Add Variant',`closeModal();variantEdit(${escapeArg(id)})`,'btn-primary','plus'));
 }
 function variantEdit(partId,id){
-  const v=get(state,'variants',id)||{};
+  const v=get(state,'variants',id)||{}, part=get(state,'parts',partId);
+  const partRule=Number.isFinite(part?.reorderMin)?`The part's rule (${nfmt(part.reorderMin,2)} / ${nfmt(part.reorderMax,2)}) is used when these are empty.`:'';
   formModal(id?'Edit Variant':'Add Variant',`<div class="form-grid">${input('SKU','code',v.code,{required:true})}
-    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${imageField(v.image)}</div>`,async f=>{
+    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${imageField(v.image)}
+    ${reorderFields(v)}${partRule?`<div class="field full material-help">${esc(partRule)}</div>`:''}</div>`,async f=>{
     const image=await imageValue(f,v.image);
+    const rule={};readReorder(f,rule);
     await commit(s=>{
       const part=live(s,'parts',partId);
       variantReady(s,partId);
-      const row={id:id||key(),partId,image,unit:part.unit,active:v.active!==false};
+      const row={...v,id:id||key(),partId,image,unit:part.unit,active:v.active!==false,...rule};
+      if(!('reorderMin' in rule)){delete row.reorderMin;delete row.reorderMax;}
       for(const n of ['code','name','size','color'])row[n]=valOf(f,n);
       codeCheck(s,'variants',row);add(s.variants,row);
     });
@@ -7905,7 +7910,8 @@ function freeStock(s,sku,salesId){
   const using=open.reduce((n,o)=>n+(o.materials||[]).filter(m=>m.sku===sku).reduce((a,m)=>a+m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1),0),0);
   return onHand+making+buying-selling-using;
 }
-const vendorFor=(s,sku)=>s.suppliers.find(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku))||
+const listedVendor=(s,sku)=>sku&&s.suppliers.find(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku));
+const vendorFor=(s,sku)=>listedVendor(s,sku)||listedVendor(s,get(s,'variants',sku)?.partId)||
   s.purchases.filter(p=>p.status!=='Cancelled'&&p.lines.some(l=>l.sku===sku)).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))
     .map(p=>get(s,'suppliers',p.supplierId)).find(v=>v&&v.active!==false);
 function replenishSale(s,o){
@@ -7989,26 +7995,32 @@ function readReorder(f,data){
   data.reorderMin=qty(min||0,'Reorder at',true);data.reorderMax=qty(max||min||0,'Order up to',true);
   need(data.reorderMax>=data.reorderMin,'“Order up to” must be at least “Reorder at”.');
 }
+/* A part with variants keeps its stock per variant, so its rules run per variant: a variant's own min / max,
+   or else the part's rule. */
 function replenishRows(s){
-  const hasRule=r=>r.active!==false&&Number.isFinite(r.reorderMin);
-  return [...s.materials.filter(hasRule).map(r=>({r,kind:'materials'})),...s.parts.filter(hasRule).map(r=>({r,kind:'parts'}))].map(({r,kind})=>{
-    const withVariants=kind==='parts'&&s.variants.some(v=>v.partId===r.id&&v.active!==false);
-    const forecast=withVariants?0:freeStock(s,r.id,''), make=kind==='parts'&&r.source==='Manufactured';
-    const gap=Math.max(r.reorderMax,r.reorderMin)-forecast;
-    const toOrder=withVariants||forecast>=r.reorderMin-EPS?0:make?Math.ceil(gap-EPS):kind==='materials'?suggestBuy(gap,+r.bundle||0):Math.ceil(gap-EPS);
-    return {r,kind,make,withVariants,onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,vendor:make?null:vendorFor(s,r.id)};
+  const ruled=r=>Number.isFinite(r?.reorderMin), on=r=>r.active!==false;
+  const hasVariants=id=>s.variants.some(v=>v.partId===id&&on(v));
+  const list=[...s.materials.filter(r=>on(r)&&ruled(r)).map(r=>({r,kind:'materials',rule:r})),
+    ...s.parts.filter(r=>on(r)&&ruled(r)&&!hasVariants(r.id)).map(r=>({r,kind:'parts',rule:r,part:r})),
+    ...s.variants.filter(on).map(v=>({v,part:get(s,'parts',v.partId)})).filter(({v,part})=>part&&on(part)&&(ruled(v)||ruled(part)))
+      .map(({v,part})=>({r:v,kind:'variants',rule:ruled(v)?v:part,part,fromPart:!ruled(v)}))];
+  return list.map(({r,kind,rule,part,fromPart})=>{
+    const min=rule.reorderMin, max=Math.max(rule.reorderMax,min), forecast=freeStock(s,r.id,''), make=part?.source==='Manufactured';
+    const gap=max-forecast;
+    const toOrder=forecast>=min-EPS?0:kind==='materials'?suggestBuy(gap,+r.bundle||0):Math.ceil(gap-EPS);
+    return {r,kind,part,min,max,fromPart,make,onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,vendor:make?null:vendorFor(s,r.id)};
   }).sort((a,b)=>(b.toOrder>0)-(a.toOrder>0)||String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
 }
 function replenishPage(){
   const rows=replenishRows(state), due=rows.filter(x=>x.toOrder>0&&(x.make||x.vendor));
   return head('Operations',TITLES.replenish,due.length?button('Create drafts for '+due.length+' item'+(due.length===1?'':'s'),'replenishOrder()','btn-primary','cart'):'')+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Replenishment</div></div>
-    <p class="sub card-body">Items with a reordering rule (set <b>Reorder at</b> / <b>Order up to</b> on a raw material or part). Forecast = on hand + being made or bought − what open orders need. Below the minimum, AMBS suggests ordering up to the maximum (raw materials round up to whole bundles).</p>
+    <p class="sub card-body">Items with a reordering rule (set <b>Reorder at</b> / <b>Order up to</b> on a raw material, a part or a part variant; variants without their own rule use their part's rule). Forecast = on hand + being made or bought − what open orders need. Below the minimum, AMBS suggests ordering up to the maximum (raw materials round up to whole bundles).</p>
     ${table(['Item','On hand','Forecast','Min / Max','To order','How'],rows.map(x=>[
-      `<b>${esc(x.r.name)}</b> <small class="sub">${esc(x.r.code)}</small>`+openBtn(`masterView(${escapeArg(x.kind)},${escapeArg(x.r.id)})`),
-      esc(qfmt(x.onHand,x.r.unit)),x.withVariants?'<span class="sub">per variant</span>':`<span class="${x.forecast<x.r.reorderMin-EPS?'inv-total low':''}">${esc(qfmt(x.forecast,x.r.unit))}</span>`,
-      esc(nfmt(x.r.reorderMin,2)+' / '+nfmt(x.r.reorderMax,2)),
-      x.toOrder>0?`<b>${esc(qfmt(x.toOrder,x.r.unit))}</b>`:x.withVariants?'<span class="sub">Rules on parts with variants are not used yet</span>':statusChip('ok','Enough'),
+      `<b>${esc(x.r.name)}</b> <small class="sub">${esc(x.r.code)}</small>`+(x.kind==='variants'?` <span class="o-tag">Variant of ${esc(x.part.name)}</span>`:'')+openBtn(`masterView(${escapeArg(x.kind)},${escapeArg(x.r.id)})`),
+      esc(qfmt(x.onHand,x.r.unit)),`<span class="${x.forecast<x.min-EPS?'inv-total low':''}">${esc(qfmt(x.forecast,x.r.unit))}</span>`,
+      esc(nfmt(x.min,2)+' / '+nfmt(x.max,2))+(x.fromPart?'<div class="sub">part rule</div>':''),
+      x.toOrder>0?`<b>${esc(qfmt(x.toOrder,x.r.unit))}</b>`:statusChip('ok','Enough'),
       esc(x.make?'Make (production order)':x.vendor?'Buy from '+x.vendor.name:'Buy (no vendor lists it)')]),
       'No reordering rules yet. Open a raw material or part, and fill Reorder at and Order up to.',rows.map(x=>[x.r.code,x.r.name].join(' ')))}</section>`;
 }
@@ -8020,9 +8032,10 @@ function replenishOrder(){
     const buy=new Map();
     // parts to make first: their raw materials then count in the forecast of what to buy
     for(const x of replenishRows(s).filter(x=>x.toOrder>0&&x.make)){
-      const source=expandPart(s,x.r.id,x.toOrder,''), steps=orderSteps(s,x.r.id,'',x.toOrder);
-      add(s.orders,{id:key(),no:operationNo('MO'),location:home.id,partId:x.r.id,sku:x.r.id,qty:x.toOrder,...(steps.length?{steps}:{}),source,materials:aggregate(source),
-        notes:'Replenishment (below '+nfmt(x.r.reorderMin,2)+')',status:'Draft',at:now()});
+      const variant=x.kind==='variants'?x.r.id:'';
+      const source=expandPart(s,x.part.id,x.toOrder,variant), steps=orderSteps(s,x.part.id,variant,x.toOrder);
+      add(s.orders,{id:key(),no:operationNo('MO'),location:home.id,partId:x.part.id,sku:x.r.id,qty:x.toOrder,...(steps.length?{steps}:{}),source,materials:aggregate(source),
+        notes:'Replenishment (below '+nfmt(x.min,2)+')',status:'Draft',at:now()});
     }
     for(const x of replenishRows(s).filter(x=>x.toOrder>0&&!x.make&&x.vendor)){
       if(!buy.has(x.vendor.id))buy.set(x.vendor.id,[]);
@@ -8781,7 +8794,7 @@ function validateState(s){
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
-  for(const r of [...s.materials,...s.parts])need((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin,
+  for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin,
     'Invalid reordering rule on '+r.code+'.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
