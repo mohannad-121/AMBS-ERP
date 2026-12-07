@@ -41,6 +41,13 @@ On a phone AMBS works like a phone app:
 - **BoM overview** (on a part or product page, next to Edit BOM) shows the whole tree for the chosen options: parts, raw materials, quantities and cost. Raw material cost uses the material's rate (AED per kg for KG stock, otherwise AED per stock unit); bought parts show no cost.
 - Kits: an AMBS product is already a kit. It is packed from its parts and delivered, not manufactured. Parts with a Part BOM are what gets manufactured.
 
+## Work centers and operations: labour time and cost (Dec 2026) 🏭
+- **Master Data › Work Centers** lists where parts are worked on, like the saw, the welding bay or the paint shop, each with a **rate in AED per hour**.
+- On a **Part BOM**, the **Operations** section lists the work steps for one part: the operation (Cutting, Welding, Painting…), its work center and the **minutes per part**. An operation can use **Apply on** too: painting only for the Safety yellow variant.
+- A **production order** copies the operations as **Work steps** (minutes × pieces). Open the order, click **Work steps** and press **Done** on each step as it is finished. AMBS records who did it and when. Steps don't block receiving pieces.
+- The **BoM overview** adds each operation's labour cost (minutes ÷ 60 × hourly rate) to the raw material cost, so you see the full cost of one part or product.
+- A work center used by an operation cannot be deleted; remove it from the BOM first.
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.
