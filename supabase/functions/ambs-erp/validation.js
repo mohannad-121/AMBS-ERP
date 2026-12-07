@@ -112,6 +112,12 @@ function validateState(s){
   for(const a of s.attributes)need(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.values)&&
     a.values.every(v=>v&&typeof v.id==='string'&&typeof v.name==='string'&&v.name.trim()),'Invalid attribute '+(a.name||'')+'.');
   const attrHas=(aid,vid)=>!!get(s,'attributes',aid)?.values.some(v=>v.id===vid);
+  for(const a of s.attributes)need((a.create==null||['instant','dynamic','never'].includes(a.create))&&(a.display==null||['Radio','Pills','Select','Color','Multi-checkbox','Image'].includes(a.display))&&
+    (a.display!=='Multi-checkbox'||a.create==='never')&&a.values.every(v=>!v.image||validImage(v.image)),'Invalid display or variant creation on attribute '+a.name+'.');
+  const okMulti=m=>m==null||typeof m==='object'&&!Array.isArray(m)&&Object.entries(m).every(([a,vs])=>Array.isArray(vs)&&vs.every(v=>attrHas(a,v)));
+  for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okMulti(l?.multi)),'A plan has an unknown product option.');
+  for(const j of s.jobs)need(okMulti(j.multi),'A dispatch job has an unknown product option.');
+  for(const o of s.sales)need(!Array.isArray(o.lines)||o.lines.every(l=>okMulti(l?.multi)),'A sales order has an unknown product option.');
   for(const p of s.parts)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
     'Part '+p.code+' has an unknown attribute value.');
   for(const v of s.variants)need(v.combo==null||typeof v.combo==='object'&&!Array.isArray(v.combo)&&Object.entries(v.combo).every(([a,x])=>attrHas(a,x)),

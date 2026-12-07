@@ -3476,7 +3476,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1203';
+const AMBS_VERSION='2026.12.07-1213';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3984,9 +3984,9 @@ function repeat(form,container,draw,rows,addLabel,auto=null){
 }
 function fieldValue(row,name){return row.querySelector(`[data-field="${name}"],[name$="_${name}"]`)?.value?.trim()||'';}
 function validImage(value){return typeof value==='string' && /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(value);}
-async function imageValue(form,existing=''){
-  const file=form.elements.photo?.files[0];
-  if(!file)return checked(form,'removeImage')?'':existing;
+async function imageValue(form,existing='',name='photo',remove='removeImage'){
+  const file=form.elements[name]?.files?.[0];
+  if(!file)return checked(form,remove)?'':existing;
   need(file.size<=10*1024*1024,'Image must be 10 MB or smaller.');
   need(/^image\/(?:png|jpeg|webp|gif)$/.test(file.type),'Use a PNG, JPEG, WebP or GIF image.');
   const original=await new Promise((resolve,reject)=>{
@@ -6336,7 +6336,8 @@ function variantsView(id){
   const rows=state.variants.filter(v=>v.partId===id);
   const part=get(state,'parts',id), ticked=new Set(attrCombos(state,part).map(comboKey));
   const rule=v=>Number.isFinite(v.reorderMin)?nfmt(v.reorderMin,2)+' / '+nfmt(v.reorderMax,2):Number.isFinite(part?.reorderMin)?'Part rule':'—';
-  infoModal(label(part)+' · Variants',table(['SKU','Name','Values','Min / Max','Status','Actions'],rows.map(v=>[
+  infoModal(label(part)+' · Variants',(part&&partIsDynamic(state,part)?note('Variant Creation is Dynamically: a variant is made when a confirmed sales order needs it. Add one here to stock it earlier.'):'')+
+    table(['SKU','Name','Values','Min / Max','Status','Actions'],rows.map(v=>[
     esc(v.code),`<div class="record-media">${recordPicture(v)}<div>${esc(v.name)}</div></div>`,
     esc(v.combo?comboText(state,v.combo):[v.size,v.color].filter(Boolean).join(', '))+(v.combo&&v.active!==false&&!ticked.has(comboKey(v.combo))?' <span class="o-tag">Value no longer ticked</span>':''),
     esc(rule(v)),chip(v.active===false?'Archived':'Active'),
@@ -6347,7 +6348,21 @@ function variantsView(id){
   ])),button('Add Variant',`closeModal();variantEdit(${escapeArg(id)})`,'btn-primary','plus'));
 }
 function variantEdit(partId,id){
-  const v=get(state,'variants',id)||{}, part=get(state,'parts',partId);
+  const v=get(state,'variants',id)||{}, part=get(state,'parts',partId), vlines=part?variantAttrLines(state,part):[];
+  if(!id&&vlines.length)return formModal('Add Variant · '+label(part),`<div class="form-grid">${vlines.map(({a,values})=>
+      select(a.name,'va_'+a.id,values.map(x=>[x.id,x.name]),'',true,'Choose '+a.name.toLowerCase()+'…')).join('')}
+    ${reorderFields({})}</div>`,async f=>{
+    const combo=Object.fromEntries(vlines.map(({a})=>[a.id,valOf(f,'va_'+a.id)]));
+    need(Object.values(combo).every(Boolean),'Choose a value for every attribute.');
+    const rule={};readReorder(f,rule);
+    let code='';
+    await commit(s=>{
+      const p=live(s,'parts',partId);
+      need(!s.variants.some(x=>x.partId===partId&&comboKey(x.combo)===comboKey(combo)),'This combination already has a variant.');
+      const row=makeVariant(s,p,combo);Object.assign(row,rule);code=row.code;
+    });
+    return 'Variant '+code+' added.';
+  });
   const partRule=Number.isFinite(part?.reorderMin)?`The part's rule (${nfmt(part.reorderMin,2)} / ${nfmt(part.reorderMax,2)}) is used when these are empty.`:'';
   formModal(id?'Edit Variant':'Add Variant',`<div class="form-grid">${input('SKU','code',v.code,{required:true})}
     ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${imageField(v.image)}
@@ -6367,7 +6382,11 @@ function variantEdit(partId,id){
 
 /* Attributes, the Odoo way: Size, Color, Capacity… each with its values. A part ticks the values it comes in
    and its variants (one stock SKU per combination) are generated from them. */
-const ATTR_DISPLAY=['Pills','Color','Select','Radio'];
+const ATTR_DISPLAY=['Radio','Pills','Select','Color','Multi-checkbox','Image'];
+/* Variant Creation (Odoo): Instantly = every combination is a variant now; Dynamically = a variant is made only when a
+   sales order needs it (or you add it); Never = information only, no variants and not used for BOM “Apply on”. */
+const ATTR_CREATE=[['instant','Instantly'],['dynamic','Dynamically'],['never','Never']];
+const attrCreate=a=>['dynamic','never'].includes(a?.create)?a.create:'instant';
 const SWATCH={white:'#ffffff',black:'#111111',red:'#d0342c',blue:'#2463c7',green:'#2e8b57',grey:'#8a8f98',gray:'#8a8f98',yellow:'#f2c230',
   orange:'#f08a24',silver:'#c8ccd2',galvanised:'#b8bec6',galvanized:'#b8bec6','safety yellow':'#f2c230'};
 /* A swatch is written as a color word (red, dark blue, safety yellow…), never a code. Stored in small letters. */
@@ -6390,11 +6409,36 @@ function partAttrLines(s,part){
   return (part?.attrs||[]).map(l=>{const a=get(s,'attributes',l.attributeId);
     return a&&a.active!==false?{a,values:a.values.filter(v=>l.values.includes(v.id))}:null;}).filter(x=>x&&x.values.length);
 }
+/* the attributes that make variants (not Variant Creation = Never) */
+const variantAttrLines=(s,part)=>partAttrLines(s,part).filter(({a})=>attrCreate(a)!=='never');
+const partIsDynamic=(s,part)=>variantAttrLines(s,part).some(({a})=>attrCreate(a)==='dynamic');
 function attrCombos(s,part){
-  const lines=partAttrLines(s,part);
+  const lines=variantAttrLines(s,part);
   return lines.length?lines.reduce((acc,{a,values})=>acc.flatMap(c=>values.map(v=>({...c,[a.id]:v.id}))),[{}]):[];
 }
-function comboText(s,combo){return Object.entries(combo||{}).map(([a,v])=>attrValue(s,a,v)?.name).filter(Boolean).join(', ');}
+function comboText(s,combo){return Object.entries(combo||{}).map(([a,v])=>(Array.isArray(v)?v:[v]).map(x=>attrValue(s,a,x)?.name).filter(Boolean).join(' + ')).filter(Boolean).join(', ');}
+const optText=(s,l)=>comboText(s,{...(l?.options||{}),...(l?.multi||{})});
+/* One option control, drawn as its attribute's Display Type. dk = data key ('opt' on plans / dispatch, 'sopt' on sales). */
+let optSeq=0;
+function optionControl(a,values,chosen,dk){
+  const disp=a.display||'Pills', id=esc(a.id), nm='o'+(++optSeq)+'_'+dk;
+  if(disp==='Select')return `<select class="sel" data-${dk}="${id}">${choiceOptions(values.map(v=>[v.id,v.name]),chosen||'','Choose '+a.name.toLowerCase()+'…')}</select>`;
+  const multi=disp==='Multi-checkbox', sel=new Set(Array.isArray(chosen)?chosen:[chosen]);
+  const pic=v=>disp==='Image'?(v.image&&validImage(v.image)?`<img class="attr-img" src="${esc(v.image)}" alt="">`:`<span class="attr-img attr-img-empty">${esc(initials(v.name))}</span>`):disp==='Color'?swatch(v):'';
+  return `<div class="${disp==='Radio'?'attr-radio':'attr-vals attr-opt'}" data-${dk}="${id}"${multi?' data-multi':''}>${values.map(v=>
+    `<label class="${disp==='Radio'?'':'attr-chip'}${disp==='Image'?' attr-chip-img':''}"><input type="${multi?'checkbox':'radio'}" name="${nm}" value="${esc(v.id)}"${sel.has(v.id)?' checked':''}>${pic(v)}${esc(v.name)}</label>`).join('')}</div>`;
+}
+/* {options:{attr:value}, multi:{attr:[values]}} read back from the controls in box */
+function readOptionControls(box,dk){
+  const options={}, multi={};
+  for(const el of box.querySelectorAll(`[data-${dk}]`)){
+    const aid=el.dataset[dk];
+    if(el.tagName==='SELECT')options[aid]=el.value;
+    else if(el.hasAttribute('data-multi')){const v=[...el.querySelectorAll('input:checked')].map(x=>x.value);if(v.length)multi[aid]=v;}
+    else options[aid]=el.querySelector('input:checked')?.value||'';
+  }
+  return {options,multi};
+}
 /* "Apply on" a BOM line: values of one attribute mean any of them, different attributes must all match. Empty = always. */
 function attrOfValue(s,vid){return s.attributes.find(a=>a.values.some(v=>v.id===vid));}
 function applies(s,apply,choice){
@@ -6425,23 +6469,38 @@ function variantReady(s,partId){
     'Close open operations using the generic part SKU before adding variants.');
 }
 /* Creates the variant rows missing for the part's ticked values; returns how many were created. */
-function generateVariants(s,part){
-  const have=new Set(s.variants.filter(v=>v.partId===part.id&&v.combo).map(v=>comboKey(v.combo)));
-  const todo=attrCombos(s,part).filter(c=>!have.has(comboKey(c)));
-  if(!todo.length)return 0;
+function makeVariant(s,part,combo){
   if(!s.variants.some(v=>v.partId===part.id))variantReady(s,part.id);
   const taken=new Set(['materials','parts','products','variants'].flatMap(t=>s[t].map(r=>String(r.code||'').toLowerCase())));
-  for(const combo of todo){
-    const vals=Object.entries(combo).map(([a,v])=>[get(s,'attributes',a),attrValue(s,a,v)]);
-    const by=re=>vals.find(([a])=>re.test(a.name))?.[1]?.name||'';
-    const base=[part.code,...vals.map(([,v])=>String(v.name).toUpperCase().replace(/[^A-Z0-9.]+/g,'')||'X')].join('-');
-    let code=base,n=1;
-    while(taken.has(code.toLowerCase()))code=base+'-'+(++n);
-    taken.add(code.toLowerCase());
-    add(s.variants,{id:key(),partId:part.id,code,name:part.name+' ('+vals.map(([,v])=>v.name).join(', ')+')',
-      size:by(/^size$/i),color:by(/^colou?r$/i),combo,unit:part.unit,image:'',active:true});
-  }
+  const vals=Object.entries(combo).map(([a,v])=>[get(s,'attributes',a),attrValue(s,a,v)]);
+  const by=re=>vals.find(([a])=>re.test(a.name))?.[1]?.name||'';
+  const base=[part.code,...vals.map(([,v])=>String(v.name).toUpperCase().replace(/[^A-Z0-9.]+/g,'')||'X')].join('-');
+  let code=base,n=1;
+  while(taken.has(code.toLowerCase()))code=base+'-'+(++n);
+  const row={id:key(),partId:part.id,code,name:part.name+' ('+vals.map(([,v])=>v.name).join(', ')+')',
+    size:by(/^size$/i),color:by(/^colou?r$/i),combo,unit:part.unit,image:'',active:true};
+  add(s.variants,row);
+  return row;
+}
+function generateVariants(s,part){
+  if(partIsDynamic(s,part))return 0; // Dynamically: made when a sales order needs them
+  const have=new Set(s.variants.filter(v=>v.partId===part.id&&v.combo).map(v=>comboKey(v.combo)));
+  const todo=attrCombos(s,part).filter(c=>!have.has(comboKey(c)));
+  for(const combo of todo)makeVariant(s,part,combo);
   return todo.length;
+}
+/* Dynamically: when a sales order picks options that point at a part combination with no variant yet, make it now. */
+function ensureDynamicVariants(s,productId,options){
+  const rec=get(s,'recipes',productId);if(!rec||!options)return [];
+  const made=[];
+  for(const line of rec.lines||[]){
+    const part=get(s,'parts',line.partId);
+    if(line.variantId||!part||!partIsDynamic(s,part)||!applies(s,line.apply,options))continue;
+    const combo={};
+    if(!variantAttrLines(s,part).every(({a,values})=>values.some(v=>v.id===options[a.id])&&(combo[a.id]=options[a.id])))continue;
+    if(!s.variants.some(v=>v.partId===part.id&&comboKey(v.combo)===comboKey(combo)))made.push(makeVariant(s,part,combo).code);
+  }
+  return made;
 }
 function partAttrFields(row,product=false){
   const list=current(state,'attributes');
@@ -6449,7 +6508,7 @@ function partAttrFields(row,product=false){
   return formSection('list',product?'Options':'Attributes & variants',product?
     'Tick the choices this product is sold in, like Capacity or Finish. They pick the BOM lines and the part variants to use.':
     'Tick the values this part comes in. One variant (stock item) is created for each combination.',
-    list.length?`<div class="attr-pick full">${list.map(a=>`<div class="attr-row"><b>${esc(a.name)}</b><div class="attr-vals">${a.values.map(v=>
+    list.length?`<div class="attr-pick full">${list.map(a=>`<div class="attr-row"><b>${esc(a.name)}${attrCreate(a)==='never'?' <small class="sub">(info only)</small>':attrCreate(a)==='dynamic'?' <small class="sub">(variants when sold)</small>':''}</b><div class="attr-vals">${a.values.map(v=>
       `<label class="attr-chip"><input type="checkbox" name="pa_${esc(a.id)}" value="${esc(v.id)}"${chosen.get(a.id)?.has(v.id)?' checked':''}>${swatch(v)}${esc(v.name)}</label>`).join('')}</div></div>`).join('')}</div>`:
       '<p class="sub full">No attributes yet. Add Size, Color or Capacity under Master Data › Attributes first.</p>');
 }
@@ -6460,27 +6519,41 @@ function readPartAttrs(form,old){
 }
 function attributesPage(){
   const rows=state.attributes.slice().sort((a,b)=>a.name.localeCompare(b.name));
-  const usedBy=a=>state.parts.filter(p=>(p.attrs||[]).some(l=>l.attributeId===a.id)).length;
+  const usedBy=a=>[...state.parts,...state.products].filter(p=>(p.attrs||[]).some(l=>l.attributeId===a.id)).length;
   const typed=state.variants.filter(v=>!v.combo&&(v.size||v.color)).length;
   return head('Master Data',TITLES.attributes,button('New','attributeEdit()','btn-primary','plus'))+
     (typed?`<div class="note info attr-convert"><span>${esc(typed+' variant'+(typed===1?' has':'s have')+' a typed Size or Color. Turn them into attribute values so every part works the same way.')}</span>
       ${button('Convert to attributes','convertTypedVariants()','btn-sm btn-primary')}</div>`:'')+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Attributes</div></div>
     <p class="sub card-body">An attribute is a choice a part comes in, like Size, Color or Capacity. Tick its values on a part and one variant is created per combination.</p>
-    ${table(['Attribute','Display','Values','Used by',''],rows.map(a=>{const n=usedBy(a);return [
-      `<b>${esc(a.name)}</b>`+openBtn(`attributeEdit(${escapeArg(a.id)})`),esc(a.display||'Pills'),
+    ${table(['Attribute','Display','Variant creation','Values','Used by',''],rows.map(a=>{const n=usedBy(a);return [
+      `<b>${esc(a.name)}</b>`+openBtn(`attributeEdit(${escapeArg(a.id)})`),esc(a.display||'Pills'),esc(ATTR_CREATE.find(x=>x[0]===attrCreate(a))[1]),
       `<div class="attr-vals">${a.values.map(v=>`<span class="attr-chip">${swatch(v)}${esc(v.name)}</span>`).join('')}</div>`,
-      esc(n?n+' part'+(n===1?'':'s'):'—'),n?'':dangerSmall('Delete',`deleteMaster('attributes',${escapeArg(a.id)})`)];}),
+      esc(n?n+' part'+(n===1?'':'s')+' / product'+(n===1?'':'s'):'—'),n?'':dangerSmall('Delete',`deleteMaster('attributes',${escapeArg(a.id)})`)];}),
       'No attributes yet. Click New and add Size, Color or Capacity with their values.',rows.map(a=>[a.name,...a.values.map(v=>v.name)].join(' ')))}</section>`;
 }
 function attributeEdit(id){
-  const old=get(state,'attributes',id), row=old||{display:'Pills',values:[]};
-  const form=formModal((old?'Edit ':'Add ')+'Attribute',`<div class="item-form">${formSection('list','Attribute','Like Size, Color or Capacity. Display only changes how the choice looks.',
-      input('Attribute name','name',row.name,{extra:'placeholder="e.g. Capacity"'})+select('Display','display',same(ATTR_DISPLAY),row.display||'Pills'))}
+  const old=get(state,'attributes',id), row=old||{display:'Pills',create:'instant',values:[]};
+  const usedBy=old?[...state.parts,...state.products].filter(r=>(r.attrs||[]).some(l=>l.attributeId===id)).length:0;
+  const radios=(name,list,cur,dis=false)=>`<div class="attr-radio attr-modes">${list.map(([v,t])=>`<label><input type="radio" name="${name}" value="${esc(v)}"${v===cur?' checked':''}${dis?' disabled':''}> ${esc(t)}</label>`).join('')}</div>`;
+  const form=formModal((old?'Edit ':'Add ')+'Attribute',`<div class="item-form">${formSection('list','Attribute','Like Size, Color or Capacity.',
+      input('Attribute name','name',row.name,{full:true,extra:'placeholder="e.g. Capacity"'})+
+      field('Display type',radios('display',ATTR_DISPLAY.map(d=>[d,d]),row.display||'Pills'),true)+
+      `<div class="field full material-help">How the choice looks on sales orders, plans and dispatch: <b>Radio</b> buttons, <b>Pills</b>, a <b>Select</b> list, <b>Color</b> swatches, <b>Multi-checkbox</b> (pick several) or <b>Image</b> tiles (a picture per value). It does not change BOMs or cost.</div>`+
+      field('Variant creation',radios('create',ATTR_CREATE,attrCreate(row),usedBy>0),true)+
+      `<div class="field full material-help"><b>Instantly</b>: every combination is a variant (stock item) now. <b>Dynamically</b>: a variant is made only when a confirmed sales order needs it, or when you add it. <b>Never</b>: information only, no variants (needed for Multi-checkbox).${usedBy?` <b>Locked</b>: ${usedBy} part${usedBy===1?'':'s'} / product${usedBy===1?'':'s'} use this attribute.`:''}</div>`)}
     ${formSection('stack','Values','One line per value. Swatch color is optional: write a color word like red, blue or dark green (not a code). A value named like a color (Red, Yellow…) gets its swatch by itself.','<div data-values class="full"></div>')}
     <datalist id="attr-color-words">${COLOR_WORDS.map(c=>`<option value="${esc(c)}"></option>`).join('')}</datalist></div>`,async f=>{
-    const name=valOf(f,'name'), display=valOf(f,'display')||'Pills';
-    const values=lines().map(l=>({id:l.querySelector('[data-id]').value||key(),name:fieldValue(l,'value'),color:colorWord(fieldValue(l,'swatch'))})).filter(v=>v.name);
+    const name=valOf(f,'name'), display=f.querySelector('[name=display]:checked')?.value||'Pills';
+    const create=usedBy?attrCreate(old):f.querySelector('[name=create]:checked')?.value||'instant';
+    need(display!=='Multi-checkbox'||create==='never','Multi-checkbox needs Variant Creation set to Never.'+(usedBy?' It is locked because parts or products use this attribute.':''));
+    const values=[];
+    for(const l of lines()){
+      const vid=l.querySelector('[data-id]').value, pre=l.querySelector('[name$="_value"]').name.replace(/_value$/,''), was=row.values.find(v=>v.id===vid);
+      const v={id:vid||key(),name:fieldValue(l,'value'),color:colorWord(fieldValue(l,'swatch'))};
+      const image=await imageValue(f,was?.image||'',pre+'_photo',pre+'_rmimg');if(image)v.image=image;
+      if(v.name)values.push(v);
+    }
     for(const v of values)need(!v.color||cssColor(v.color),'“'+v.color+'” is not a color AMBS knows. Write a color word like red, blue, yellow or dark green.');
     need(name,'Enter a name.');
     need(values.length,'Add at least one value.');
@@ -6492,13 +6565,26 @@ function attributeEdit(id){
       const removed=(existing?.values||[]).filter(v=>!values.some(x=>x.id===v.id));
       const inUse=removed.find(x=>LIVE.some(t=>t!=='attributes'&&s[t].some(r=>hasReference(r,x.id))));
       need(!inUse,'“'+inUse?.name+'” is used by a part, product, variant, BOM line or order. Untick it there first.');
-      add(s.attributes,{...existing,id:id||key(),name,display,values,active:existing?.active!==false});
+      const used=[...s.parts,...s.products].some(r=>(r.attrs||[]).some(l=>l.attributeId===id));
+      need(!existing||!used||attrCreate(existing)===create,'Variant Creation is locked once parts or products use this attribute.');
+      add(s.attributes,{...existing,id:id||key(),name,display,create,values,active:existing?.active!==false});
     });
   },{text:old?'Save changes':'Save attribute',page:true});
   const lines=repeat(form,'[data-values]',(v,n)=>`<div class="form-grid"><input type="hidden" data-id value="${esc(v.id||'')}">
     ${input('Value','v'+n+'_value',v.name,{extra:'placeholder="e.g. 3 t"'})}${input('Swatch color','v'+n+'_swatch',/^#/.test(v.color||'')?'':v.color||'',{extra:'list="attr-color-words" autocomplete="off" placeholder="optional, e.g. red" data-color-word'})}
-    <div class="field attr-sw-preview" data-sw-preview>${swatch({color:v.color,name:v.name})}</div></div>`,
+    <div class="field attr-sw-preview" data-sw-preview>${swatch({color:v.color,name:v.name})}</div>
+    <div class="field full attr-val-img" data-img-field${(row.display||'Pills')==='Image'?'':' hidden'}><span class="image-label">Picture (Image display)</span>
+      <div class="image-row">${v.image&&validImage(v.image)?`<img class="attr-img" src="${esc(v.image)}" alt="">`:''}<input class="inp" name="v${n}_photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div>
+      ${v.image?tick('Remove picture','v'+n+'_rmimg'):''}</div></div>`,
     row.values.length?row.values:[{},{}],'Add value');
+  form.addEventListener('change',e=>{
+    if(e.target.name==='display'){
+      const img=e.target.value==='Image';form.querySelectorAll('[data-img-field]').forEach(x=>x.hidden=!img);
+      if(e.target.value==='Multi-checkbox'&&!usedBy){const never=form.querySelector('[name=create][value=never]');if(never&&!never.checked){never.checked=true;toast('Variant Creation set to Never, as Multi-checkbox needs it.');}}
+    }
+    if(e.target.name==='create'&&e.target.value!=='never'&&form.querySelector('[name=display]:checked')?.value==='Multi-checkbox'){
+      form.querySelector('[name=display][value=Pills]').checked=true;toast('Display set to Pills: Multi-checkbox works only with Never.');}
+  });
   form.addEventListener('input',e=>{
     const line=e.target.closest('fieldset');if(!line||!/_(swatch|value)$/.test(e.target.name||''))return;
     if(e.target.matches('[data-color-word]')){const p=e.target.selectionStart,low=e.target.value.toLowerCase();if(low!==e.target.value){e.target.value=low;e.target.setSelectionRange(p,p);}}
@@ -6571,7 +6657,7 @@ function bomTree(s,type,id,choice){
   return {rows,total,unpriced};
 }
 function bomOverview(type,id,choice){
-  const row=get(state,type,id), opts=type==='products'?partAttrLines(state,row):[];
+  const row=get(state,type,id), opts=type==='products'?variantAttrLines(state,row):[];
   const variants=type==='parts'?current(state,'variants').filter(v=>v.partId===id):[];
   choice=choice||(type==='products'?Object.fromEntries(opts.map(({a,values})=>[a.id,values[0].id])):{variant:variants[0]?.id||''});
   let tree;
@@ -6732,7 +6818,7 @@ function bomVariantOptions(partId,selected=''){
   return choiceOptions(pair(current(state,'variants').filter(v=>v.partId===partId)),selected,'Select during planning / dispatch');
 }
 function recipeEdit(type,id){
-  const row=get(state,type,id), isPart=type==='parts', old=get(state,'recipes',id), choices=partAttrLines(state,row);
+  const row=get(state,type,id), isPart=type==='parts', old=get(state,'recipes',id), choices=variantAttrLines(state,row);
   const form=formModal((old?'Edit ':'Create ')+(isPart?'Part BOM':'Product BOM')+' · '+label(row),
     (old?.approved===false?note('Legacy recipe. Verify every formula and wastage value before approving it.','warn'):'')+
     note((isPart?'Enter raw material consumption per one part. The line unit follows the material stock unit.':'Enter the part quantities for one complete product.')+
@@ -6891,10 +6977,9 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
   /* a product sold in options (Capacity, Finish…) gets one picker per option on its line */
   function optionPickers(line,chosen={}){
     const p=get(state,'products',fieldValue(line,'product')), opts=p?partAttrLines(state,p):[];
-    $('[data-opts]',line).innerHTML=opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,
-      `<select class="sel" data-opt="${esc(a.id)}">${choiceOptions(values.map(v=>[v.id,v.name]),chosen[a.id]||'','Choose '+a.name.toLowerCase()+'…')}</select>`)).join('')}</div>`:'';
+    $('[data-opts]',line).innerHTML=opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,optionControl(a,values,chosen[a.id],'opt'),true)).join('')}</div>`:'';
   }
-  const readOptions=line=>Object.fromEntries([...line.querySelectorAll('[data-opt]')].map(el=>[el.dataset.opt,el.value]));
+  const readOptions=line=>readOptionControls(line,'opt').options;
   function configure(line,overrides,preserve=false){
     const box=$('[data-config]',line);
     try{
@@ -6916,14 +7001,14 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
     need(rows.length,'Add at least one product.');
     return rows.map(line=>{
       const productId=fieldValue(line,'product'), count=whole(fieldValue(line,'count'),'Quantity',dispatch), options=readOptions(line);
-      const missing=[...line.querySelectorAll('[data-opt]')].find(el=>!el.value);
-      need(!missing,'Choose the '+(missing?.closest('label')?.firstChild?.textContent||'option').trim().toLowerCase()+' for '+labelOf(s,productId)+'.');
+      const missing=Object.entries(options).find(([,v])=>!v), multi=readOptionControls(line,'opt').multi;
+      need(!missing,'Choose the '+(get(s,'attributes',missing?.[0])?.name||'option').toLowerCase()+' for '+labelOf(s,productId)+'.');
       const standard=standardParts(s,productId,count,options);
-      return {productId,qty:count,...(Object.keys(options).length?{options}:{}),parts:configuredParts(s,standard,collectConfig(line))};
+      return {productId,qty:count,...(Object.keys(options).length?{options}:{}),...(Object.keys(multi).length?{multi}:{}),parts:configuredParts(s,standard,collectConfig(line))};
     });
   }
   function preview(e){
-    if(e?.target.dataset?.opt!=null&&e.type==='change')configure(e.target.closest('fieldset'),null,false);
+    if(e?.target.closest?.('[data-opt]')&&e.type==='change')configure(e.target.closest('fieldset'),null,false);
     if(e?.target.name?.endsWith('_product')||e?.target.name?.endsWith('_count')){
       const line=e.target.closest('fieldset'), countChange=e.target.name.endsWith('_count');
       if(!countChange)optionPickers(line);
@@ -6942,7 +7027,7 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
   }
   form.addEventListener('change',preview);
   form.addEventListener('input',preview);
-  products().forEach((line,i)=>{optionPickers(line,initial[i]?.options);configure(line,initial[i]?.parts);});
+  products().forEach((line,i)=>{optionPickers(line,{...(initial[i]?.options||{}),...(initial[i]?.multi||{})});configure(line,initial[i]?.parts);});
   if(after)after(form);
   preview();
   return form;
@@ -6982,7 +7067,7 @@ function planView(id){
       p.status==='Reserved'?button('Close reservation',`planTransition(${args},'Closed')`,'btn-sm btn-primary'):'',
       small('Edit',`planEdit(${args})`)],['Draft','Reserved','Closed'],p.status)+kv([['Location',locName(state,p.location)],['Customer',get(state,'customers',p.customerId)?.name],
     ['Customer site',get(state,'locations',p.customerSiteId)?.name],['Status',p.status]])+
-    panel('Products',textTable(['Product','Options','Quantity'],p.products.map(x=>[labelOf(state,x.productId),comboText(state,x.options)||'—',x.qty])))+
+    panel('Products',textTable(['Product','Options','Quantity'],p.products.map(x=>[labelOf(state,x.productId),optText(state,x)||'—',x.qty])))+
     panel('Parts',partsTable(p.parts))+panel('Consolidated raw materials',requireTable(state,p.materials,p.location,p.id))+
     panel('BOM trace',traceTable(p.source)),
     actionGroup(button('Download PDF',`recordPDF('plans',${escapeArg(id)})`,'btn-sm','pdf'),
@@ -7944,7 +8029,7 @@ function salesEdit(id){
     ${area('Notes','notes',old?.notes)}</div><div data-sales></div><div data-sales-total></div>${studioSlot('sales',old||{},'more','grid')}`,async f=>{
       const studioX=studioRead(f,'sales',old);
       const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty'),price:fieldValue(l,'price'),
-        options:Object.fromEntries([...l.querySelectorAll('[data-sopt]')].map(el=>[el.dataset.sopt,el.value]))}));
+        ...readOptionControls(l,'sopt')}));
       need(items.length,'Add at least one order line.');
       for(const l of items)need(Object.values(l.options).every(Boolean),'Choose every option for '+labelOf(state,l.sku)+'.');
       need(items.every(l=>l.sku),'Choose an item on every order line.');
@@ -7962,7 +8047,7 @@ function salesEdit(id){
         const orderLines=items.map(l=>{
           const row=stockItem(s,l.sku);
           return {sku:l.sku,qty:componentQty(l.qty,row.unit,'Ordered quantity'),
-            price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{})};
+            price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{})};
         });
         add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),date,due,
           notes:valOf(f,'notes'),lines:orderLines,status:prev?.status||'Draft',at:prev?.at||now()});
@@ -7973,7 +8058,7 @@ function salesEdit(id){
   const lines=repeat(form,'[data-sales]',(l,n)=>`<legend>Order line</legend><div class="form-grid">
     ${searchable('Item / SKU',n+'_sku',pair(skus()),l.sku)}
     ${number('Ordered quantity',n+'_qty',l.qty??'',0,'any')}
-    ${input('Unit price (AED, optional)',n+'_price',l.price||'',{type:'number',extra:'min="0" step="0.01"'})}</div><div data-sopts>${salesOptionPickers(l.sku,l.options)}</div>`,
+    ${input('Unit price (AED, optional)',n+'_price',l.price||'',{type:'number',extra:'min="0" step="0.01"'})}</div><div data-sopts>${salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})})}</div>`,
     old?.lines||[{}],'Add Line');
   form.addEventListener('change',e=>{if(e.target.name?.endsWith('_sku')){const box=$('[data-sopts]',e.target.closest('fieldset'));if(box)box.innerHTML=salesOptionPickers(e.target.value);}});
   const total=()=>{
@@ -8012,6 +8097,7 @@ function replenishSale(s,o){
     if(short<=EPS)continue;
     const recipe=get(s,'recipes',l.sku);
     if(!(recipe?.kind==='product'&&recipe.approved&&recipe.lines.length)){skip.push(labelOf(s,l.sku)+' has no approved Product BOM');continue;}
+    try{ensureDynamicVariants(s,l.sku,l.options);}catch(e){skip.push(e.message);}
     for(const p of productParts(s,l.sku,Math.ceil(short-EPS),l.options||{})){
       if(!p.variantId&&s.variants.some(v=>v.partId===p.partId&&v.active!==false)){skip.push(labelOf(s,p.partId)+': variant chosen when packing');continue;}
       bump(want,p.variantId||p.partId,p.qty);
@@ -8066,7 +8152,7 @@ function linkedDocsPanel(id){
 }
 function salesOptionPickers(sku,chosen={}){
   const p=get(state,'products',sku), opts=p?partAttrLines(state,p):[];
-  return opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,`<select class="sel" data-sopt="${esc(a.id)}">${choiceOptions(values.map(v=>[v.id,v.name]),chosen?.[a.id]||'','Choose '+a.name.toLowerCase()+'…')}</select>`)).join('')}</div>`:'';
+  return opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,optionControl(a,values,chosen?.[a.id],'sopt'),true)).join('')}</div>`:'';
 }
 /* Reordering rules (Odoo min / max): when the forecast (on hand + being made or bought − already needed) drops below
    "Reorder at", order up to "Order up to". Buy for materials and bought parts, make for parts we manufacture. */
@@ -8255,7 +8341,7 @@ function salesView(id){
     ['Requested delivery',o.due?fmtDate(o.due):''],['Delivered',salesProgress(o)+'%'],['Order total',total?nfmt(total,2)+' AED':''],['Notes',o.notes]])+
     textTable(['Item / SKU','Ordered','Delivered','Outstanding','In stock (all locations)','Unit price','Line total'],o.lines.map(l=>{
       const u=item(state,l.sku)?.unit;
-      return [labelOf(state,l.sku)+(l.options?' · '+comboText(state,l.options):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),qfmt(physical(state,l.sku),u),
+      return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id))),
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),
@@ -8661,7 +8747,7 @@ function recordPDF(type,id){
   }else if(type==='sales'){
     columns=['Item / SKU','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)'];
     lines=row.lines.map(l=>{const u=item(state,l.sku)?.unit;
-      return [labelOf(state,l.sku)+(l.options?' · '+comboText(state,l.options):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(l.qty-l.delivered,u),l.price?nfmt(l.price,2):'',l.price?nfmt(l.price*l.qty,2):''];});
+      return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(l.qty-l.delivered,u),l.price?nfmt(l.price,2):'',l.price?nfmt(l.price*l.qty,2):''];});
     lines.unshift(['Customer',label(get(state,'customers',row.customerId)),'Project',get(state,'locations',row.siteId)?.name||'—','Status',row.status],
       ['Order date',fmtDate(row.date),'Requested delivery',row.due?fmtDate(row.due):'—','Customer PO',row.reference||'—']);
     if(salesTotal(row))lines.push(['Order total','','','','',nfmt(salesTotal(row),2)]);
@@ -8909,6 +8995,12 @@ function validateState(s){
   for(const a of s.attributes)need(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.values)&&
     a.values.every(v=>v&&typeof v.id==='string'&&typeof v.name==='string'&&v.name.trim()),'Invalid attribute '+(a.name||'')+'.');
   const attrHas=(aid,vid)=>!!get(s,'attributes',aid)?.values.some(v=>v.id===vid);
+  for(const a of s.attributes)need((a.create==null||['instant','dynamic','never'].includes(a.create))&&(a.display==null||['Radio','Pills','Select','Color','Multi-checkbox','Image'].includes(a.display))&&
+    (a.display!=='Multi-checkbox'||a.create==='never')&&a.values.every(v=>!v.image||validImage(v.image)),'Invalid display or variant creation on attribute '+a.name+'.');
+  const okMulti=m=>m==null||typeof m==='object'&&!Array.isArray(m)&&Object.entries(m).every(([a,vs])=>Array.isArray(vs)&&vs.every(v=>attrHas(a,v)));
+  for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okMulti(l?.multi)),'A plan has an unknown product option.');
+  for(const j of s.jobs)need(okMulti(j.multi),'A dispatch job has an unknown product option.');
+  for(const o of s.sales)need(!Array.isArray(o.lines)||o.lines.every(l=>okMulti(l?.multi)),'A sales order has an unknown product option.');
   for(const p of s.parts)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
     'Part '+p.code+' has an unknown attribute value.');
   for(const v of s.variants)need(v.combo==null||typeof v.combo==='object'&&!Array.isArray(v.combo)&&Object.entries(v.combo).every(([a,x])=>attrHas(a,x)),

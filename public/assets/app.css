@@ -2794,3 +2794,13 @@ label.attr-chip:has(input:checked){border-color:var(--red);background:var(--red-
 .bom-ov-item small{margin-right:4px}
 .attr-sw-preview{display:flex;align-items:center;min-height:42px}
 .attr-sw-preview .attr-sw{width:22px;height:22px}
+/* attribute option controls: drawn as the attribute's Display Type */
+.attr-radio{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:4px 0}
+.field .attr-radio label,.attr-radio label{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:13px;color:var(--ink);cursor:pointer;font-weight:400}
+.attr-radio label input{margin:0;accent-color:var(--red)}
+.field .attr-opt label.attr-chip,.attr-opt label.attr-chip{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12.5px;color:var(--ink)}
+.attr-opt{padding:4px 0}
+.attr-img{width:34px;height:34px;border-radius:8px;object-fit:cover;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--muted);background:var(--bg)}
+label.attr-chip-img{border-radius:10px;padding:4px 10px 4px 4px}
+.attr-val-img .image-row{display:flex;align-items:center;gap:10px}
+.attr-opt label.attr-chip input,.attr-radio label input{width:auto;height:auto}
