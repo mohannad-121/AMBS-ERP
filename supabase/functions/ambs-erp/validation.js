@@ -132,6 +132,7 @@ function validateState(s){
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
+  for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin,
     'Invalid reordering rule on '+r.code+'.');
   const site=id=>get(s,'locations',id);
@@ -184,7 +185,7 @@ function validateState(s){
     o.lines.every(l=>sku(l.sku)&&component(l.qty,sku(l.sku).unit)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
-  const sums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
+  const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
     if(e.partyType||e.partyId||e.siteId){
@@ -222,11 +223,13 @@ function validateState(s){
       need(sale&&typeof e.reference==='string'&&e.partyType==='customers'&&e.partyId===sale.customerId&&
         (e.siteId||'')===(sale.siteId||'')&&e.lines.every(line=>line.delta<0),'Invalid sales delivery event.');
     }
-    const sumsEvent=new Map();
+    const sumsEvent=new Map(), lotEvent=new Map();
     for(const l of e.lines){
       need(sku(l.sku)&&site(l.location)&&Number.isFinite(l.delta),'Stock event has an invalid SKU, location or quantity.');
+      need(l.lot==null||typeof l.lot==='string'&&l.lot.length<=60,'Stock event has an invalid lot / serial number.');
       const k=JSON.stringify([l.sku,l.location]);
       sumsEvent.set(k,(sumsEvent.get(k)||0)+l.delta);
+      if(l.lot){const lk=JSON.stringify([l.sku,l.location,l.lot]);lotEvent.set(lk,(lotEvent.get(lk)||0)+l.delta);}
       if(e.salesId){
         const id=JSON.stringify([e.salesId,l.sku]);
         shipped.set(id,(shipped.get(id)||0)-l.delta);
@@ -238,6 +241,9 @@ function validateState(s){
     }
     for(const [k,delta] of sumsEvent){
       const n=(sums.get(k)||0)+delta;need(Number.isFinite(n)&&n>=-EPS,'The backup produces an invalid or negative stock balance.');sums.set(k,n);
+    }
+    for(const [k,delta] of lotEvent){
+      const n=(lotSums.get(k)||0)+delta;need(Number.isFinite(n)&&n>=-EPS,'The backup produces a negative lot / serial balance.');lotSums.set(k,n);
     }
   }
   for(const j of s.jobs)need((delivered.get(j.id)||0)===j.delivered,'Delivery totals do not match the ledger.');
