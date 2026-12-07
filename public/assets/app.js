@@ -3480,7 +3480,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1553';
+const AMBS_VERSION='2026.12.07-1556';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -9251,16 +9251,21 @@ function nativeBackup(d){
    (store, materials, vendors, customers and projects, drivers, parts, BOMs, purchases received, production, dispatch jobs,
    trips on the road and delivered, sales orders). Dates are moved so the week always ends today. One button: Load when the
    workspace is empty, Remove when the sample is loaded. */
+/* Sample data: a ready-made week of work to explore every page. Loads only into an EMPTY workspace. On the website it goes
+   into the shared cloud workspace (admins only), so everyone sees it; settings.sample marks it so any admin can remove it.
+   Remove takes out only the sample's own records (by id); anything added later stays. */
 const Sample={
-  loaded(){try{return localStorage.getItem('ambs-sample')==='1';}catch(e){return false;}},
+  loaded(){let old=false;try{old=CLOUD.demo&&localStorage.getItem('ambs-sample')==='1';}catch(e){}return !!state?.settings?.sample||old;},
+  allowed(){return !isOwner()&&(CLOUD.demo||CLOUD.role==='admin');},
   empty(s){return LIVE.every(n=>n==='parts'?s.parts.every(isDefaultWorkbookPart):!s[n].length);},
   card(){
-    if(!CLOUD.demo||isOwner())return '';
+    if(!this.allowed())return '';
     const load=this.empty(state), remove=!load&&this.loaded();
     if(!load&&!remove)return '';
+    const where=CLOUD.demo?'this browser workspace':'the shared workspace — everyone signed in will see it';
     return `<section class="card settings-card"><div class="card-head"><div class="card-title">Practice with sample data</div></div>
-      <div class="card-body"><p>${load?'Fill this browser workspace with a week of example work — vendors, customers, purchases, production, deliveries — to explore every page or practise with the Guide. Only this browser; nothing is sent to the cloud.':
-        'The sample data is loaded. Remove it when you are done practising to start with an empty workspace.'}</p>
+      <div class="card-body"><p>${load?'Fill '+where+' with a week of example work — vendors, customers, purchases, production, deliveries — to explore every page or practise with the Guide.':
+        'The sample data is loaded. Remove it when you are done practising. Only the sample records are removed; anything you added yourself stays.'}</p>
         ${load?button('Load sample data','Sample.load()','btn-primary','download'):button('Remove sample data','Sample.remove()','btn-danger','trash')}</div></section>`;
   },
   file(){
@@ -9285,22 +9290,34 @@ const Sample={
     });
     reflect(next);App.render();
   },
-  async load(){
+  load(){
+    if(CLOUD.demo)return this.doLoad();
+    confirmModal({title:'Load sample data for everyone?',message:'The sample customers, vendors, orders, stock and trips are saved into the shared workspace. <b>Everyone signed in will see them.</b> You can remove them later from this page.',
+      confirmText:'Load sample data',onConfirm:()=>this.doLoad()});
+  },
+  async doLoad(){
     try{
-      need(CLOUD.demo,'Sample data is only for the browser demo.');
+      need(this.allowed(),'Only an administrator can load sample data.');
       const file=await this.file();
       const days=Math.round((Date.parse(todayISO())-Date.parse(file._anchor))/864e5);
       const sample=this.shift(file.state,days);
-      await this.put(cur=>{need(this.empty(cur),'Sample data can only be loaded into an empty workspace.');return {...sample,settings:cur.settings};});
-      try{localStorage.setItem('ambs-sample','1');}catch(e){}
+      await this.put(cur=>{need(this.empty(cur),'Sample data can only be loaded into an empty workspace.');return {...sample,settings:{...cur.settings,sample:todayISO()}};});
       App.render();toast('Sample data loaded: a week of work to explore.','ok');
     }catch(e){toast(e.message,'bad');}
   },
   remove(){
-    confirmModal({title:'Remove the sample data?',message:'Everything in this browser workspace is deleted, including anything you added while practising. Your company profile is kept.',
+    confirmModal({title:'Remove the sample data?',message:'All sample records are deleted'+(CLOUD.demo?'':' for everyone')+'. Records you added yourself stay. Your company profile is kept.',
       confirmText:'Remove sample data',danger:true,onConfirm:async()=>{
-        try{await this.put(cur=>emptyStateData(cur.settings));try{localStorage.removeItem('ambs-sample');}catch(e){}App.render();toast('Sample data removed.','ok');}
-        catch(e){toast(e.message,'bad');}
+        try{
+          const file=await this.file(), ids=new Set(LIVE.flatMap(n=>(file.state[n]||[]).map(r=>r.id)));
+          await this.put(cur=>{
+            const next={...cur,settings:{...cur.settings}};delete next.settings.sample;
+            for(const n of LIVE)next[n]=(cur[n]||[]).filter(r=>!ids.has(r.id));
+            try{validateState(JSON.parse(JSON.stringify(next)));}catch(e){throw Error('Some of your own records use sample records (for example a stock movement of a sample item), so the sample cannot be taken out on its own. Delete those records first.');}
+            return next;
+          });
+          App.render();toast('Sample data removed.','ok');
+        }catch(e){toast(e.message,'bad');}
       }});
   }
 };
