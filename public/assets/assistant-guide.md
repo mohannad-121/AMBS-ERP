@@ -33,6 +33,14 @@ On a phone AMBS works like a phone app:
 - A value that a part or variant still uses cannot be removed from the attribute; untick it on those parts first. An attribute used by a part cannot be deleted.
 - Older variants with a typed Size or Color: the Attributes page shows **Convert to attributes**. One click creates the Size and Color attributes, ticks them on each part and links every variant. Stock, codes and names do not change.
 
+## One BOM for every variant: options and "Apply on" (Dec 2026) 🧩
+- A **product** can have **Options** (on the product form), like Capacity 2 t / 3 t or Finish Galvanised / Safety yellow. They use the same attributes as parts.
+- On a **BOM line**, tick **Apply on** values when the line is used only for some variants or options: yellow paint only for *Safety yellow*, a 90 kg channel only for *3 t*. Values of the same attribute mean *any of them*; values of different attributes must *all* match. Leave it empty and the line is always used.
+- A product BOM line **without a fixed variant** packs the part variant that matches the chosen options. Example: the product is ordered in *Safety yellow*, so the Deck panel (Safety yellow) variant is packed. If the part has more attributes than the product, you still choose its variant when packing.
+- When you plan production or pack a dispatch job for a product with options, pick each option on the product line. The parts list and raw material demand follow your choice.
+- **BoM overview** (on a part or product page, next to Edit BOM) shows the whole tree for the chosen options: parts, raw materials, quantities and cost. Raw material cost uses the material's rate (AED per kg for KG stock, otherwise AED per stock unit); bought parts show no cost.
+- Kits: an AMBS product is already a kit. It is packed from its parts and delivered, not manufactured. Parts with a Part BOM are what gets manufactured.
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.

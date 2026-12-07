@@ -116,6 +116,14 @@ function validateState(s){
     'Part '+p.code+' has an unknown attribute value.');
   for(const v of s.variants)need(v.combo==null||typeof v.combo==='object'&&!Array.isArray(v.combo)&&Object.entries(v.combo).every(([a,x])=>attrHas(a,x)),
     'Variant '+v.code+' has an unknown attribute value.');
+  for(const p of s.products)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
+    'Product '+p.code+' has an unknown option value.');
+  const anyValue=vid=>s.attributes.some(a=>a.values.some(v=>v.id===vid));
+  for(const r of s.recipes)need(!Array.isArray(r.lines)||r.lines.every(l=>l?.apply==null||Array.isArray(l.apply)&&l.apply.every(anyValue)),
+    'A BOM line applies on an unknown attribute value.');
+  const okOptions=o=>o==null||typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([a,v])=>attrHas(a,v));
+  for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okOptions(l?.options)),'A plan has an unknown product option.');
+  for(const j of s.jobs)need(okOptions(j.options),'A dispatch job has an unknown product option.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&

@@ -2789,3 +2789,6 @@ label.attr-chip:has(input:checked){border-color:var(--red);background:var(--red-
 .attr-sw{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.25)}
 .attr-convert{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @media (max-width:640px){.attr-row{grid-template-columns:1fr}}
+.field .attr-pick label.attr-chip,.attr-pick label.attr-chip{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12.5px;color:var(--ink)}
+.attr-pick label.attr-chip input{width:auto;height:auto;margin:0}
+.bom-ov-item small{margin-right:4px}

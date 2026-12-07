@@ -291,18 +291,19 @@ function expandPart(s,partId,count,variantId=''){
   const recipe=get(s,'recipes',part.id);
   if(['Purchased','Stocked'].includes(part.source))return [];
   need(recipe?.kind==='part' && recipe.approved && recipe.lines.length,'Approve the Part BOM for '+label(part)+' first.');
-  return recipe.lines.map(line=>{
+  const combo=variantId?get(s,'variants',variantId)?.combo||{}:{};
+  return recipe.lines.filter(line=>applies(s,line.apply,combo)).map(line=>{
     const l=recipeLine(s,line);
     return {...l,partId,partSku:sku,qty:qty(l.gross*count)};
   });
 }
-function productParts(s,productId,count){
+function productParts(s,productId,count,options={}){
   const product=live(s,'products',productId), recipe=get(s,'recipes',product.id);
   need(recipe?.kind==='product' && recipe.approved && recipe.lines.length,'Save the Product BOM for '+label(product)+' first.');
-  return recipe.lines.map(l=>{
+  return recipe.lines.filter(l=>applies(s,l.apply,options)).map(l=>{
     const part=live(s,'parts',l.partId);
     const required=componentQty(l.count*count,part.unit,'Quantity',count===0);
-    return {partId:l.partId,standard:required,qty:required,variantId:l.variantId||''};
+    return {partId:l.partId,standard:required,qty:required,variantId:l.variantId||followVariant(s,l.partId,options)};
   });
 }
 function configuredParts(s,standard,overrides){
@@ -3396,7 +3397,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1054';
+const AMBS_VERSION='2026.12.07-1059';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5198,7 +5199,7 @@ function masterEdit(type,id){
         input('Dimensions / specifications','dimensions',row.dimensions))+
       imageField(row.image,product?'Product photo':'Part photo'))+
     (product?packingParts(packing.rows,packing.quantities,true,row.orderQty??1):'')+
-    (type==='parts'?partAttrFields(row):'')+
+    (type==='parts'||product?partAttrFields(row,product):'')+
     formSection('edit','Notes','',area('Notes','notes',row.notes));
   const list=[...new Set([...(type==='materials'?['Tubes','Steel sections','Sheets','Accessories']:type==='parts'?
     ['Safety net','Aluminium','Steel / fabricated parts','Fasteners / accessories']:[]),...state[type].map(x=>x.category).filter(Boolean)])];
@@ -5230,7 +5231,8 @@ function masterEdit(type,id){
     if(opening&&!data.active)data.active=true;   // a new material with opening stock is active (an archived one cannot hold stock)
     need(!opening||openingLocation,'Choose a custody location for opening stock.');
     if(STUDIO_SCOPES[type])data.x=studioRead(f,type,old);
-    const attrsChanged=type==='parts'&&attrsKey(data.attrs=readPartAttrs(f,old))!==attrsKey(old?.attrs);
+    if(type==='parts'||product)data.attrs=readPartAttrs(f,old);
+    const attrsChanged=type==='parts'&&attrsKey(data.attrs)!==attrsKey(old?.attrs);
     let made=0;
     await commit(s=>{
       const existing=get(s,type,data.id);
@@ -5430,11 +5432,11 @@ function masterView(type,id){
       return panel('Bill of Materials',rec?(type==='parts'?table(['Raw material','Formula','Per part','Wastage','On hand'],rec.lines.map(l=>{
           const m=get(state,'materials',l.sku), ev=evalFormula(l.formula), per=ev.ok?ev.value:0;
           return [`<div class="record-media">${recordPicture(m||{})}<div>${cell(m?.name||'—',m?.code||'')}</div></div>`+(m?openBtn(`masterView('materials',${escapeArg(m.id)})`):''),
-            `<code>${esc(l.formula)}</code>`,esc(qfmt(per,l.unit)),esc((Number(l.wastage)||0)+'%'),esc(m?qfmt(physical(state,m.id),m.unit):'—')];})):
+            `<code>${esc(l.formula)}</code>`+(l.apply?.length?` <span class="o-tag">only ${esc(applyText(state,l.apply))}</span>`:''),esc(qfmt(per,l.unit)),esc((Number(l.wastage)||0)+'%'),esc(m?qfmt(physical(state,m.id),m.unit):'—')];})):
         table(['Part','Qty per product','On hand'],rec.lines.map(l=>{const pt=get(state,'parts',l.partId);
           return [`<div class="record-media">${recordPicture(pt||{})}<div>${cell(pt?.name||'—',pt?.code||'')}</div></div>`+(pt?openBtn(`masterView('parts',${escapeArg(pt.id)})`):''),
-            esc(qfmt(l.count,pt?.unit)),esc(qfmt(physical(state,l.variantId||l.partId),pt?.unit))];})))+
-        `<div class="card-body">${small('Edit BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`:
+            esc(qfmt(l.count,pt?.unit))+(l.apply?.length?` <span class="o-tag">only ${esc(applyText(state,l.apply))}</span>`:''),esc(qfmt(physical(state,l.variantId||l.partId),pt?.unit))];})))+
+        `<div class="card-body">${small('Edit BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)} ${small('BoM overview',`bomOverview(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`:
         `<div class="card-body"><p class="sub">No BOM yet.</p>${small('Create BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`);})():'')+
     (type==='materials'?panel('Vendors',table(['Vendor','Bundles','Units','Phone','Address'],state.suppliers.flatMap(v=>vendorSupplies(v).filter(x=>x.sku===r.id).map(x=>[
       `<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
@@ -6274,6 +6276,27 @@ function attrCombos(s,part){
   return lines.length?lines.reduce((acc,{a,values})=>acc.flatMap(c=>values.map(v=>({...c,[a.id]:v.id}))),[{}]):[];
 }
 function comboText(s,combo){return Object.entries(combo||{}).map(([a,v])=>attrValue(s,a,v)?.name).filter(Boolean).join(', ');}
+/* "Apply on" a BOM line: values of one attribute mean any of them, different attributes must all match. Empty = always. */
+function attrOfValue(s,vid){return s.attributes.find(a=>a.values.some(v=>v.id===vid));}
+function applies(s,apply,choice){
+  const groups=new Map();
+  for(const vid of apply||[]){const a=attrOfValue(s,vid);if(a)groups.set(a.id,[...(groups.get(a.id)||[]),vid]);}
+  return [...groups].every(([aid,vids])=>vids.includes(choice?.[aid]));
+}
+/* A product BOM line without a fixed variant packs the part variant that matches the chosen options (e.g. Color: Yellow). */
+function followVariant(s,partId,options){
+  const opts=Object.entries(options||{}).filter(([,v])=>v);if(!opts.length)return '';
+  const hits=s.variants.filter(v=>v.partId===partId&&v.active!==false&&v.combo&&
+    opts.some(([a])=>a in v.combo)&&opts.every(([a,x])=>!(a in v.combo)||v.combo[a]===x));
+  return hits.length===1?hits[0].id:'';
+}
+/* Chips to tick the values a BOM line applies on. */
+function applyChips(name,attrLines,selected=[]){
+  return attrLines.length?field('Apply on (leave empty to use it always)',`<div class="attr-pick">${attrLines.map(({a,values})=>`<div class="attr-row"><b>${esc(a.name)}</b><div class="attr-vals">${values.map(v=>
+    `<label class="attr-chip"><input type="checkbox" name="${name}" value="${esc(v.id)}"${selected.includes(v.id)?' checked':''}>${swatch(v)}${esc(v.name)}</label>`).join('')}</div></div>`).join('')}</div>`,true):'';
+}
+const readApply=line=>[...line.querySelectorAll('input[name$="_apply"]:checked')].map(x=>x.value);
+const applyText=(s,apply)=>(apply||[]).map(v=>attrValue(s,attrOfValue(s,v)?.id,v)?.name).filter(Boolean).join(', ');
 /* The generic part SKU must be empty and unused before its stock is kept per variant. */
 function variantReady(s,partId){
   need(Math.abs(physical(s,partId))<EPS,'Reconcile generic stock for this part before enabling variant stock.');
@@ -6301,10 +6324,12 @@ function generateVariants(s,part){
   }
   return todo.length;
 }
-function partAttrFields(row){
+function partAttrFields(row,product=false){
   const list=current(state,'attributes');
   const chosen=new Map((row.attrs||[]).map(l=>[l.attributeId,new Set(l.values)]));
-  return formSection('list','Attributes & variants','Tick the values this part comes in. One variant (stock item) is created for each combination.',
+  return formSection('list',product?'Options':'Attributes & variants',product?
+    'Tick the choices this product is sold in, like Capacity or Finish. They pick the BOM lines and the part variants to use.':
+    'Tick the values this part comes in. One variant (stock item) is created for each combination.',
     list.length?`<div class="attr-pick full">${list.map(a=>`<div class="attr-row"><b>${esc(a.name)}</b><div class="attr-vals">${a.values.map(v=>
       `<label class="attr-chip"><input type="checkbox" name="pa_${esc(a.id)}" value="${esc(v.id)}"${chosen.get(a.id)?.has(v.id)?' checked':''}>${swatch(v)}${esc(v.name)}</label>`).join('')}</div></div>`).join('')}</div>`:
       '<p class="sub full">No attributes yet. Add Size, Color or Capacity under Master Data › Attributes first.</p>');
@@ -6345,8 +6370,8 @@ function attributeEdit(id){
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
       need(!s.attributes.some(a=>a.id!==id&&a.name.trim().toLowerCase()===name.toLowerCase()),'An attribute with this name already exists.');
       const removed=(existing?.values||[]).filter(v=>!values.some(x=>x.id===v.id));
-      const inUse=removed.find(x=>s.variants.some(v=>v.combo?.[id]===x.id)||s.parts.some(p=>(p.attrs||[]).some(l=>l.attributeId===id&&l.values.includes(x.id))));
-      need(!inUse,'“'+inUse?.name+'” is used by a part or variant. Untick it on those parts first.');
+      const inUse=removed.find(x=>LIVE.some(t=>t!=='attributes'&&s[t].some(r=>hasReference(r,x.id))));
+      need(!inUse,'“'+inUse?.name+'” is used by a part, product, variant, BOM line or order. Untick it there first.');
       add(s.attributes,{...existing,id:id||key(),name,display,values,active:existing?.active!==false});
     });
   },{text:old?'Save changes':'Save attribute',page:true});
@@ -6377,6 +6402,55 @@ function convertTypedVariants(){
       }
     }
   },'Convert');
+}
+
+/* BoM overview: the whole tree for one product (or part) in the chosen options, with quantities and cost.
+   Raw material cost = its rate (AED per kg for KG stock, otherwise AED per stock unit). */
+const materialRate=m=>m?(m.unit==='KG'?+m.rateKg||0:+m.ratePc||0):0;
+function bomTree(s,type,id,choice){
+  const rows=[];let total=0,unpriced=0;
+  const partRows=(partId,variantId,count,depth)=>{
+    const part=get(s,'parts',partId), recipe=get(s,'recipes',partId);
+    if(!part)return 0;
+    if(part.source!=='Manufactured'||!(recipe?.kind==='part'&&recipe.approved)){unpriced++;return null;}
+    let sum=0;
+    for(const l of expandPart(s,partId,count,variantId)){
+      const m=get(s,'materials',l.sku), rate=materialRate(m), cost=rate*l.qty;
+      if(!rate)unpriced++;
+      sum+=cost;
+      rows.push({depth,kind:'Raw material',name:label(m),qty:l.qty,unit:l.unit,rate,cost,note:l.apply?.length?'only '+applyText(s,l.apply):''});
+    }
+    return sum;
+  };
+  if(type==='products'){
+    for(const l of productParts(s,id,1,choice)){
+      const part=get(s,'parts',l.partId), at=rows.length;
+      rows.push({depth:0,kind:'Part',name:label(l.variantId?get(s,'variants',l.variantId):part),qty:l.qty,unit:part?.unit,
+        note:part?.source==='Manufactured'?'':'bought / stocked'});
+      const cost=partRows(l.partId,l.variantId,l.qty,1);
+      rows[at].cost=cost;if(cost)total+=cost;
+      if(part&&s.variants.some(v=>v.partId===part.id)&&!l.variantId)rows[at].note='variant chosen when packing';
+    }
+  }else{
+    const cost=partRows(id,choice.variant||'',1,0);if(cost)total+=cost;
+  }
+  return {rows,total,unpriced};
+}
+function bomOverview(type,id,choice){
+  const row=get(state,type,id), opts=type==='products'?partAttrLines(state,row):[];
+  const variants=type==='parts'?current(state,'variants').filter(v=>v.partId===id):[];
+  choice=choice||(type==='products'?Object.fromEntries(opts.map(({a,values})=>[a.id,values[0].id])):{variant:variants[0]?.id||''});
+  let tree;
+  try{tree=bomTree(state,type,id,choice);}catch(e){return infoModal('BoM overview · '+label(row),note(e.message,'warn'));}
+  const pick=`closeModal();bomOverview(${escapeArg(type)},${escapeArg(id)},Object.fromEntries([...this.closest('.bom-ov').querySelectorAll('[data-ov]')].map(x=>[x.dataset.ov,x.value])))`;
+  const pickers=type==='products'?opts.map(({a,values})=>field(a.name,`<select class="sel" data-ov="${esc(a.id)}" onchange="${esc(pick)}">${values.map(v=>`<option value="${esc(v.id)}"${choice[a.id]===v.id?' selected':''}>${esc(v.name)}</option>`).join('')}</select>`)).join(''):
+    variants.length?field('Variant',`<select class="sel" data-ov="variant" onchange="${esc(pick)}">${variants.map(v=>`<option value="${esc(v.id)}"${choice.variant===v.id?' selected':''}>${esc(v.name)}</option>`).join('')}</select>`):'';
+  const money=n=>n==null?'—':nfmt(n,2)+' AED';
+  infoModal('BoM overview · '+label(row),`<div class="bom-ov">${pickers?`<div class="form-grid">${pickers}</div>`:''}
+    ${kv([['Cost for one '+(type==='products'?'product':'part'),money(tree.total)],['Lines without a price',tree.unpriced?String(tree.unpriced)+' (set the material rate, or the part is bought)':'']])}
+    ${table(['Item','Quantity','Rate','Cost'],tree.rows.map(r=>[
+      `<div class="bom-ov-item" style="padding-left:${r.depth*22}px"><small class="sub">${esc(r.kind)}</small> ${esc(r.name)}${r.note?` <span class="o-tag">${esc(r.note)}</span>`:''}</div>`,
+      esc(qfmt(r.qty,r.unit)),r.rate!=null?esc(r.rate?nfmt(r.rate,2):'—'):'',`<b>${esc(money(r.cost))}</b>`]),'This BOM has no lines for these choices.')}</div>`);
 }
 
 /* Reusable BOMs and planning */
@@ -6468,26 +6542,29 @@ function bomVariantOptions(partId,selected=''){
   return choiceOptions(pair(current(state,'variants').filter(v=>v.partId===partId)),selected,'Select during planning / dispatch');
 }
 function recipeEdit(type,id){
-  const row=get(state,type,id), isPart=type==='parts', old=get(state,'recipes',id);
+  const row=get(state,type,id), isPart=type==='parts', old=get(state,'recipes',id), choices=partAttrLines(state,row);
   const form=formModal((old?'Edit ':'Create ')+(isPart?'Part BOM':'Product BOM')+' · '+label(row),
     (old?.approved===false?note('Legacy recipe. Verify every formula and wastage value before approving it.','warn'):'')+
     note((isPart?'Enter raw material consumption per one part. The line unit follows the material stock unit.':'Enter the part quantities for one complete product.')+
-      ' Complete this line and the next one appears by itself — empty lines are ignored.')+
+      ' Complete this line and the next one appears by itself — empty lines are ignored.'+
+      (choices.length?(isPart?' Tick “Apply on” values when a line is used only for some variants (like yellow paint only for the yellow variant).':
+        ' Tick “Apply on” values when a line is used only for some options. A line without a fixed variant packs the part variant matching the chosen options.'):''))+
     '<div data-recipe></div><div style="margin-top:12px">'+tick('Approve for operational use','approve',old?.approved??!old)+'</div>',async f=>{
-    const raw=lines().map(l=>isPart?{sku:fieldValue(l,'sku'),unit:unit(fieldValue(l,'unit')),formula:fieldValue(l,'formula'),
-      wastage:fieldValue(l,'wastage')||0,notes:fieldValue(l,'notes')}:{partId:fieldValue(l,'part'),variantId:fieldValue(l,'variant'),count:fieldValue(l,'count')});
+    const raw=lines().map(l=>({...(isPart?{sku:fieldValue(l,'sku'),unit:unit(fieldValue(l,'unit')),formula:fieldValue(l,'formula'),
+      wastage:fieldValue(l,'wastage')||0,notes:fieldValue(l,'notes')}:{partId:fieldValue(l,'part'),variantId:fieldValue(l,'variant'),count:fieldValue(l,'count')}),apply:readApply(l)}));
     need(raw.length,'Add at least one BOM line.');
     await commit(s=>{
       live(s,type,id);
       need(sameCloudRecord(get(s,'recipes',id)||null,old||null),'This BOM changed in another tab. Reopen it to edit.');
-      const records=isPart?raw.map(l=>recipeLine(s,l)):raw.map(l=>{
+      const withApply=(l,rec)=>{const {apply,...rest}=rec;return l.apply.length?{...rest,apply:l.apply}:rest;};
+      const records=isPart?raw.map(l=>withApply(l,recipeLine(s,l))):raw.map(l=>{
         const part=live(s,'parts',l.partId), partId=part.id, count=componentQty(l.count,part.unit);
-        if(!l.variantId)return {partId,count};
+        if(!l.variantId)return withApply(l,{partId,count});
         need(stockItem(s,l.variantId).partId===partId,'Choose a size / color SKU belonging to this part.');
-        return {partId,count,variantId:l.variantId};
+        return withApply(l,{partId,count,variantId:l.variantId});
       });
-      if(!isPart)need(new Set(records.map(l=>JSON.stringify([l.partId,l.variantId||'']))).size===records.length,
-        'Use one Product BOM line per part and size / color SKU.');
+      if(!isPart)need(new Set(records.map(l=>JSON.stringify([l.partId,l.variantId||'',[...(l.apply||[])].sort()]))).size===records.length,
+        'Use one Product BOM line per part, size / color SKU and Apply on choice.');
       add(s.recipes,{id,kind:isPart?'part':'product',approved:checked(f,'approve'),lines:records,at:now()});
     });
     return old?'BOM updated.':'BOM created.';
@@ -6496,12 +6573,12 @@ function recipeEdit(type,id){
     ${searchable('Raw Material',n+'_sku',pair(state.materials.filter(x=>x.active!==false||x.id===l.sku)),l.sku)}
     ${suggestedInput('Unit',n+'_unit',l.unit||'',unitChoices(),true)}
     ${input('Consumption formula',n+'_formula',l.formula,{required:true,extra:'placeholder="1/10 + 1/30"'})}
-    ${number('Wastage %',n+'_wastage',l.wastage??0)}${input('Line notes',n+'_notes',l.notes,{full:true})}</div><p class="sub" data-result></p>`:
+    ${number('Wastage %',n+'_wastage',l.wastage??0)}${input('Line notes',n+'_notes',l.notes,{full:true})}${applyChips(n+'_apply',choices,l.apply)}</div><p class="sub" data-result></p>`:
     `<legend>Part line</legend><div class="form-grid">
     ${searchable('Part',n+'_part',pair(state.parts.filter(x=>x.active!==false||x.id===l.partId)),l.partId)}
     ${number('Quantity per product',n+'_count',l.count,0)}
     ${field('Size / color SKU',`<select class="sel" name="${n}_variant" data-bom-variant>${bomVariantOptions(l.partId,l.variantId)}</select>`,true)}
-    </div>`,old?.lines||[],'Add Line',{min:1,filled:line=>!!fieldValue(line,isPart?'sku':'part'),
+    ${applyChips(n+'_apply',choices,l.apply)}</div>`,old?.lines||[],'Add Line',{min:1,filled:line=>!!fieldValue(line,isPart?'sku':'part'),
       // the next line appears only after this one is complete: material + formula, or part + quantity
       complete:line=>!!fieldValue(line,isPart?'sku':'part')&&(isPart?evalFormula(fieldValue(line,'formula')).ok:fieldValue(line,'count')!==''&&Number(fieldValue(line,'count'))>=0)});
   if(!isPart)form.addEventListener('change',e=>{
@@ -6594,27 +6671,34 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
   const products=repeat(form,'[data-products]',(l,n)=>`<legend>${dispatch?'Item to dispatch':'Product line'}</legend><div class="form-grid">
     ${dispatch?searchable('Product, part or raw material',n+'_product',pair(skus()),l.productId):
       searchable('Product',n+'_product',pair(current(state,'products')),l.productId)}
-    ${number(dispatch?'Requested quantity':'Requested product quantity',n+'_count',l.qty??1,dispatch?0:1,1)}</div><div data-config></div>`,initial.length?initial:[{}],'Add Product');
+    ${number(dispatch?'Requested quantity':'Requested product quantity',n+'_count',l.qty??1,dispatch?0:1,1)}</div><div data-opts></div><div data-config></div>`,initial.length?initial:[{}],'Add Product');
   if(dispatch){
     form.querySelector('[data-products] > button').remove();
     form.querySelector('[data-products] .erp-remove').remove();
   }
   /* Finished stock ships the complete product (e.g. bought in ready-made), so it needs no Product BOM. */
   const finishedOnly=()=>dispatch&&valOf(form,'fulfilment')==='Finished stock';
-  function standardParts(s,id,count){
+  function standardParts(s,id,count,options={}){
     if(dispatch&&id&&!get(s,'products',id)){stockItem(s,id);return [];}
     if(finishedOnly()){
       const recipe=get(s,'recipes',live(s,'products',id).id);
       if(!(recipe?.kind==='product'&&recipe.approved&&recipe.lines.length))return [];
     }
-    return productParts(s,id,count);
+    return productParts(s,id,count,options);
   }
+  /* a product sold in options (Capacity, Finish…) gets one picker per option on its line */
+  function optionPickers(line,chosen={}){
+    const p=get(state,'products',fieldValue(line,'product')), opts=p?partAttrLines(state,p):[];
+    $('[data-opts]',line).innerHTML=opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,
+      `<select class="sel" data-opt="${esc(a.id)}">${choiceOptions(values.map(v=>[v.id,v.name]),chosen[a.id]||'','Choose '+a.name.toLowerCase()+'…')}</select>`)).join('')}</div>`:'';
+  }
+  const readOptions=line=>Object.fromEntries([...line.querySelectorAll('[data-opt]')].map(el=>[el.dataset.opt,el.value]));
   function configure(line,overrides,preserve=false){
     const box=$('[data-config]',line);
     try{
       const id=fieldValue(line,'product'), count=whole(fieldValue(line,'count'),'Quantity',dispatch);
       if(!id){box.innerHTML='';return;}
-      const standard=standardParts(state,id,count);
+      const standard=standardParts(state,id,count,readOptions(line));
       const prior=preserve?collectConfig(box):[];
       if(preserve&&prior.length===standard.length&&prior.every((l,i)=>l.partId===standard[i].partId&&l.standard===standard[i].standard))return;
       const rows=overrides?.length===standard.length&&overrides.every((l,i)=>l.partId===standard[i].partId&&l.standard===standard[i].standard)?
@@ -6629,14 +6713,18 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
     const rows=products();
     need(rows.length,'Add at least one product.');
     return rows.map(line=>{
-      const productId=fieldValue(line,'product'), count=whole(fieldValue(line,'count'),'Quantity',dispatch);
-      const standard=standardParts(s,productId,count);
-      return {productId,qty:count,parts:configuredParts(s,standard,collectConfig(line))};
+      const productId=fieldValue(line,'product'), count=whole(fieldValue(line,'count'),'Quantity',dispatch), options=readOptions(line);
+      const missing=[...line.querySelectorAll('[data-opt]')].find(el=>!el.value);
+      need(!missing,'Choose the '+(missing?.closest('label')?.firstChild?.textContent||'option').trim().toLowerCase()+' for '+labelOf(s,productId)+'.');
+      const standard=standardParts(s,productId,count,options);
+      return {productId,qty:count,...(Object.keys(options).length?{options}:{}),parts:configuredParts(s,standard,collectConfig(line))};
     });
   }
   function preview(e){
+    if(e?.target.dataset?.opt!=null&&e.type==='change')configure(e.target.closest('fieldset'),null,false);
     if(e?.target.name?.endsWith('_product')||e?.target.name?.endsWith('_count')){
       const line=e.target.closest('fieldset'), countChange=e.target.name.endsWith('_count');
+      if(!countChange)optionPickers(line);
       if(dispatch&&!countChange&&e.target.value){
         const desired=get(state,'products',e.target.value)?.orderQty;
         if(desired)line.querySelector('[name$="_count"]').value=desired;
@@ -6652,7 +6740,7 @@ function productEditor(draw,onSave,{title,saveText,description,extra='',details,
   }
   form.addEventListener('change',preview);
   form.addEventListener('input',preview);
-  products().forEach((line,i)=>configure(line,initial[i]?.parts));
+  products().forEach((line,i)=>{optionPickers(line,initial[i]?.options);configure(line,initial[i]?.parts);});
   if(after)after(form);
   preview();
   return form;
@@ -6692,7 +6780,7 @@ function planView(id){
       p.status==='Reserved'?button('Close reservation',`planTransition(${args},'Closed')`,'btn-sm btn-primary'):'',
       small('Edit',`planEdit(${args})`)],['Draft','Reserved','Closed'],p.status)+kv([['Location',locName(state,p.location)],['Customer',get(state,'customers',p.customerId)?.name],
     ['Customer site',get(state,'locations',p.customerSiteId)?.name],['Status',p.status]])+
-    panel('Products',textTable(['Product','Quantity'],p.products.map(x=>[labelOf(state,x.productId),x.qty])))+
+    panel('Products',textTable(['Product','Options','Quantity'],p.products.map(x=>[labelOf(state,x.productId),comboText(state,x.options)||'—',x.qty])))+
     panel('Parts',partsTable(p.parts))+panel('Consolidated raw materials',requireTable(state,p.materials,p.location,p.id))+
     panel('BOM trace',traceTable(p.source)),
     actionGroup(button('Download PDF',`recordPDF('plans',${escapeArg(id)})`,'btn-sm','pdf'),
@@ -8406,6 +8494,14 @@ function validateState(s){
     'Part '+p.code+' has an unknown attribute value.');
   for(const v of s.variants)need(v.combo==null||typeof v.combo==='object'&&!Array.isArray(v.combo)&&Object.entries(v.combo).every(([a,x])=>attrHas(a,x)),
     'Variant '+v.code+' has an unknown attribute value.');
+  for(const p of s.products)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
+    'Product '+p.code+' has an unknown option value.');
+  const anyValue=vid=>s.attributes.some(a=>a.values.some(v=>v.id===vid));
+  for(const r of s.recipes)need(!Array.isArray(r.lines)||r.lines.every(l=>l?.apply==null||Array.isArray(l.apply)&&l.apply.every(anyValue)),
+    'A BOM line applies on an unknown attribute value.');
+  const okOptions=o=>o==null||typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([a,v])=>attrHas(a,v));
+  for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okOptions(l?.options)),'A plan has an unknown product option.');
+  for(const j of s.jobs)need(okOptions(j.options),'A dispatch job has an unknown product option.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
