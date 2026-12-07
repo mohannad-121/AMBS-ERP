@@ -1228,6 +1228,9 @@ html[data-theme=dark] body:not(.fl-wave) .fl-box.fl-fixed>.sel,html[data-theme=d
 html[data-theme=dark] body:not(.fl-wave) .fl-box.fl-fixed>.sel:focus,html[data-theme=dark] body:not(.fl-wave) .fl-box.fl-fixed>textarea.inp:focus,html[data-theme=dark] body:not(.fl-wave) .fl-box.fl-fixed>input.inp:focus{border-color:#4e5563!important;box-shadow:0 0 0 1px #3d1a1a,0 0 0 3px var(--o-accent,#9b1c1c)!important}
 html[data-theme=dark] .o-side-foot,html[data-theme=dark] .o-version{color:#aeb4c0!important}
 html[data-theme=dark] .inv-total small,html[data-theme=dark] .mv-act small,html[data-theme=dark] .code-hint,html[data-theme=dark] .field .hint{color:#aeb4c0}
+html[data-theme=dark] .attr-chip{border:1px solid var(--line);background:var(--card)}
+html[data-theme=dark] label.attr-chip:has(input:checked){border-color:var(--red);background:var(--red-soft)}
+html[data-theme=dark] .attr-sw{border:1px solid rgba(255,255,255,0.25)}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;

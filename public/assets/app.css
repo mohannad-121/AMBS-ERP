@@ -2777,3 +2777,15 @@ body:not(.fl-wave) .fl-box.fl-fixed>.sel:focus,body:not(.fl-wave) .fl-box.fl-fix
 :root{--muted-2:#5f6870}
 .o-side-foot,.o-version{color:#5f6870!important;opacity:1!important}
 .inv-total small,.mv-act small,.code-hint,.field .hint{color:#5f6870}
+/* Attributes: value chips with swatches (part form, Attributes page) */
+.attr-pick{display:flex;flex-direction:column;gap:10px}
+.attr-row{display:grid;grid-template-columns:140px 1fr;gap:10px;align-items:start}
+.attr-row>b{padding-top:5px;font-size:13px}
+.attr-vals{display:flex;flex-wrap:wrap;gap:6px}
+.attr-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--card);font-size:12.5px;cursor:default}
+label.attr-chip{cursor:pointer}
+label.attr-chip input{margin:0}
+label.attr-chip:has(input:checked){border-color:var(--red);background:var(--red-soft);font-weight:600}
+.attr-sw{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid rgba(0,0,0,.25)}
+.attr-convert{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:640px){.attr-row{grid-template-columns:1fr}}

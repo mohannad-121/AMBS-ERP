@@ -109,7 +109,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes'];
 /* Workspaces saved before a collection existed simply get an empty list. */
 const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
@@ -3388,7 +3388,7 @@ Theme.init();
 
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
-  materials:'Raw Materials',parts:'Parts',bom:'Bills of Materials',products:'Products',production:'Production',
+  materials:'Raw Materials',parts:'Parts',attributes:'Attributes',bom:'Bills of Materials',products:'Products',production:'Production',
   tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',
   sales:'Sales Orders',purchase:'Purchasing',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
@@ -3396,7 +3396,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-0003';
+const AMBS_VERSION='2026.12.07-1054';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3413,7 +3413,7 @@ function stripWrites(root){
 }
 const GROUPS=[
   ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
-  ['Master Data',[['materials','stack'],['parts','nut'],['products','box'],['bom','tree']]],
+  ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree']]],
   ['Operations',[['sales','invoice'],['purchase','cart'],['production','wrench'],['inventory','layers'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
@@ -5198,6 +5198,7 @@ function masterEdit(type,id){
         input('Dimensions / specifications','dimensions',row.dimensions))+
       imageField(row.image,product?'Product photo':'Part photo'))+
     (product?packingParts(packing.rows,packing.quantities,true,row.orderQty??1):'')+
+    (type==='parts'?partAttrFields(row):'')+
     formSection('edit','Notes','',area('Notes','notes',row.notes));
   const list=[...new Set([...(type==='materials'?['Tubes','Steel sections','Sheets','Accessories']:type==='parts'?
     ['Safety net','Aluminium','Steel / fabricated parts','Fasteners / accessories']:[]),...state[type].map(x=>x.category).filter(Boolean)])];
@@ -5229,6 +5230,8 @@ function masterEdit(type,id){
     if(opening&&!data.active)data.active=true;   // a new material with opening stock is active (an archived one cannot hold stock)
     need(!opening||openingLocation,'Choose a custody location for opening stock.');
     if(STUDIO_SCOPES[type])data.x=studioRead(f,type,old);
+    const attrsChanged=type==='parts'&&attrsKey(data.attrs=readPartAttrs(f,old))!==attrsKey(old?.attrs);
+    let made=0;
     await commit(s=>{
       const existing=get(s,type,data.id);
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
@@ -5267,6 +5270,7 @@ function masterEdit(type,id){
       if(opening)event(s,'opening:'+data.id,'Opening stock',
         [{sku:data.id,location:loc(s,openingLocation).id,delta:opening}],'Initial stock · '+data.code);
       if(type==='parts')for(const v of s.variants.filter(v=>v.partId===data.id))v.unit=data.unit;
+      if(attrsChanged)made=generateVariants(s,get(s,'parts',data.id));
       if(company){
         const previous=companyLocations(s,type,data.id);
         for(const l of previous.filter(p=>!locations.some(x=>x.id===p.id))){
@@ -5284,6 +5288,7 @@ function masterEdit(type,id){
         }
       }
     });
+    if(made)return 'Saved. '+made+' variant'+(made===1?'':'s')+' created from the ticked values.';
   },{text:old?'Save changes':type==='materials'?'Save material':type==='parts'?'Save part':'Save product',studio:STUDIO_SCOPES[type]?type:'',row});
   if(type==='materials'&&!old){
     const opening=form.elements.namedItem('opening'),location=form.querySelector('[data-opening-location]');
@@ -6224,8 +6229,11 @@ function productsPage(){
 }
 function variantsView(id){
   const rows=state.variants.filter(v=>v.partId===id);
-  infoModal(label(get(state,'parts',id))+' · Variants',table(['SKU','Name','Size','Color','Status','Actions'],rows.map(v=>[
-    esc(v.code),`<div class="record-media">${recordPicture(v)}<div>${esc(v.name)}</div></div>`,esc(v.size),esc(v.color),chip(v.active===false?'Archived':'Active'),
+  const part=get(state,'parts',id), ticked=new Set(attrCombos(state,part).map(comboKey));
+  infoModal(label(part)+' · Variants',table(['SKU','Name','Values','Status','Actions'],rows.map(v=>[
+    esc(v.code),`<div class="record-media">${recordPicture(v)}<div>${esc(v.name)}</div></div>`,
+    esc(v.combo?comboText(state,v.combo):[v.size,v.color].filter(Boolean).join(', '))+(v.combo&&v.active!==false&&!ticked.has(comboKey(v.combo))?' <span class="o-tag">Value no longer ticked</span>':''),
+    chip(v.active===false?'Archived':'Active'),
     actionGroup(small('View',`closeModal();masterView('variants',${escapeArg(v.id)})`),
       small('Edit',`closeModal();variantEdit(${escapeArg(id)},${escapeArg(v.id)})`),
       small(v.active===false?'Restore':'Archive',`closeModal();masterArchive('variants',${escapeArg(v.id)})`),
@@ -6239,16 +6247,136 @@ function variantEdit(partId,id){
     const image=await imageValue(f,v.image);
     await commit(s=>{
       const part=live(s,'parts',partId);
-      need(Math.abs(physical(s,partId))<EPS,'Reconcile generic stock for this part before enabling variant stock.');
-      need(!s.orders.some(o=>o.sku===partId&&['Draft','Released'].includes(o.status))&&
-        !s.plans.some(p=>p.status==='Reserved'&&p.parts.some(l=>l.sku===partId))&&
-        !s.jobs.some(j=>['Open','Partially delivered'].includes(j.status)&&j.parts.some(l=>l.sku===partId)),
-        'Close open operations using the generic part SKU before adding variants.');
+      variantReady(s,partId);
       const row={id:id||key(),partId,image,unit:part.unit,active:v.active!==false};
       for(const n of ['code','name','size','color'])row[n]=valOf(f,n);
       codeCheck(s,'variants',row);add(s.variants,row);
     });
   });
+}
+
+/* Attributes, the Odoo way: Size, Color, Capacity… each with its values. A part ticks the values it comes in
+   and its variants (one stock SKU per combination) are generated from them. */
+const ATTR_DISPLAY=['Pills','Color','Select','Radio'];
+const SWATCH={white:'#ffffff',black:'#111111',red:'#d0342c',blue:'#2463c7',green:'#2e8b57',grey:'#8a8f98',gray:'#8a8f98',yellow:'#f2c230',
+  orange:'#f08a24',silver:'#c8ccd2',galvanised:'#b8bec6',galvanized:'#b8bec6','safety yellow':'#f2c230'};
+const swatchOf=v=>/^#[0-9a-f]{6}$/i.test(v?.color||'')?v.color:SWATCH[String(v?.name||'').trim().toLowerCase()]||'';
+const swatch=v=>{const c=swatchOf(v);return c?`<i class="attr-sw" style="background:${c}"></i>`:'';};
+const comboKey=c=>Object.keys(c||{}).sort().map(k=>k+'='+c[k]).join(';');
+const attrsKey=attrs=>(attrs||[]).map(l=>l.attributeId+':'+[...l.values].sort().join(',')).sort().join('|');
+function attrValue(s,attributeId,valueId){return get(s,'attributes',attributeId)?.values.find(v=>v.id===valueId);}
+function partAttrLines(s,part){
+  return (part?.attrs||[]).map(l=>{const a=get(s,'attributes',l.attributeId);
+    return a&&a.active!==false?{a,values:a.values.filter(v=>l.values.includes(v.id))}:null;}).filter(x=>x&&x.values.length);
+}
+function attrCombos(s,part){
+  const lines=partAttrLines(s,part);
+  return lines.length?lines.reduce((acc,{a,values})=>acc.flatMap(c=>values.map(v=>({...c,[a.id]:v.id}))),[{}]):[];
+}
+function comboText(s,combo){return Object.entries(combo||{}).map(([a,v])=>attrValue(s,a,v)?.name).filter(Boolean).join(', ');}
+/* The generic part SKU must be empty and unused before its stock is kept per variant. */
+function variantReady(s,partId){
+  need(Math.abs(physical(s,partId))<EPS,'Reconcile generic stock for this part before enabling variant stock.');
+  need(!s.orders.some(o=>o.sku===partId&&['Draft','Released'].includes(o.status))&&
+    !s.plans.some(p=>p.status==='Reserved'&&p.parts.some(l=>l.sku===partId))&&
+    !s.jobs.some(j=>['Open','Partially delivered'].includes(j.status)&&j.parts.some(l=>l.sku===partId)),
+    'Close open operations using the generic part SKU before adding variants.');
+}
+/* Creates the variant rows missing for the part's ticked values; returns how many were created. */
+function generateVariants(s,part){
+  const have=new Set(s.variants.filter(v=>v.partId===part.id&&v.combo).map(v=>comboKey(v.combo)));
+  const todo=attrCombos(s,part).filter(c=>!have.has(comboKey(c)));
+  if(!todo.length)return 0;
+  if(!s.variants.some(v=>v.partId===part.id))variantReady(s,part.id);
+  const taken=new Set(['materials','parts','products','variants'].flatMap(t=>s[t].map(r=>String(r.code||'').toLowerCase())));
+  for(const combo of todo){
+    const vals=Object.entries(combo).map(([a,v])=>[get(s,'attributes',a),attrValue(s,a,v)]);
+    const by=re=>vals.find(([a])=>re.test(a.name))?.[1]?.name||'';
+    const base=[part.code,...vals.map(([,v])=>String(v.name).toUpperCase().replace(/[^A-Z0-9.]+/g,'')||'X')].join('-');
+    let code=base,n=1;
+    while(taken.has(code.toLowerCase()))code=base+'-'+(++n);
+    taken.add(code.toLowerCase());
+    add(s.variants,{id:key(),partId:part.id,code,name:part.name+' ('+vals.map(([,v])=>v.name).join(', ')+')',
+      size:by(/^size$/i),color:by(/^colou?r$/i),combo,unit:part.unit,image:'',active:true});
+  }
+  return todo.length;
+}
+function partAttrFields(row){
+  const list=current(state,'attributes');
+  const chosen=new Map((row.attrs||[]).map(l=>[l.attributeId,new Set(l.values)]));
+  return formSection('list','Attributes & variants','Tick the values this part comes in. One variant (stock item) is created for each combination.',
+    list.length?`<div class="attr-pick full">${list.map(a=>`<div class="attr-row"><b>${esc(a.name)}</b><div class="attr-vals">${a.values.map(v=>
+      `<label class="attr-chip"><input type="checkbox" name="pa_${esc(a.id)}" value="${esc(v.id)}"${chosen.get(a.id)?.has(v.id)?' checked':''}>${swatch(v)}${esc(v.name)}</label>`).join('')}</div></div>`).join('')}</div>`:
+      '<p class="sub full">No attributes yet. Add Size, Color or Capacity under Master Data › Attributes first.</p>');
+}
+function readPartAttrs(form,old){
+  const keep=(old?.attrs||[]).filter(l=>get(state,'attributes',l.attributeId)?.active===false); // archived attributes stay as they were
+  return [...keep,...current(state,'attributes').map(a=>({attributeId:a.id,
+    values:[...form.querySelectorAll(`input[name="pa_${CSS.escape(a.id)}"]:checked`)].map(x=>x.value)})).filter(l=>l.values.length)];
+}
+function attributesPage(){
+  const rows=state.attributes.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const usedBy=a=>state.parts.filter(p=>(p.attrs||[]).some(l=>l.attributeId===a.id)).length;
+  const typed=state.variants.filter(v=>!v.combo&&(v.size||v.color)).length;
+  return head('Master Data',TITLES.attributes,button('New','attributeEdit()','btn-primary','plus'))+
+    (typed?`<div class="note info attr-convert"><span>${esc(typed+' variant'+(typed===1?' has':'s have')+' a typed Size or Color. Turn them into attribute values so every part works the same way.')}</span>
+      ${button('Convert to attributes','convertTypedVariants()','btn-sm btn-primary')}</div>`:'')+
+    `<section class="card erp-table"><div class="card-head"><div class="card-title">Attributes</div></div>
+    <p class="sub card-body">An attribute is a choice a part comes in, like Size, Color or Capacity. Tick its values on a part and one variant is created per combination.</p>
+    ${table(['Attribute','Display','Values','Used by',''],rows.map(a=>{const n=usedBy(a);return [
+      `<b>${esc(a.name)}</b>`+openBtn(`attributeEdit(${escapeArg(a.id)})`),esc(a.display||'Pills'),
+      `<div class="attr-vals">${a.values.map(v=>`<span class="attr-chip">${swatch(v)}${esc(v.name)}</span>`).join('')}</div>`,
+      esc(n?n+' part'+(n===1?'':'s'):'—'),n?'':dangerSmall('Delete',`deleteMaster('attributes',${escapeArg(a.id)})`)];}),
+      'No attributes yet. Click New and add Size, Color or Capacity with their values.',rows.map(a=>[a.name,...a.values.map(v=>v.name)].join(' ')))}</section>`;
+}
+function attributeEdit(id){
+  const old=get(state,'attributes',id), row=old||{display:'Pills',values:[]};
+  const form=formModal((old?'Edit ':'Add ')+'Attribute',`<div class="item-form">${formSection('list','Attribute','Like Size, Color or Capacity. Display only changes how the choice looks.',
+      input('Attribute name','name',row.name,{extra:'placeholder="e.g. Capacity"'})+select('Display','display',same(ATTR_DISPLAY),row.display||'Pills'))}
+    ${formSection('stack','Values','One line per value. A swatch color (like #f2c230) is optional; common color names get one automatically.','<div data-values class="full"></div>')}</div>`,async f=>{
+    const name=valOf(f,'name'), display=valOf(f,'display')||'Pills';
+    const values=lines().map(l=>({id:l.querySelector('[data-id]').value||key(),name:fieldValue(l,'value'),color:fieldValue(l,'swatch')})).filter(v=>v.name);
+    for(const v of values)need(!v.color||/^#[0-9a-f]{6}$/i.test(v.color),'Write the swatch for '+v.name+' like #f2c230, or leave it empty.');
+    need(name,'Enter a name.');
+    need(values.length,'Add at least one value.');
+    need(new Set(values.map(v=>v.name.toLowerCase())).size===values.length,'Each value must be different.');
+    await commit(s=>{
+      const existing=get(s,'attributes',id);
+      need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
+      need(!s.attributes.some(a=>a.id!==id&&a.name.trim().toLowerCase()===name.toLowerCase()),'An attribute with this name already exists.');
+      const removed=(existing?.values||[]).filter(v=>!values.some(x=>x.id===v.id));
+      const inUse=removed.find(x=>s.variants.some(v=>v.combo?.[id]===x.id)||s.parts.some(p=>(p.attrs||[]).some(l=>l.attributeId===id&&l.values.includes(x.id))));
+      need(!inUse,'“'+inUse?.name+'” is used by a part or variant. Untick it on those parts first.');
+      add(s.attributes,{...existing,id:id||key(),name,display,values,active:existing?.active!==false});
+    });
+  },{text:old?'Save changes':'Save attribute',page:true});
+  const lines=repeat(form,'[data-values]',(v,n)=>`<div class="form-grid"><input type="hidden" data-id value="${esc(v.id||'')}">
+    ${input('Value','v'+n+'_value',v.name,{extra:'placeholder="e.g. 3 t"'})}${input('Swatch color','v'+n+'_swatch',v.color||'',{extra:'placeholder="optional, e.g. #f2c230"'})}</div>`,
+    row.values.length?row.values:[{},{}],'Add value');
+}
+/* One click: the Size / Color typed on older variants become attribute values, ticked on their parts. Stock and codes stay. */
+function convertTypedVariants(){
+  approval('Convert to attributes','Creates the Size and Color attributes from the values typed on variants, ticks them on each part and links every variant to its values. Stock, codes and names do not change.',s=>{
+    const typed=s.variants.filter(v=>!v.combo&&(v.size?.trim()||v.color?.trim()));
+    need(typed.length,'Nothing to convert.');
+    const attr=name=>{let a=s.attributes.find(x=>x.name.trim().toLowerCase()===name.toLowerCase());
+      if(!a){a={id:key(),name,display:name==='Color'?'Color':'Pills',values:[],active:true};add(s.attributes,a);}return a;};
+    const value=(a,name)=>{name=String(name).trim();let v=a.values.find(x=>x.name.toLowerCase()===name.toLowerCase());
+      if(!v){v={id:key(),name,color:''};a.values.push(v);}return v;};
+    for(const v of typed){
+      const combo={};
+      if(v.size?.trim())combo[attr('Size').id]=value(attr('Size'),v.size).id;
+      if(v.color?.trim())combo[attr('Color').id]=value(attr('Color'),v.color).id;
+      v.combo=combo;
+      const part=get(s,'parts',v.partId);if(!part)continue;
+      part.attrs=Array.isArray(part.attrs)?part.attrs:[];
+      for(const [aid,vid] of Object.entries(combo)){
+        let l=part.attrs.find(x=>x.attributeId===aid);
+        if(!l){l={attributeId:aid,values:[]};part.attrs.push(l);}
+        if(!l.values.includes(vid))l.values.push(vid);
+      }
+    }
+  },'Convert');
 }
 
 /* Reusable BOMs and planning */
@@ -8271,6 +8399,13 @@ function validateState(s){
     if(l.ownerId)need(COMPANIES.includes(l.ownerType)&&get(s,l.ownerType,l.ownerId),'Location has an invalid company.');
   }
   for(const v of s.variants)need(get(s,'parts',v.partId)?.unit===v.unit,'Variant has an invalid parent or unit.');
+  for(const a of s.attributes)need(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.values)&&
+    a.values.every(v=>v&&typeof v.id==='string'&&typeof v.name==='string'&&v.name.trim()),'Invalid attribute '+(a.name||'')+'.');
+  const attrHas=(aid,vid)=>!!get(s,'attributes',aid)?.values.some(v=>v.id===vid);
+  for(const p of s.parts)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
+    'Part '+p.code+' has an unknown attribute value.');
+  for(const v of s.variants)need(v.combo==null||typeof v.combo==='object'&&!Array.isArray(v.combo)&&Object.entries(v.combo).every(([a,x])=>attrHas(a,x)),
+    'Variant '+v.code+' has an unknown attribute value.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
@@ -10970,7 +11105,7 @@ const App={
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
-      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,tools:toolsPage,
+      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,attributes:attributesPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
