@@ -1232,6 +1232,9 @@ html[data-theme=dark] .attr-chip{border:1px solid var(--line);background:var(--c
 html[data-theme=dark] label.attr-chip:has(input:checked){border-color:var(--red);background:var(--red-soft)}
 html[data-theme=dark] .attr-sw{border:1px solid rgba(255,255,255,0.25)}
 html[data-theme=dark] .field .attr-pick label.attr-chip,html[data-theme=dark] .attr-pick label.attr-chip{color:var(--ink)}
+html[data-theme=dark] .field .attr-radio label,html[data-theme=dark] .attr-radio label{color:var(--ink)}
+html[data-theme=dark] .field .attr-opt label.attr-chip,html[data-theme=dark] .attr-opt label.attr-chip{color:var(--ink)}
+html[data-theme=dark] .attr-img{border:1px solid var(--line);color:var(--muted);background:var(--bg)}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
