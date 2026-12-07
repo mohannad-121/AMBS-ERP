@@ -2247,7 +2247,7 @@ body{font-feature-settings:"tnum","cv11"}
 .o-bc-drill .o-bc-sep{margin:0 8px 0 6px}
 /* Smart buttons: a small Odoo-style button box at the top right of the record */
 .o-sheet>.o-button-box{float:right;display:flex!important;flex-wrap:wrap;justify-content:flex-end;gap:0;max-width:64%;margin:-6px -8px 12px 20px;position:relative;z-index:1}
-.o-sheet>.o-button-box+*~*{clear:both}
+.o-sheet>.o-button-box+*~*,.o-sheet>.o-button-box+[data-studio]{clear:both}
 .o-button-box .co-smart{flex:0 0 auto;min-width:0;height:46px;padding:4px 14px 4px 10px!important;gap:8px;border-radius:0!important;margin:0 0 -1px -1px;transform:none!important;align-items:center}
 .o-button-box .co-smart:first-child{border-top-left-radius:4px!important}
 .o-button-box .co-smart:last-child{border-top-right-radius:4px!important}
