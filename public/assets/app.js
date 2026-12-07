@@ -3480,7 +3480,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1558';
+const AMBS_VERSION='2026.12.07-1605';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -9260,12 +9260,13 @@ const Sample={
   empty(s){return LIVE.every(n=>n==='parts'?s.parts.every(isDefaultWorkbookPart):!s[n].length);},
   card(){
     if(!this.allowed())return '';
-    const remove=this.loaded(), load=!remove, mixed=!this.empty(state);
+    const loaded=this.loaded(), mixed=!this.empty(state);
     const where=CLOUD.demo?'this browser workspace':'the shared workspace — everyone signed in will see it';
-    return `<section class="card settings-card"><div class="card-head"><div class="card-title">Practice with sample data</div></div>
-      <div class="card-body"><p>${load?'Fill '+where+' with a week of example work — vendors, customers, purchases, production, deliveries — to explore every page or practise with the Guide.'+(mixed?' It goes next to your own data: every sample code starts with <b>DEMO-</b> so it is easy to tell apart, and its stock sits in its own “Sample store”.':''):
-        'The sample data is loaded. Remove it when you are done practising. Only the sample records are removed; anything you added yourself stays.'}</p>
-        ${load?button('Load sample data','Sample.load()','btn-primary','download'):button('Remove sample data','Sample.remove()','btn-danger','trash')}</div></section>`;
+    return `<section class="card settings-card"><div class="card-head"><div class="card-title">Sample data &amp; clean start</div></div>
+      <div class="card-body"><p>${loaded?'The sample data is loaded.':'Fill '+where+' with a week of example work — customers, vendors, drivers with photos and documents, locations, purchases, production, deliveries — to explore every page.'+
+        (mixed?' It goes next to your own data: every sample code starts with <b>DEMO-</b>.':'')}</p>
+        <p><b>Clear data</b> deletes everything — customers, vendors, drivers, locations, products, BOMs, orders, stock, trips — and keeps only your <b>parts</b> and <b>raw materials</b>. A backup file is downloaded first.</p>
+        ${actionGroup(loaded?'':button('Load sample data','Sample.load()','btn-primary','download'),button('Clear data (keep parts & raw materials)','Sample.clear()','btn-danger','trash'))}</div></section>`;
   },
   file(){
     if(window.AMBS_SAMPLE)return Promise.resolve(window.AMBS_SAMPLE);
@@ -9318,20 +9319,31 @@ const Sample={
       App.render();toast('Sample data loaded: a week of work to explore.','ok');
     }catch(e){toast(e.message,'bad');}
   },
-  remove(){
-    confirmModal({title:'Remove the sample data?',message:'All sample records are deleted'+(CLOUD.demo?'':' for everyone')+'. Records you added yourself stay. Your company profile is kept.',
-      confirmText:'Remove sample data',danger:true,onConfirm:async()=>{
-        try{
-          const file=await this.file(), ids=new Set(LIVE.flatMap(n=>(file.state[n]||[]).map(r=>r.id)));
-          await this.put(cur=>{
-            const next={...cur,settings:{...cur.settings}};delete next.settings.sample;
-            for(const n of LIVE)next[n]=(cur[n]||[]).filter(r=>!ids.has(r.id));
-            try{validateState(JSON.parse(JSON.stringify(next)));}catch(e){throw Error('Some of your own records use sample records (for example a stock movement of a sample item), so the sample cannot be taken out on its own. Delete those records first.');}
-            return next;
-          });
-          App.render();toast('Sample data removed.','ok');
-        }catch(e){toast(e.message,'bad');}
-      }});
+  /* Clear data: keep only the team's own parts (with their variants and the attributes they use) and raw materials.
+     Sample parts / materials go too. Stock, BOMs, companies, locations, drivers, orders and trips are all deleted. */
+  clear(){
+    formModal('Clear data',note('This deletes <b>everything</b> except your parts and raw materials: customers, vendors, drivers, locations, products, BOMs, sales, purchases, production, dispatch, stock and trips'+(CLOUD.demo?'':' — for everyone')+'. All stock goes to zero. A backup file is downloaded first so it can be imported back.','warn').replace(/&lt;(\/?b)&gt;/g,'<$1>')+
+      input('Type DELETE to confirm','confirm','',{full:true,extra:'autocomplete="off"'}),async f=>{
+      need(valOf(f,'confirm')==='DELETE','Type DELETE in capital letters to confirm.');
+      need(this.allowed(),'Only an administrator can clear the data.');
+      await exportBackup();
+      let sample=new Set();try{const file=await this.file();sample=new Set(LIVE.flatMap(n=>(file.state[n]||[]).map(r=>r.id)));}catch(e){}
+      await this.put(cur=>{
+        const next={...emptyStateData(cur.settings),deletedWorkbookParts:cur.deletedWorkbookParts||[]};
+        delete next.settings.sample;
+        next.materials=cur.materials.filter(r=>!sample.has(r.id));
+        next.parts=cur.parts.filter(r=>!sample.has(r.id));
+        const partIds=new Set(next.parts.map(r=>r.id));
+        next.variants=cur.variants.filter(v=>partIds.has(v.partId)&&!sample.has(v.id));
+        const used=new Set([...next.parts.flatMap(p=>(p.attrs||[]).map(l=>l.attributeId)),...next.variants.flatMap(v=>Object.keys(v.combo||{}))]);
+        next.attributes=cur.attributes.filter(a=>used.has(a.id));
+        // exclusions may point at values of attributes that are no longer kept
+        const vals=new Set(next.attributes.flatMap(a=>a.values.map(v=>v.id)));
+        for(const p of next.parts)if(p.exclude){p.exclude=p.exclude.filter(x=>x.every(v=>vals.has(v)));if(!p.exclude.length)delete p.exclude;}
+        return next;
+      });
+      return 'Data cleared — only parts and raw materials are left. The backup file is in your Downloads.';
+    },{text:'Clear data',danger:true,page:false});
   }
 };
 async function exportBackup(){
