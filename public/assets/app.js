@@ -3480,7 +3480,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1556';
+const AMBS_VERSION='2026.12.07-1558';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -9260,11 +9260,10 @@ const Sample={
   empty(s){return LIVE.every(n=>n==='parts'?s.parts.every(isDefaultWorkbookPart):!s[n].length);},
   card(){
     if(!this.allowed())return '';
-    const load=this.empty(state), remove=!load&&this.loaded();
-    if(!load&&!remove)return '';
+    const remove=this.loaded(), load=!remove, mixed=!this.empty(state);
     const where=CLOUD.demo?'this browser workspace':'the shared workspace — everyone signed in will see it';
     return `<section class="card settings-card"><div class="card-head"><div class="card-title">Practice with sample data</div></div>
-      <div class="card-body"><p>${load?'Fill '+where+' with a week of example work — vendors, customers, purchases, production, deliveries — to explore every page or practise with the Guide.':
+      <div class="card-body"><p>${load?'Fill '+where+' with a week of example work — vendors, customers, purchases, production, deliveries — to explore every page or practise with the Guide.'+(mixed?' It goes next to your own data: every sample code starts with <b>DEMO-</b> so it is easy to tell apart, and its stock sits in its own “Sample store”.':''):
         'The sample data is loaded. Remove it when you are done practising. Only the sample records are removed; anything you added yourself stays.'}</p>
         ${load?button('Load sample data','Sample.load()','btn-primary','download'):button('Remove sample data','Sample.remove()','btn-danger','trash')}</div></section>`;
   },
@@ -9292,7 +9291,7 @@ const Sample={
   },
   load(){
     if(CLOUD.demo)return this.doLoad();
-    confirmModal({title:'Load sample data for everyone?',message:'The sample customers, vendors, orders, stock and trips are saved into the shared workspace. <b>Everyone signed in will see them.</b> You can remove them later from this page.',
+    confirmModal({title:'Load sample data for everyone?',message:'The sample customers, vendors, orders, stock and trips are saved into the shared workspace'+(this.empty(state)?'':', next to your real data (their codes start with DEMO-)')+'. <b>Everyone signed in will see them.</b> You can remove them later from this page.',
       confirmText:'Load sample data',onConfirm:()=>this.doLoad()});
   },
   async doLoad(){
@@ -9301,7 +9300,21 @@ const Sample={
       const file=await this.file();
       const days=Math.round((Date.parse(todayISO())-Date.parse(file._anchor))/864e5);
       const sample=this.shift(file.state,days);
-      await this.put(cur=>{need(this.empty(cur),'Sample data can only be loaded into an empty workspace.');return {...sample,settings:{...cur.settings,sample:todayISO()}};});
+      await this.put(cur=>{
+        need(!cur.settings?.sample,'The sample data is already loaded.');
+        if(this.empty(cur))return {...sample,settings:{...cur.settings,sample:todayISO()}};
+        // next to real data: DEMO- codes and numbers, its own store, so nothing clashes and it is easy to spot
+        const demo=v=>v&&!String(v).startsWith('DEMO-')?'DEMO-'+v:v, next={...cur,settings:{...cur.settings,sample:todayISO()}};
+        for(const n of LIVE){
+          const rows=(sample[n]||[]).map(r=>{const x={...r};
+            if('code' in x)x.code=demo(x.code);
+            if(['sales','purchases','orders','plans','jobs','trips'].includes(n)&&x.no)x.no=demo(x.no);
+            if(n==='locations'&&!x.ownerId)x.name='Sample store';
+            return x;});
+          next[n]=[...(cur[n]||[]),...rows];
+        }
+        return next;
+      });
       App.render();toast('Sample data loaded: a week of work to explore.','ok');
     }catch(e){toast(e.message,'bad');}
   },
