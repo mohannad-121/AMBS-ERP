@@ -62,7 +62,7 @@ On a phone AMBS works like a phone app:
 - On a **raw material** (Stock section) or a **part**, fill **Reorder at (min)** and **Order up to (max)**. Leave both empty for no rule.
 - **Operations › Replenishment** lists every item with a rule: on hand, **forecast** (on hand + being made or bought − what open production and confirmed sales orders need), min / max and **To order**. When the forecast drops below the min, AMBS suggests ordering up to the max; raw materials round up to whole bundles.
 - **Create drafts** makes draft production orders for parts we make first, then draft purchase requests per vendor (the vendor that lists the item, or else the vendor you last bought it from), using the new forecast. Nothing is ordered until you confirm each draft. Items with no vendor stay on the page as *Buy (no vendor lists it)*.
-- Rules on parts with variants are not used yet: stock is kept per variant.
+- **Part variants** have their own rule: open the part → **Variants** → **Edit** a variant → **Reorder at (min)** / **Order up to (max)**. The Variants list shows each variant's **Min / Max**. A variant with no rule of its own uses its **part's rule**, so one rule on the part covers every variant (e.g. keep 20–50 of each bolt color). Replenishment then shows one row per variant (tagged *Variant of …*, with *part rule* under Min / Max when it is inherited) and makes a production order or a purchase request for that exact variant. A bought variant goes to the vendor that lists the variant, else the vendor that lists its part, else the vendor you last bought it from.
 
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
