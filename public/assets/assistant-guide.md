@@ -48,6 +48,16 @@ On a phone AMBS works like a phone app:
 - The **BoM overview** adds each operation's labour cost (minutes ÷ 60 × hourly rate) to the raw material cost, so you see the full cost of one part or product.
 - A work center used by an operation cannot be deleted; remove it from the BOM first.
 
+## Confirm a sales order: AMBS plans what is missing (Dec 2026) 📋
+- On a **sales order**, the customer's **PO / LPO number** goes in *Customer PO / reference* and its date in **Customer PO date**. A product with options (Capacity, Finish…) gets one picker per option on its order line.
+- **Confirm** now shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
+  - a **product** that is short is broken down into its parts with the chosen options;
+  - **parts we make** that are short get a **draft production order** (with its raw materials and work steps);
+  - **raw materials and bought items** that are short get a **draft purchase request per vendor** (the vendor that lists the material; bundle sizes round the quantity up). Items no vendor lists are named in the message, so you can buy them by hand.
+- Everything created is linked to the order: open it and click **Created by this order**. The drafts still need your **Release** / **Order** as usual, so nothing happens without a person checking it.
+- The confirmed order itself appears in **Deliveries**, ready for a driver, as before.
+- Deleting a sales order also removes its untouched draft production orders and purchase requests; anything already released or ordered stays, without the link.
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.
