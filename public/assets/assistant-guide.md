@@ -26,6 +26,13 @@ On a phone AMBS works like a phone app:
 - **The office can cancel too**: open the trip → ⚙ **Actions → Cancel trip**, choose the reason (accident, breakdown, driver not available, customer cancelled, other) and add details. The driver's phone shows *The office cancelled this trip* with the reason within 30 seconds and stops sharing. Nothing leaves the stock.
 - Trip requests work on the website only (they need the AMBS cloud).
 
+## Attributes: sizes, colors and capacities that make variants (Dec 2026) 🎨
+- **Master Data › Attributes** lists the choices a part comes in, like **Size**, **Color** or **Capacity**, each with its values (4.5 × 3.1 m, 6.5 × 3.1 m · Yellow, Green · 2 t, 3 t). Click **New**, type the attribute name and one value per line. A swatch color (like #f2c230) is optional; common color names get one automatically. **Display** only changes how the choice looks.
+- On a **part**, the **Attributes & variants** section shows every attribute with its values as chips. Tick the values the part comes in and save: AMBS creates **one variant (stock item) per combination**, with a code like PART-001-3T-GALVANISED. Saving again never makes duplicates.
+- Untick a value later and its variants stay (their stock and history are kept); the Variants list marks them **Value no longer ticked** so you can archive them.
+- A value that a part or variant still uses cannot be removed from the attribute; untick it on those parts first. An attribute used by a part cannot be deleted.
+- Older variants with a typed Size or Color: the Attributes page shows **Convert to attributes**. One click creates the Size and Color attributes, ticks them on each part and links every variant. Stock, codes and names do not change.
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.
