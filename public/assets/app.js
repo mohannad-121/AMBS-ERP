@@ -3480,7 +3480,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1506';
+const AMBS_VERSION='2026.12.07-1546';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3497,7 +3497,7 @@ function stripWrites(root){
 }
 const GROUPS=[
   ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
-  ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree'],['workcenters','factory']]],
+  ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree']]],
   ['Operations',[['sales','invoice'],['purchase','cart'],['replenish','refresh'],['production','wrench'],['inventory','layers'],['lots','tag'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
@@ -6887,8 +6887,8 @@ function recipeEdit(type,id){
       ' Complete this line and the next one appears by itself — empty lines are ignored.'+
       (choices.length?(isPart?' Tick “Apply on” values when a line is used only for some variants (like yellow paint only for the yellow variant).':
         ' Tick “Apply on” values when a line is used only for some options. A line without a fixed variant packs the part variant matching the chosen options.'):''))+
-    '<div data-recipe></div>'+(isPart?formSection('factory','Operations (optional)','The work steps to make one part: cutting, welding, painting… Each runs at a work center for a number of minutes. Production orders list them as steps, and their time adds labour cost.',
-      current(state,'workcenters').length?'<div data-ops class="full"></div>':'<p class="sub full">Add a work center under Master Data › Work Centers first.</p>'):'')+
+    '<div data-recipe></div>'+(isPart&&current(state,'workcenters').length?formSection('factory','Operations (optional)','The work steps to make one part: cutting, welding, painting… Each runs at a work center for a number of minutes. Production orders list them as steps, and their time adds labour cost.',
+      '<div data-ops class="full"></div>'):'')+
     '<div style="margin-top:12px">'+tick('Approve for operational use','approve',old?.approved??!old)+'</div>',async f=>{
     const raw=lines().map(l=>({...(isPart?{sku:fieldValue(l,'sku'),unit:unit(fieldValue(l,'unit')),formula:fieldValue(l,'formula'),
       wastage:fieldValue(l,'wastage')||0,notes:fieldValue(l,'notes')}:{partId:fieldValue(l,'part'),variantId:fieldValue(l,'variant'),count:fieldValue(l,'count')}),apply:readApply(l)}));
