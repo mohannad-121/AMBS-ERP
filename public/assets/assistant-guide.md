@@ -64,6 +64,16 @@ On a phone AMBS works like a phone app:
 - **Create drafts** makes draft production orders for parts we make first, then draft purchase requests per vendor (the vendor that lists the item, or else the vendor you last bought it from), using the new forecast. Nothing is ordered until you confirm each draft. Items with no vendor stay on the page as *Buy (no vendor lists it)*.
 - **Part variants** have their own rule: open the part → **Variants** → **Edit** a variant → **Reorder at (min)** / **Order up to (max)**. The Variants list shows each variant's **Min / Max**. A variant with no rule of its own uses its **part's rule**, so one rule on the part covers every variant (e.g. keep 20–50 of each bolt color). Replenishment then shows one row per variant (tagged *Variant of …*, with *part rule* under Min / Max when it is inherited) and makes a production order or a purchase request for that exact variant. A bought variant goes to the vendor that lists the variant, else the vendor that lists its part, else the vendor you last bought it from.
 
+## Lots and serial numbers (Dec 2026) 🏷️
+Keywords: lot, batch, heat number, serial, serial number, SN, traceability, recall, which customer got
+- Turn it on per item: open a **raw material**, **part** or **product** → Edit → **Tracking**: *No tracking*, *By lot* (e.g. a steel heat number or a paint batch) or *By serial number* (one number per piece, e.g. a pump or a hoist). Part variants follow their part.
+- **Stock coming in** gets a number: the **Vendor Receipt** has a **Lot number** (or **Serial numbers**, one per piece, separated by commas or new lines) under each tracked line; **Receive pieces** on a production order has the same box. Leave it empty and AMBS names it: lots *LOT-YYMMDD-01*, serials *<item code>-00001* and up.
+- **Stock going out** (production, packing, deliveries, transfers, adjustments) uses the **oldest lots first**. To pick one, type or choose it in **Lot / serial number** on the Transfer, Adjustment or Stock Check form (it shows the lots at that place, oldest first). A transfer carries the same lots to the new place.
+- A serial number can be in stock only once; a lot can never go below zero.
+- **Operations › Lots & Serials** lists every lot and serial in stock (item, quantity, where, when and how it came in). Tick *Show used and delivered lots* for the history. Click a lot for its **traceability**: every movement with the vendor or customer and the document — e.g. which customer received serial PUMP-00002, or which vendor delivery heat HEAT-1 came from.
+- An item's page shows its **Lots & serial numbers**; each stock event shows the lot on every line.
+- Stock already on hand when tracking is switched on has no lot; it is used first.
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.

@@ -31,6 +31,7 @@ const IP = {
   filter:'M3 5h18l-7 8v6l-4 2v-8L3 5z',send:'M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z',
   cal:'M7 2v3M17 2v3M3 8h18M5 5h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z',
   layers:'M12 2l9 5-9 5-9-5 9-5zm9 10l-9 5-9-5m18 5l-9 5-9-5',
+  tag:'M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
   refresh:'M20 11a8 8 0 10-2 5m2 3v-5h-5',
   calc:'M7 3h10a1 1 0 011 1v16a1 1 0 01-1 1H7a1 1 0 01-1-1V4a1 1 0 011-1zm1 3h8v3H8V6zm0 6h2m3 0h2m-7 3h2m3 0h2m-7 3h2',
   grid:'M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 0h7v7h-7v-7z',
@@ -198,8 +199,86 @@ function stockRows(s){
   }
   return [...pairs.values()].filter(r=>Math.abs(r.qty)>EPS);
 }
+/* Lots and serial numbers (Odoo-style traceability). An item (raw material, part, product; variants follow their part)
+   is tracked 'lot' or 'serial'. Every ledger line may carry a lot: stock in gets one (typed, or named automatically),
+   stock out takes the oldest lots first unless one is chosen, and a transfer carries the lots it took to the new place.
+   A serial number is a lot of exactly one piece. Totals per item and location are unchanged. */
+const TRACKING=[['','No tracking'],['lot','By lot'],['serial','By serial number']];
+function trackingOf(s,sku){const r=item(s,sku), base=r?.partId?get(s,'parts',r.partId):r;return ['lot','serial'].includes(base?.tracking)?base.tracking:'';}
+const lotNames=t=>String(t||'').split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean);
+/* lots of one item (at one location, or everywhere), oldest first: Map lot -> quantity; '' is stock without a lot */
+function lotsOf(s,sku,location){
+  const m=new Map();
+  for(const e of s.events)for(const l of e.lines)if(l.sku===sku&&(!location||l.location===location)){const k=l.lot||'';m.set(k,(m.get(k)||0)+l.delta);}
+  return m;
+}
+function autoLotName(s,sku,serial,taken){
+  const all=new Set([...taken]);for(const e of s.events)for(const l of e.lines)if(l.lot&&l.sku===sku)all.add(l.lot);
+  if(serial){
+    const code=String(item(s,sku)?.code||'SN').replace(/\s+/g,'');let n=0;
+    for(const x of all){const m=x.match(/-(\d+)$/);if(x.startsWith(code+'-')&&m)n=Math.max(n,+m[1]);}
+    return code+'-'+String(n+1).padStart(5,'0');
+  }
+  const d=new Date(), day='LOT-'+String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'-';
+  let n=1;while(all.has(day+String(n).padStart(2,'0')))n++;
+  return day+String(n).padStart(2,'0');
+}
+function splitLots(s,lines){
+  const skus=new Set(lines.map(l=>l.sku));
+  const lotted=new Set();for(const e of s.events)for(const l of e.lines)if(l.lot&&skus.has(l.sku))lotted.add(l.sku);
+  if(!lines.some(l=>l.lot||trackingOf(s,l.sku)||lotted.has(l.sku)))return lines; // nothing tracked: the ledger lines stay exactly as given
+  const out=[], pool=new Map(), used=new Map(), named=new Set();
+  const take=(sku,lot,q)=>{if(!pool.has(sku))pool.set(sku,[]);const p=pool.get(sku), last=p[p.length-1];if(last&&last.lot===lot)last.qty+=q;else p.push({lot,qty:q});};
+  const left=(sku,loc)=>{const k=sku+'\u0000'+loc;if(!used.has(k))used.set(k,lotsOf(s,sku,loc));return used.get(k);};
+  for(const l of lines.filter(l=>l.delta<0)){
+    const tr=trackingOf(s,l.sku), avail=left(l.sku,l.location), base={sku:l.sku,location:l.location};
+    if(l.lot){ // chosen lot(s)
+      const names=lotNames(l.lot);
+      need(names.length===1||tr==='serial'&&names.length===-l.delta,tr==='serial'?'Give one serial number per piece ('+nfmt(-l.delta,0)+').':'Choose one lot for this line.');
+      const per=names.length===1?-l.delta:1;
+      for(const n of names){
+        need((avail.get(n)||0)>=per-EPS,'Lot / serial '+n+' of '+labelOf(s,l.sku)+' has only '+nfmt(Math.max(0,avail.get(n)||0),6)+' at '+locName(s,l.location)+'.');
+        avail.set(n,avail.get(n)-per);out.push({...base,delta:-per,lot:n});take(l.sku,n,per);
+      }
+      continue;
+    }
+    if(!tr&&![...avail.keys()].some(k=>k)){out.push(l);continue;}
+    let rest=-l.delta;
+    for(const [lot,q] of avail){if(rest<=EPS)break;if(q<=EPS)continue;
+      const t=Math.min(q,rest);avail.set(lot,q-t);rest-=t;out.push(lot?{...base,delta:-t,lot}:{...base,delta:-t});take(l.sku,lot,t);}
+    if(rest>EPS)out.push({...base,delta:-rest}); // short: the balance check below explains it
+  }
+  for(const l of lines.filter(l=>!(l.delta<0))){
+    const tr=trackingOf(s,l.sku), base={sku:l.sku,location:l.location};
+    if(!(l.delta>0)||!l.lot&&!tr&&!(pool.get(l.sku)||[]).length){out.push(l);continue;}
+    if(l.lot){
+      const names=lotNames(l.lot);
+      need(names.length===1&&(tr!=='serial'||l.delta===1)||tr==='serial'&&names.length===l.delta,
+        tr==='serial'?'Give one serial number per piece ('+nfmt(l.delta,0)+'), or leave it empty to number them automatically.':'Give one lot number for this line.');
+      for(const n of names){need(n.length<=60,'A lot / serial number is too long.');out.push({...base,delta:names.length===1?l.delta:1,lot:n});named.add(n);}
+      continue;
+    }
+    let rest=l.delta;const p=pool.get(l.sku)||[];
+    while(rest>EPS&&p.length){const x=p[0], t=Math.min(x.qty,rest);out.push(x.lot?{...base,delta:t,lot:x.lot}:{...base,delta:t});x.qty-=t;rest-=t;if(x.qty<=EPS)p.shift();}
+    if(rest<=EPS)continue;
+    if(!tr){out.push({...base,delta:rest});continue;}
+    if(tr==='serial'){
+      need(Number.isSafeInteger(Math.round(rest))&&Math.abs(rest-Math.round(rest))<EPS,'Serial-numbered items move in whole pieces.');
+      for(let i=0;i<Math.round(rest);i++){const n=autoLotName(s,l.sku,true,named);named.add(n);out.push({...base,delta:1,lot:n});}
+    }else{const n=autoLotName(s,l.sku,false,named);named.add(n);out.push({...base,delta:rest,lot:n});}
+  }
+  return out;
+}
 function event(s,id,type,lines,note=''){
   need(!get(s,'events',id),'This action has already been recorded.');
+  lines=splitLots(s,lines);
+  const lotTotals=new Map();
+  for(const l of lines)if(l.lot){const k=JSON.stringify([l.sku,l.location,l.lot]);lotTotals.set(k,(lotTotals.get(k)||0)+l.delta);}
+  for(const [k,delta] of lotTotals){
+    const [sku,location,lot]=JSON.parse(k), have=lotsOf(s,sku,location).get(lot)||0;
+    need(have+delta>=-EPS,'Lot / serial '+lot+' of '+labelOf(s,sku)+' has only '+nfmt(Math.max(0,have),6)+' at '+locName(s,location)+'.');
+    if(trackingOf(s,sku)==='serial'&&delta>0)need((lotsOf(s,sku).get(lot)||0)+delta<=1+EPS,'Serial number '+lot+' of '+labelOf(s,sku)+' is already in stock.');
+  }
   const totals=new Map();
   for(const line of lines){
     stockItem(s,line.sku); loc(s,line.location);
@@ -3391,13 +3470,13 @@ Theme.init();
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
   tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',
-  sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
+  sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',lots:'Lots & Serials',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1136';
+const AMBS_VERSION='2026.12.07-1203';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3415,7 +3494,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
   ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree'],['workcenters','factory']]],
-  ['Operations',[['sales','invoice'],['purchase','cart'],['replenish','refresh'],['production','wrench'],['inventory','layers'],['dispatch','truck'],['deliveries','route']]],
+  ['Operations',[['sales','invoice'],['purchase','cart'],['replenish','refresh'],['production','wrench'],['inventory','layers'],['lots','tag'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
@@ -4576,7 +4655,7 @@ function materialFields(row,old){
       input('Dimensions / specifications','dimensions',row.dimensions)+
       imageField(row.image,'Material photo'))+
     formSection('layers','Stock','Bundle size, the balance you start with and when to reorder',
-      number('Bundle quantity (units per bundle)','bundle',row.bundle??0,0,1)+reorderFields(row)+
+      number('Bundle quantity (units per bundle)','bundle',row.bundle??0,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+reorderFields(row)+
       (old?input('Opening / initial stock','opening',qfmt(opening),{extra:'readonly'}):
         number('Opening / initial stock','opening',0,0,'any'))+
       (!old?`<div class="full" data-opening-location hidden>${select('Opening stock custody location','openingLocation',locOptions(),'',false,
@@ -5204,8 +5283,8 @@ function masterEdit(type,id){
         [...new Set(state.products.map(p=>p.category).filter(Boolean))]):
         input('Category','category',row.category,{extra:'list="erp-categories"'}))+
       suggestedInput('Stock unit','unit',row.unit||'PCS',unitChoices(),true)+
-      (product?number('Quantity','orderQty',row.orderQty??1,0,1):
-        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+reorderFields(row)+
+      (product?number('Quantity','orderQty',row.orderQty??1,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`):
+        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+reorderFields(row)+
         input('Dimensions / specifications','dimensions',row.dimensions))+
       imageField(row.image,product?'Product photo':'Part photo'))+
     (product?packingParts(packing.rows,packing.quantities,true,row.orderQty??1):'')+
@@ -5242,6 +5321,7 @@ function masterEdit(type,id){
     need(!opening||openingLocation,'Choose a custody location for opening stock.');
     if(STUDIO_SCOPES[type])data.x=studioRead(f,type,old);
     if(type==='parts'||type==='materials')readReorder(f,data);
+    if(f.elements.tracking){const t=valOf(f,'tracking');if(t)data.tracking=t;else delete data.tracking;}
     if(type==='parts'||product)data.attrs=readPartAttrs(f,old);
     const attrsChanged=type==='parts'&&attrsKey(data.attrs)!==attrsKey(old?.attrs);
     let made=0;
@@ -5440,7 +5520,7 @@ function masterView(type,id){
     (['parts','products'].includes(type)?kv([['On hand',qfmt(physical(state,r.id)+(type==='parts'?state.variants.filter(v=>v.partId===r.id).reduce((n,v)=>n+physical(state,v.id),0):0),r.unit)],
       ['Code',r.code],['Variants',type==='parts'?state.variants.filter(v=>v.partId===r.id).length||'':'']]):'')+
     kv([['Status',r.active===false?'Archived':'Active'],['Category',r.category],['Specifications',r.dimensions],
-    ['Type',type==='products'?packingCategory(r.category)?.type:''],['Quantity',r.orderQty],['Size',type==='products'?'':r.size],['Color',type==='products'?'':r.color],['Unit',r.unit],['Source',r.source],['Contact person',r.contact],['Email',r.email],['Phone',r.phone],['Services / supply',r.details],['Notes',r.notes]])+(STUDIO_SCOPES[type]?studioFieldsHTML(type,r)+'</div>':'')+
+    ['Type',type==='products'?packingCategory(r.category)?.type:''],['Quantity',r.orderQty],['Size',type==='products'?'':r.size],['Color',type==='products'?'':r.color],['Unit',r.unit],['Source',r.source],['Tracking',TRACKING.find(t=>t[0]===r.tracking&&t[0])?.[1]||''],['Contact person',r.contact],['Email',r.email],['Phone',r.phone],['Services / supply',r.details],['Notes',r.notes]])+(STUDIO_SCOPES[type]?studioFieldsHTML(type,r)+'</div>':'')+
     (locations.length?panel('Linked locations',table(['Name','Address','City','Notes','Status','Map'],
       locations.map(l=>[esc(l.name),esc(l.address),esc(l.city),esc(l.notes),chip(l.active===false?'Archived':'Active'),mapAction(l)]))):'')+
     (packing?packingParts(packing.rows,packing.quantities,false,r.orderQty??1):'')+
@@ -5463,6 +5543,7 @@ function masterView(type,id){
       return panel('Vendors',table(['Vendor','Item','Phone','Address'],state.suppliers.flatMap(v=>vendorSupplies(v).filter(x=>ids.has(x.sku)).map(x=>[
         `<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
         esc(label(item(state,x.sku))),esc(v.phone||'—'),esc(v.address||'—')])),'No vendor lists this part yet. Edit a vendor and add it under “What this vendor supplies”.'));})():'')+
+    (['materials','parts','products','variants'].includes(type)?lotsPanel(type==='parts'?[r.id,...state.variants.filter(v=>v.partId===r.id).map(v=>v.id)]:[r.id]):'')+
     connectedPanels(type,r),
     actionGroup(button('Edit',`masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
       type==='parts'?button('Stock adjustment',`quickAdjust(${escapeArg(id)})`,'btn-sm','plus'):'',
@@ -6999,7 +7080,7 @@ function orderReceive(id){
   const o=get(state,'orders',id), done=o.received||0, left=o.qty-done, unit=item(state,o.sku)?.unit;
   const form=formModal('Receive pieces · '+o.no,
     note('Ordered '+o.qty+' · received so far '+done+' · still to receive '+left+'. Raw materials are used in proportion to the pieces received.')+
-    `<div class="form-grid">${number('Pieces received now','pieces',left,0,1)}
+    `<div class="form-grid">${number('Pieces received now','pieces',left,0,1)}${trackingOf(state,o.sku)?lotInput('lot',trackingOf(state,o.sku)):''}
     ${tick('Close the order — no more pieces are coming','close',false)}</div><div data-receive-preview></div>`,async f=>{
     const n=whole(valOf(f,'pieces'),'Pieces received',true), close=checked(f,'close');
     await commit(s=>{
@@ -7013,7 +7094,7 @@ function orderReceive(id){
         const lines=r.materials.map(l=>({sku:l.sku,location:r.location,delta:-(full?roundMeasured(l.qty-materialUsed(s,id,l.sku)):roundMeasured(l.qty*n/r.qty))}))
           .filter(l=>l.delta<0);
         const eventId='production:'+id+':'+(orderEvents(s,id).length+1);
-        event(s,eventId,'Production completion',[...lines,{sku:r.sku,location:r.location,delta:n}],r.no+' · '+n+' of '+r.qty+' pcs');
+        event(s,eventId,'Production completion',[...lines,{sku:r.sku,location:r.location,delta:n,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})}],r.no+' · '+n+' of '+r.qty+' pcs');
         Object.assign(get(s,'events',eventId),{orderId:id,
           ...(r.customerId?{partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''}:{})});
       }
@@ -7113,7 +7194,8 @@ function inventoryForm(mode,preset={}){
   /* Grouped in small titled sections so every row lines up: what moves, where, who drives it, who it is for. */
   const form=formModal(titles[mode],`<div class="inv-form">
     ${formSection('box',move?'Item & quantity':'Item','',
-      searchable('Item / SKU','sku',pair(skus()),preset.sku||'')+qtyField)}
+      searchable('Item / SKU','sku',pair(skus()),preset.sku||'')+qtyField+
+      `<div class="full" data-lot-box hidden>${input('Lot / serial number','lot','',{full:true,extra:'list="inv-lots" autocomplete="off" placeholder="Empty = oldest first, or a new number automatically"'})}<datalist id="inv-lots"></datalist></div>`)}
     ${formSection(move?'route':'pin',move?'Route':'Location',move?'Where the stock leaves from and where it goes':'',
       select(move?'From location':'Custody location','location',locOptions(),preset.location||'')+
       (move?select('To location','to',locOptions())+
@@ -7156,7 +7238,7 @@ function inventoryForm(mode,preset={}){
         const unitsAreDiscrete=!!row.partId || !!get(s,'parts',row.id) || !!get(s,'products',row.id);
         if(unitsAreDiscrete&&!measured(row.unit))need(Number.isSafeInteger(requested),'Use a whole quantity for parts, variants and products.');
         const delta=move?-requested:count?requested-before:requested;
-        const lines=[{sku:row.id,location,delta}];
+        const lines=[{sku:row.id,location,delta,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})}];
         if(move){
           const to=loc(s,valOf(f,'to')).id;need(to!==location,'Choose different source and destination locations.');
           lines.push({sku:row.id,location:to,delta:requested});
@@ -7184,7 +7266,10 @@ function inventoryForm(mode,preset={}){
     },{text:move?'Confirm Transfer':count?'Confirm Count':'Confirm Adjustment'});
   function update(){
     const sku=valOf(form,'sku'), l=valOf(form,'location'), row=item(state,sku);
-    const target=$('[data-balance]',form);
+    const target=$('[data-balance]',form), lotBox=$('[data-lot-box]',form);
+    const lotsHere=row&&l?[...lotsOf(state,sku,l)].filter(([k,q])=>k&&q>EPS):[];
+    if(lotBox){lotBox.hidden=!(row&&(trackingOf(state,sku)||lotsHere.length));
+      const dl=$('#inv-lots',form);if(dl)dl.innerHTML=lotsHere.map(([k,q])=>`<option value="${esc(k)}">${esc(qfmt(q,row.unit))}</option>`).join('');}
     if(!row||!l){target.innerHTML='';return;}
     const balance=availability(state,sku,l);
     const raw=valOf(form,'qty'),entered=Number(raw);
@@ -7199,7 +7284,7 @@ function inventoryForm(mode,preset={}){
     const destination=move?valOf(form,'to'):'';
     const destinationText=destination&&after!=null?' · '+locName(state,destination)+' after: '+
       qfmt(availability(state,sku,destination)+entered,row.unit):'';
-    target.innerHTML=note('Available '+qfmt(balance,row.unit)+' at '+locName(state,l)+
+    target.innerHTML=(lotsHere.length?note('Lots here (oldest first): '+lotsHere.slice(0,8).map(([k,q])=>k+' · '+qfmt(q,row.unit)).join(', ')+(lotsHere.length>8?' …':'')):'')+note('Available '+qfmt(balance,row.unit)+' at '+locName(state,l)+
       (after==null?'':' · after: '+qfmt(after,row.unit))+destinationText+detail,insufficient?'warn':'info')+
       (manufacture?small('Create Production Order',`closeModal();orderEdit(${escapeArg(partId)},${escapeArg(l)})`):'');
   }
@@ -7275,7 +7360,7 @@ function eventView(id){
     ['Processing vendor',linked.processor],['Processing site',linked.processingSite],['Related document',linked.document],
     ['System count',e.systemCount],['Physical count',e.physicalCount]])+
     textTable(['Item / SKU','Location','Stock change','Current balance'],e.lines.map(l=>[
-      labelOf(state,l.sku),locName(state,l.location),qfmt(l.delta,item(state,l.sku)?.unit),
+      labelOf(state,l.sku)+(l.lot?' · '+(trackingOf(state,l.sku)==='serial'?'SN ':'Lot ')+l.lot:''),locName(state,l.location),qfmt(l.delta,item(state,l.sku)?.unit),
       qfmt(availability(state,l.sku,l.location),item(state,l.sku)?.unit)
     ])),
     actionGroup(linked.job?small('Open dispatch',`closeModal();dispatchView(${escapeArg(linked.job.id)})`):'',
@@ -7503,7 +7588,8 @@ function receiptEdit(id){
     ${formSection('box','Delivery & quantities','',
       input('Delivery note / reference','ref','',{required:true,full:true})+p.lines.map((l,i)=>{
         const m=item(state,l.sku);
-        return number(label(m)+' · Outstanding '+qfmt(l.qty-l.received,m.unit),'qty'+i,0);
+        const tr=trackingOf(state,l.sku);
+        return number(label(m)+' · Outstanding '+qfmt(l.qty-l.received,m.unit),'qty'+i,0)+(tr?lotInput('lot'+i,tr):'');
       }).join(''))}
     ${formSection('truck','Transport','Who brought the goods to us',
       select('Delivered by','transport',RECEIPT_TRANSPORT,'vendor',false)+
@@ -7532,7 +7618,7 @@ function receiptEdit(id){
         need(n<=l.qty-l.received+EPS,'Receipt exceeds the outstanding quantity for '+labelOf(s,l.sku)+'.');
         return n;
       });
-      const lines=r.lines.map((l,i)=>({sku:l.sku,location:r.location,delta:deltas[i]})).filter(l=>l.delta>0);
+      const lines=r.lines.map((l,i)=>({sku:l.sku,location:r.location,delta:deltas[i],...(valOf(f,'lot'+i)?{lot:valOf(f,'lot'+i)}:{})})).filter(l=>l.delta>0);
       need(lines.length,'Enter a received quantity.');
       const ref=valOf(f,'ref');need(ref,'Enter a receipt reference.');
       need(!s.events.some(e=>e.purchaseId===id&&e.reference.toLowerCase()===ref.toLowerCase()),'This purchase already has a receipt with that reference.');
@@ -8010,6 +8096,55 @@ function replenishRows(s){
     const toOrder=forecast>=min-EPS?0:kind==='materials'?suggestBuy(gap,+r.bundle||0):Math.ceil(gap-EPS);
     return {r,kind,part,min,max,fromPart,make,onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,vendor:make?null:vendorFor(s,r.id)};
   }).sort((a,b)=>(b.toOrder>0)-(a.toOrder>0)||String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
+}
+function lotInput(name,tr){
+  return input(tr==='serial'?'Serial numbers (one per piece)':'Lot number',name,'',{full:true,extra:`autocomplete="off" placeholder="${tr==='serial'?'e.g. SN-1001, SN-1002 … · empty = numbered automatically':'e.g. HEAT-4471 · empty = named automatically'}"`});
+}
+/* every lot / serial with stock or history: [{sku,lot,qty,where:Map,first,events}] */
+function lotRows(s,skus){
+  const m=new Map();
+  for(const e of s.events)for(const l of e.lines){
+    if(!l.lot||skus&&!skus.includes(l.sku))continue;
+    const k=JSON.stringify([l.sku,l.lot]);let r=m.get(k);
+    if(!r)m.set(k,r={sku:l.sku,lot:l.lot,qty:0,where:new Map(),first:e,events:new Set()});
+    r.qty+=l.delta;r.where.set(l.location,(r.where.get(l.location)||0)+l.delta);r.events.add(e.id);
+  }
+  return [...m.values()];
+}
+function lotsPanel(skus){
+  const rows=lotRows(state,skus).filter(r=>r.qty>EPS);
+  if(!rows.length&&!skus.some(x=>trackingOf(state,x)))return '';
+  return panel('Lots & serial numbers',table(['Lot / serial','Item','On hand','Where','Received'],rows.map(r=>lotCells(r)),'No lots in stock yet. Stock received from now on gets a lot or serial number.'));
+}
+function lotCells(r){
+  const it=item(state,r.sku);
+  return [`<b>${esc(r.lot)}</b> <small class="sub">${esc(trackingOf(state,r.sku)==='serial'?'Serial':'Lot')}</small>`+openBtn(`lotView(${escapeArg(r.sku)},${escapeArg(r.lot)})`),
+    esc(label(it)),r.qty>EPS?esc(qfmt(r.qty,it?.unit)):'<span class="sub">Used / delivered</span>',
+    esc((w=>w.map(([loc,q])=>locName(state,loc)+(w.length>1?' · '+qfmt(q,it?.unit):'')).join(', '))([...r.where].filter(([,q])=>q>EPS))||'—'),
+    esc(stamp(r.first.at)+' · '+evType(r.first.type))];
+}
+let Lots={q:'',all:false};
+function lotsPage(){
+  const all=lotRows(state).filter(r=>Lots.all||r.qty>EPS).sort((a,b)=>String(b.first.at).localeCompare(String(a.first.at)));
+  const tracked=[...current(state,'materials'),...current(state,'parts'),...current(state,'products')].filter(r=>trackingOf(state,r.id));
+  return head('Operations',TITLES.lots)+
+    `<section class="card erp-table"><div class="card-head"><div class="card-title">Lots &amp; serial numbers</div>
+      <label class="sub"><input type="checkbox" ${Lots.all?'checked':''} onchange="Lots.all=this.checked;App.render()"> Show used and delivered lots</label></div>
+    <p class="sub card-body">Turn on <b>Tracking</b> (by lot or by serial number) on a raw material, part or product. Stock received from then on gets a lot or serial number: type it on the receipt, or leave it empty and AMBS names it. Stock going out uses the oldest lots first unless you choose one. Click a lot to see where it came from and where it went.
+      ${tracked.length?'<br>Tracked now: '+esc(tracked.map(r=>r.name+' ('+(r.tracking==='serial'?'serial':'lot')+')').join(', ')):'<br>No item is tracked yet.'}</p>
+    ${table(['Lot / serial','Item','On hand','Where','Received'],all.map(lotCells),'No lots yet.',all.map(r=>[r.lot,label(item(state,r.sku))].join(' ')))}</section>`;
+}
+/* Traceability: every movement of one lot or serial, with the related vendor / customer and document. */
+function lotView(sku,lot){
+  const it=item(state,sku), evs=state.events.filter(e=>e.lines.some(l=>l.sku===sku&&l.lot===lot)).slice().sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+  const here=lotsOf(state,sku), qty=here.get(lot)||0;
+  infoModal((trackingOf(state,sku)==='serial'?'Serial ':'Lot ')+lot+' · '+label(it),
+    kv([['Item',label(it)],['On hand',qfmt(qty,it?.unit)],['Movements',String(evs.length)]])+
+    table(['Date','Event','Location','Quantity','Related company','Reference'],evs.map(e=>{
+      const linked=eventLinks(state,e), mine=e.lines.filter(l=>l.sku===sku&&l.lot===lot);
+      return [esc(stamp(e.at))+openBtn(`closeModal();eventView(${escapeArg(e.id)})`),esc(evType(e.type)),
+        esc(mine.map(l=>locName(state,l.location)).join(' → ')),
+        esc(mine.map(l=>(l.delta>0?'+':'')+qfmt(l.delta,it?.unit)).join(' / ')),esc(linked.company||'—'),esc(e.note||'—')];}),'No movements.'));
 }
 function replenishPage(){
   const rows=replenishRows(state), due=rows.filter(x=>x.toOrder>0&&(x.make||x.vendor));
@@ -8794,6 +8929,7 @@ function validateState(s){
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
+  for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin,
     'Invalid reordering rule on '+r.code+'.');
   const site=id=>get(s,'locations',id);
@@ -8846,7 +8982,7 @@ function validateState(s){
     o.lines.every(l=>sku(l.sku)&&component(l.qty,sku(l.sku).unit)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
-  const sums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
+  const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
     if(e.partyType||e.partyId||e.siteId){
@@ -8884,11 +9020,13 @@ function validateState(s){
       need(sale&&typeof e.reference==='string'&&e.partyType==='customers'&&e.partyId===sale.customerId&&
         (e.siteId||'')===(sale.siteId||'')&&e.lines.every(line=>line.delta<0),'Invalid sales delivery event.');
     }
-    const sumsEvent=new Map();
+    const sumsEvent=new Map(), lotEvent=new Map();
     for(const l of e.lines){
       need(sku(l.sku)&&site(l.location)&&Number.isFinite(l.delta),'Stock event has an invalid SKU, location or quantity.');
+      need(l.lot==null||typeof l.lot==='string'&&l.lot.length<=60,'Stock event has an invalid lot / serial number.');
       const k=JSON.stringify([l.sku,l.location]);
       sumsEvent.set(k,(sumsEvent.get(k)||0)+l.delta);
+      if(l.lot){const lk=JSON.stringify([l.sku,l.location,l.lot]);lotEvent.set(lk,(lotEvent.get(lk)||0)+l.delta);}
       if(e.salesId){
         const id=JSON.stringify([e.salesId,l.sku]);
         shipped.set(id,(shipped.get(id)||0)-l.delta);
@@ -8900,6 +9038,9 @@ function validateState(s){
     }
     for(const [k,delta] of sumsEvent){
       const n=(sums.get(k)||0)+delta;need(Number.isFinite(n)&&n>=-EPS,'The backup produces an invalid or negative stock balance.');sums.set(k,n);
+    }
+    for(const [k,delta] of lotEvent){
+      const n=(lotSums.get(k)||0)+delta;need(Number.isFinite(n)&&n>=-EPS,'The backup produces a negative lot / serial balance.');lotSums.set(k,n);
     }
   }
   for(const j of s.jobs)need((delivered.get(j.id)||0)===j.delivered,'Delivery totals do not match the ledger.');
@@ -11495,7 +11636,7 @@ const App={
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
-      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
+      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
