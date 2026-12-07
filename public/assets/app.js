@@ -3397,7 +3397,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1110';
+const AMBS_VERSION='2026.12.07-1124';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6270,7 +6270,18 @@ function variantEdit(partId,id){
 const ATTR_DISPLAY=['Pills','Color','Select','Radio'];
 const SWATCH={white:'#ffffff',black:'#111111',red:'#d0342c',blue:'#2463c7',green:'#2e8b57',grey:'#8a8f98',gray:'#8a8f98',yellow:'#f2c230',
   orange:'#f08a24',silver:'#c8ccd2',galvanised:'#b8bec6',galvanized:'#b8bec6','safety yellow':'#f2c230'};
-const swatchOf=v=>/^#[0-9a-f]{6}$/i.test(v?.color||'')?v.color:SWATCH[String(v?.name||'').trim().toLowerCase()]||'';
+/* A swatch is written as a color word (red, dark blue, safety yellow…), never a code. Stored in small letters. */
+const COLOR_WORDS=['red','orange','yellow','green','blue','purple','pink','brown','black','white','grey','silver','gold','beige','navy','maroon','olive','teal','dark blue','light blue','dark green','light green','dark grey','light grey','galvanised','safety yellow'];
+const colorWord=t=>String(t||'').trim().toLowerCase().replace(/\s+/g,' ');
+const NOT_COLORS=new Set(['transparent','currentcolor','inherit','initial','unset','revert','revert-layer']);
+/* the CSS color for a word, or '' when the word is not a color the browser knows */
+function cssColor(word){
+  const w=colorWord(word);if(!w)return '';
+  if(SWATCH[w])return SWATCH[w];
+  const css=w.replace(/[\s-]+/g,'');
+  return /^[a-z]+$/.test(css)&&!NOT_COLORS.has(css)&&globalThis.CSS?.supports?.('color',css)?css:'';
+}
+const swatchOf=v=>(/^#[0-9a-f]{6}$/i.test(v?.color||'')?v.color:cssColor(v?.color))||cssColor(v?.name);
 const swatch=v=>{const c=swatchOf(v);return c?`<i class="attr-sw" style="background:${c}"></i>`:'';};
 const comboKey=c=>Object.keys(c||{}).sort().map(k=>k+'='+c[k]).join(';');
 const attrsKey=attrs=>(attrs||[]).map(l=>l.attributeId+':'+[...l.values].sort().join(',')).sort().join('|');
@@ -6366,10 +6377,11 @@ function attributeEdit(id){
   const old=get(state,'attributes',id), row=old||{display:'Pills',values:[]};
   const form=formModal((old?'Edit ':'Add ')+'Attribute',`<div class="item-form">${formSection('list','Attribute','Like Size, Color or Capacity. Display only changes how the choice looks.',
       input('Attribute name','name',row.name,{extra:'placeholder="e.g. Capacity"'})+select('Display','display',same(ATTR_DISPLAY),row.display||'Pills'))}
-    ${formSection('stack','Values','One line per value. A swatch color (like #f2c230) is optional; common color names get one automatically.','<div data-values class="full"></div>')}</div>`,async f=>{
+    ${formSection('stack','Values','One line per value. Swatch color is optional: write a color word like red, blue or dark green (not a code). A value named like a color (Red, Yellow…) gets its swatch by itself.','<div data-values class="full"></div>')}
+    <datalist id="attr-color-words">${COLOR_WORDS.map(c=>`<option value="${esc(c)}"></option>`).join('')}</datalist></div>`,async f=>{
     const name=valOf(f,'name'), display=valOf(f,'display')||'Pills';
-    const values=lines().map(l=>({id:l.querySelector('[data-id]').value||key(),name:fieldValue(l,'value'),color:fieldValue(l,'swatch')})).filter(v=>v.name);
-    for(const v of values)need(!v.color||/^#[0-9a-f]{6}$/i.test(v.color),'Write the swatch for '+v.name+' like #f2c230, or leave it empty.');
+    const values=lines().map(l=>({id:l.querySelector('[data-id]').value||key(),name:fieldValue(l,'value'),color:colorWord(fieldValue(l,'swatch'))})).filter(v=>v.name);
+    for(const v of values)need(!v.color||cssColor(v.color),'“'+v.color+'” is not a color AMBS knows. Write a color word like red, blue, yellow or dark green.');
     need(name,'Enter a name.');
     need(values.length,'Add at least one value.');
     need(new Set(values.map(v=>v.name.toLowerCase())).size===values.length,'Each value must be different.');
@@ -6384,8 +6396,15 @@ function attributeEdit(id){
     });
   },{text:old?'Save changes':'Save attribute',page:true});
   const lines=repeat(form,'[data-values]',(v,n)=>`<div class="form-grid"><input type="hidden" data-id value="${esc(v.id||'')}">
-    ${input('Value','v'+n+'_value',v.name,{extra:'placeholder="e.g. 3 t"'})}${input('Swatch color','v'+n+'_swatch',v.color||'',{extra:'placeholder="optional, e.g. #f2c230"'})}</div>`,
+    ${input('Value','v'+n+'_value',v.name,{extra:'placeholder="e.g. 3 t"'})}${input('Swatch color','v'+n+'_swatch',/^#/.test(v.color||'')?'':v.color||'',{extra:'list="attr-color-words" autocomplete="off" placeholder="optional, e.g. red" data-color-word'})}
+    <div class="field attr-sw-preview" data-sw-preview>${swatch({color:v.color,name:v.name})}</div></div>`,
     row.values.length?row.values:[{},{}],'Add value');
+  form.addEventListener('input',e=>{
+    const line=e.target.closest('fieldset');if(!line||!/_(swatch|value)$/.test(e.target.name||''))return;
+    if(e.target.matches('[data-color-word]')){const p=e.target.selectionStart,low=e.target.value.toLowerCase();if(low!==e.target.value){e.target.value=low;e.target.setSelectionRange(p,p);}}
+    const box=line.querySelector('[data-sw-preview]'), word=fieldValue(line,'swatch');
+    if(box)box.innerHTML=word&&!cssColor(word)?'<small class="sub">Not a color</small>':swatch({color:word,name:fieldValue(line,'value')});
+  });
 }
 /* One click: the Size / Color typed on older variants become attribute values, ticked on their parts. Stock and codes stay. */
 function convertTypedVariants(){
@@ -11927,7 +11946,7 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
   window[fn].orig=orig;
 }
 /* Odoo-style lists: click anywhere on a row to open it. The row's own "View" button is hidden. */
-const ROW_OPEN=/^(?:closeModal\(\);)?(?:companyAddressBox|projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView)\(/;
+const ROW_OPEN=/^(?:closeModal\(\);)?(?:companyAddressBox|projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView|attributeEdit|workcenterEdit)\(/;
 /* any quantity shown on its own as "-2 PCS" / "+5" turns red / green */
 const SIGNED_QTY=/^([+\-−])\s?\d[\d,]*(\.\d+)?(\s?[A-Za-z%²³]{1,8})?$/;
 function signColor(root){
