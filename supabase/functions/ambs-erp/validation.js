@@ -127,6 +127,10 @@ function validateState(s){
   const anyValue=vid=>s.attributes.some(a=>a.values.some(v=>v.id===vid));
   for(const r of s.recipes)need(!Array.isArray(r.lines)||r.lines.every(l=>l?.apply==null||Array.isArray(l.apply)&&l.apply.every(anyValue)),
     'A BOM line applies on an unknown attribute value.');
+  for(const r of [...s.parts,...s.products])need(r.exclude==null||Array.isArray(r.exclude)&&r.exclude.every(x=>Array.isArray(x)&&x.length===2&&x[0]!==x[1]&&x.every(anyValue)),
+    'Invalid Exclude For on '+r.code+'.');
+  for(const r of s.recipes)need((r.makes==null||r.kind==='part'&&Number.isFinite(r.makes)&&r.makes>0)&&(r.ref==null||typeof r.ref==='string'&&r.ref.length<=80),
+    'Invalid BoM quantity or reference.');
   const okOptions=o=>o==null||typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([a,v])=>attrHas(a,v));
   for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okOptions(l?.options)),'A plan has an unknown product option.');
   for(const j of s.jobs)need(okOptions(j.options),'A dispatch job has an unknown product option.');
@@ -156,7 +160,9 @@ function validateState(s){
   for(const r of s.recipes){
     need(typeof r.approved==='boolean'&&Array.isArray(r.lines)&&r.lines.length,'BOM has invalid lines.');
     if(r.kind==='part'){
-      need(get(s,'parts',r.id)&&r.lines.every(l=>get(s,'materials',l.sku)&&typeof l.formula==='string'),'Part BOM has invalid references.');
+      // a variant-specific BOM has the variant's id and its part's id in partId
+      need((get(s,'parts',r.id)&&r.partId==null||get(s,'variants',r.id)&&get(s,'variants',r.id).partId===r.partId)&&
+        r.lines.every(l=>get(s,'materials',l.sku)&&typeof l.formula==='string'),'Part BOM has invalid references.');
       if(r.approved)for(const l of r.lines){
         const m=get(s,'materials',l.sku), f=evalFormula(l.formula);
         need(m.unit===l.unit&&f.ok&&positive(f.value)&&Number.isFinite(l.wastage)&&l.wastage>=0&&l.wastage<=100,'Invalid approved part recipe.');
