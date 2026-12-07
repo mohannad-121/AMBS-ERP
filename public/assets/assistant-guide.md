@@ -43,6 +43,13 @@ On a phone AMBS works like a phone app:
 - **BoM overview** (on a part or product page, next to Edit BOM) shows the whole tree for the chosen options: parts, raw materials, quantities and cost. Raw material cost uses the material's rate (AED per kg for KG stock, otherwise AED per stock unit); bought parts show no cost.
 - Kits: an AMBS product is already a kit. It is packed from its parts and delivered, not manufactured. Parts with a Part BOM are what gets manufactured.
 
+## BoM quantity, variant BOMs and Exclude For (Dec 2026) 📐
+- **Reference**: a short name for any BOM (e.g. *Heavy frame 3 t*). It shows in the BOM list and the BoM overview.
+- **BoM quantity (makes)** on a Part BOM: how many parts the BOM makes. Raw material lines and operation minutes are entered for that many (e.g. 20 kg of plate and 60 minutes make 10 frames). Production orders, sales-order planning and Replenishment divide by it automatically. Leave 1 to enter everything per part.
+- **Own BOM for one variant**: on a part's **Variants** list, click **Own BOM** on a variant. It starts as a copy of the part BOM lines that apply to that variant; change what is different and save. That variant then always uses its own BOM instead of the part BOM. Variant BOMs show in the BOM list as *Variant*. Delete the variant BOM first if you want to delete the variant.
+- **Exclude For** (on the part or product form, under Attributes / Options): pick two values that never go together, like *Capacity: 3 t* with *Color: blue*. On a part, no variant is made for that combination (existing ones are tagged *Excluded*: archive them if unused). On a product, that combination cannot be picked on a sales order, production plan or dispatch job.
+- **BoM overview for any quantity**: type a **Quantity** in the overview to see materials, labour and cost for that many, plus the cost of one.
+
 ## Work centers and operations: labour time and cost (Dec 2026) 🏭
 - **Master Data › Work Centers** lists where parts are worked on, like the saw, the welding bay or the paint shop, each with a **rate in AED per hour**.
 - On a **Part BOM**, the **Operations** section lists the work steps for one part: the operation (Cutting, Welding, Painting…), its work center and the **minutes per part**. An operation can use **Apply on** too: painting only for the Safety yellow variant.
