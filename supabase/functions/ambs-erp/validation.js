@@ -162,22 +162,23 @@ function validateState(s){
     if(r.kind==='part'){
       // a variant-specific BOM has the variant's id and its part's id in partId
       need((get(s,'parts',r.id)&&r.partId==null||get(s,'variants',r.id)&&get(s,'variants',r.id).partId===r.partId)&&
-        r.lines.every(l=>get(s,'materials',l.sku)&&typeof l.formula==='string'),'Part BOM has invalid references.');
+        r.lines.every(l=>sku(l.sku)&&!get(s,'products',l.sku)&&l.sku!==r.id&&(get(s,'variants',l.sku)?.partId||l.sku)!==(r.partId||r.id)&&typeof l.formula==='string')&&
+        (r.subcontractorId==null||!!get(s,'suppliers',r.subcontractorId))&&(r.subPrice==null||positive(r.subPrice)),'Part BOM has invalid references.');
       if(r.approved)for(const l of r.lines){
-        const m=get(s,'materials',l.sku), f=evalFormula(l.formula);
+        const m=sku(l.sku), f=evalFormula(l.formula);
         need(m.unit===l.unit&&f.ok&&positive(f.value)&&Number.isFinite(l.wastage)&&l.wastage>=0&&l.wastage<=100,'Invalid approved part recipe.');
       }
     }else need(r.kind==='product'&&get(s,'products',r.id)&&r.lines.every(l=>get(s,'parts',l.partId)&&component(l.count,get(s,'parts',l.partId).unit)&&
       (!l.variantId||get(s,'variants',l.variantId)?.partId===l.partId)),'Invalid product recipe.');
   }
-  const trace=lines=>Array.isArray(lines)&&lines.every(l=>get(s,'materials',l.sku)&&sku(l.partSku)&&positive(l.qty)&&typeof l.formula==='string');
+  const trace=lines=>Array.isArray(lines)&&lines.every(l=>sku(l.sku)&&sku(l.partSku)&&positive(l.qty)&&typeof l.formula==='string');
   for(const p of s.plans)need(site(p.location)&&linkedSite('customers',p.customerId,p.customerSiteId)&&parts(p.parts)&&stockLines(p.materials)&&trace(p.source)&&
     ['Draft','Reserved','Closed'].includes(p.status)&&Array.isArray(p.products)&&p.products.length&&p.products.every(l=>get(s,'products',l.productId)&&integral(l.qty)&&parts(l.parts)),
     'Invalid production plan.');
   for(const o of s.orders)need(site(o.location)&&linkedSite('customers',o.customerId,o.customerSiteId)&&
     (linkedSite('suppliers',o.processorId,o.processorSiteId)||linkedSite('processors',o.processorId,o.processorSiteId))&&get(s,'parts',o.partId)&&
     (o.sku===o.partId||get(s,'variants',o.sku)?.partId===o.partId)&&integral(o.qty)&&stockLines(o.materials)&&trace(o.source)&&
-    ['Draft','Released','Completed','Cancelled'].includes(o.status),'Invalid production order.');
+    ['Draft','Released','Completed','Cancelled'].includes(o.status)&&(o.subcontract==null||o.subcontract===true&&!!get(s,'suppliers',o.processorId)&&site(o.processorSiteId)?.stock===true),'Invalid production order.');
   for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.supplierId,p.supplierSiteId)&&get(s,'suppliers',p.supplierId)&&stockLines(p.lines)&&p.lines.length&&
      p.lines.every(l=>Number.isFinite(l.received)&&l.received>=0&&l.received<=l.qty+EPS)&&
      ['Draft','Ordered','Received','Cancelled'].includes(p.status),'Invalid purchase request.');

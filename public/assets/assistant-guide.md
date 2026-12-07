@@ -67,6 +67,18 @@ On a phone AMBS works like a phone app:
 - The confirmed order itself appears in **Deliveries**, ready for a driver, as before.
 - Deleting a sales order also removes its untouched draft production orders and purchase requests; anything already released or ordered stays, without the link.
 
+## Subcontracting: parts made by another company (Dec 2026) 🤝
+Keywords: subcontracting, subcontractor, made by, send materials, Metal Solutions, Creative Color, Super Galvanizing, cutting, welding, powder coating, galvanizing, before finishing, stock by location, resupply, مقاول باطن, تصنيع خارجي, ارسال المواد
+
+Like Odoo's BoM Type *Subcontracting*: another company (e.g. **Metal Solutions** cuts and welds, **Creative Color** powder coats, **Super Galvanizing** galvanizes) makes a part from the components you send them.
+- **Part BOM › Made by**: choose *Subcontractor · <vendor>* instead of *In house*, and optionally their **charge per part** (AED). The charge adds to the cost in the **BoM overview**.
+- **Part BOM lines can be parts**, not only raw materials: *MAIN BODY 3.0 M PC* is made from 1 *MAIN BODY 3.0 M (BEFORE FINISHING)*, which Metal Solutions makes from 3 m of tube. A part cannot be made from itself.
+- A **production order** for such a part goes to the subcontractor automatically (from the BOM). After **Release**, click **Send materials**: the components move from your store to *Vendor / Subcontracting* (made automatically the first time; the vendor's existing stock site is used if it has one). Then **Receive pieces** when the parts come back: the components are used up **at the subcontractor**, and the finished parts arrive in your store. Receiving before sending says *Send the materials to … first*. The order page shows *Subcontracted to …*: needed, sent, used, and what is at the subcontractor now.
+- **Confirming a sales order** plans every level: e.g. 2 sets RPC → drilling orders in house, Metal Solutions orders for the parts before finishing, Creative Color orders for the PC parts.
+- **Operations › Stock by Location** shows every item with one column per place: your stores, then each vendor / subcontractor site, then customer sites. Click a place card to see only its items, or tick *Only items at a vendor / subcontractor*.
+- The movement feed shows **Sent to subcontractor** (store → vendor site) and the receipt as **Made in production**.
+- The sample data includes the **AM Safety Net System 4.0 × 3.1M** set up this way (Colour Red/Blue/Yellow × Steel finish PC/HD = RPC … YHD), with 200 of every raw material, a 2 × RPC sales order, and the tube already sent to Metal Solutions (192 / 8 m, 198 / 2 m, 188 / 12 m).
+
 ## Reordering rules and the Replenishment page (Dec 2026) 🔁
 - On a **raw material** (Stock section) or a **part**, fill **Reorder at (min)** and **Order up to (max)**. Leave both empty for no rule.
 - **Operations › Replenishment** lists every item with a rule: on hand, **forecast** (on hand + being made or bought − what open production and confirmed sales orders need), min / max and **To order**. When the forecast drops below the min, AMBS suggests ordering up to the max; raw materials round up to whole bundles.
