@@ -3397,7 +3397,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1124';
+const AMBS_VERSION='2026.12.07-1132';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4700,7 +4700,10 @@ function phoneText(raw){
   need(/^\d{8,9}$/.test(digits),'Enter the UAE number after +971, e.g. 50 123 4567.');
   return '+971 '+(digits.length===9?digits.slice(0,2)+' '+digits.slice(2,5)+' '+digits.slice(5):digits.slice(0,1)+' '+digits.slice(1,4)+' '+digits.slice(4));
 }
-const vendorSupplies=r=>(Array.isArray(r?.supplies)?r.supplies:[]).filter(x=>get(state,'materials',x.sku));
+const vendorSupplies=r=>(Array.isArray(r?.supplies)?r.supplies:[]).filter(x=>item(state,x.sku)&&!get(state,'products',x.sku));
+/* what a vendor can be listed for: raw materials, parts without variants, and part variants */
+const supplyChoices=()=>[...current(state,'materials'),...current(state,'parts').filter(p=>!state.variants.some(v=>v.partId===p.id&&v.active!==false)),...current(state,'variants')];
+const supplyKind=sku=>get(state,'materials',sku)?'Raw material':get(state,'variants',sku)?'Part variant':'Part';
 /* Google Maps location of a customer / vendor / trip. Accepts a Google Maps share link or "lat, lng" coordinates. */
 function readMapUrl(form,name){return mapText(valOf(form,name));}
 function mapText(v){
@@ -4842,21 +4845,28 @@ function vendorEdit(id){
       </div>
     </div>
     ${studioSlot(type,row,'more')}
-  </div>`,async f=>{
+  </div>${formSection('stack','What this vendor supplies','Raw materials and bought parts you buy from this vendor. When one runs short, a confirmed sales order or Replenishment puts it on a draft purchase request for this vendor.','<div data-supplies class="full"></div>')}`,async f=>{
     const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),
       address:valOf(f,'address'),mapUrl:readMapUrl(f,'mapUrl'),active:old?.active!==false};
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
     delete data.address2;
+    data.supplies=supplyLines().map(l=>({sku:fieldValue(l,'sku'),bundles:qty(fieldValue(l,'bundles')||0,'Bundles',true)}));
+    need(new Set(data.supplies.map(x=>x.sku)).size===data.supplies.length,'List each item once per vendor.');
     data.x=studioRead(f,type,old);
     data.image=await imageValue(f,old?.image);
     await commit(s=>{
       const existing=get(s,type,data.id);
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
       codeCheck(s,type,data);
+      for(const x of data.supplies)need(item(s,x.sku)&&!get(s,'products',x.sku),'Choose a raw material or part on every supply line.');
       add(s[type],{...data,at:now()});
     });
     return old?'Saved.':'Vendor added.';
   },{text:old?'Save changes':'Save vendor',studio:type,row});
+  const supplyLines=repeat(form,'[data-supplies]',(x,n)=>`<div class="form-grid">
+    ${searchable('Material or part',n+'_sku',pair(supplyChoices().concat(x.sku&&!supplyChoices().some(r=>r.id===x.sku)&&item(state,x.sku)?[item(state,x.sku)]:[])),x.sku)}
+    ${input('Bundles (optional)',n+'_bundles',x.bundles||'',{type:'number',extra:'min="0" step="any" placeholder="e.g. 10"'})}</div>`,
+    vendorSupplies(row),'Add item',{min:1,filled:l=>!!fieldValue(l,'sku')});
   if(!old)setTimeout(()=>form.querySelector('.cf-name')?.focus(),0);
   return form;
 }
@@ -5108,7 +5118,7 @@ function companyView(type,id){
   const over=type==='customers'&&r.creditLimit>0&&openValue>r.creditLimit;
   const link=(href,text)=>text?`<a href="${esc(href)}" class="co-link"${href.startsWith('http')?' target="_blank" rel="noopener noreferrer"':''}>${esc(text)}</a>`:'—';
   const supplies=type==='suppliers'?vendorSupplies(r):[];
-  if(type==='suppliers')smart.unshift(['stack','Materials supplied',supplies.length,nfmt(supplies.reduce((n,x)=>n+x.bundles,0),2)+' bundles in total','co-supplies']);
+  if(type==='suppliers')smart.unshift(['stack','Items supplied',supplies.length,nfmt(supplies.reduce((n,x)=>n+x.bundles,0),2)+' bundles in total','co-supplies']);
   const simple=true;
   if(simple)for(let i=smart.length-1;i>=0;i--)if(!smart[i][2]||smart[i][2]==='—')smart.splice(i,1);
   const tel=p=>p?link('tel:'+p.replace(/[^\d+]/g,''),p):'—';
@@ -5146,12 +5156,12 @@ function companyView(type,id){
     // projects (customers) / locations (vendors), under the details
     `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
     (r.notes?note(r.notes):'')+
-    (type==='suppliers'?section('co-supplies',panel('Materials this vendor supplies',table(['Material','Category','Bundles','Units per bundle','Total units','On hand now'],
-      supplies.map(x=>{const m=get(state,'materials',x.sku), per=Number(m.bundle)||0;
-        return [`<div class="record-media">${recordPicture(m)}<div>${cell(m.name,m.code)}</div></div>`,esc(m.category||'—'),
-          `<strong class="num">${esc(nfmt(x.bundles,2))}</strong>`,esc(per?qfmt(per,m.unit):'—'),
+    (type==='suppliers'?section('co-supplies',panel('What this vendor supplies',table(['Item','Type','Bundles','Units per bundle','Total units','On hand now'],
+      supplies.map(x=>{const m=item(state,x.sku), per=Number(m.bundle)||0;
+        return [`<div class="record-media">${recordPicture(m)}<div>${cell(m.name,m.code)}</div></div>`,esc(supplyKind(x.sku)),
+          x.bundles?`<strong class="num">${esc(nfmt(x.bundles,2))}</strong>`:'—',esc(per?qfmt(per,m.unit):'—'),
           esc(per?qfmt(per*x.bundles,m.unit):'—'),esc(qfmt(physical(state,m.id),m.unit))];}),
-      'No materials listed yet. Click Edit to add the materials and bundles this vendor supplies.'))):'')+
+      'Nothing listed yet. Click Edit and add the raw materials and parts you buy from this vendor.'))):'')+
     (simple&&!contacts.length?'':section('co-contacts',panel('Contacts',table(['Name','Job title','Phone','Email'],contacts.map(c=>[
       `<strong>${esc(c.name)}</strong>`,esc(c.job||'—'),c.phone?link('tel:'+c.phone.replace(/[^\d+]/g,''),c.phone):'—',c.email?link('mailto:'+c.email,c.email):'—']),
       'No contact people yet. Click Edit → Contacts to add them.'))))+
@@ -5329,7 +5339,7 @@ function hasReference(value,id){
 function recordIsUsed(s,type,id){
   // A company's own sites and a vendor's "materials supplied" list do not block deleting; the sites must be unused themselves.
   const own=new Set(COMPANIES.includes(type)?companyLocations(s,type,id,false).map(l=>l.id):[]);
-  const plain=(table,row)=>table==='suppliers'&&type==='materials'?{...row,supplies:null}:row;
+  const plain=(table,row)=>table==='suppliers'&&['materials','parts','variants'].includes(type)?{...row,supplies:null}:row;
   return LIVE.some(table=>table!==type&&s[table].some(row=>!(table==='locations'&&own.has(row.id))&&hasReference(plain(table,row),id)))||
     [...own].some(site=>LIVE.some(table=>table!=='locations'&&s[table].some(row=>hasReference(row,site))));
 }
@@ -5345,7 +5355,7 @@ function deleteMaster(type,id){
     }
     s[type]=s[type].filter(row=>row.id!==id);
     if(COMPANIES.includes(type))s.locations=s.locations.filter(l=>!(l.ownerType===type&&l.ownerId===id));
-    if(type==='materials')for(const v of s.suppliers)if(Array.isArray(v.supplies))v.supplies=v.supplies.filter(x=>x.sku!==id);
+    if(['materials','parts','variants'].includes(type))for(const v of s.suppliers)if(Array.isArray(v.supplies))v.supplies=v.supplies.filter(x=>x.sku!==id);
   },'Delete');
 }
 function deleteRecipe(id){
@@ -5449,6 +5459,10 @@ function masterView(type,id){
     (type==='materials'?panel('Vendors',table(['Vendor','Bundles','Units','Phone','Address'],state.suppliers.flatMap(v=>vendorSupplies(v).filter(x=>x.sku===r.id).map(x=>[
       `<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
       esc(nfmt(x.bundles,2)),esc(r.bundle?qfmt(r.bundle*x.bundles,r.unit):'—'),esc(v.phone||'—'),esc(v.address||'—')])),'No vendor lists this material yet.')):'')+
+    (type==='parts'&&r.source!=='Manufactured'?(()=>{const ids=new Set([r.id,...state.variants.filter(v=>v.partId===r.id).map(v=>v.id)]);
+      return panel('Vendors',table(['Vendor','Item','Phone','Address'],state.suppliers.flatMap(v=>vendorSupplies(v).filter(x=>ids.has(x.sku)).map(x=>[
+        `<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
+        esc(label(item(state,x.sku))),esc(v.phone||'—'),esc(v.address||'—')])),'No vendor lists this part yet. Edit a vendor and add it under “What this vendor supplies”.'));})():'')+
     connectedPanels(type,r),
     actionGroup(button('Edit',`masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
       type==='parts'?button('Stock adjustment',`quickAdjust(${escapeArg(id)})`,'btn-sm','plus'):'',
@@ -5576,13 +5590,13 @@ function simpleCompanyPage(type){
     kanban(rows.map(r=>{
       const supplies=vendorSupplies(r), open=openCount(r);
       return {key:r.id,open:`masterView(${escapeArg(type)},${escapeArg(r.id)})`,
-        search:[r.code,r.name,r.position,r.phone,address(r),r.address2,r.work,...companyPositions(r).map(c=>c.position),...supplies.map(x=>label(get(state,'materials',x.sku)))].filter(Boolean).join(' '),
+        search:[r.code,r.name,r.position,r.phone,address(r),r.address2,r.work,...companyPositions(r).map(c=>c.position),...supplies.map(x=>label(item(state,x.sku)))].filter(Boolean).join(' '),
         html:`${companyAvatar(r,'co-avatar-md')}<div class="o-card-main"><div class="o-card-title">${esc(r.name)}</div>
           ${!vendor&&!proc&&r.position?`<div class="o-card-line">${esc(r.position)}</div>`:''}
           ${proc&&(r.work||r.details)?`<div class="o-card-line">${ic('wrench')}${esc(r.work||r.details)}</div>`:''}
           ${r.phone?`<div class="o-card-line">${ic('phone')}${esc(r.phone)}</div>`:''}
           ${address(r)?`<div class="o-card-line o-muted">${esc(address(r))}</div>`:''}
-          <div class="o-card-tags">${vendor&&supplies.length?`<span class="o-tag">${supplies.length} material${supplies.length===1?'':'s'}</span>`:''}${held(r)?`<span class="o-tag">${held(r)} item${held(r)===1?'':'s'} here</span>`:''}${open?`<span class="o-tag">${open} open ${vendor?'purchase':proc?'production order':'order'}${open===1?'':'s'}</span>`:''}${r.active===false?'<span class="o-tag">Archived</span>':''}</div></div>`};
+          <div class="o-card-tags">${vendor&&supplies.length?`<span class="o-tag">${supplies.length} item${supplies.length===1?'':'s'} supplied</span>`:''}${held(r)?`<span class="o-tag">${held(r)} item${held(r)===1?'':'s'} here</span>`:''}${open?`<span class="o-tag">${open} open ${vendor?'purchase':proc?'production order':'order'}${open===1?'':'s'}</span>`:''}${r.active===false?'<span class="o-tag">Archived</span>':''}</div></div>`};
     }),{placeholder:'Search '+noun+' by name, phone or address…',map:{type},studio:STUDIO_SCOPES[type]?type:'',
       noun,empty:'No '+noun+' yet. Click New to add the first one.',
       list:{columns:['Name',...(vendor||proc?[]:['Position']),'Phone',vendor||proc?'Address':'Delivery address','Code',
@@ -7891,7 +7905,9 @@ function freeStock(s,sku,salesId){
   const using=open.reduce((n,o)=>n+(o.materials||[]).filter(m=>m.sku===sku).reduce((a,m)=>a+m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1),0),0);
   return onHand+making+buying-selling-using;
 }
-const vendorFor=(s,sku)=>s.suppliers.find(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku));
+const vendorFor=(s,sku)=>s.suppliers.find(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku))||
+  s.purchases.filter(p=>p.status!=='Cancelled'&&p.lines.some(l=>l.sku===sku)).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))
+    .map(p=>get(s,'suppliers',p.supplierId)).find(v=>v&&v.active!==false);
 function replenishSale(s,o){
   const home=homeLocation(s);
   need(home,'Add a stock location in Settings & Data first.');
