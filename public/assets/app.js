@@ -109,7 +109,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters'];
 /* Workspaces saved before a collection existed simply get an empty list. */
 const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
@@ -3389,7 +3389,7 @@ Theme.init();
 
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
-  materials:'Raw Materials',parts:'Parts',attributes:'Attributes',bom:'Bills of Materials',products:'Products',production:'Production',
+  materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
   tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',
   sales:'Sales Orders',purchase:'Purchasing',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
@@ -3397,7 +3397,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.07-1059';
+const AMBS_VERSION='2026.12.07-1103';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3414,7 +3414,7 @@ function stripWrites(root){
 }
 const GROUPS=[
   ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
-  ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree']]],
+  ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree'],['workcenters','factory']]],
   ['Operations',[['sales','invoice'],['purchase','cart'],['production','wrench'],['inventory','layers'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
@@ -5436,6 +5436,8 @@ function masterView(type,id){
         table(['Part','Qty per product','On hand'],rec.lines.map(l=>{const pt=get(state,'parts',l.partId);
           return [`<div class="record-media">${recordPicture(pt||{})}<div>${cell(pt?.name||'—',pt?.code||'')}</div></div>`+(pt?openBtn(`masterView('parts',${escapeArg(pt.id)})`):''),
             esc(qfmt(l.count,pt?.unit))+(l.apply?.length?` <span class="o-tag">only ${esc(applyText(state,l.apply))}</span>`:''),esc(qfmt(physical(state,l.variantId||l.partId),pt?.unit))];})))+
+        (rec.ops?.length?table(['Operation','Work center','Minutes per part'],rec.ops.map(o=>[esc(o.name)+(o.apply?.length?` <span class="o-tag">only ${esc(applyText(state,o.apply))}</span>`:''),
+          esc(get(state,'workcenters',o.workcenterId)?.name||'—'),esc(fmtMinutes(+o.minutes||0))])):'')+
         `<div class="card-body">${small('Edit BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)} ${small('BoM overview',`bomOverview(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`:
         `<div class="card-body"><p class="sub">No BOM yet.</p>${small('Create BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`);})():'')+
     (type==='materials'?panel('Vendors',table(['Vendor','Bundles','Units','Phone','Address'],state.suppliers.flatMap(v=>vendorSupplies(v).filter(x=>x.sku===r.id).map(x=>[
@@ -6407,6 +6409,7 @@ function convertTypedVariants(){
 /* BoM overview: the whole tree for one product (or part) in the chosen options, with quantities and cost.
    Raw material cost = its rate (AED per kg for KG stock, otherwise AED per stock unit). */
 const materialRate=m=>m?(m.unit==='KG'?+m.rateKg||0:+m.ratePc||0):0;
+/* Raw material cost = rate × quantity; operation cost = minutes / 60 × the work center's hourly rate. */
 function bomTree(s,type,id,choice){
   const rows=[];let total=0,unpriced=0;
   const partRows=(partId,variantId,count,depth)=>{
@@ -6418,7 +6421,13 @@ function bomTree(s,type,id,choice){
       const m=get(s,'materials',l.sku), rate=materialRate(m), cost=rate*l.qty;
       if(!rate)unpriced++;
       sum+=cost;
-      rows.push({depth,kind:'Raw material',name:label(m),qty:l.qty,unit:l.unit,rate,cost,note:l.apply?.length?'only '+applyText(s,l.apply):''});
+      rows.push({depth,kind:'Raw material',name:label(m),qty:l.qty,unit:l.unit,rateText:rate?nfmt(rate,2):'—',cost,note:l.apply?.length?'only '+applyText(s,l.apply):''});
+    }
+    for(const o of partOps(s,partId,variantId)){
+      const wc=get(s,'workcenters',o.workcenterId), minutes=(+o.minutes||0)*count, cost=opCost(s,minutes,o.workcenterId);
+      sum+=cost;
+      rows.push({depth,kind:'Operation',name:o.name+(wc?' · '+wc.name:''),qtyText:fmtMinutes(minutes),rateText:wc?nfmt(+wc.rate||0,2)+' /h':'—',cost,
+        note:o.apply?.length?'only '+applyText(s,o.apply):''});
     }
     return sum;
   };
@@ -6450,7 +6459,63 @@ function bomOverview(type,id,choice){
     ${kv([['Cost for one '+(type==='products'?'product':'part'),money(tree.total)],['Lines without a price',tree.unpriced?String(tree.unpriced)+' (set the material rate, or the part is bought)':'']])}
     ${table(['Item','Quantity','Rate','Cost'],tree.rows.map(r=>[
       `<div class="bom-ov-item" style="padding-left:${r.depth*22}px"><small class="sub">${esc(r.kind)}</small> ${esc(r.name)}${r.note?` <span class="o-tag">${esc(r.note)}</span>`:''}</div>`,
-      esc(qfmt(r.qty,r.unit)),r.rate!=null?esc(r.rate?nfmt(r.rate,2):'—'):'',`<b>${esc(money(r.cost))}</b>`]),'This BOM has no lines for these choices.')}</div>`);
+      esc(r.qtyText||qfmt(r.qty,r.unit)),esc(r.rateText||''),`<b>${esc(money(r.cost))}</b>`]),'This BOM has no lines for these choices.')}</div>`);
+}
+
+/* Work centers and operations (Odoo): where a part is worked on and for how long. Labour = minutes / 60 × hourly rate. */
+function workcentersPage(){
+  const rows=state.workcenters.slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const ops=w=>state.recipes.reduce((n,r)=>n+(r.ops||[]).filter(o=>o.workcenterId===w.id).length,0);
+  return head('Master Data',TITLES.workcenters,button('New','workcenterEdit()','btn-primary','plus'))+
+    `<section class="card erp-table"><div class="card-head"><div class="card-title">Work centers</div></div>
+    <p class="sub card-body">A work center is a place or machine where parts are worked on, like the saw, the welding bay or the paint shop. Its hourly rate turns operation time into labour cost. Add operations on a Part BOM.</p>
+    ${table(['Work center','Rate per hour','Used by',''],rows.map(w=>{const n=ops(w);return [
+      `<b>${esc(w.name)}</b>${w.notes?` <small class="sub">· ${esc(w.notes)}</small>`:''}`+openBtn(`workcenterEdit(${escapeArg(w.id)})`),
+      esc(nfmt(+w.rate||0,2)+' AED'),esc(n?n+' operation'+(n===1?'':'s'):'—'),n?'':dangerSmall('Delete',`deleteMaster('workcenters',${escapeArg(w.id)})`)];}),
+      'No work centers yet. Click New and add your saw, welding bay or paint shop.',rows.map(w=>[w.name,w.notes].join(' ')))}</section>`;
+}
+function workcenterEdit(id){
+  const old=get(state,'workcenters',id), row=old||{};
+  formModal((old?'Edit ':'Add ')+'Work Center',`<div class="item-form">${formSection('factory','Work center','Where the work is done and what one hour of it costs',
+    input('Work center name','name',row.name,{extra:'placeholder="e.g. Welding bay"'})+number('Rate (AED per hour)','rate',row.rate??0)+area('Notes','notes',row.notes))}</div>`,async f=>{
+    const name=valOf(f,'name'), rate=qty(valOf(f,'rate')||0,'Rate',true);
+    need(name,'Enter a name.');
+    await commit(s=>{
+      const existing=get(s,'workcenters',id);
+      need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
+      need(!s.workcenters.some(w=>w.id!==id&&w.name.trim().toLowerCase()===name.toLowerCase()),'A work center with this name already exists.');
+      add(s.workcenters,{...existing,id:id||key(),name,rate,notes:valOf(f,'notes'),active:existing?.active!==false});
+    });
+  },{text:old?'Save changes':'Save work center',page:true});
+}
+const opCost=(s,minutes,workcenterId)=>minutes/60*(+get(s,'workcenters',workcenterId)?.rate||0);
+const fmtMinutes=m=>{m=Math.round(m*10)/10;return m>=60?Math.floor(m/60)+' h'+(m%60?' '+nfmt(m%60,1)+' min':''):nfmt(m,1)+' min';};
+/* The operations of a part's BOM that apply to the variant being made. */
+function partOps(s,partId,variantId=''){
+  const recipe=get(s,'recipes',partId), combo=variantId?get(s,'variants',variantId)?.combo||{}:{};
+  return (recipe?.kind==='part'&&recipe.approved?recipe.ops||[]:[]).filter(o=>applies(s,o.apply,combo));
+}
+/* Work steps of a production order: copied from the BOM operations when the order is saved; ticked done one by one. */
+function orderSteps(s,partId,variantId,count,previous=[]){
+  return partOps(s,partId,variantId).map(o=>{const was=(previous||[]).find(x=>x.id===o.id);
+    return {id:o.id,name:o.name,workcenterId:o.workcenterId,minutes:(+o.minutes||0)*count,done:!!was?.done,...(was?.doneAt?{doneAt:was.doneAt,doneBy:was.doneBy}:{})};});
+}
+function orderStep(id,stepId){
+  return commit(s=>{
+    const o=get(s,'orders',id), st=o?.steps?.find(x=>x.id===stepId);
+    need(o?.status==='Released','Release this order before ticking work steps.');
+    need(st&&!st.done,'This step is already done.');
+    st.done=true;st.doneAt=now();st.doneBy=whoami();
+  }).then(()=>{toast('Step done.','ok');orderView(id);});
+}
+function stepsPanel(o){
+  if(!o.steps?.length)return '';
+  const next=o.status==='Released'?o.steps.find(x=>!x.done):null;
+  const total=o.steps.reduce((n,x)=>n+x.minutes,0), cost=o.steps.reduce((n,x)=>n+opCost(state,x.minutes,x.workcenterId),0);
+  return panel('Work steps',table(['Step','Work center','Planned time','Status'],o.steps.map(x=>[esc(x.name),esc(get(state,'workcenters',x.workcenterId)?.name||'—'),
+    esc(fmtMinutes(x.minutes)),x.done?statusChip('ok','Done')+(x.doneBy?` <small class="sub">${esc(x.doneBy)} · ${esc(stamp(x.doneAt))}</small>`:''):
+      x===next?button('Done',`orderStep(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','ok'):statusChip('neutral','To do')]))+
+    `<div class="card-body sub">Planned ${esc(fmtMinutes(total))} · labour ${esc(nfmt(cost,2))} AED · ${o.steps.filter(x=>x.done).length} of ${o.steps.length} steps done</div>`);
 }
 
 /* Reusable BOMs and planning */
@@ -6549,12 +6614,18 @@ function recipeEdit(type,id){
       ' Complete this line and the next one appears by itself — empty lines are ignored.'+
       (choices.length?(isPart?' Tick “Apply on” values when a line is used only for some variants (like yellow paint only for the yellow variant).':
         ' Tick “Apply on” values when a line is used only for some options. A line without a fixed variant packs the part variant matching the chosen options.'):''))+
-    '<div data-recipe></div><div style="margin-top:12px">'+tick('Approve for operational use','approve',old?.approved??!old)+'</div>',async f=>{
+    '<div data-recipe></div>'+(isPart?formSection('factory','Operations (optional)','The work steps to make one part: cutting, welding, painting… Each runs at a work center for a number of minutes. Production orders list them as steps, and their time adds labour cost.',
+      current(state,'workcenters').length?'<div data-ops class="full"></div>':'<p class="sub full">Add a work center under Master Data › Work Centers first.</p>'):'')+
+    '<div style="margin-top:12px">'+tick('Approve for operational use','approve',old?.approved??!old)+'</div>',async f=>{
     const raw=lines().map(l=>({...(isPart?{sku:fieldValue(l,'sku'),unit:unit(fieldValue(l,'unit')),formula:fieldValue(l,'formula'),
       wastage:fieldValue(l,'wastage')||0,notes:fieldValue(l,'notes')}:{partId:fieldValue(l,'part'),variantId:fieldValue(l,'variant'),count:fieldValue(l,'count')}),apply:readApply(l)}));
     need(raw.length,'Add at least one BOM line.');
+    const ops=opLines?opLines().map(l=>({id:l.querySelector('[data-id]').value||key(),name:fieldValue(l,'opname'),workcenterId:fieldValue(l,'wc'),
+      minutes:qty(fieldValue(l,'minutes')||0,'Minutes',true),apply:readApply(l)})).map(({apply,...o})=>apply.length?{...o,apply}:o):[];
+    for(const o of ops)need(o.workcenterId,'Choose the work center for “'+o.name+'”.');
     await commit(s=>{
       live(s,type,id);
+      for(const o of ops)live(s,'workcenters',o.workcenterId);
       need(sameCloudRecord(get(s,'recipes',id)||null,old||null),'This BOM changed in another tab. Reopen it to edit.');
       const withApply=(l,rec)=>{const {apply,...rest}=rec;return l.apply.length?{...rest,apply:l.apply}:rest;};
       const records=isPart?raw.map(l=>withApply(l,recipeLine(s,l))):raw.map(l=>{
@@ -6565,7 +6636,7 @@ function recipeEdit(type,id){
       });
       if(!isPart)need(new Set(records.map(l=>JSON.stringify([l.partId,l.variantId||'',[...(l.apply||[])].sort()]))).size===records.length,
         'Use one Product BOM line per part, size / color SKU and Apply on choice.');
-      add(s.recipes,{id,kind:isPart?'part':'product',approved:checked(f,'approve'),lines:records,at:now()});
+      add(s.recipes,{id,kind:isPart?'part':'product',approved:checked(f,'approve'),lines:records,...(ops.length?{ops}:{}),at:now()});
     });
     return old?'BOM updated.':'BOM created.';
   },{text:old?'Save BOM':'Create BOM'});
@@ -6581,6 +6652,12 @@ function recipeEdit(type,id){
     ${applyChips(n+'_apply',choices,l.apply)}</div>`,old?.lines||[],'Add Line',{min:1,filled:line=>!!fieldValue(line,isPart?'sku':'part'),
       // the next line appears only after this one is complete: material + formula, or part + quantity
       complete:line=>!!fieldValue(line,isPart?'sku':'part')&&(isPart?evalFormula(fieldValue(line,'formula')).ok:fieldValue(line,'count')!==''&&Number(fieldValue(line,'count'))>=0)});
+  const opLines=isPart&&form.querySelector('[data-ops]')?repeat(form,'[data-ops]',(o,n)=>`<legend>Operation</legend><div class="form-grid"><input type="hidden" data-id value="${esc(o.id||'')}">
+    ${input('Operation',n+'_opname',o.name,{extra:'placeholder="e.g. Welding"'})}
+    ${select('Work center',n+'_wc',pair(current(state,'workcenters').concat(state.workcenters.filter(w=>w.id===o.workcenterId&&w.active===false)),w=>w.name+' · '+nfmt(+w.rate||0,2)+' AED/h'),o.workcenterId||'')}
+    ${input('Minutes per part',n+'_minutes',o.minutes??'',{type:'number',extra:'min="0" step="any" placeholder="e.g. 30"'})}
+    ${applyChips(n+'_apply',choices,o.apply)}</div>`,old?.ops||[],'Add operation',{min:1,filled:line=>!!fieldValue(line,'opname'),
+      complete:line=>!!fieldValue(line,'opname')&&!!fieldValue(line,'wc')}):null;
   if(!isPart)form.addEventListener('change',e=>{
     if(e.target.name?.endsWith('_part')){
       const picker=$('[data-bom-variant]',e.target.closest('fieldset'));
@@ -6822,8 +6899,9 @@ function orderEdit(initialPart='',initialLocation='',id){
         checkedCompanySite(s,'customers',customerId,customerSiteId);
         const processorId=valOf(f,'processor'),processorSiteId=valOf(f,'processorSite');
         checkedCompanySite(s,procType(s,processorId),processorId,processorSiteId);
+        const steps=orderSteps(s,part.id,variant,count,prev?.steps);
         add(s.orders,{id:id||key(),x:studioX,no:prev?.no||operationNo('MO'),location,partId:part.id,sku:variant||part.id,qty:count,
-          source,materials:aggregate(source),customerId,customerSiteId,processorId,processorSiteId,notes:valOf(f,'notes'),
+          ...(steps.length?{steps}:{}),source,materials:aggregate(source),customerId,customerSiteId,processorId,processorSiteId,notes:valOf(f,'notes'),
           status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return old?'Production order updated.':'Draft production order saved.';
@@ -6857,6 +6935,7 @@ function orderView(id){
     ['Customer',get(state,'customers',o.customerId)?.name],['Customer site',get(state,'locations',o.customerSiteId)?.name],
     ['Processing vendor',procOf(state,o.processorId)?.name],['Processing site',get(state,'locations',o.processorSiteId)?.name],
     ['Notes',o.notes]])+
+    stepsPanel(o)+
     panel('Raw material requirements',requireTable(state,o.materials,o.location,o.id))+
     (orderEvents(state,id).length?panel('Pieces received',eventsTable(orderEvents(state,id).slice().sort(dateSort))):'')+
     panel('BOM trace',traceTable(o.source)),
@@ -8502,6 +8581,11 @@ function validateState(s){
   const okOptions=o=>o==null||typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([a,v])=>attrHas(a,v));
   for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okOptions(l?.options)),'A plan has an unknown product option.');
   for(const j of s.jobs)need(okOptions(j.options),'A dispatch job has an unknown product option.');
+  for(const w of s.workcenters)need(typeof w.name==='string'&&w.name.trim()&&Number.isFinite(w.rate)&&w.rate>=0,'Invalid work center '+(w.name||'')+'.');
+  for(const r of s.recipes)need(r.ops==null||Array.isArray(r.ops)&&r.ops.every(o=>o&&typeof o.id==='string'&&typeof o.name==='string'&&o.name.trim()&&
+    get(s,'workcenters',o.workcenterId)&&Number.isFinite(o.minutes)&&o.minutes>=0&&(o.apply==null||Array.isArray(o.apply)&&o.apply.every(anyValue))),'A BOM operation is invalid.');
+  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'),
+    'A production order has invalid work steps.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
@@ -11201,7 +11285,7 @@ const App={
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
-      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,attributes:attributesPage,tools:toolsPage,
+      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
