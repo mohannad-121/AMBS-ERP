@@ -1231,6 +1231,7 @@ html[data-theme=dark] .inv-total small,html[data-theme=dark] .mv-act small,html[
 html[data-theme=dark] .attr-chip{border:1px solid var(--line);background:var(--card)}
 html[data-theme=dark] label.attr-chip:has(input:checked){border-color:var(--red);background:var(--red-soft)}
 html[data-theme=dark] .attr-sw{border:1px solid rgba(255,255,255,0.25)}
+html[data-theme=dark] .field .attr-pick label.attr-chip,html[data-theme=dark] .attr-pick label.attr-chip{color:var(--ink)}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
