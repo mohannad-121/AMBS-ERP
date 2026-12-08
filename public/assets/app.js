@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1433';
+const AMBS_VERSION='2026.12.08-1436';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -9283,7 +9283,7 @@ function salesPage(){
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const toDeliver=state.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)).length, late=state.sales.filter(salLate).length;
   const deliveries=state.events.filter(e=>e.type==='Sales delivery');
-  return head('Operations',TITLES.sales)+
+  return head('Operations',TITLES.sales,Example.button())+
     `<div class="mv-acts">${act('plus','New sales order','Record what a customer ordered and when they need it.','salesEdit()')}
       ${act('truck','Deliver orders',toDeliver?toDeliver+' order'+(toDeliver===1?' is':'s are')+' waiting to be delivered'+(late?' — '+late+' late':'')+'.':'Nothing is waiting to be delivered.',
         "Sal.set('Confirmed');document.getElementById('sal-list')?.scrollIntoView({behavior:'smooth'})")}
@@ -10159,6 +10159,126 @@ function nativeBackup(d){
 /* Sample data: a ready-made week of work to explore every page. Loads only into an EMPTY workspace. On the website it goes
    into the shared cloud workspace (admins only), so everyone sees it; settings.sample marks it so any admin can remove it.
    Remove takes out only the sample's own records (by id); anything added later stays. */
+/* Worked example (PDF section 18): a fictional customer with two orders on the safety net set, built with the same steps
+   the team does by hand. S00001: 10 sets each of Red / Blue / Yellow in PC and HD (extension leg) = 60 sets, every step
+   done: raw materials bought and received, material sent to the subcontractors and the pieces back, drilling produced,
+   delivered on one trip with a hired 12 M TRAILER, invoice confirmed and paid. S00002: 2 sets Red PC made the same way,
+   delivery Ready to try Remove / replace parts, Assign driver, the packing list and the delivery note.
+   The example buys everything it uses, so it does not take the stock of real orders. Every record it makes is tagged
+   example: Remove example deletes them all and the stock goes back to exactly what it was. */
+const Example={
+  NAME:'DEMO Example Contracting (fictional)',
+  loaded(s=state){return s.customers.some(c=>c.example);},
+  product(s=state){return s.products.find(p=>p.active!==false&&/SAFETY NET SYSTEM/i.test(p.name)&&isKit(s,p.id)&&configCombos(s,p).length);},
+  allowed(){return !isOwner()&&(CLOUD.demo||CLOUD.role==='admin');},
+  button(){
+    if(!this.allowed())return '';
+    if(this.loaded())return small('Remove example','Example.remove()');
+    return this.product()?small('Load the worked example','Example.load()'):'';
+  },
+  /* the options of one configuration by value names, e.g. {Colour:'Red','Steel finish':'PC','Support Type':'Extension leg'} */
+  combo(s,p,names){
+    const out={};
+    for(const {a,values} of partAttrLines(s,p)){if(a.display==='Multi-checkbox')continue;
+      const want=Object.entries(names).find(([k])=>new RegExp(k,'i').test(a.name))?.[1];
+      const v=values.find(x=>want&&x.name.toLowerCase()===want.toLowerCase())||values[0];out[a.id]=v.id;}
+    return out;
+  },
+  /* draft-free plan for one order: production orders for every part we make (all levels) and purchase requests for every
+     bought item, for the full quantity (not netted against stock), tagged as example */
+  plan(s,o,home){
+    const want=new Map(), raw=new Map(), bump=(m,k,q)=>m.set(k,roundMeasured((m.get(k)||0)+q)), mos=[];
+    for(const l of o.lines){ensureDynamicVariants(s,l.sku,l.options);
+      for(const p of productParts(s,l.sku,l.qty,l.options||{}))bump(want,p.variantId||p.partId,p.qty);}
+    for(let level=0;want.size&&level<10;level++){
+      const next=new Map();
+      for(const [sku,q] of want){
+        const row=item(s,sku), part=get(s,'parts',row?.partId||sku);
+        if(!(part&&part.source==='Manufactured')){bump(raw,sku,q);continue;}
+        const count=Math.ceil(q-EPS), variant=row.partId?sku:'', source=expandPart(s,part.id,count,variant), steps=orderSteps(s,part.id,variant,count);
+        const mo={id:key(),no:operationNo('MO'),location:home.id,partId:part.id,sku,qty:count,...(steps.length?{steps}:{}),source,materials:aggregate(source),
+          ...subFields(s,part.id,variant),customerId:o.customerId,customerSiteId:o.siteId||'',notes:'For '+o.no+' · '+o.reference,salesId:o.id,status:'Draft',example:true,at:now()};
+        add(s.orders,mo);mos.push({mo,level});
+        for(const m of mo.materials){const c=item(s,m.sku), cp=get(s,'parts',c?.partId||m.sku);
+          if(cp&&cp.source==='Manufactured')bump(next,m.sku,m.qty);else bump(raw,m.sku,m.qty);}
+      }
+      want.clear();for(const [k,q] of next)want.set(k,q);
+    }
+    const buy=new Map();
+    for(const [sku,q] of raw){const v=vendorFor(s,sku);need(v,'No vendor lists '+labelOf(s,sku)+'. Add it to a vendor first.');
+      if(!buy.has(v.id))buy.set(v.id,[]);buy.get(v.id).push({sku,qty:get(s,'materials',sku)?roundMeasured(q):Math.ceil(q-EPS),received:0});}
+    const pos=[...buy].map(([supplierId,lines])=>{const p={id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location:home.id,notes:'For '+o.no+' · '+o.reference,lines,salesId:o.id,status:'Draft',example:true,at:now()};add(s.purchases,p);return p;});
+    return {mos,pos};
+  },
+  tag(s,id){get(s,'events',id).example=true;},
+  /* receive every purchase, then make the parts deepest level first: subcontracted ones are sent and come back,
+     in-house ones (drilling) are produced */
+  run(s,{mos,pos}){
+    for(const p of pos){p.status='Ordered';const eid=key();
+      event(s,eid,'Supplier receipt',p.lines.map(l=>({sku:l.sku,location:p.location,delta:l.qty})),p.no+' · DEMO-GRN');
+      Object.assign(get(s,'events',eid),{purchaseId:p.id,reference:'DEMO-GRN',partyType:'suppliers',partyId:p.supplierId,siteId:'',transport:'vendor'});this.tag(s,eid);
+      p.lines.forEach(l=>{l.received=l.qty;});p.status='Received';}
+    for(const {mo:r} of mos.slice().sort((a,b)=>b.level-a.level)){
+      r.status='Released';
+      if(r.subcontract){
+        r.received=0;const site=loc(s,r.processorSiteId), sid='production:'+r.id+':send1';
+        event(s,sid,SEND,r.materials.flatMap(l=>[{sku:l.sku,location:r.location,delta:-l.qty},{sku:l.sku,location:site.id,delta:l.qty}]),r.no+' · to '+(procOf(s,r.processorId)?.name||''));
+        Object.assign(get(s,'events',sid),{orderId:r.id});this.tag(s,sid);
+        const rid='production:'+r.id+':1';
+        event(s,rid,'Production completion',[...r.materials.map(l=>({sku:l.sku,location:site.id,delta:-l.qty})),{sku:r.sku,location:r.location,delta:r.qty}],r.no+' · '+r.qty+' of '+r.qty+' pcs');
+        Object.assign(get(s,'events',rid),{orderId:r.id,partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''});this.tag(s,rid);
+        r.received=r.qty;
+      }else{
+        const pid='production:'+r.id;
+        event(s,pid,'Production completion',[...r.materials.map(l=>({sku:l.sku,location:r.location,delta:-l.qty})),{sku:r.sku,location:r.location,delta:r.qty}],r.no);
+        Object.assign(get(s,'events',pid),{orderId:r.id,partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''});this.tag(s,pid);
+        (r.steps||[]).forEach(st=>{st.status='Done';});
+      }
+      r.status='Completed';r.completedAt=now();
+    }
+  },
+  build(s){
+    const p=this.product(s);need(p,'The worked example needs the AM Safety Net System set with its BOM (load the sample data first).');
+    need(!this.loaded(s),'The worked example is already loaded.');
+    const home=homeLocation(s);need(home,'Add a stock location in Settings & Data first.');
+    const c={id:key(),name:this.NAME,code:'DEMO-EX',phone:'',active:true,address:'Dubai',notes:'Fictional customer of the worked example',example:true,at:now()};add(s.customers,c);
+    const site={id:key(),name:'DEMO Example Tower',city:'Dubai',address:'Business Bay, Dubai',url:'',notes:'',lat:null,lng:null,stock:false,contactName:'',contactPhone:'',
+      project:true,active:true,delivery:true,ownerType:'customers',ownerId:c.id,example:true,at:now()};add(s.locations,site);
+    const order=(ref,lines,no)=>{const o={id:key(),no,customerId:c.id,siteId:site.id,reference:ref,date:todayISO(),due:'',notes:'Worked example',
+      lines:lines.map(([names,q])=>{const options=this.combo(s,p,names);return {sku:p.id,qty:q,price:salesPriceOf(s,p.id,options)||0,delivered:0,options};}),
+      status:'Confirmed',example:true,at:now()};add(s.sales,o);return o;};
+    const all=['Red','Blue','Yellow'].flatMap(col=>['PC','HD'].map(fin=>[{'colou?r':col,finish:fin,support:'Extension leg'},10]));
+    const o1=order('DEMOLPO001',all,'S00001');
+    const o2=order('DEMOLPO002',[[{'colou?r':'Red',finish:'PC',support:'Extension leg'},2]],'S00002');
+    this.run(s,this.plan(s,o1,home));this.run(s,this.plan(s,o2,home));
+    // S00001: one trip with a hired 12 M TRAILER, delivered, signed note back
+    const d=s.drivers.find(x=>x.active!==false&&x.transporterId)||s.drivers.find(x=>x.active!==false);
+    if(d){const info=deliveryInfo('sale',o1,s), carrier=transporterOf(s,d), t={id:key(),no:nextTripNo(s,todayISO()),date:todayISO(),driverId:d.id,vehicleCat:'12 M TRAILER',
+        transporterId:carrier?.id||'',vehicle:d.plateNo||'',km:0,price:0,toLocation:site.id,priority:'Normal',salesId:o1.id,customerId:c.id,customerName:c.name,project:info.project,
+        from:locName(s,home.id),fromLocation:home.id,location:info.location,mapUrl:info.mapUrl,system:'',description:info.description,status:'Delivered',deliveredAt:todayISO(),
+        deliveredTime:now(),paperStatus:'Signed & returned',papersAt:now(),papersBy:whoami(),by:whoami(),example:true,at:now(),updated:now()};
+      add(s.trips,t);postSalesDelivery(s,o1,home.id,t.no);}
+    else postSalesDelivery(s,o1,home.id,'DEMO-DN-1');
+    for(const e of s.events)if(e.salesId===o1.id)e.example=true;
+    // invoice confirmed and paid (bank, reconciled)
+    const inv={id:key(),no:nextInvoiceNo(s,todayISO()),status:'Posted',date:todayISO(),due:'',vat:VAT_DEFAULT,lines:toInvoice(o1),payments:[],at:now(),by:whoami(),postedAt:now(),postedBy:whoami()};
+    o1.invoices=[inv];
+    if(invTotal(inv)>0)inv.payments=[{id:key(),date:todayISO(),amount:invTotal(inv),method:'Bank',ref:'DEMO-TT-001',at:now(),by:whoami(),reconciledAt:now(),reconciledBy:whoami()}];
+  },
+  load(){
+    approval('Load the worked example','Adds the fictional customer '+this.NAME+' with S00001 (60 sets, every step done: bought, sent to the subcontractors and back, drilled, delivered on one trip, invoiced and paid) and S00002 (2 sets Red PC, ready to deliver). It buys everything it uses, so your own orders keep their stock. Remove example takes it all out again.',
+      s=>this.build(s),'Load example');
+  },
+  remove(){
+    approval('Remove example','Deletes '+this.NAME+' with all its orders, purchases, production orders, stock moves, trip and invoice. The stock goes back to exactly what it was. Load the worked example brings it back.',s=>{
+      need(this.loaded(s),'The worked example is not loaded.');
+      const ids=new Set(s.sales.filter(o=>o.example).map(o=>o.id));
+      for(const n of LIVE)if(Array.isArray(s[n]))s[n]=s[n].filter(r=>!r.example&&!(r.salesId&&ids.has(r.salesId)&&(n==='orders'||n==='purchases'||n==='trips'||n==='events')));
+      const orders=new Set(s.orders.map(o=>o.id));
+      s.events=s.events.filter(e=>!e.orderId||orders.has(e.orderId));
+    },'Remove example');
+  }
+};
 const Sample={
   loaded(){let old=false;try{old=CLOUD.demo&&localStorage.getItem('ambs-sample')==='1';}catch(e){}return !!state?.settings?.sample||old;},
   allowed(){return !isOwner()&&(CLOUD.demo||CLOUD.role==='admin');},
