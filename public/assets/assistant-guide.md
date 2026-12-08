@@ -172,6 +172,18 @@ Keywords: stock value, valuation, planned vs actual, moves analysis, production 
 - **Done** on a work step now asks the **Actual minutes** (the planned time is filled in). The step shows *actual …* under the planned time.
 - **★ Favorites** next to a list's search box: **Save current search…** keeps the search chips, status filter, group by and sort under a name (on this computer). Pick it later to get the same view back; **Delete a favorite…** removes one.
 
+## Warehouses: sub-locations, steps, putaway, removal, rules per store (Dec 2026) 🏬
+Keywords: sub-location, shelf, zone, parent location, putaway, input, quality control, output, pick, pre-production, post-production, 2 steps, 3 steps, FIFO, LIFO, FEFO, expiry, resupply, warehouse, store rule
+- **Sub-locations**: Settings & Data → **Add Custody Location** → pick a **Parent location** (e.g. *Shelf A* inside *Main Store*). It shows as **Main Store / Shelf A** everywhere, with its own column on Stock by Location.
+- **Store steps** (edit a store that has no parent):
+  - **Receipts** 1 / 2 / 3 steps: with 2 steps, vendor receipts land in **Input** and a **Ready** transfer Input → stock is made; with 3 steps, Input → **Quality Control** first, and validating that transfer makes the next one to stock.
+  - **Deliveries** 2 steps: confirming a sales order makes a **pick** transfer Stock → **Output**; Deliver then ships from Output by default. Cancelling the order cancels its pick.
+  - **Manufacturing** 2 / 3 steps: releasing a production order makes a transfer of its components to **Pre-production**, and the order uses them there. With 3 steps the finished pieces land in **Post-production** and a transfer back to the store is made.
+  - The step locations are made by themselves inside the store. Every step is a **Ready** transfer on **Inventory › Transfers**: validate it when the goods really moved.
+- **Putaway location** (raw material or part form): received goods go straight to that sub-location of the store (e.g. bolts to *Shelf A*). With receipt steps, the last step goes there.
+- **Removal strategy** (raw material or part form): *FIFO* (oldest lot first, default), *LIFO* (newest first) or *FEFO* (the lot that expires first). With FEFO, the Vendor Receipt asks an **Expiry date** for each tracked line; the lot page shows it.
+- **Reordering rule per store**: **Store** on the rule makes the forecast count only that store (and its sub-locations), and drafts are made for that store. **Route → Resupply from another store** makes a **Ready** transfer from the chosen store instead of a purchase (Odoo inter-warehouse resupply).
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.

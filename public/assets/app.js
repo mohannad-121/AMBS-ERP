@@ -173,9 +173,37 @@ function loc(s,id){
   need(row.stock && (!row.ownerId || get(s,row.ownerType,row.ownerId)?.active!==false),'Select an active stock custody location.');
   return row;
 }
+/* Warehouses (Odoo Inventory › Configuration): a store can hold sub-locations (parentId: Main Store / Shelf A). A top store
+   can work in steps: inSteps 2-3 (receipts land in Input, then Quality Control, then stock), outSteps 2 (deliveries are picked
+   to Output first), mfgSteps 2-3 (components are picked to Pre-production; finished goods land in Post-production). Each step
+   is a Ready internal transfer to validate. The step locations are made by themselves (role). */
+const FLOW_ROLES={input:'Input',qc:'Quality Control',output:'Output',preprod:'Pre-production',postprod:'Post-production'};
+function rootStore(s,id){let l=get(s,'locations',id),n=0;while(l?.parentId&&n++<20)l=get(s,'locations',l.parentId);return l;}
+function subtree(s,id){const out=new Set([id]);let grow=true;while(grow){grow=false;for(const l of s.locations)if(l.parentId&&out.has(l.parentId)&&!out.has(l.id)){out.add(l.id);grow=true;}}return out;}
+const flowSteps=(s,id,k)=>{const r=rootStore(s,id);return r&&!r.ownerId?(+r[k]||1):1;};
+function flowLoc(s,storeId,role){
+  const st=rootStore(s,storeId);
+  let l=s.locations.find(x=>x.parentId===st.id&&x.role===role&&x.active!==false);
+  if(!l){l={id:key(),name:FLOW_ROLES[role],city:st.city||'',address:st.address||'',url:'',notes:'Step location of '+st.name,lat:null,lng:null,stock:true,active:true,delivery:false,parentId:st.id,role};add(s.locations,l);}
+  return l;
+}
+/* a Ready internal transfer for one step of a flow (receipt, pick, production) */
+function flowTransfer(s,from,to,lines,why,extra={}){
+  const ls=aggregate(lines.filter(l=>l.qty>EPS)).map(l=>({sku:l.sku,qty:roundMeasured(l.qty)})).filter(l=>l.qty>EPS);
+  if(!ls.length||from===to)return null;
+  const t={id:key(),no:nextTransferNo(s,'Internal'),kind:'Internal',location:from,to,partyType:'',partyId:'',date:todayISO(),reference:why,notes:'Made by the store steps setting.',
+    lines:ls,status:'Ready',by:whoami(),at:now(),...extra};
+  add(s.transfers,t);return t;
+}
+/* Putaway rule (Odoo): an item received into a store goes straight to its putaway location when that is inside the store */
+function putawayAt(s,locId,sku){
+  const it=item(s,sku), base=it?.partId?get(s,'parts',it.partId):it, put=base?.putaway&&get(s,'locations',base.putaway);
+  return put&&put.active!==false&&subtree(s,rootStore(s,locId)?.id||locId).has(put.id)?put.id:locId;
+}
 function locName(s,id){
   const l=get(s,'locations',id);
   if(!l)return '—';
+  if(l.parentId&&!l.ownerId){const p=get(s,'locations',l.parentId);return (p&&p.id!==l.id?locName(s,p.id):'?')+' / '+l.name;}
   if(!l.ownerId)return l.name;
   const owner=get(s,l.ownerType,l.ownerId)?.name||'Company';
   return owner.trim().toLowerCase()===String(l.name).trim().toLowerCase()?l.name:owner+' / '+l.name; // site named like its company: say it once
@@ -224,6 +252,16 @@ function autoLotName(s,sku,serial,taken){
   let n=1;while(all.has(day+String(n).padStart(2,'0')))n++;
   return day+String(n).padStart(2,'0');
 }
+/* Removal strategy (Odoo): which lots go out first. FIFO = oldest first (stock without a lot is the oldest); LIFO = newest
+   first; FEFO = the lot that expires first (expiry typed on the receipt; lots without one go last). */
+const removalOf=(s,sku)=>{const r=item(s,sku), base=r?.partId?get(s,'parts',r.partId):r;return ['lifo','fefo'].includes(base?.removal)?base.removal:'';};
+function lotExpiry(s,sku,lot){for(const e of s.events)for(const l of e.lines)if(l.sku===sku&&l.lot===lot&&l.delta>0&&l.exp)return l.exp;return '';}
+function removalOrder(s,sku,avail){
+  const list=[...avail], how=removalOf(s,sku);
+  if(how==='lifo')return list.reverse();
+  if(how==='fefo')return list.map((x,i)=>[x,lotExpiry(s,sku,x[0])||'9999',i]).sort((a,b)=>a[1].localeCompare(b[1])||a[2]-b[2]).map(x=>x[0]);
+  return list;
+}
 function splitLots(s,lines){
   const skus=new Set(lines.map(l=>l.sku));
   const lotted=new Set();for(const e of s.events)for(const l of e.lines)if(l.lot&&skus.has(l.sku))lotted.add(l.sku);
@@ -245,12 +283,12 @@ function splitLots(s,lines){
     }
     if(!tr&&![...avail.keys()].some(k=>k)){out.push(l);continue;}
     let rest=-l.delta;
-    for(const [lot,q] of avail){if(rest<=EPS)break;if(q<=EPS)continue;
+    for(const [lot,q] of removalOrder(s,l.sku,avail)){if(rest<=EPS)break;if(q<=EPS)continue;
       const t=Math.min(q,rest);avail.set(lot,q-t);rest-=t;out.push(lot?{...base,delta:-t,lot}:{...base,delta:-t});take(l.sku,lot,t);}
     if(rest>EPS)out.push({...base,delta:-rest}); // short: the balance check below explains it
   }
   for(const l of lines.filter(l=>!(l.delta<0))){
-    const tr=trackingOf(s,l.sku), base={sku:l.sku,location:l.location};
+    const tr=trackingOf(s,l.sku), base={sku:l.sku,location:l.location,...(l.exp?{exp:l.exp}:{})};
     if(!(l.delta>0)||!l.lot&&!tr&&!(pool.get(l.sku)||[]).length){out.push(l);continue;}
     if(l.lot){
       const names=lotNames(l.lot);
@@ -3529,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1527';
+const AMBS_VERSION='2026.12.08-1533';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4416,15 +4454,27 @@ function locationUsed(s,id){
     s.purchases.some(x=>['Draft','Ordered'].includes(x.status)&&x.location===id);
 }
 function locationEdit(id){
-  const old=get(state,'locations',id);
-  return formModal(old?'Edit custody location':'Add custody location',
-    `<div class="form-grid">${locationFields(old||{},'location',false).replace(/<legend>.*?<\/legend>/,'')}</div>`,async f=>{
-      const row=readLocation(f);
+  const old=get(state,'locations',id), mine=id?subtree(state,id):new Set();
+  const parents=state.locations.filter(l=>!l.ownerId&&l.stock&&l.active!==false&&!mine.has(l.id)).map(l=>[l.id,locName(state,l.id)]);
+  const steps=(name,label,list,cur)=>select(label,name,list,String(cur||1),false);
+  const form=formModal(old?'Edit custody location':'Add custody location',
+    `<div class="form-grid">${locationFields(old||{},'location',false).replace(/<legend>.*?<\/legend>/,'')}</div>
+    <div class="form-grid">${select('Parent location (optional)','parentId',parents,old?.parentId||'',false,'None: a store of its own')}
+    <div class="field full material-help">A sub-location like a shelf or a zone sits inside a store: <b>Main Store / Shelf A</b>. Its stock still belongs to the store.</div>
+    <div class="full" data-flow><div class="form-grid">${steps('inSteps','Receipts',[['1','1 step: receive into stock'],['2','2 steps: Input, then stock'],['3','3 steps: Input, Quality Control, then stock']],old?.inSteps)}
+    ${steps('outSteps','Deliveries',[['1','1 step: ship from stock'],['2','2 steps: pick to Output, then ship']],old?.outSteps)}
+    ${steps('mfgSteps','Manufacturing',[['1','1 step: use components from stock'],['2','2 steps: pick components to Pre-production'],['3','3 steps: pick components, make, store finished goods']],old?.mfgSteps)}
+    <div class="field full material-help">With steps, AMBS makes the step locations (Input, Quality Control, Output, Pre-production, Post-production) inside this store and a <b>Ready</b> internal transfer for each step on Inventory › Transfers. Validate it when the goods really moved.</div></div></div></div>`,async f=>{
+      const row=readLocation(f), parentId=valOf(f,'parentId');
+      const flow=parentId?{}:Object.fromEntries(['inSteps','outSteps','mfgSteps'].map(k=>[k,+valOf(f,k)||1]).filter(([,v])=>v>1));
       await commit(s=>{
-        need(!s.locations.some(l=>!l.ownerId&&l.id!==row.id&&l.name.toLowerCase()===row.name.toLowerCase()),'This location name is already in use.');
-        add(s.locations,{...old,...row});
+        need(!s.locations.some(l=>!l.ownerId&&l.id!==row.id&&l.parentId===(parentId||undefined)&&l.name.toLowerCase()===row.name.toLowerCase()),'This location name is already in use.');
+        if(parentId){const p=live(s,'locations',parentId);need(!p.ownerId&&p.stock&&!subtree(s,row.id).has(parentId),'Choose one of our stores as the parent (not this location or one inside it).');}
+        const prev={...old};delete prev.parentId;delete prev.inSteps;delete prev.outSteps;delete prev.mfgSteps;
+        add(s.locations,{...prev,...row,...(parentId?{parentId}:{}),...flow});
       });
     });
+  const sync=()=>{$('[data-flow]',form).hidden=!!valOf(form,'parentId');};form.elements.parentId.addEventListener('change',sync);sync();
 }
 function companyLocations(s,type,id,activeOnly=true){
   return s.locations.filter(l=>l.ownerType===type&&l.ownerId===id&&(!activeOnly||l.active!==false));
@@ -4735,7 +4785,7 @@ function materialFields(row,old){
       input('Dimensions / specifications','dimensions',row.dimensions)+
       imageField(row.image,'Material photo'))+
     formSection('layers','Stock','Bundle size, the balance you start with and when to reorder',
-      number('Bundle quantity (units per bundle)','bundle',row.bundle??0,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+reorderFields(row)+
+      number('Bundle quantity (units per bundle)','bundle',row.bundle??0,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+stockRuleFields(row)+reorderFields(row)+
       (old?input('Opening / initial stock','opening',qfmt(opening),{extra:'readonly'}):
         number('Opening / initial stock','opening',0,0,'any'))+
       (!old?`<div class="full" data-opening-location hidden>${select('Opening stock custody location','openingLocation',locOptions(),'',false,
@@ -5355,7 +5405,7 @@ function masterEdit(type,id){
         input('Category','category',row.category,{extra:'list="erp-categories"'}))+
       suggestedInput('Stock unit','unit',row.unit||'PCS',unitChoices(),true)+
       (product?number('Quantity','orderQty',row.orderQty??1,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`):
-        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+reorderFields(row,true,row.id||'')+
+        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+stockRuleFields(row)+reorderFields(row,true,row.id||'')+
         input('Dimensions / specifications','dimensions',row.dimensions))+
       number('Sales price (AED, optional)','salesPrice',row.salesPrice??'',0,'any',false)+
       imageField(row.image,product?'Product photo':'Part photo'))+
@@ -5393,7 +5443,7 @@ function masterEdit(type,id){
     if(opening&&!data.active)data.active=true;   // a new material with opening stock is active (an archived one cannot hold stock)
     need(!opening||openingLocation,'Choose a custody location for opening stock.');
     if(STUDIO_SCOPES[type])data.x=studioRead(f,type,old);
-    if(type==='parts'||type==='materials')readReorder(f,data);
+    if(type==='parts'||type==='materials'){readReorder(f,data);readStockRules(f,data);}
     if(f.elements.tracking){const t=valOf(f,'tracking');if(t)data.tracking=t;else delete data.tracking;}
     if(type==='parts'||product){
       data.attrs=readPartAttrs(f,old);
@@ -6889,7 +6939,7 @@ function orderPlan(s,o){
    first operation. Returns the items still short. */
 function orderShort(s,o){
   const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId), first=r?.readiness==='first'&&o.steps?.[0]?.id;
-  const want=first?aggregate((o.source||[]).filter(l=>l.op===first)):o.materials, at=o.subcontract?o.processorSiteId:o.location;
+  const want=first?aggregate((o.source||[]).filter(l=>l.op===first)):o.materials, at=o.subcontract?o.processorSiteId:o.consumeAt||o.location;
   return {first:!!first,short:want.filter(m=>availability(s,m.sku,at)+EPS<m.qty)};
 }
 /* Work steps of a production order: copied from the BOM operations when the order is saved; ticked done one by one. */
@@ -7503,7 +7553,7 @@ function orderReceive(id){
       need(n<=rest,'Only '+pcs(rest)+' still to receive on this order.');
       need(n>0||close&&before>0,n===0&&before===0?'Enter the pieces received, or cancel the order instead.':'Enter the pieces received.');
       if(n>0){
-        const full=before+n===r.qty, from=r.subcontract?r.processorSiteId:r.location;
+        const full=before+n===r.qty, from=r.subcontract?r.processorSiteId:r.consumeAt||r.location;
         const lines=r.materials.map((l,i)=>({sku:l.sku,location:from,delta:-(full?roundMeasured(l.qty-materialUsed(s,id,l.sku)):roundMeasured(l.qty*n/r.qty)),
           ...(f.elements['mlot_'+i]&&valOf(f,'mlot_'+i)?{lot:valOf(f,'mlot_'+i)}:{})}))
           .filter(l=>l.delta<0);
@@ -7513,7 +7563,8 @@ function orderReceive(id){
         const eventId='production:'+id+':'+(orderEvents(s,id).length+1);
         const got=sku=>orderEvents(s,id).reduce((m,e)=>m+e.lines.filter(x=>x.sku===sku&&x.delta>0).reduce((a,x)=>a+x.delta,0),0);
         const by=(r.byproducts||[]).map(b=>{const u=item(s,b.sku)?.unit, d=full?b.qty-got(b.sku):b.qty*n/r.qty;return {sku:b.sku,location:r.location,delta:measured(u)?roundMeasured(d):Math.floor(d+EPS)};}).filter(l=>l.delta>0);
-        event(s,eventId,'Production completion',[...lines,{sku:r.sku,location:r.location,delta:n,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})},...by],r.no+' · '+n+' of '+r.qty+' pcs');
+        event(s,eventId,'Production completion',[...lines,{sku:r.sku,location:r.receiveAt||r.location,delta:n,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})},...by],r.no+' · '+n+' of '+r.qty+' pcs');
+        if(r.receiveAt)flowTransfer(s,r.receiveAt,r.location,[{sku:r.sku,qty:n}],r.no+' · store finished goods',{orderId:id});
         Object.assign(get(s,'events',eventId),{orderId:id,
           ...(r.customerId?{partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''}:{})});
       }
@@ -7721,11 +7772,16 @@ function orderTransition(id,status){
     need(status!=='Cancelled'||!o.subcontract||o.materials.every(l=>atSub(s,o,l.sku)<=EPS),'Material is still at the subcontractor. Use Actions › Return to store (or Scrap material) first, then cancel.');
     need(status!=='Completed'||!o.subcontract,'A subcontracted order is completed by receiving its pieces.');
     if(status==='Released') {loc(s,o.location);stockItem(s,o.sku);o.materials.forEach(m=>stockItem(s,m.sku));
-      if(o.subcontract){loc(s,o.processorSiteId);o.received=o.received||0;}} // receipts are counted one by one
+      if(o.subcontract){loc(s,o.processorSiteId);o.received=o.received||0;} // receipts are counted one by one
+      else{const st=flowSteps(s,o.location,'mfgSteps');
+        if(st>1){const pre=flowLoc(s,o.location,'preprod');o.consumeAt=pre.id;flowTransfer(s,o.location,pre.id,o.materials,o.no+' · pick components',{orderId:id});}
+        if(st>2)o.receiveAt=flowLoc(s,o.location,'postprod').id;}}
+    if(status==='Cancelled')for(const t of s.transfers)if(t.orderId===id&&['Draft','Ready'].includes(t.status))t.status='Cancelled';
     if(status==='Completed'){
       event(s,'production:'+id,'Production completion',[
-        ...o.materials.map(l=>({sku:l.sku,location:o.location,delta:-l.qty})),
-        {sku:o.sku,location:o.location,delta:o.qty}],o.no);
+        ...o.materials.map(l=>({sku:l.sku,location:o.consumeAt||o.location,delta:-l.qty})),
+        {sku:o.sku,location:o.receiveAt||o.location,delta:o.qty}],o.no);
+      if(o.receiveAt)flowTransfer(s,o.receiveAt,o.location,[{sku:o.sku,qty:o.qty}],o.no+' · store finished goods',{orderId:id});
       Object.assign(get(s,'events','production:'+id),{orderId:id,
         ...(o.customerId?{partyType:'customers',partyId:o.customerId,siteId:o.customerSiteId||''}:{})});
       o.completedAt=now();
@@ -8156,6 +8212,7 @@ function transferValidate(id){
     event(s,eid,TRF_EVENT[r.kind],lines,r.no+(r.reference?' · '+r.reference:''));
     Object.assign(get(s,'events',eid),stockEventContext(s,lines,r.partyId?JSON.stringify([r.partyType,r.partyId]):''),{transferId:r.id,reference:r.no});
     Object.assign(r,{status:'Done',eventId:eid,doneAt:now(),doneBy:whoami(),updated:now()});
+    if(r.then)flowTransfer(s,r.to,r.then,r.lines,r.reference.replace(/ · to quality control$/,'')+' · to stock');           // quality control passed: on to stock
   },'Validate');
 }
 function transferDelete(id){
@@ -8319,7 +8376,8 @@ function receiptEdit(id){
       input('Delivery note / reference','ref','',{required:true,full:true})+p.lines.map((l,i)=>{
         const m=item(state,l.sku);
         const tr=trackingOf(state,l.sku);
-        return number(label(m)+' · Outstanding '+qfmt(l.qty-l.received,m.unit),'qty'+i,0)+(tr?lotInput('lot'+i,tr):'');
+        return number(label(m)+' · Outstanding '+qfmt(l.qty-l.received,m.unit),'qty'+i,0)+(tr?lotInput('lot'+i,tr):'')+
+          (tr&&removalOf(state,l.sku)==='fefo'?input('Expiry date · '+label(m),'exp'+i,'',{type:'date'}):'');
       }).join(''))}
     ${formSection('truck','Transport','Who brought the goods to us',
       select('Delivered by','transport',RECEIPT_TRANSPORT,'vendor',false)+
@@ -8348,11 +8406,17 @@ function receiptEdit(id){
         need(n<=l.qty-l.received+EPS,'Receipt exceeds the outstanding quantity for '+labelOf(s,l.sku)+'.');
         return n;
       });
-      const lines=r.lines.map((l,i)=>({sku:l.sku,location:r.location,delta:deltas[i],...(valOf(f,'lot'+i)?{lot:valOf(f,'lot'+i)}:{})})).filter(l=>l.delta>0);
+      // our own store: Input first when it receives in steps, else straight to the item's putaway location
+      const ours=!get(s,'locations',r.location)?.ownerId, stepsIn=ours?flowSteps(s,r.location,'inSteps'):1, input=stepsIn>1?flowLoc(s,r.location,'input').id:'';
+      const lines=r.lines.map((l,i)=>({sku:l.sku,location:input||(ours?putawayAt(s,r.location,l.sku):r.location),delta:deltas[i],...(valOf(f,'lot'+i)?{lot:valOf(f,'lot'+i)}:{}),
+        ...(f.elements['exp'+i]&&isoDate(valOf(f,'exp'+i))?{exp:valOf(f,'exp'+i)}:{})})).filter(l=>l.delta>0);
       need(lines.length,'Enter a received quantity.');
       const ref=valOf(f,'ref');need(ref,'Enter a receipt reference.');
       need(!s.events.some(e=>e.purchaseId===id&&e.reference.toLowerCase()===ref.toLowerCase()),'This purchase already has a receipt with that reference.');
       event(s,eventId,'Supplier receipt',lines,r.no+' · '+ref);
+      if(input){const qc=stepsIn>2?flowLoc(s,r.location,'qc').id:'', groups=new Map();
+        for(const l of lines){const fin=putawayAt(s,r.location,l.sku);if(!groups.has(fin))groups.set(fin,[]);groups.get(fin).push({sku:l.sku,qty:l.delta});}
+        for(const [fin,ls] of groups)flowTransfer(s,input,qc||fin,ls,r.no+' · '+ref+(qc?' · to quality control':' · to stock'),qc?{then:fin}:{});}
       const e=get(s,'events',eventId);
       Object.assign(e,{purchaseId:id,reference:ref,partyType:'suppliers',partyId:r.supplierId,siteId:r.supplierSiteId||'',
         transport:company?'company':'vendor'});
@@ -8834,16 +8898,28 @@ function salesOptionPickers(sku,chosen={},custom={}){
 }
 /* Reordering rules (Odoo min / max): when the forecast (on hand + being made or bought − already needed) drops below
    "Reorder at", order up to "Order up to". Buy for materials and bought parts, make for parts we manufacture. */
-const REORDER_KEYS=['reorderMin','reorderMax','reorderAuto','reorderMultiple','reorderRoute','reorderVendor','reorderSnooze','reorderBom'];
+const REORDER_KEYS=['reorderMin','reorderMax','reorderAuto','reorderMultiple','reorderRoute','reorderVendor','reorderSnooze','reorderBom','reorderLocation','reorderFrom'];
 function reorderFields(row,canMake=false,partId=''){
-  const vendors=current(state,'suppliers').map(v=>[v.id,v.name]), alts=partId?altBoms(state,partId):[];
+  const vendors=current(state,'suppliers').map(v=>[v.id,v.name]), alts=partId?altBoms(state,partId):[], stores=custody().filter(l=>!l.ownerId&&!l.parentId).map(l=>[l.id,l.name]);
   return number('Reorder at (min)','reorderMin',row.reorderMin??'',0,'any',false)+number('Order up to (max)','reorderMax',row.reorderMax??'',0,'any',false)+
     number('Multiple quantity (optional)','reorderMultiple',row.reorderMultiple??'',0,'any',false)+
     select('Trigger','reorderAuto',[['','Manual: wait on Replenishment until Order once'],['1','Auto: make the drafts by itself (once a day)']],row.reorderAuto?'1':'',false)+
-    (canMake?select('Route','reorderRoute',[['','Default (from Part source)'],['buy','Buy: purchase request'],['make','Manufacture: production order']],row.reorderRoute||'',false):'')+
+    select('Route','reorderRoute',canMake?[['','Default (from Part source)'],['buy','Buy: purchase request'],['make','Manufacture: production order'],['resupply','Resupply from another store']]:
+      [['','Buy: purchase request'],['resupply','Resupply from another store']],row.reorderRoute||'',false)+
+    select('Store (optional)','reorderLocation',stores,row.reorderLocation||'',false,'All our stores together')+
+    select('Resupply from (for Resupply)','reorderFrom',stores,row.reorderFrom||'',false,'Choose a store…')+
     select('Vendor (optional)','reorderVendor',[['','1st choice vendor'],...vendors],row.reorderVendor||'',false)+
     (alts.length?select('Bill of Materials (to manufacture)','reorderBom',[['','Main BOM (or the variant\'s own)'],...alts.map(r=>[r.id,bomName(r)])],row.reorderBom||'',false):'')+
     '<div class="field full material-help">Leave min and max empty for no rule. When the forecast drops below <b>Reorder at</b>, Operations › Replenishment suggests ordering up to <b>Order up to</b>, rounded up to the <b>Multiple quantity</b> (e.g. 6 for whole 6 m bars). <b>Manual</b>: the line waits there with its To order quantity until you press <b>Order once</b>. <b>Auto</b>: the draft purchase request or production order is made by itself once a day (still a draft: nothing is ordered until someone confirms it).</div>';
+}
+const REMOVAL=[['','First in, first out (FIFO)'],['lifo','Last in, first out (LIFO)'],['fefo','First expiry, first out (FEFO)']];
+function stockRuleFields(row){
+  return select('Putaway location (optional)','putaway',state.locations.filter(l=>!l.ownerId&&l.stock&&l.active!==false&&l.parentId).map(l=>[l.id,locName(state,l.id)]),row.putaway||'',false,'None: where it is received')+
+    select('Removal strategy','removal',REMOVAL,row.removal||'',false);
+}
+function readStockRules(f,data){
+  if(f.elements.putaway){const v=valOf(f,'putaway');if(v)data.putaway=v;else delete data.putaway;}
+  if(f.elements.removal){const v=valOf(f,'removal');if(v)data.removal=v;else delete data.removal;}
 }
 function readReorder(f,data){
   const min=valOf(f,'reorderMin'), max=valOf(f,'reorderMax'), mult=valOf(f,'reorderMultiple');
@@ -8852,6 +8928,9 @@ function readReorder(f,data){
   if(min===''&&max==='')return;
   if(valOf(f,'reorderAuto'))data.reorderAuto=true;
   if(f.elements.reorderRoute&&valOf(f,'reorderRoute'))data.reorderRoute=valOf(f,'reorderRoute');
+  if(valOf(f,'reorderLocation'))data.reorderLocation=valOf(f,'reorderLocation');
+  if(data.reorderRoute==='resupply'){data.reorderFrom=valOf(f,'reorderFrom');need(data.reorderFrom,'Choose the store to resupply from.');
+    need(data.reorderFrom!==(data.reorderLocation||homeLocation(state)?.id),'Resupply from a different store than the one the rule is for.');}
   if(valOf(f,'reorderVendor'))data.reorderVendor=valOf(f,'reorderVendor');
   if(f.elements.reorderBom&&valOf(f,'reorderBom'))data.reorderBom=valOf(f,'reorderBom');
   if(snooze&&snooze>=todayISO())data.reorderSnooze=snooze;
@@ -8870,6 +8949,21 @@ function laterDemand(s,sku){
     .reduce((n,o)=>n+o.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+Math.max(0,l.qty-l.delivered),0),0);
 }
 const snoozed=x=>!!x.snooze&&x.snooze>=todayISO();
+const canOrder=x=>!!(x.make||x.vendor||x.resupply);
+/* Forecast of one store (Odoo: each warehouse has its own rules): on hand in the store and its sub-locations + being made,
+   bought or moved into it − what its production orders still need − (for the main store) open sales orders. */
+function storeForecast(s,sku,store){
+  const at=subtree(s,store), left=(q,d)=>Math.max(0,q-(d||0));
+  let n=[...at].reduce((a,l)=>a+availability(s,sku,l),0);
+  for(const o of s.orders)if(['Draft','Released'].includes(o.status)&&at.has(o.location)){
+    if(o.sku===sku)n+=left(o.qty,o.received);
+    for(const m of o.materials||[])if(m.sku===sku)n-=m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1);}
+  for(const p of s.purchases)if(['Draft','Ordered'].includes(p.status)&&at.has(p.location))for(const l of p.lines)if(l.sku===sku)n+=left(l.qty,l.received);
+  for(const t of s.transfers)if(['Draft','Ready'].includes(t.status)&&t.kind==='Internal')for(const l of t.lines)if(l.sku===sku){
+    if(at.has(t.to)&&!at.has(t.location))n+=l.qty;if(at.has(t.location)&&!at.has(t.to))n-=l.qty;}
+  if(at.has(homeLocation(s)?.id))n-=s.sales.filter(o=>SALES_OPEN.includes(o.status)&&o.status!=='Draft').reduce((a,o)=>a+o.lines.filter(l=>l.sku===sku).reduce((b,l)=>b+Math.max(0,l.qty-l.delivered),0),0);
+  return n;
+}
 function replenishRows(s){
   const ruled=r=>Number.isFinite(r?.reorderMin), on=r=>r.active!==false;
   const hasVariants=id=>s.variants.some(v=>v.partId===id&&on(v));
@@ -8878,13 +8972,15 @@ function replenishRows(s){
     ...s.variants.filter(on).map(v=>({v,part:get(s,'parts',v.partId)})).filter(({v,part})=>part&&on(part)&&(ruled(v)||ruled(part)))
       .map(({v,part})=>({r:v,kind:'variants',rule:ruled(v)?v:part,part,fromPart:!ruled(v)}))];
   return list.map(({r,kind,rule,part,fromPart})=>{
-    const min=rule.reorderMin, max=Math.max(rule.reorderMax,min), forecast=freeStock(s,r.id,'')+laterDemand(s,r.id);
-    const route=part?rule.reorderRoute||(part.source==='Manufactured'?'make':'buy'):'buy', make=route==='make';
+    const store=rule.reorderLocation&&get(s,'locations',rule.reorderLocation)?rule.reorderLocation:'';
+    const min=rule.reorderMin, max=Math.max(rule.reorderMax,min), forecast=store?storeForecast(s,r.id,store):freeStock(s,r.id,'')+laterDemand(s,r.id);
+    const route=rule.reorderRoute==='resupply'?'resupply':part?rule.reorderRoute||(part.source==='Manufactured'?'make':'buy'):'buy', make=route==='make', resupply=route==='resupply'&&get(s,'locations',rule.reorderFrom)?rule.reorderFrom:'';
     const gap=max-forecast;
     const mult=+rule.reorderMultiple||0, round=g=>{const b=g<=EPS?0:kind==='materials'?suggestBuy(g,+r.bundle||0):Math.ceil(g-EPS);return b>0&&mult>0?roundMeasured(Math.ceil(b/mult-EPS)*mult):b;};
     const toOrder=forecast>=min-EPS?0:round(gap), toMax=round(gap);
-    const fixed=rule.reorderVendor&&get(s,'suppliers',rule.reorderVendor), vendor=make?null:fixed&&fixed.active!==false?fixed:vendorFor(s,r.id);
-    return {r,kind,part,rule,min,max,mult,fromPart,make,auto:!!rule.reorderAuto,snooze:rule.reorderSnooze||'',onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,toMax,vendor};
+    const fixed=rule.reorderVendor&&get(s,'suppliers',rule.reorderVendor), vendor=make||route==='resupply'?null:fixed&&fixed.active!==false?fixed:vendorFor(s,r.id);
+    const onHand=store?[...subtree(s,store)].reduce((n,l)=>n+availability(s,r.id,l),0):custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0);
+    return {r,kind,part,rule,min,max,mult,fromPart,make,resupply,store,auto:!!rule.reorderAuto,snooze:rule.reorderSnooze||'',onHand,forecast,toOrder,toMax,vendor};
   }).sort((a,b)=>(b.toOrder>0)-(a.toOrder>0)||String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
 }
 function lotInput(name,tr){
@@ -8929,7 +9025,7 @@ function lotView(sku,lot){
   const it=item(state,sku), evs=state.events.filter(e=>e.lines.some(l=>l.sku===sku&&l.lot===lot)).slice().sort((a,b)=>String(a.at).localeCompare(String(b.at)));
   const here=lotsOf(state,sku), qty=here.get(lot)||0;
   infoModal((trackingOf(state,sku)==='serial'?'Serial ':'Lot ')+lot+' · '+label(it),
-    kv([['Item',label(it)],['On hand',qfmt(qty,it?.unit)],['Movements',String(evs.length)]])+
+    kv([['Item',label(it)],['On hand',qfmt(qty,it?.unit)],['Expiry',lotExpiry(state,sku,lot)?fmtDate(lotExpiry(state,sku,lot)):''],['Movements',String(evs.length)]])+
     table(['Date','Event','Location','Quantity','Related company','Reference'],evs.map(e=>{
       const linked=eventLinks(state,e), mine=e.lines.filter(l=>l.sku===sku&&l.lot===lot);
       return [esc(stamp(e.at))+openBtn(`closeModal();eventView(${escapeArg(e.id)})`),esc(evType(e.type)),
@@ -8978,7 +9074,7 @@ function stockLocPage(){
         esc(qfmt(total,it.unit))];}),StockLoc.at?'Nothing here.':'No stock yet.',skus.map(id=>[item(state,id).code,item(state,id).name].join(' ')))}</section>`+subBalancePanel();
 }
 function replenishPage(){
-  const rows=replenishRows(state), due=rows.filter(x=>x.toOrder>0&&!snoozed(x)&&(x.make||x.vendor));
+  const rows=replenishRows(state), due=rows.filter(x=>x.toOrder>0&&!snoozed(x)&&canOrder(x));
   const h=horizonDays(state);
   return head('Operations',TITLES.replenish,due.length?button('Create drafts for '+due.length+' item'+(due.length===1?'':'s'),'replenishOrder()','btn-primary','cart'):'',
     rows.some(x=>x.auto)?button('Run scheduler','replenishRun()','','refresh'):'',rows.length?button('Suggest min / max','replenishSuggest()','','chart'):'')+
@@ -8990,14 +9086,14 @@ function replenishPage(){
       esc(nfmt(x.min,2)+' / '+nfmt(x.max,2))+(x.mult?`<div class="sub">multiple of ${esc(nfmt(x.mult,2))}</div>`:'')+(x.fromPart?'<div class="sub">part rule</div>':''),
       x.auto?'<span class="o-tag">Auto</span>':`<span class="sub">Manual</span>`+(x.toOrder>0?`<div>${small('Automate',`replenishAutomate(${escapeArg(x.r.id)})`)}</div>`:''),
       snoozed(x)?`<span class="sub">Snoozed until ${esc(fmtDate(x.snooze))}</span>`:x.toOrder>0?`<b>${esc(qfmt(x.toOrder,x.r.unit))}</b>`:statusChip('ok','Enough'),
-      esc(x.make?'Make (production order)':x.vendor?'Buy from '+x.vendor.name:'Buy (no vendor lists it)'),
-      !(x.make||x.vendor)?'':snoozed(x)?small('Wake up',`replenishSnooze(${escapeArg(x.r.id)},'')`):
+      esc((x.make?'Make (production order)':x.resupply?'Resupply from '+locName(state,x.resupply):x.vendor?'Buy from '+x.vendor.name:'Buy (no vendor lists it)')+(x.store?' · for '+locName(state,x.store):'')),
+      !canOrder(x)?'':snoozed(x)?small('Wake up',`replenishSnooze(${escapeArg(x.r.id)},'')`):
         (x.toOrder>0?button('Order once',`replenishOnce(${escapeArg(x.r.id)})`,'btn-sm'):x.toMax>0?button('Order to max',`replenishOnce(${escapeArg(x.r.id)},true)`,'btn-sm'):'')+
         (x.toOrder>0?' '+small('Snooze',`replenishSnoozeAsk(${escapeArg(x.r.id)})`):'')]),
       'No reordering rules yet. Open a raw material or part, and fill Reorder at and Order up to.',rows.map(x=>[x.r.code,x.r.name].join(' ')))}</section>`;
 }
 function replenishOrder(){
-  const due=replenishRows(state).filter(x=>x.toOrder>0&&!snoozed(x)&&(x.make||x.vendor));
+  const due=replenishRows(state).filter(x=>x.toOrder>0&&!snoozed(x)&&canOrder(x));
   approval('Create replenishment drafts','Creates draft purchase requests per vendor and draft production orders for '+due.length+' item'+(due.length===1?'':'s')+' below their minimum. Nothing is ordered until you confirm each draft.',s=>{
     replenishDrafts(s,()=>true,'Replenishment');
   },'Create drafts');
@@ -9006,7 +9102,7 @@ function replenishOrder(){
 function replenishOnce(sku,toMax=false){
   const x=replenishRows(state).find(x=>x.r.id===sku), n=x?(toMax?x.toMax:x.toOrder):0, word=toMax?'Order to max':'Order once';
   if(!(n>0))return toast(toMax?'This item is already at its maximum.':'This item is no longer below its minimum.','ok');
-  approval(word+' · '+label(x.r),'Makes a draft '+(x.make?'production order':'purchase request to '+(x.vendor?.name||''))+' for '+qfmt(n,x.r.unit)+(toMax?', up to the maximum of '+nfmt(x.max,2):'')+'. Nothing is ordered until you confirm the draft.',s=>{
+  approval(word+' · '+label(x.r),'Makes '+(x.resupply?'a Ready transfer from '+locName(state,x.resupply):'a draft '+(x.make?'production order':'purchase request to '+(x.vendor?.name||'')))+' for '+qfmt(n,x.r.unit)+(toMax?', up to the maximum of '+nfmt(x.max,2):'')+'. Nothing is ordered until you confirm the draft.',s=>{
     need(replenishDrafts(s,y=>y.r.id===sku,word,y=>toMax?y.toMax:y.toOrder),toMax?'This item is already at its maximum.':'This item is no longer below its minimum.');
   },word);
 }
@@ -9077,7 +9173,7 @@ function replenishSuggestApply(days){
 }
 /* Run scheduler (Odoo): drafts for the items whose rule is on Auto only. Also runs by itself once a day. */
 function replenishRun(){
-  const due=replenishRows(state).filter(x=>x.auto&&x.toOrder>0&&!snoozed(x)&&(x.make||x.vendor));
+  const due=replenishRows(state).filter(x=>x.auto&&x.toOrder>0&&!snoozed(x)&&canOrder(x));
   if(!due.length)return toast('Nothing to do: every Auto item is above its minimum (or already has a draft).','ok');
   approval('Run scheduler','Makes drafts now for the '+due.length+' Auto item'+(due.length===1?'':'s')+' below the minimum: '+due.map(x=>x.r.code||x.r.name).join(', ')+'.',s=>{
     replenishDrafts(s,x=>x.auto,'Scheduler (Auto rule)');
@@ -9088,7 +9184,7 @@ const Scheduler={busy:false,
   async maybe(){
     if(this.busy||typeof state==='undefined'||!state||isOwner())return;
     try{if(localStorage.getItem(this.key()))return;}catch{return;}
-    const due=replenishRows(state).filter(x=>x.auto&&x.toOrder>0&&!snoozed(x)&&(x.make||x.vendor));
+    const due=replenishRows(state).filter(x=>x.auto&&x.toOrder>0&&!snoozed(x)&&canOrder(x));
     try{localStorage.setItem(this.key(),'1');}catch{}
     if(!due.length)return;
     this.busy=true;
@@ -9106,14 +9202,17 @@ function replenishDrafts(s,pick,why,amount=x=>snoozed(x)?0:x.toOrder){
       const variant=x.kind==='variants'?x.r.id:'';
       const bomId=altBoms(s,x.part.id).some(r=>r.id===x.rule.reorderBom)?x.rule.reorderBom:'';
       const source=expandPart(s,x.part.id,q,variant,bomId), steps=orderSteps(s,x.part.id,variant,q,[],bomId);
-      add(s.orders,{id:key(),no:operationNo('MO'),location:home.id,partId:x.part.id,sku:x.r.id,qty:q,...(steps.length?{steps}:{}),source,materials:aggregate(source),
+      add(s.orders,{id:key(),no:operationNo('MO'),location:x.store||home.id,partId:x.part.id,sku:x.r.id,qty:q,...(steps.length?{steps}:{}),source,materials:aggregate(source),
         ...bomExtras(s,x.part.id,variant,q,bomId),...subFields(s,x.part.id,variant,bomId),notes:why+' (below '+nfmt(x.min,2)+')',status:'Draft',at:now()});
     }
-    for(const x of replenishRows(s).filter(x=>amount(x)>0&&!x.make&&x.vendor&&pick(x))){
-      if(!buy.has(x.vendor.id))buy.set(x.vendor.id,[]);
-      buy.get(x.vendor.id).push({sku:x.r.id,qty:amount(x),received:0});
+    for(const x of replenishRows(s).filter(x=>amount(x)>0&&x.resupply&&pick(x))){made++;
+      flowTransfer(s,x.resupply,x.store||home.id,[{sku:x.r.id,qty:amount(x)}],why+' · resupply');}
+    for(const x of replenishRows(s).filter(x=>amount(x)>0&&!x.make&&!x.resupply&&x.vendor&&pick(x))){
+      const k=x.vendor.id+'|'+(x.store||home.id);
+      if(!buy.has(k))buy.set(k,[]);
+      buy.get(k).push({sku:x.r.id,qty:amount(x),received:0});
     }
-    for(const [supplierId,lines] of buy){made++;add(s.purchases,{id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location:home.id,notes:why,lines,status:'Draft',at:now()});}
+    for(const [k,lines] of buy){made++;const [supplierId,location]=k.split('|');add(s.purchases,{id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location,notes:why,lines,status:'Draft',at:now()});}
     return made;
 }
 /* Forecast of one item, line by line (Odoo Forecasted report): on hand per store, + being made, + being bought,
@@ -9154,7 +9253,14 @@ function salesStatus(id,status){
       if(o.invoices)o.invoices=o.invoices.filter(i=>i.status!=='Draft');
       for(const t of s.trips)if(t.salesId===id&&['Next','On the way'].includes(t.status))t.status='Cancelled';
     }
+    if(status==='Cancelled')for(const t of s.transfers)if(t.salesId===id&&['Draft','Ready'].includes(t.status))t.status='Cancelled';
     o.status=status;
+    if(status==='Confirmed'){const home=homeLocation(s);
+      if(home&&flowSteps(s,home.id,'outSteps')>1){ // pick (Odoo 2-step delivery): Stock → Output, then ship from Output
+        const picks=o.lines.flatMap(l=>{const left=l.qty-l.delivered;if(left<=EPS)return [];
+          if(isKit(s,l.sku))return productParts(s,l.sku,left,{...(l.options||{}),...(l.multi||{})}).map(p=>({sku:p.variantId||p.partId,qty:p.qty}));
+          return [{sku:l.sku,qty:left}];});
+        flowTransfer(s,home.id,flowLoc(s,home.id,'output').id,picks,o.no+' · pick',{salesId:id});}}
     return status==='Confirmed'?replenishSale(s,o):null;
   };
   if(status!=='Confirmed')return approval(copy[0],copy[1],work,copy[2]);
@@ -9268,7 +9374,7 @@ function salesDeliver(id){
   const open=o.lines.map((l,i)=>({...l,i,left:l.qty-l.delivered})).filter(l=>l.left>EPS);
   const form=formModal('Deliver · '+o.no,
     note('Choose where the goods leave from and how much of each line is delivered now. Leave 0 for lines that are not shipped yet.')+
-    `<div class="form-grid">${select('Ship from (custody location)','location',locOptions(),sources.length===1?sources[0].id:'')}
+    `<div class="form-grid">${select('Ship from (custody location)','location',locOptions(),(()=>{const h=homeLocation(state), out=h&&flowSteps(state,h.id,'outSteps')>1&&state.locations.find(x=>x.parentId===h.id&&x.role==='output');return out?out.id:sources.length===1?sources[0].id:'';})())}
     ${input('Delivery note / reference','ref','',{required:true})}</div><div data-backorder hidden>${tick('No backorder: close what is not delivered now (it stays in the store and is not invoiced)','nobackorder',false)}</div><div class="form-grid">`+
     open.map(l=>{const u=item(state,l.sku)?.unit;
       return number(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+' · outstanding '+qfmt(l.left,u),'qty'+l.i,l.left,0,'any')+
@@ -10354,7 +10460,7 @@ function validateState(s){
   for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
     (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0)&&
-    (r.reorderRoute==null||['buy','make'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
+    (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
     (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
@@ -10417,6 +10523,19 @@ function validateState(s){
   for(const t of s.transfers)need(typeof t.no==='string'&&['Receipt','Delivery','Internal'].includes(t.kind)&&['Draft','Ready','Done','Cancelled'].includes(t.status)&&
     site(t.location)&&(t.kind!=='Internal'||site(t.to)&&t.to!==t.location)&&Array.isArray(t.lines)&&t.lines.length&&t.lines.every(l=>sku(l?.sku)&&positive(l.qty)&&l.qty>0)&&
     (!t.partyId||COMPANIES.includes(t.partyType)&&get(s,t.partyType,t.partyId))&&(t.status!=='Done'||get(s,'events',t.eventId)),'Invalid transfer '+(t.no||'')+'.');
+  // warehouses: sub-locations, store steps, putaway, removal, expiry, flow links, per-store rules
+  const ourLoc=id=>{const l=get(s,'locations',id);return !!l&&!l.ownerId;};
+  const topOf=l=>{let x=l,n=0;while(x?.parentId&&n++<20)x=get(s,'locations',x.parentId);return x&&!x.parentId?x:null;};
+  for(const l of s.locations)need((l.parentId==null||!l.ownerId&&ourLoc(l.parentId)&&l.parentId!==l.id&&!!topOf(l))&&
+    (l.role==null||['input','qc','output','preprod','postprod'].includes(l.role)&&!!l.parentId)&&
+    [['inSteps',3],['outSteps',2],['mfgSteps',3]].every(([k,m])=>l[k]==null||!l.parentId&&!l.ownerId&&Number.isSafeInteger(l[k])&&l[k]>=1&&l[k]<=m),'Invalid location '+(l.name||'')+'.');
+  for(const r of [...s.materials,...s.parts,...s.products])need((r.putaway==null||ourLoc(r.putaway)&&!!get(s,'locations',r.putaway).parentId)&&(r.removal==null||['lifo','fefo'].includes(r.removal)),
+    'Invalid putaway or removal strategy on '+r.code+'.');
+  for(const e of s.events)need(e.lines.every(l=>l.exp==null||typeof l.exp==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.exp)),'A stock line has an invalid expiry date.');
+  for(const t of s.transfers)need((t.salesId==null||!!get(s,'sales',t.salesId))&&(t.orderId==null||!!get(s,'orders',t.orderId))&&(t.then==null||ourLoc(t.then)),'Invalid transfer link on '+t.no+'.');
+  for(const o of s.orders)need((o.consumeAt==null||ourLoc(o.consumeAt))&&(o.receiveAt==null||ourLoc(o.receiveAt)),'Invalid production step location on '+o.no+'.');
+  for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderLocation==null||ourLoc(r.reorderLocation))&&(r.reorderFrom==null||ourLoc(r.reorderFrom))&&
+    (r.reorderRoute!=='resupply'||r.reorderFrom!=null)&&(r.reorderRoute!=='make'||!get(s,'materials',r.id)),'Invalid store on the reordering rule of '+r.code+'.');
   // customer invoices on a sales order: lines from the order, no more invoiced than ordered, payments only on confirmed ones
   const invNos=new Set();
   for(const o of s.sales){
