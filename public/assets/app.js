@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1424';
+const AMBS_VERSION='2026.12.08-1426';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6421,6 +6421,7 @@ function variantEdit(partId,id){
       const row={...v,id:id||key(),partId,image,unit:part.unit,active:v.active!==false,...rule};
       if(!('reorderMin' in rule)){delete row.reorderMin;delete row.reorderMax;}
       if(!rule.reorderAuto)delete row.reorderAuto;
+      if(!rule.reorderMultiple)delete row.reorderMultiple;
       if(salesPrice==null)delete row.salesPrice;else row.salesPrice=salesPrice;
       for(const n of ['code','name','size','color'])row[n]=valOf(f,n);
       codeCheck(s,'variants',row);add(s.variants,row);
@@ -8581,14 +8582,16 @@ function salesOptionPickers(sku,chosen={}){
    "Reorder at", order up to "Order up to". Buy for materials and bought parts, make for parts we manufacture. */
 function reorderFields(row){
   return number('Reorder at (min)','reorderMin',row.reorderMin??'',0,'any',false)+number('Order up to (max)','reorderMax',row.reorderMax??'',0,'any',false)+
-    tick('Auto: make the drafts by itself (once a day)','reorderAuto',!!row.reorderAuto)+
-    '<div class="field full material-help">Leave both empty for no rule. When the forecast drops below <b>Reorder at</b>, Operations › Replenishment suggests ordering up to <b>Order up to</b>. With <b>Auto</b> the draft purchase request or production order is made by itself once a day (still a draft: nothing is ordered until someone confirms it).</div>';
+    number('Multiple quantity (optional)','reorderMultiple',row.reorderMultiple??'',0,'any',false)+
+    select('Trigger','reorderAuto',[['','Manual: wait on Replenishment until Order once'],['1','Auto: make the drafts by itself (once a day)']],row.reorderAuto?'1':'',false)+
+    '<div class="field full material-help">Leave min and max empty for no rule. When the forecast drops below <b>Reorder at</b>, Operations › Replenishment suggests ordering up to <b>Order up to</b>, rounded up to the <b>Multiple quantity</b> (e.g. 6 for whole 6 m bars). <b>Manual</b>: the line waits there with its To order quantity until you press <b>Order once</b>. <b>Auto</b>: the draft purchase request or production order is made by itself once a day (still a draft: nothing is ordered until someone confirms it).</div>';
 }
 function readReorder(f,data){
-  const min=valOf(f,'reorderMin'), max=valOf(f,'reorderMax');
-  delete data.reorderMin;delete data.reorderMax;delete data.reorderAuto;
+  const min=valOf(f,'reorderMin'), max=valOf(f,'reorderMax'), mult=valOf(f,'reorderMultiple');
+  delete data.reorderMin;delete data.reorderMax;delete data.reorderAuto;delete data.reorderMultiple;
   if(min===''&&max==='')return;
-  if(checked(f,'reorderAuto'))data.reorderAuto=true;
+  if(valOf(f,'reorderAuto'))data.reorderAuto=true;
+  if(mult!==''){const m=qty(mult,'Multiple quantity',true);if(m>0)data.reorderMultiple=m;}
   data.reorderMin=qty(min||0,'Reorder at',true);data.reorderMax=qty(max||min||0,'Order up to',true);
   need(data.reorderMax>=data.reorderMin,'“Order up to” must be at least “Reorder at”.');
 }
@@ -8604,8 +8607,9 @@ function replenishRows(s){
   return list.map(({r,kind,rule,part,fromPart})=>{
     const min=rule.reorderMin, max=Math.max(rule.reorderMax,min), forecast=freeStock(s,r.id,''), make=part?.source==='Manufactured';
     const gap=max-forecast;
-    const toOrder=forecast>=min-EPS?0:kind==='materials'?suggestBuy(gap,+r.bundle||0):Math.ceil(gap-EPS);
-    return {r,kind,part,min,max,fromPart,make,auto:!!rule.reorderAuto,onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,vendor:make?null:vendorFor(s,r.id)};
+    const mult=+rule.reorderMultiple||0, base=forecast>=min-EPS?0:kind==='materials'?suggestBuy(gap,+r.bundle||0):Math.ceil(gap-EPS);
+    const toOrder=base>0&&mult>0?roundMeasured(Math.ceil(base/mult-EPS)*mult):base;
+    return {r,kind,part,min,max,mult,fromPart,make,auto:!!rule.reorderAuto,onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,vendor:make?null:vendorFor(s,r.id)};
   }).sort((a,b)=>(b.toOrder>0)-(a.toOrder>0)||String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
 }
 function lotInput(name,tr){
@@ -8688,13 +8692,15 @@ function replenishPage(){
   return head('Operations',TITLES.replenish,due.length?button('Create drafts for '+due.length+' item'+(due.length===1?'':'s'),'replenishOrder()','btn-primary','cart'):'',
     rows.some(x=>x.auto)?button('Run scheduler','replenishRun()','','refresh'):'')+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Replenishment</div></div>
-    <p class="sub card-body">Items with a reordering rule (set <b>Reorder at</b> / <b>Order up to</b> on a raw material, a part or a part variant; variants without their own rule use their part's rule). Forecast = on hand + being made or bought − what open orders need. Below the minimum, AMBS suggests ordering up to the maximum (raw materials round up to whole bundles).</p>
-    ${table(['Item','On hand','Forecast','Min / Max','To order','How'],rows.map(x=>[
+    <p class="sub card-body">Items with a reordering rule (set <b>Reorder at</b> / <b>Order up to</b> on a raw material, a part or a part variant; variants without their own rule use their part's rule). Forecast = on hand + being made or bought − what open orders need. Below the minimum, AMBS suggests ordering up to the maximum, rounded up to the rule's <b>Multiple quantity</b> (raw materials also to whole bundles). <b>Manual</b> lines wait here: <b>Order once</b> makes the draft for that item only. <b>Auto</b> lines get their drafts by themselves once a day.</p>
+    ${table(['Item','On hand','Forecast','Min / Max','Trigger','To order','How',''],rows.map(x=>[
       `<b>${esc(x.r.name)}</b> <small class="sub">${esc(x.r.code)}</small>`+(x.kind==='variants'?` <span class="o-tag">Variant of ${esc(x.part.name)}</span>`:'')+openBtn(`masterView(${escapeArg(x.kind)},${escapeArg(x.r.id)})`),
       esc(qfmt(x.onHand,x.r.unit)),`<button type="button" class="link-btn${x.forecast<x.min-EPS?' inv-total low':''}" title="See how the forecast is made" onclick="forecastView(${escapeArg(x.r.id)})">${esc(qfmt(x.forecast,x.r.unit))}</button>`,
-      esc(nfmt(x.min,2)+' / '+nfmt(x.max,2))+(x.auto?' <span class="o-tag">Auto</span>':'')+(x.fromPart?'<div class="sub">part rule</div>':''),
+      esc(nfmt(x.min,2)+' / '+nfmt(x.max,2))+(x.mult?`<div class="sub">multiple of ${esc(nfmt(x.mult,2))}</div>`:'')+(x.fromPart?'<div class="sub">part rule</div>':''),
+      x.auto?'<span class="o-tag">Auto</span>':'<span class="sub">Manual</span>',
       x.toOrder>0?`<b>${esc(qfmt(x.toOrder,x.r.unit))}</b>`:statusChip('ok','Enough'),
-      esc(x.make?'Make (production order)':x.vendor?'Buy from '+x.vendor.name:'Buy (no vendor lists it)')]),
+      esc(x.make?'Make (production order)':x.vendor?'Buy from '+x.vendor.name:'Buy (no vendor lists it)'),
+      x.toOrder>0&&(x.make||x.vendor)?button('Order once',`replenishOnce(${escapeArg(x.r.id)})`,'btn-sm'):'']),
       'No reordering rules yet. Open a raw material or part, and fill Reorder at and Order up to.',rows.map(x=>[x.r.code,x.r.name].join(' ')))}</section>`;
 }
 function replenishOrder(){
@@ -8702,6 +8708,14 @@ function replenishOrder(){
   approval('Create replenishment drafts','Creates draft purchase requests per vendor and draft production orders for '+due.length+' item'+(due.length===1?'':'s')+' below their minimum. Nothing is ordered until you confirm each draft.',s=>{
     replenishDrafts(s,()=>true,'Replenishment');
   },'Create drafts');
+}
+/* Order once (Odoo): the draft for one line now, whatever its trigger */
+function replenishOnce(sku){
+  const x=replenishRows(state).find(x=>x.r.id===sku);
+  if(!x||!(x.toOrder>0))return toast('This item is no longer below its minimum.','ok');
+  approval('Order once · '+label(x.r),'Makes a draft '+(x.make?'production order':'purchase request to '+(x.vendor?.name||''))+' for '+qfmt(x.toOrder,x.r.unit)+'. Nothing is ordered until you confirm the draft.',s=>{
+    need(replenishDrafts(s,y=>y.r.id===sku,'Order once'),'This item is no longer below its minimum.');
+  },'Order once');
 }
 /* Run scheduler (Odoo): drafts for the items whose rule is on Auto only. Also runs by itself once a day. */
 function replenishRun(){
@@ -8758,7 +8772,7 @@ function forecastView(sku){
     if(n>EPS)rows.push(['Needed for production',o.no+' · '+labelOf(s,o.sku),'−'+q(n),-n,`orderView(${escapeArg(o.id)})`]);}
   const total=rows.reduce((n,r)=>n+r[3],0), x=replenishRows(s).find(r=>r.r.id===sku);
   infoModal('Forecast · '+label(it),table(['What','Document / place','Quantity'],rows.map(r=>[esc(r[0]),esc(r[1])+(r[4]?openBtn(r[4]):''),`<b>${esc(r[2])}</b>`]),'Nothing on hand, coming in or needed.')+
-    note('Forecast = '+q(total)+(x?' · rule '+nfmt(x.min,2)+' / '+nfmt(x.max,2)+(x.auto?' · Auto':'')+(x.toOrder>0?' · to order '+q(x.toOrder):' · enough'):'')));
+    note('Forecast = '+q(total)+(x?' · rule '+nfmt(x.min,2)+' / '+nfmt(x.max,2)+(x.mult?' · multiple '+nfmt(x.mult,2):'')+(x.auto?' · Auto':' · Manual')+(x.toOrder>0?' · to order '+q(x.toOrder):' · enough'):'')));
 }
 /* Odoo "Set to Quotation": a cancelled order with nothing delivered goes back to Draft, to be edited and confirmed again */
 function salesRequote(id){
@@ -9902,7 +9916,8 @@ function validateState(s){
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
   for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
-  for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin,
+  for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
+    (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0),
     'Invalid reordering rule on '+r.code+'.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
