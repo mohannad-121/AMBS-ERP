@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1608';
+const AMBS_VERSION='2026.12.08-1611';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5589,8 +5589,10 @@ function deleteOperation(type,id){
     if(type==='sales'){
       need(!(row.invoices||[]).some(i=>i.status!=='Draft'),'This order has confirmed or cancelled invoices and cannot be deleted.');
       s.orders=s.orders.filter(o=>!(o.salesId===id&&o.status==='Draft'&&!o.received));
-      s.purchases=s.purchases.filter(p=>!(p.salesId===id&&p.status==='Draft'&&p.lines.every(l=>!l.received)));
-      for(const r of [...s.orders,...s.purchases])if(r.salesId===id)delete r.salesId;
+      s.purchases=s.purchases.filter(p=>!(p.salesId===id&&!p.salesIds?.length&&p.status==='Draft'&&p.lines.every(l=>!l.received)));
+      for(const r of [...s.orders,...s.purchases]){
+        if(r.salesIds){r.salesIds=r.salesIds.filter(x=>x!==id);if(r.salesId===id&&r.salesIds.length)r.salesId=r.salesIds.shift();if(!r.salesIds.length)delete r.salesIds;}
+        if(r.salesId===id)delete r.salesId;}
     }
     need(!recordIsUsed(s,type,id),'This record has linked history and cannot be deleted.');
     if(type==='orders')need(row.status!=='Completed','Completed production orders cannot be deleted.');
@@ -8886,6 +8888,20 @@ const vendorsFor=(s,sku)=>{const own=rankedVendors(s,sku);return [...own,...rank
 const vendorFor=(s,sku)=>vendorsFor(s,sku)[0]||
   s.purchases.filter(p=>p.status!=='Cancelled'&&p.lines.some(l=>l.sku===sku)).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))
     .map(p=>get(s,'suppliers',p.supplierId)).find(v=>v&&v.active!==false);
+/* Odoo keeps adding lines to an RFQ while it is still an RFQ for the same vendor: a need joins the vendor's open draft
+   purchase request for the same store (not a dropship, nothing received) instead of making a new one. The same item adds up
+   on one line. A second sales order is remembered in salesIds. Returns the request. */
+function draftPurchase(s,{supplierId,location,lines,notes='',salesId=''}){
+  let p=s.purchases.find(x=>x.status==='Draft'&&!x.example&&!x.orderId&&x.supplierId===supplierId&&x.location===location&&x.lines.every(l=>!l.received));
+  if(!p){p={id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location,notes,lines:[],...(salesId?{salesId}:{}),status:'Draft',at:now()};add(s.purchases,p);}
+  else{
+    if(notes&&!String(p.notes||'').includes(notes))p.notes=[p.notes,notes].filter(Boolean).join(' · ').slice(0,1000);
+    if(salesId&&p.salesId!==salesId){if(!p.salesId)p.salesId=salesId;else if(!(p.salesIds||[]).includes(salesId))p.salesIds=[...(p.salesIds||[]),salesId];}
+    p.editedBy=whoami();p.editedAt=new Date().toISOString();
+  }
+  for(const l of lines){const m=p.lines.find(x=>x.sku===l.sku);if(m)m.qty=roundMeasured(m.qty+l.qty);else p.lines.push({sku:l.sku,qty:l.qty,received:0});}
+  return p;
+}
 function replenishSale(s,o){
   const home=homeLocation(s);
   need(home,'Add a stock location in Settings & Data first.');
@@ -8939,24 +8955,24 @@ function replenishSale(s,o){
     bought.get(v.id).push({sku,qty:qtyBuy,received:0});
   }
   const pos=[];
-  for(const [supplierId,lines] of bought){
-    const no=operationNo('PR');pos.push(no);
-    add(s.purchases,{id:key(),no,supplierId,supplierSiteId:'',location:home.id,notes:'For '+o.no+(o.reference?' · '+o.reference:''),lines,salesId:o.id,status:'Draft',at:now()});
-  }
-  return {made,pos,noVendor:[...noVendor],skip};
+  const had=new Set(s.purchases.map(p=>p.id)), added=[];
+  for(const [supplierId,lines] of bought){const p=draftPurchase(s,{supplierId,location:home.id,lines,notes:'For '+o.no+(o.reference?' · '+o.reference:''),salesId:o.id});
+    (had.has(p.id)?added:pos).push(p.no);}
+  return {made,pos,added,noVendor:[...noVendor],skip};
 }
 function replenishText(r){
   const parts=[];
   if(r.made.length)parts.push(r.made.length+' draft production order'+(r.made.length===1?'':'s'));
   if(r.pos.length)parts.push(r.pos.length+' draft purchase request'+(r.pos.length===1?'':'s'));
-  return (parts.length?'Created '+parts.join(' and ')+'.':'Everything is in stock or already on order.')+
+  return (parts.length?'Created '+parts.join(' and ')+'.':r.added?.length?'':'Everything is in stock or already on order.')+
+    (r.added?.length?(parts.length?' ':'')+'Lines added to the open draft'+(r.added.length===1?' ':'s ')+r.added.join(', ')+' (same vendor).':'')+
     (r.noVendor.length?' Buy by hand (no vendor lists it yet): '+r.noVendor.join(', ')+'.':'')+
     (r.skip.length?' Not planned: '+r.skip.join('; ')+'.':'');
 }
 /* What confirming the order created: production orders and purchase requests with their status */
 function linkedDocsPanel(id){
   const rows=[...state.orders.filter(o=>o.salesId===id).map(o=>['Production order',o.no,labelOf(state,o.sku)+' × '+o.qty,orderStatusText(o),`orderView(${escapeArg(o.id)})`]),
-    ...state.purchases.filter(p=>p.salesId===id).map(p=>['Purchase request',p.no,(get(state,'suppliers',p.supplierId)?.name||'—')+' · '+p.lines.length+' line'+(p.lines.length===1?'':'s'),p.status,`purchaseView(${escapeArg(p.id)})`])];
+    ...state.purchases.filter(p=>p.salesId===id||p.salesIds?.includes(id)).map(p=>['Purchase request',p.no,(get(state,'suppliers',p.supplierId)?.name||'—')+' · '+p.lines.length+' line'+(p.lines.length===1?'':'s'),p.status,`purchaseView(${escapeArg(p.id)})`])];
   return rows.length?panel('Created by this order',table(['Document','Number','What','Status'],rows.map(([k,no,what,st,open])=>[esc(k),`<b>${esc(no)}</b>`+openBtn('closeModal();'+open),esc(what),chip(st)]))):'';
 }
 function salesOptionPickers(sku,chosen={},custom={}){
@@ -9281,7 +9297,7 @@ function replenishDrafts(s,pick,why,amount=x=>snoozed(x)?0:x.toOrder){
       if(!buy.has(k))buy.set(k,[]);
       buy.get(k).push({sku:x.r.id,qty:amount(x),received:0});
     }
-    for(const [k,lines] of buy){made++;const [supplierId,location]=k.split('|');add(s.purchases,{id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location,notes:why,lines,status:'Draft',at:now()});}
+    for(const [k,lines] of buy){made++;const [supplierId,location]=k.split('|');draftPurchase(s,{supplierId,location,lines,notes:why});}
     return made;
 }
 /* Forecast of one item, line by line (Odoo Forecasted report): on hand per store, + being made, + being bought,
@@ -10547,6 +10563,7 @@ function validateState(s){
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
+  for(const p of s.purchases)need(p.salesIds==null||Array.isArray(p.salesIds)&&p.salesIds.length&&p.salesIds.every(x=>x!==p.salesId&&!!get(s,'sales',x)),'A purchase request is linked to a missing sales order.');
   for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
   for(const r of [...s.parts,...s.variants])need(r.cost==null||Number.isFinite(r.cost)&&r.cost>=0,'Invalid cost on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
