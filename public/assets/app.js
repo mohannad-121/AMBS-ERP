@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1611';
+const AMBS_VERSION='2026.12.08-1613';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -8126,13 +8126,61 @@ function quickAdjust(sku){
   const at=stockRows(state).filter(b=>b.sku===sku).sort((a,b)=>b.qty-a.qty)[0]?.location||custody()[0]?.id||'';
   inventoryForm('adjust',{sku,location:at});
 }
+/* Count sheet (Odoo Physical Inventory): every item at one location with its quantity on record; type the counted
+   quantity on as many lines as you like, then Apply all. Each changed line is posted as a stock count (Physical Stock
+   Check) with the counted and recorded quantity, exactly like a single count. Lines left empty are not touched. */
+function countSheet(location='',all=false){
+  const locs=custody();if(!locs.length)return toast('Add a stock location in Settings & Data first.','warn');
+  location=locs.some(l=>l.id===location)?location:(homeLocation(state)?.id||locs[0].id);
+  const opening=state, rows=skus().map(r=>({r,qty:availability(state,r.id,location)})).filter(x=>all||Math.abs(x.qty)>EPS)
+    .sort((a,b)=>String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
+  const reopen=`closeModal();countSheet(this.form.elements.location.value,this.form.elements.all.checked)`;
+  const form=formModal('Count sheet',`<div class="form-grid">
+    ${field('Location',`<select class="sel" name="location" onchange="${esc(reopen)}">${choiceOptions(locOptions(),location)}</select>`)}
+    ${input('Count reference','notes','Count '+todayISO(),{required:true})}
+    <div class="field full"><label class="check"><input type="checkbox" name="all"${all?' checked':''} onchange="${esc(reopen)}"> Show items with no stock here too</label></div>
+    <div class="field full material-help">Type the counted quantity on each line you counted. Empty lines are left as they are. Apply all records the differences as stock counts.</div>
+    ${input('Find','find','',{full:true,extra:'placeholder="Type to filter the lines" autocomplete="off"'})}</div>
+    ${table(['Item','On record','Counted','Difference'],rows.map((x,i)=>[`<b>${esc(x.r.code)}</b> ${esc(x.r.name)}`,esc(qfmt(x.qty,x.r.unit)),
+      `<input class="inp" type="number" step="any" min="0" name="cnt_${i}" data-cnt="${i}" placeholder="${esc(nfmt(x.qty,3))}" aria-label="Counted quantity of ${esc(x.r.code)}">`,
+      `<span data-diff="${i}" class="sub">—</span>`]),all?'No stock items yet.':'Nothing is on record at this location. Tick “Show items with no stock here too” to count new items.',
+      rows.map(x=>x.r.code+' '+x.r.name))}`,async f=>{
+    const notes=valOf(f,'notes');need(notes,'Enter a count reference.');
+    const counted=rows.map((x,i)=>({x,raw:valOf(f,'cnt_'+i)})).filter(c=>c.raw!=='');
+    need(counted.length,'Type at least one counted quantity.');
+    let changed=0;
+    await commit(s=>{
+      loc(s,location);
+      for(const {x,raw} of counted){
+        const row=stockItem(s,x.r.id), requested=qty(raw,'Counted quantity of '+row.code,true), before=availability(s,row.id,location);
+        need(Math.abs(before-availability(opening,row.id,location))<EPS,'Stock of '+row.code+' changed while this sheet was open. Reopen the count sheet.');
+        if((!!row.partId||!!get(s,'parts',row.id)||!!get(s,'products',row.id))&&!measured(row.unit))need(Number.isSafeInteger(requested),'Use a whole quantity for '+row.code+'.');
+        const delta=roundMeasured(requested-before);if(Math.abs(delta)<EPS)continue;
+        const id=key(), lines=[{sku:row.id,location,delta}];
+        event(s,id,'Physical Stock Check',lines,notes);
+        Object.assign(get(s,'events',id),stockEventContext(s,lines),{physicalCount:requested,systemCount:before});
+        changed++;
+      }
+    });
+    return counted.length+' line'+(counted.length===1?'':'s')+' counted · '+(changed?changed+' corrected':'no differences')+'.';
+  },{text:'Apply all'});
+  const btn=form.querySelector('button[type=submit]'), find=form.elements.find;
+  const sync=()=>{let n=0;
+    rows.forEach((x,i)=>{const v=form.elements['cnt_'+i].value, out=form.querySelector(`[data-diff="${i}"]`);
+      if(v===''){out.textContent='—';out.className='sub';return;}n++;
+      const d=roundMeasured(+v-x.qty);out.textContent=Math.abs(d)<EPS?'no difference':(d>0?'+':'')+qfmt(d,x.r.unit);out.className=Math.abs(d)<EPS?'sub':d>0?'trk-in':'trk-out';});
+    const t=btn&&[...btn.childNodes].reverse().find(x=>x.nodeType===3&&x.textContent.trim());if(t)t.textContent=n?'Apply all '+n:'Apply all';};
+  form.addEventListener('input',e=>{if(e.target.dataset.cnt!=null)sync();
+    if(e.target===find){const q=find.value.trim().toLowerCase();form.querySelectorAll('tr[data-search]').forEach(tr=>{tr.hidden=!!q&&!tr.dataset.search.toLowerCase().includes(q);});}});
+  find.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
+}
 /* the three stock actions as explained cards (Inventory page) */
 function stockActionCards(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   return `<div class="mv-acts">${act('swap','Move stock','Send items from one location to another.',"inventoryForm('transfer')")}
     ${act('plus','Correct a quantity','Add or remove stock when a number is wrong (damaged, lost, found).',"inventoryForm('adjust')")}
-    ${act('check','Count stock','Enter what you counted on the shelf — the difference is fixed for you.',"inventoryForm('count')")}
+    ${act('check','Count stock','Type what you counted for many items, then Apply all — the differences are fixed for you.',"countSheet()")}
     ${act('trash','Scrap','Write off damaged, lost or offcut material with a reason (SP/ number).',"scrapForm()")}</div>`;
 }
 /* Inventory: one tile per item type, then one easy row per item — its total, where it is, Move / Correct */
