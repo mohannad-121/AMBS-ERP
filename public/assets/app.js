@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1316';
+const AMBS_VERSION='2026.12.08-1321';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7640,7 +7640,7 @@ function inventoryForm(mode,preset={}){
         <small>The stock moves now; the trip shows in Deliveries so the driver can start it and mark it delivered.</small></span></label></div>
       <div class="field full" data-driver hidden><div class="trip-papers" data-papers></div><div class="form-grid">
         ${select('Driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),'',false,'Choose a driver…')}
-        ${input('Vehicle','vehicle','',{extra:'placeholder="Filled from the driver"'})}
+        ${input('Plate no.','vehicle','',{extra:'placeholder="Filled from the driver"'})}
         ${input('Distance (km)','km','',{type:'number',extra:'min="0" step="0.1" placeholder="Calculated automatically"'})}
         ${input('Trip date','tripDate',todayISO(),{type:'date'})}
         ${select('Priority','priority',same(['Normal','Urgent']),'Normal',false)}<div class="field full" data-km-hint></div></div></div>`:
@@ -8067,7 +8067,7 @@ function receiptEdit(id){
         ${input('Vendor vehicle (optional)','vendorVehicle','',{extra:'placeholder="e.g. Sharjah 3 45231"'})}</div></div>
       <div class="field full" data-company-driver hidden>${drivers.length?`<div class="trip-papers" data-papers></div><div class="form-grid">
         ${select('Our driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),'',false,'Choose a driver…')}
-        ${input('Vehicle','vehicle','',{extra:'placeholder="Filled from the driver"'})}
+        ${input('Plate no.','vehicle','',{extra:'placeholder="Filled from the driver"'})}
         ${select('Collected from (vendor address)','fromAddress',[],'',false,'No Google Maps address saved for this vendor')}
         ${input('Distance (km)','km','',{type:'number',extra:'min="0" step="0.1" placeholder="Calculated automatically"'})}
         ${input('Pickup date','tripDate',todayISO(),{type:'date'})}
@@ -10281,6 +10281,8 @@ function wireTripCost(form){
   price.addEventListener('input',()=>delete price.dataset.auto);
   const update=e=>{
     const base=share?.value?get(state,'trips',share.value):null, d=get(state,'drivers',base?base.driverId:drv?.value);
+    for(const el of [drv,cat,form.elements.vehicle,form.elements.date]){const box=el?.closest('.field');if(box)box.hidden=!!base;}
+    const pap=$('[data-papers]',form);if(pap)pap.hidden=!!base;
     if(e?.target===drv&&d?.vehicleCat)cat.value=d.vehicleCat;
     if(!cat.value&&d?.vehicleCat)cat.value=d.vehicleCat;
     const v=transporterOf(state,d), rate=v?rateFor(state,v.id,cat.value):0;
@@ -10291,8 +10293,10 @@ function wireTripCost(form){
   };
   [drv,cat,share].forEach(x=>x?.addEventListener('change',update));update();
 }
-const tripCostFields=(t,opts='')=>select('Vehicle category','vehicleCat',same(vehicleCats()),t?.vehicleCat||'',false,'Choose…')+
-  input('Price (AED)','price',t?.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'})+'<div class="field full" data-rate></div>';
+/* the truck: its type (sets the hired rate) and its plate, both filled from the driver */
+const tripVehicleFields=t=>select('Vehicle category','vehicleCat',same(vehicleCats()),t?.vehicleCat||'',false,'Choose…')+
+  input('Plate no.','vehicle',t?.vehicle||'',{extra:'placeholder="Filled from the driver, e.g. Dubai F 45231"'});
+const tripCostFields=(t,opts='')=>input('Price (AED)','price',t?.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'})+'<div class="field full" data-rate></div>';
 function transportText(t){
   const d=get(state,'drivers',t.driverId), v=tripCarrier(state,t)||transporterOf(state,d), mates=batchTrips(state,t).filter(x=>x.id!==t.id);
   return [t.vehicleCat,v?'Hired from '+v.name:'Own driver',tripPrice(t)?'Cost '+nfmt(tripPrice(t),2)+' AED':'',mates.length?'Shared truck with '+mates.map(x=>x.no).join(', ')+' (cost split)':''].filter(Boolean).join(' · ');
@@ -10464,7 +10468,7 @@ function tripEdit(id,preset={}){
     ${formSection('driver','Driver','Who drives and in which vehicle',
       `<div class="field full trip-papers" data-papers></div>`+
       select('Driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),t.driverId||'',false,'Choose a driver…')+
-      input('Vehicle','vehicle',t.vehicle,{extra:'placeholder="Filled from the driver, e.g. Dubai F 45231"'}))}
+      tripVehicleFields(t))}
     ${formSection('route','Trip','Where it leaves from, when, and the distance (worked out by itself)',
       select('From (store)','fromLocation',pair(stores,l=>locName(state,l.id)),fromId,false,'Other place — type it')+
       input('Distance (km)','km',t.km??'',{type:'number',extra:'min="0" step="0.1" placeholder="Worked out from the map"'})+
@@ -10686,7 +10690,7 @@ function tripBody(t,d){
       <div class="drv-live" data-driver-live="${esc(d.id)}" data-live-trip="${esc(t.id)}"></div>
       <div class="tv-live-note">${t.status==='Next'?'This trip changes to <b>On the way</b> by itself the moment the driver starts sharing the live location.':'The trip is marked <b>Arrived</b> when the phone reaches the delivery site. It becomes <b>Delivered</b> when you approve the driver\'s delivery note photo.'}</div></div>`:''}
     <div class="tv-grid">
-      ${card('driver','Driver',[row('Name',d?esc(d.name)+' '+papersChip(d):''),row('Phone',phone),row('Vehicle',esc(t.vehicle||''))])}
+      ${card('driver','Driver',[row('Name',d?esc(d.name)+' '+papersChip(d):''),row('Phone',phone),row('Vehicle',esc([t.vehicleCat,t.vehicle].filter(Boolean).join(' · ')))])}
       ${card('cal','Dates',[row('Trip date',t.date?esc(fmtDate(t.date)):''),
         row('On the way since',t.departedAt?esc(stamp(t.departedAt))+(t.startedBy==='gps'?' <small class="sub">· driver started sharing</small>':''):''),
         row('Arrived at site',t.arrivedAt?esc(stamp(t.arrivedAt))+' <small class="sub">· by GPS</small>':''),
@@ -11139,7 +11143,7 @@ function assignDelivery(kind,docId,tripId=''){
       `<div class="field full trip-papers" data-papers></div>`+
       (!old&&shareable().length?select('Same truck as (shared trip)','shareWith',shareable().map(t=>[t.id,t.no+' · '+(get(state,'drivers',t.driverId)?.name||'')+' · '+(t.customerName||'')+' · '+fmtDate(t.date)]),'',false,'No — its own trip'):'')+
       select('Driver','driverId',drivers.map(d=>[d.id,d.name+(transporterOf(state,d)?' · '+transporterOf(state,d).name:'')+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),old?.driverId||'',false,'Choose a driver…')+
-      input('Vehicle','vehicle',old?.vehicle||'',{extra:'placeholder="Filled from the driver"'}))}
+      tripVehicleFields(old))}
     ${formSection('route','Trip','When it goes and the distance (worked out by itself)',
       (kind==='sale'?select('Ship from (store)','fromLocation',locOptions(),old?.fromLocation||bestSource(info.items),false,'Choose the store'):'')+
       input('Distance (km)','km',old?.km||'',{type:'number',extra:'min="0" step="0.1" placeholder="Worked out from the map"'})+

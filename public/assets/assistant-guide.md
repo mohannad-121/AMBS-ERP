@@ -69,8 +69,8 @@ On a phone AMBS works like a phone app:
 - **Delivery note** (sales order or trip → ⚙ Actions / trip header): a one-page PDF with only the sets and loose items and their quantities, any part removed or replaced as a **Remark**, and signature boxes for the **driver** and the **customer**. The **Packing list** stays the store's part-by-part list with pictures.
 - **Attach signed copy** (delivered trip): upload a photo or PDF of the delivery note the customer signed. It shows on the trip (Open) and marks the note **Signed & returned**. Photos the driver scans on the phone still come in for approval as before.
 - **Own drivers and hired transporters** (Dec 2026): on a driver, **Works for** = *Our company* or a vendor (a transport company you hire), plus the driver's **Vehicle category** (1 TON … LOWBED TRAILER) and **Plate no.**. On the transport company's vendor form, **Transport rates** gives its price per trip for each vehicle category.
-- **Trip cost**: Assign driver / a trip has **Vehicle category** (filled from the driver) and **Price (AED)**. With a hired transporter's driver the price fills in from its rate (you can still type another). The trip page shows *Own driver* or *Hired from …*.
-- **Several orders on one truck**: when assigning a driver to another order, choose **Same truck as (shared trip)** and pick a trip that has not left yet. The new delivery gets its own trip number with the same driver, vehicle and date, and the truck's cost (the first price plus what you enter) is **split equally** between the trips.
+- **Trip cost**: Assign driver / a trip has one truck block under Driver: **Vehicle category** (the truck type, sets the hired rate) and **Plate no.** (which truck), both filled from the driver, plus **Price (AED)**. With a hired transporter's driver the price fills in from its rate (you can still type another). The trip page shows *Own driver* or *Hired from …*.
+- **Several orders on one truck**: when assigning a driver to another order, choose **Same truck as (shared trip)** and pick a trip that has not left yet. The new delivery gets its own trip number with the same driver, vehicle and date (those boxes are hidden while a shared trip is chosen), and the truck's cost (the first price plus what you enter) is **split equally** between the trips.
 - **Transport report** (Operations › Deliveries → **Transport report**): pick From / To dates. Shows trips and cost per driver / transporter, what is **owed to each hired transporter** (delivered trips) and what is still to come, trips per vehicle category, and the cost of every delivery (shared trips marked). **Excel (CSV)** and **PDF** export the delivery list.
 - Everything created is linked to the order: open it and click **Created by this order**. The drafts still need your **Release** / **Order** as usual, so nothing happens without a person checking it.
 - The confirmed order itself appears in **Deliveries**, ready for a driver, as before.
@@ -329,7 +329,7 @@ Keywords: assign driver, give to driver, create trip, send with driver, choose d
 1. **Deliveries → To deliver** → **Assign driver** on the order (also on the sales order or dispatch job page).
 2. Pick the **Driver** — drivers with missing or expired papers are refused.
 3. For a sales order choose **Ship from** (the store); AMBS suggests the store that has the stock.
-4. Check the **Vehicle**, **Distance (km)** (filled automatically — see "How is the distance calculated?"), **Trip date**, **Priority** and **Signed delivery note** status → **Assign driver**.
+4. Check the **Vehicle category** and **Plate no.**, **Distance (km)** (filled automatically — see "How is the distance calculated?"), **Trip date**, **Priority** and **Signed delivery note** status → **Assign driver**.
 
 A trip is created with status **Next** and a packing number **PL<year>-<month>-<nnn>**. The order leaves *To deliver* and shows under *Ready to leave*.
 
@@ -1013,7 +1013,7 @@ Keywords: transfer, move stock, relocate, send to site, نقل مخزون, تح�
 3. Choose the **From location** and **To location**. Both must be custody locations and must differ.
 4. Optionally choose **Related company (optional)** and **Related company site (optional)**. A site owned by one company is linked automatically.
 5. Enter **Quantity to transfer** (whole numbers for parts, variants and products) and optional **Reference / notes**.
-6. Optional — **Driver**: tick **Assign a driver to this transfer**, pick the **Driver** (drivers with missing papers are refused), check **Vehicle**, **Distance (km)** (filled automatically), **Trip date** and **Priority**.
+6. Optional — **Driver**: tick **Assign a driver to this transfer**, pick the **Driver** (drivers with missing papers are refused), check **Plate no.**, **Distance (km)** (filled automatically), **Trip date** and **Priority**.
 7. Click **Confirm Transfer**.
 
 **Exact address**: when the chosen location's company has several Google Maps addresses (company address, factories, sites — e.g. METAL SOLUTION INDUSTRIES with a Sharjah and a Dubai factory), an **Exact address (from / to)** list appears. Pick where the stock really goes; the distance and the driver's map link use that address. A stock location is matched to its company by owner, or by the same name.
