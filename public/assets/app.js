@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1354';
+const AMBS_VERSION='2026.12.08-1400';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3616,7 +3616,7 @@ function makeNotebook(sheet){
   bar.querySelector('.o-drill-back').onclick=close;
   const tiles=[...row.querySelectorAll('.co-smart')], label=x=>(x.querySelector('small')?.textContent||'').replace(/\s*·.*$/,'').trim().toLowerCase();
   for(const b of blocks){
-    if(/details|information/i.test(titleOf(b))){b.classList.add('o-inline');continue;}   // the record's own details stay on the page
+    if(/details|information/i.test(titleOf(b))||b.hasAttribute('data-inline')){b.classList.add('o-inline');continue;}   // the record's own details (and lists marked data-inline) stay on the page
     b.classList.add('o-drawer');b.hidden=true;b._open=()=>open(b);
     const hasList=!/report/i.test(titleOf(b))&&!!b.querySelector('.tbl,.o-card'), n=b.querySelector('.tbl')?dataRows(b).length:b.querySelectorAll('.o-card').length;
     // a summary tile with the same name opens this list (and shows how many rows it has)
@@ -10946,8 +10946,7 @@ function driverView(id){
   const months=[...new Set(all.map(t=>monthKey(t.date)).filter(Boolean))].sort().reverse();
   const issues=papersIssues(d), where=driverWhere(d), live=trips.filter(t=>t.status!=='Cancelled');
   const period=month?monthName(month):'All time';
-  const tiles=[['route','Trips · '+period,trips.length,trips.filter(t=>t.status==='Delivered').length+' delivered'],
-    ['pulse','Distance · '+period,nfmt(tripKm(trips),1)+' km',live.length?'avg '+nfmt(tripKm(trips)/live.length,1)+' km / trip':'—'],
+  const tiles=[['pulse','Distance · '+period,nfmt(tripKm(trips),1)+' km',live.length?'avg '+nfmt(tripKm(trips)/live.length,1)+' km / trip':'—'],
     ['chart','Trip prices · '+period,nfmt(live.reduce((n,t)=>n+tripPrice(t),0),2)+' AED',live.filter(t=>tripPrice(t)).length+' priced'],
     ['pin','Where now',where.trip?(where.trip.status==='On the way'?'On the way':'Next trip'):'At base',where.trip?(where.trip.location||where.trip.customerName||''):'Available']];
   const ends=t=>{const e=tripEnds(t);return [e.from.name,e.to.name];};
@@ -10961,7 +10960,7 @@ function driverView(id){
     month?'No trips in '+monthName(month)+'.':'No trips yet.');
   const docs=DRIVER_DOCS.map(([k,l])=>[l,d.docs?.[k]?.data?`<button type="button" class="link-btn" onclick="openDriverDoc(${escapeArg(id)},'${k}')">${ic('pdf')}${esc(d.docs[k].name||'View')}</button>`:
     statusChip('neutral','Not attached')]);
-  /* driver details always come first; the live map follows the tiles while the driver is on a trip, otherwise it sits at the bottom */
+  /* driver page order: details, then the trips (click a row to open the trip), then the live location */
   const carrier=transporterOf(state,d);
   const details=panel('Driver details',`<div data-studio="drivers:details"><div class="co-details">${[['Code',esc(d.code||'—')],['Phone',esc(d.phone||'—')],['WhatsApp',waButton(d.whatsapp)||'—'],
       ['Works for',esc(carrier?carrier.name+' (hired transporter)':'Our company')],['Vehicle category',esc(d.vehicleCat||'—')],['Plate no.',esc(d.plateNo||'—')],...docs]
@@ -10973,10 +10972,9 @@ function driverView(id){
       <div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.phone||'no phone')} ${papersChip(d)}</div></div></div>`+
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+details+
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
-    (onTrip?liveCard:'')+
-    panel('Trips · '+trips.length+(month?' · '+monthName(month):''),filter+tripTable)+
-    (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="" data-driver-photos="${esc(id)}"></div>`)+
-    (onTrip?'':liveCard),
+    panel('Trips · '+trips.length+' ('+trips.filter(t=>t.status==='Delivered').length+' delivered)'+(month?' · '+monthName(month):''),filter+tripTable).replace('<section class="card erp-table"','<section class="card erp-table" data-inline')+
+    liveCard+
+    (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="" data-driver-photos="${esc(id)}"></div>`),
     actionGroup(button('PDF',`exportDeliveries('pdf',${escapeArg(id)})`,'btn-sm','pdf'),button('Excel',`exportDeliveries('xlsx',${escapeArg(id)})`,'btn-sm','xls'),
       button('Edit',`closeModal();driverEdit(${escapeArg(id)})`,'btn-sm btn-primary'),dangerSmall('Delete',`closeModal();deleteDriver(${escapeArg(id)})`),
       (()=>{const t=TripGPS.tripFor(id);return t?button(t.linkSentAt?'Send trip again':'Send trip + live link',`tripSend(${escapeArg(t.id)})`,'btn-sm'+(t.linkSentAt?'':' btn-primary'),'send'):
