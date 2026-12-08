@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1235';
+const AMBS_VERSION='2026.12.08-1242';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4971,7 +4971,8 @@ function vendorEdit(id){
       </div>
     </div>
     ${studioSlot(type,row,'more')}
-  </div>${formSection('stack','What this vendor supplies','Raw materials and bought parts you buy from this vendor. When one runs short, a confirmed sales order or Replenishment puts it on a draft purchase request for this vendor.','<div data-supplies class="full"></div>')}`,async f=>{
+  </div>${formSection('stack','What this vendor supplies','Raw materials and bought parts you buy from this vendor. When one runs short, a confirmed sales order or Replenishment puts it on a draft purchase request for this vendor.','<div data-supplies class="full"></div>')}
+  ${formSection('truck','Transport rates (hired transporter)','Only for a transport company you hire: its price per trip for each vehicle category. A trip with one of its drivers gets this price by itself.','<div data-rates class="full"></div>')}`,async f=>{
     const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),
       address:valOf(f,'address'),mapUrl:readMapUrl(f,'mapUrl'),active:old?.active!==false};
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
@@ -4979,6 +4980,9 @@ function vendorEdit(id){
     data.supplies=supplyLines().map(l=>{const sku=fieldValue(l,'sku'), rank=vendorSupplies(old).find(x=>x.sku===sku)?.rank;
       return {sku,bundles:qty(fieldValue(l,'bundles')||0,'Bundles',true),...(rank?{rank}:{})};});
     need(new Set(data.supplies.map(x=>x.sku)).size===data.supplies.length,'List each item once per vendor.');
+    data.rates=rateLines().map(l=>({category:fieldValue(l,'category'),rate:qty(fieldValue(l,'rate')||0,'Rate',true)})).filter(r=>r.category);
+    need(new Set(data.rates.map(r=>r.category)).size===data.rates.length,'Give each vehicle category one rate.');
+    if(!data.rates.length)delete data.rates;
     data.x=studioRead(f,type,old);
     data.image=await imageValue(f,old?.image);
     await commit(s=>{
@@ -4994,6 +4998,10 @@ function vendorEdit(id){
     ${searchable('Material or part',n+'_sku',pair(supplyChoices().concat(x.sku&&!supplyChoices().some(r=>r.id===x.sku)&&item(state,x.sku)?[item(state,x.sku)]:[])),x.sku)}
     ${input('Bundles (optional)',n+'_bundles',x.bundles||'',{type:'number',extra:'min="0" step="any" placeholder="e.g. 10"'})}</div>`,
     vendorSupplies(row),'Add item',{min:1,filled:l=>!!fieldValue(l,'sku')});
+  const rateLines=repeat(form,'[data-rates]',(x,n)=>`<div class="form-grid">
+    ${select('Vehicle category',n+'_category',same(vehicleCats()),x.category||'',false,'Choose…')}
+    ${input('Rate per trip (AED)',n+'_rate',x.rate||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 450"'})}</div>`,
+    row.rates||[],'Add rate',{min:1,filled:l=>!!fieldValue(l,'category')});
   if(!old)setTimeout(()=>form.querySelector('.cf-name')?.focus(),0);
   return form;
 }
@@ -9953,6 +9961,42 @@ const VEHICLE_TYPES=['1-ton truck','3-ton truck','5-ton truck','7-ton truck','10
 /* "7-ton truck · Dubai A 12345" — shown on trips, packing lists and driver pickers */
 // the vehicle is shown by its plate number only (vehicle type was removed in Dec 2026)
 const vehicleLabel=d=>d?String(d.plateNo||''):'';
+/* Transport: vehicle categories, hired transporters (vendors with a rate per category) and their drivers. */
+const VEHICLE_CATS=['1 TON','3 TON','5 TON','7 TON','10 TON','12 M TRAILER','15 M TRAILER','LOWBED TRAILER'];
+const vehicleCats=(s=state)=>[...new Set([...VEHICLE_CATS,...s.suppliers.flatMap(v=>(v.rates||[]).map(r=>r.category)),...s.drivers.map(d=>d.vehicleCat),...s.trips.map(t=>t.vehicleCat)].filter(Boolean))];
+const transporterOf=(s,d)=>d?.transporterId?get(s,'suppliers',d.transporterId):null;
+const rateFor=(s,vendorId,cat)=>+((get(s,'suppliers',vendorId)?.rates||[]).find(r=>r.category===cat)?.rate)||0;
+const tripCarrier=(s,t)=>get(s,'suppliers',t.transporterId)||null;
+/* trips sharing one truck (same batch): the cost is split between them */
+const batchTrips=(s,t)=>t.batch?s.trips.filter(x=>x.batch===t.batch&&x.status!=='Cancelled'):[t];
+function splitBatch(s,batch,total){
+  const list=s.trips.filter(x=>x.batch===batch&&x.status!=='Cancelled').sort((a,b)=>String(a.no).localeCompare(String(b.no)));
+  const share=Math.floor(total/list.length*100)/100;
+  list.forEach((t,i)=>{t.price=i===list.length-1?Math.round((total-share*(list.length-1))*100)/100:share;t.updated=now();});
+}
+/* trip form: vehicle category from the driver, and the cost from the hired transporter's rate (until the price is typed by hand) */
+function wireTripCost(form){
+  const box=$('[data-rate]',form), price=form.elements.price, cat=form.elements.vehicleCat, drv=form.elements.driverId, share=form.elements.shareWith;
+  if(!box||!price||!cat)return;
+  price.addEventListener('input',()=>delete price.dataset.auto);
+  const update=e=>{
+    const base=share?.value?get(state,'trips',share.value):null, d=get(state,'drivers',base?base.driverId:drv?.value);
+    if(e?.target===drv&&d?.vehicleCat)cat.value=d.vehicleCat;
+    if(!cat.value&&d?.vehicleCat)cat.value=d.vehicleCat;
+    const v=transporterOf(state,d), rate=v?rateFor(state,v.id,cat.value):0;
+    if(rate&&!base&&(!price.value||price.dataset.auto)){price.value=rate;price.dataset.auto='1';}
+    box.innerHTML=base?note('Shares the truck of trip '+base.no+' ('+(get(state,'drivers',base.driverId)?.name||'')+'). The price you enter is added to that truck\'s cost and split between its trips.'):
+      v?note('Hired from '+v.name+(cat.value?' · rate for '+cat.value+': '+(rate?nfmt(rate,2)+' AED':'none set (Vendors › '+v.name+' › Transport rates)'):'')):
+      d?note('Own driver'+(cat.value?' · '+cat.value:'')):'';
+  };
+  [drv,cat,share].forEach(x=>x?.addEventListener('change',update));update();
+}
+const tripCostFields=(t,opts='')=>select('Vehicle category','vehicleCat',same(vehicleCats()),t?.vehicleCat||'',false,'Choose…')+
+  input('Price (AED)','price',t?.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'})+'<div class="field full" data-rate></div>';
+function transportText(t){
+  const d=get(state,'drivers',t.driverId), v=tripCarrier(state,t)||transporterOf(state,d), mates=batchTrips(state,t).filter(x=>x.id!==t.id);
+  return [t.vehicleCat,v?'Hired from '+v.name:'Own driver',tripPrice(t)?'Cost '+nfmt(tripPrice(t),2)+' AED':'',mates.length?'Shared truck with '+mates.map(x=>x.no).join(', ')+' (cost split)':''].filter(Boolean).join(' · ');
+}
 const TRIP_STATUS=['Next','On the way','Delivered','Cancelled'];
 const TRIP_SYSTEMS=['Safety Net','Edge Protection','Vertical Net','Fabrication','Hand Rail','Hoist Gate','Shaft Gate'];
 const PAPER_STATUS=['Pending','Signed & returned','Missing'];
@@ -10037,6 +10081,9 @@ function driverEdit(id){
         ${studioSlot('drivers',d,'left')}
       </div>
       <div class="cf-group">
+        ${cfRow('Works for','cf-carrier',`<select id="cf-carrier" class="sel" name="transporterId">${choiceOptions(current(state,'suppliers').map(v=>[v.id,v.name+' (hired transporter)']),d.transporterId||'','Our company')}</select>`)}
+        ${cfRow('Vehicle category','cf-vcat',`<select id="cf-vcat" class="sel" name="vehicleCat">${choiceOptions(same(vehicleCats()),d.vehicleCat||'','Choose…')}</select>`)}
+        ${cfRow('Plate no.','cf-plate',`<input id="cf-plate" name="plateNo" value="${esc(d.plateNo||'')}" placeholder="e.g. Dubai F 45231" autocomplete="off">`)}
         ${cfRow('Notes','cf-notes',`<input id="cf-notes" name="notes" value="${esc(d.notes||'')}" placeholder="Optional" autocomplete="off">`)}
         ${studioSlot('drivers',d,'right')}
       </div>
@@ -10055,7 +10102,8 @@ function driverEdit(id){
       else if(checked(f,'rm_'+k))delete docs[k];
     }
     const data={...old,id:id||key(),code:valOf(f,'code'),name:valOf(f,'name'),phone:readPhone(f,'phone'),
-      whatsapp:waText(valOf(f,'whatsapp')),docs,notes:valOf(f,'notes'),active:old?.active!==false};
+      whatsapp:waText(valOf(f,'whatsapp')),docs,notes:valOf(f,'notes'),active:old?.active!==false,
+      transporterId:valOf(f,'transporterId'),vehicleCat:valOf(f,'vehicleCat'),plateNo:valOf(f,'plateNo')};
     delete data.licenseExpiry;delete data.vehicleExpiry;
     // papers are on file when all three documents are attached (an older "papers on file" tick still counts until then)
     data.hasPapers=driverDocsDone(data)||(!!old?.hasPapers&&!DRIVER_DOCS.some(([k])=>old?.docs?.[k]));
@@ -10122,8 +10170,7 @@ function tripEdit(id,preset={}){
       input('Distance (km)','km',t.km??'',{type:'number',extra:'min="0" step="0.1" placeholder="Worked out from the map"'})+
       input('From (other place)','from',fromId?'':t.from,{full:true,extra:'placeholder="e.g. Vendor factory, Al Quoz"'})+
       input('Trip date','date',t.date,{type:'date'})+
-      select('Priority','priority',same(['Normal','Urgent']),t.priority||'Normal',false)+
-      input('Price (AED)','price',t.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'}))}
+      select('Priority','priority',same(['Normal','Urgent']),t.priority||'Normal',false)+tripCostFields(t))}
     ${formSection('box','What is delivered','',
       suggestedInput('System','system',t.system||'',TRIP_SYSTEMS)+
       input('Short description','description',t.description,{extra:'placeholder="e.g. Full safety net system, 13 sets"'})+
@@ -10141,6 +10188,7 @@ function tripEdit(id,preset={}){
     const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
     need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
     const data={...old,id:id||key(),no:valOf(f,'no'),price:Math.round(price*100)/100,date:valOf(f,'date')||todayISO(),driverId,vehicle:valOf(f,'vehicle'),
+      vehicleCat:valOf(f,'vehicleCat'),transporterId:transporterOf(state,get(state,'drivers',driverId))?.id||'',
       customerId,customerName:customerId?get(state,'customers',customerId)?.name||'':valOf(f,'customerSearch'),
       toLocation:valOf(f,'toLocation'),project:get(state,'locations',valOf(f,'toLocation'))?.name||valOf(f,'project'),
       fromLocation:valOf(f,'fromLocation'),from:valOf(f,'fromLocation')?locName(state,valOf(f,'fromLocation')):valOf(f,'from'),location:valOf(f,'location'),mapUrl:readMapUrl(f,'mapUrl'),km,priority:valOf(f,'priority')||'Normal',
@@ -10174,7 +10222,7 @@ function tripEdit(id,preset={}){
     const vehicle=form.elements.vehicle;
     if(!vehicle.value||vehicle.dataset.auto)vehicle.value=vehicleLabel(d),vehicle.dataset.auto='1';
   };
-  form.elements.driverId.addEventListener('change',showPapers);showPapers();
+  form.elements.driverId.addEventListener('change',showPapers);showPapers();wireTripCost(form);
   form.elements.vehicle.addEventListener('input',e=>delete e.target.dataset.auto);
   form.elements.customer.addEventListener('change',e=>{
     const c=get(state,'customers',e.target.value), place=form.elements.location;
@@ -10370,7 +10418,7 @@ function tripView(id){
       button('Driver route sheet',`driverSheetPDF(${args})`,'btn-sm','route'),
       t.transferId&&get(state,'events',t.transferId)?small('Stock transfer',`eventView(${escapeArg(t.transferId)})`):'',
       t.purchaseId&&get(state,'purchases',t.purchaseId)?small('Purchase request',`purchaseView(${escapeArg(t.purchaseId)})`):''],
-      ['Next','On the way','Delivered'],t.status)+tripBody(t,d)+
+      ['Next','On the way','Delivered'],t.status)+tripBody(t,d)+note(transportText(t))+
   (t.signedCopy?.data?`<section class="tv-card"><h4>${ic('ok')} Signed copy</h4>${t.signedCopy.type==='image'?thumb(t.signedCopy.data,'Signed copy','trip-photo'):''}
     <div class="sub">${esc(t.signedCopy.name||'')} · ${esc(stamp(t.signedCopy.at))}${t.signedCopy.by?' · '+esc(t.signedCopy.by):''} ${small('Open',`openTripCopy(${args})`)}</div></section>`:'')+
   (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="${esc(id)}"></div>`),
@@ -10774,6 +10822,7 @@ function deliveryInfo(kind,d,s=state){
     mapUrl:(site&&mapsLink(site))||companyMap('customers',customer),
     description:open.map(l=>item(s,l.sku)?.name+' × '+qfmt(l.qty-l.delivered)).join(', '),items:open.map(l=>({sku:l.sku,qty:l.qty-l.delivered}))};
 }
+const shareable=()=>state.trips.filter(t=>t.status==='Next'&&(t.salesId||t.jobId)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 function assignDelivery(kind,docId,tripId=''){
   const old=tripId?get(state,'trips',tripId):null, doc=get(state,kind==='job'?'jobs':'sales',docId);
   if(!doc)return toast('This order no longer exists.','warn');
@@ -10786,19 +10835,20 @@ function assignDelivery(kind,docId,tripId=''){
       <div><span>Items</span><b>${esc(info.description||'—')}</b></div>
       ${kind==='job'?`<div><span>From</span><b>${esc(locName(state,doc.location))}</b></div>`:''}</div>
     <div class="inv-form trip-form">
-    ${formSection('driver','Driver','Who drives and in which vehicle',
+    ${formSection('driver','Driver','Who drives and in which vehicle — our own driver or a hired transporter\'s',
       `<div class="field full trip-papers" data-papers></div>`+
-      select('Driver','driverId',drivers.map(d=>[d.id,d.name+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),old?.driverId||'',false,'Choose a driver…')+
+      (!old&&shareable().length?select('Same truck as (shared trip)','shareWith',shareable().map(t=>[t.id,t.no+' · '+(get(state,'drivers',t.driverId)?.name||'')+' · '+(t.customerName||'')+' · '+fmtDate(t.date)]),'',false,'No — its own trip'):'')+
+      select('Driver','driverId',drivers.map(d=>[d.id,d.name+(transporterOf(state,d)?' · '+transporterOf(state,d).name:'')+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),old?.driverId||'',false,'Choose a driver…')+
       input('Vehicle','vehicle',old?.vehicle||'',{extra:'placeholder="Filled from the driver"'}))}
     ${formSection('route','Trip','When it goes and the distance (worked out by itself)',
       (kind==='sale'?select('Ship from (store)','fromLocation',locOptions(),old?.fromLocation||bestSource(info.items),false,'Choose the store'):'')+
       input('Distance (km)','km',old?.km||'',{type:'number',extra:'min="0" step="0.1" placeholder="Worked out from the map"'})+
       input('Trip date','date',old?.date||todayISO(),{type:'date'})+
-      select('Priority','priority',same(['Normal','Urgent']),old?.priority||'Normal',false)+
-      input('Price (AED)','price',old?.price||'',{type:'number',extra:'min="0" step="0.01" placeholder="e.g. 250"'}))}
+      select('Priority','priority',same(['Normal','Urgent']),old?.priority||'Normal',false)+tripCostFields(old))}
     ${old?formSection('check','Paperwork','',select('Signed delivery note','paperStatus',same(PAPER_STATUS),old.paperStatus||'Pending',false)):''}
     </div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
-    const driverId=valOf(f,'driverId'), kmRaw=valOf(f,'km'), studioX=studioRead(f,'trips',old), newId=tripId||key(), send=!old||old.driverId!==driverId||!old.offerToken&&!old.linkSentAt;
+    const shareWith=valOf(f,'shareWith'), base=shareWith?get(state,'trips',shareWith):null;
+    const driverId=base?base.driverId:valOf(f,'driverId'), kmRaw=valOf(f,'km'), studioX=studioRead(f,'trips',old), newId=tripId||key(), send=!old||old.driverId!==driverId||!old.offerToken&&!old.linkSentAt;
     need(driverId,'Choose the driver.');
     const fromLocation=kind==='job'?doc.location:valOf(f,'fromLocation');
     need(fromLocation,'Choose the store the goods leave from.');
@@ -10807,16 +10857,21 @@ function assignDelivery(kind,docId,tripId=''){
       const d=get(s,kind==='job'?'jobs':'sales',docId);need(d,'This order no longer exists.');
       checkTripDriver(get(s,'drivers',driverId),old?.status||'Next',old?.status);
       loc(s,fromLocation);
-      const i=deliveryInfo(kind,d,s), date=valOf(f,'date')||todayISO();
+      const b=shareWith?get(s,'trips',shareWith):null;
+      if(shareWith)need(b&&b.status==='Next','That trip has already left. Choose another or give this delivery its own trip.');
+      const i=deliveryInfo(kind,d,s), date=b?b.date:valOf(f,'date')||todayISO();
       const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
       need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
-      add(s.trips,{...old,x:studioX,id:newId,no:old?.no||nextTripNo(s,date),date,driverId,
-        ...(old&&old.driverId!==driverId?{linkSentAt:'',linkSentBy:'',offerToken:'',acceptedAt:''}:{}),vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
+      const vehicleCat=b?b.vehicleCat||'':valOf(f,'vehicleCat'), carrier=transporterOf(s,get(s,'drivers',driverId));
+      add(s.trips,{...old,x:studioX,id:newId,no:old?.no||nextTripNo(s,date),date,driverId,vehicleCat,transporterId:carrier?.id||'',
+        ...(b?{batch:b.batch||b.id}:{}),
+        ...(old&&old.driverId!==driverId?{linkSentAt:'',linkSentBy:'',offerToken:'',acceptedAt:''}:{}),vehicle:b?b.vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
         price:Math.round(price*100)/100,toLocation:kind==='job'?d.destination:(d.siteId||''),
         priority:valOf(f,'priority')||'Normal',[kind==='job'?'jobId':'salesId']:docId,customerId:i.customerId,customerName:i.customerName,
         project:old?.project||i.project,from:locName(s,fromLocation),fromLocation,location:old?.location||i.location,mapUrl:old?.mapUrl||i.mapUrl,
         system:old?.system||'',description:old?.description||i.description,status:old?.status||'Next',
         paperStatus:valOf(f,'paperStatus')||old?.paperStatus||'Pending',by:old?.by||whoami(),at:old?.at||now(),updated:now()});
+      if(b){b.batch=b.batch||b.id;splitBatch(s,b.batch,s.trips.filter(x=>x.batch===b.batch&&x.status!=='Cancelled').reduce((n,x)=>n+(x.id===newId?price:tripPrice(x)),0));}
     });
     if(send&&['Next','On the way'].includes(old?.status||'Next'))setTimeout(()=>tripSend(newId,true),60);
     return old?'Delivery saved.':'Driver assigned — the trip is ready to start.';
@@ -10828,7 +10883,7 @@ function assignDelivery(kind,docId,tripId=''){
     box.innerHTML=issues.length?note('⛔ '+d.name+' cannot deliver: '+issues.join(' · ')+'.','bad'):'';
     const v=form.elements.vehicle;if(!v.value||v.dataset.auto){v.value=vehicleLabel(d);v.dataset.auto='1';}
   };
-  form.elements.driverId.addEventListener('change',showPapers);showPapers();
+  form.elements.driverId.addEventListener('change',showPapers);showPapers();wireTripCost(form);
   form.elements.vehicle.addEventListener('input',e=>delete e.target.dataset.auto);
   autoKm(form,()=>[get(state,'locations',kind==='job'?doc.location:valOf(form,'fromLocation')),info.mapUrl?{url:info.mapUrl}:null],['fromLocation']);
 }
@@ -10866,9 +10921,37 @@ function postSalesDelivery(s,r,location,ref){
   r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
   r.status=r.lines.every(l=>l.qty-l.delivered<=EPS)?'Delivered':'Partially delivered';
 }
+/* Transport report for a period: per driver / transporter, what is owed to hired transporters, per vehicle category,
+   and the cost of every delivery (a shared truck's cost is already split between its trips). */
+const TR={from:'',to:''};
+function transportRows(){
+  const trips=state.trips.filter(t=>t.status!=='Cancelled'&&(!TR.from||t.date>=TR.from)&&(!TR.to||t.date<=TR.to)).sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.no).localeCompare(String(b.no)));
+  return trips.map(t=>{const d=get(state,'drivers',t.driverId), v=tripCarrier(state,t)||transporterOf(state,d), doc=get(state,'sales',t.salesId)||get(state,'jobs',t.jobId);
+    return {t,d,v,doc,cost:tripPrice(t),shared:batchTrips(state,t).length};});
+}
+function transportReport(){
+  const rows=transportRows(), sum=(list,f)=>list.reduce((n,x)=>n+f(x),0), group=key=>{const m=new Map();for(const r of rows){const k=key(r);(m.get(k)||m.set(k,[]).get(k)).push(r);}return [...m];};
+  const money=n=>esc(nfmt(n,2));
+  const period=`<div class="form-grid"><div class="field"><label>From</label><input class="inp" type="date" value="${esc(TR.from)}" onchange="TR.from=this.value;transportReport()"></div>
+    <div class="field"><label>To</label><input class="inp" type="date" value="${esc(TR.to)}" onchange="TR.to=this.value;transportReport()"></div></div>`;
+  infoModal('Transport report',period+note(rows.length+' trips · '+nfmt(sum(rows,r=>+r.t.km||0),1)+' km · '+nfmt(sum(rows,r=>r.cost),2)+' AED'+(TR.from||TR.to?'':' · all dates'))+
+    panel('Per driver / transporter',table(['Driver','Works for','Trips','Km','Cost (AED)'],group(r=>r.t.driverId).map(([,l])=>[esc(l[0].d?.name||'—'),esc(l[0].v?.name||'Our company'),
+      esc(l.length),esc(nfmt(sum(l,r=>+r.t.km||0),1)),money(sum(l,r=>r.cost))]),'No trips.'))+
+    panel('Owed to hired transporters',table(['Transporter','Delivered trips','Owed (AED)','Not delivered yet (AED)'],group(r=>r.v?.id||'').filter(([k])=>k).map(([,l])=>{const done=l.filter(r=>r.t.status==='Delivered');
+      return [esc(l[0].v.name),esc(done.length),`<b>${money(sum(done,r=>r.cost))}</b>`,money(sum(l.filter(r=>r.t.status!=='Delivered'),r=>r.cost))];}),'No hired transport in this period.'))+
+    panel('Per vehicle category',table(['Vehicle category','Trips','Cost (AED)'],group(r=>r.t.vehicleCat||'').map(([k,l])=>[esc(k||'Not set'),esc(l.length),money(sum(l,r=>r.cost))]),'No trips.'))+
+    panel('Cost per delivery',table(['Trip','Date','Order','Customer','Vehicle','Driver / transporter','Cost (AED)'],rows.map(r=>[esc(r.t.no)+openBtn(`tripView(${escapeArg(r.t.id)})`),esc(fmtDate(r.t.date)),
+      esc(r.doc?.no||'—'),esc(r.t.customerName||'—'),esc(r.t.vehicleCat||'—'),esc((r.d?.name||'—')+(r.v?' · '+r.v.name:'')),
+      money(r.cost)+(r.shared>1?` <span class="o-tag">shared by ${r.shared}</span>`:'')]),'No trips.')),
+    actionGroup(button('Excel (CSV)','csv(TRANSPORT_COLUMNS,transportExport(),\'transport\')','btn-sm','download'),
+      button('PDF',"pdf('Transport report',TRANSPORT_COLUMNS,transportExport(),{landscape:true})",'btn-sm','pdf')));
+}
+const TRANSPORT_COLUMNS=['Trip','Date','Status','Order','Customer','Vehicle category','Driver','Transporter','Km','Shared by','Cost (AED)'];
+const transportExport=()=>transportRows().map(r=>[r.t.no,r.t.date,r.t.status,r.doc?.no||'',r.t.customerName||'',r.t.vehicleCat||'',r.d?.name||'',r.v?.name||'Our company',
+  Number(r.t.km)||0,r.shared,r.cost]);
 function deliveriesPage(){
   Live.start();
-  return head('Operations',TITLES.deliveries,button('Other trip','tripEdit()','btn-sm','plus'),
+  return head('Operations',TITLES.deliveries,button('Other trip','tripEdit()','btn-sm','plus'),button('Transport report','transportReport()','btn-sm','chart'),
       button('PDF',"exportDeliveries('pdf')",'btn-sm','pdf'),button('Excel',"exportDeliveries('xlsx')",'btn-sm','xls'))+dlvWrap();
 }
 
