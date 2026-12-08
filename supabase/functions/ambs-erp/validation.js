@@ -160,7 +160,7 @@ function validateState(s){
   for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
     (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0)&&
-    (r.reorderRoute==null||['buy','make'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
+    (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
     (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
@@ -223,6 +223,19 @@ function validateState(s){
   for(const t of s.transfers)need(typeof t.no==='string'&&['Receipt','Delivery','Internal'].includes(t.kind)&&['Draft','Ready','Done','Cancelled'].includes(t.status)&&
     site(t.location)&&(t.kind!=='Internal'||site(t.to)&&t.to!==t.location)&&Array.isArray(t.lines)&&t.lines.length&&t.lines.every(l=>sku(l?.sku)&&positive(l.qty)&&l.qty>0)&&
     (!t.partyId||COMPANIES.includes(t.partyType)&&get(s,t.partyType,t.partyId))&&(t.status!=='Done'||get(s,'events',t.eventId)),'Invalid transfer '+(t.no||'')+'.');
+  // warehouses: sub-locations, store steps, putaway, removal, expiry, flow links, per-store rules
+  const ourLoc=id=>{const l=get(s,'locations',id);return !!l&&!l.ownerId;};
+  const topOf=l=>{let x=l,n=0;while(x?.parentId&&n++<20)x=get(s,'locations',x.parentId);return x&&!x.parentId?x:null;};
+  for(const l of s.locations)need((l.parentId==null||!l.ownerId&&ourLoc(l.parentId)&&l.parentId!==l.id&&!!topOf(l))&&
+    (l.role==null||['input','qc','output','preprod','postprod'].includes(l.role)&&!!l.parentId)&&
+    [['inSteps',3],['outSteps',2],['mfgSteps',3]].every(([k,m])=>l[k]==null||!l.parentId&&!l.ownerId&&Number.isSafeInteger(l[k])&&l[k]>=1&&l[k]<=m),'Invalid location '+(l.name||'')+'.');
+  for(const r of [...s.materials,...s.parts,...s.products])need((r.putaway==null||ourLoc(r.putaway)&&!!get(s,'locations',r.putaway).parentId)&&(r.removal==null||['lifo','fefo'].includes(r.removal)),
+    'Invalid putaway or removal strategy on '+r.code+'.');
+  for(const e of s.events)need(e.lines.every(l=>l.exp==null||typeof l.exp==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.exp)),'A stock line has an invalid expiry date.');
+  for(const t of s.transfers)need((t.salesId==null||!!get(s,'sales',t.salesId))&&(t.orderId==null||!!get(s,'orders',t.orderId))&&(t.then==null||ourLoc(t.then)),'Invalid transfer link on '+t.no+'.');
+  for(const o of s.orders)need((o.consumeAt==null||ourLoc(o.consumeAt))&&(o.receiveAt==null||ourLoc(o.receiveAt)),'Invalid production step location on '+o.no+'.');
+  for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderLocation==null||ourLoc(r.reorderLocation))&&(r.reorderFrom==null||ourLoc(r.reorderFrom))&&
+    (r.reorderRoute!=='resupply'||r.reorderFrom!=null)&&(r.reorderRoute!=='make'||!get(s,'materials',r.id)),'Invalid store on the reordering rule of '+r.code+'.');
   // customer invoices on a sales order: lines from the order, no more invoiced than ordered, payments only on confirmed ones
   const invNos=new Set();
   for(const o of s.sales){
