@@ -147,8 +147,8 @@
     <li>At the delivery, tap <b>Delivered — scan delivery note</b> and take a picture of the signed delivery note on a flat surface. The page finds the paper — move the green corners if needed, tap <b>Done</b>, check the scan and tap <b>Send for approval</b>. Keep the page open: when the office approves, the delivery is done and sharing closes.</li>
   </ul>
 </main>
-<script src="/assets/config.js?v=2026.12.07-0003"></script>
-<script src="/assets/docscan.js?v=2026.12.07-0003"></script>
+<script src="/assets/config.js?v=2026.12.08-1316"></script>
+<script src="/assets/docscan.js?v=2026.12.08-1316"></script>
 <script>
 /* Trip request (?o=…): the office sent a ticket — from, to, price, items. A small assistant asks the driver to accept.
    Accept (button, or typing OK / yes) -> the live-location link for this trip opens and starts sharing.
@@ -266,6 +266,20 @@
     else if (data.status === 'office_cancelled') await bot('The office cancelled this trip' + (data.reason ? ': <i>' + esc(data.reason) + '</i>' : '') + '. You do not need to do it.');
     else await bot('This request was replaced or cancelled by the office. Use the newest message they sent you.');
   }
+  /* Opened again after accepting (the driver closed the browser and tapped the WhatsApp link again): go straight back to
+     the live trip page instead of the chat. Sharing restarts by itself unless it was stopped; a finished trip says so. */
+  async function resume() {
+    let st = null;
+    try {
+      const res = await fetch(base + '/driver-status?t=' + data.link, { headers: { apikey: CLOUD_CONFIG.key }, cache: 'no-store' });
+      st = res.ok ? await res.json() : null;
+    } catch { /* offline: still open the trip page */ }
+    const done = st?.photo?.status === 'approved' && (!data.answeredAt || String(st.photo.at) >= String(data.answeredAt));
+    if (done) { composer.hidden = true; await bot('Trip <b>' + esc(data.ticket?.no) + '</b> is done ✅ The office approved your delivery note. Thank you!', 300); return true; }
+    await bot('Taking you back to your trip…', 200);
+    location.replace('/driver.html?t=' + encodeURIComponent(data.link) + '&trip=' + encodeURIComponent(data.tripId || '') + (st?.ended ? '' : '&go=1'));
+    return true;
+  }
   composer.addEventListener('submit', async e => {
     e.preventDefault();
     const text = input.value.trim(); if (!text || busy) return;
@@ -290,6 +304,7 @@
     } catch { await bot('No connection. Check the internet and open the link again.', 200); return; }
     const k = data.ticket || {};
     await bot('Hello' + (k.driver ? ' ' + esc(k.driver) : '') + ' 👋 You have a new trip request from <b>' + esc(k.company || 'AMBS') + '</b>.', 400);
+    if (data.status === 'accepted' && data.link && await resume()) return;
     const t = add('bot ticket', ticketHtml(k));
     if (data.status !== 'pending') return closed();
     await bot('Do you accept this trip?');
@@ -373,7 +388,11 @@
     if (watch !== null) navigator.geolocation.clearWatch(watch);
     watch = navigator.geolocation.watchPosition(fix, fail, GPS);
   }
+  const LIVE_KEY = 'ambs-driver-live';
+  const remember = on => { try { if (on) localStorage.setItem(LIVE_KEY, token + '|' + tripId); else localStorage.removeItem(LIVE_KEY); } catch { /* private mode */ } };
+  const wasLive = () => { try { return localStorage.getItem(LIVE_KEY) === token + '|' + tripId; } catch { return false; } };
   function start() {
+    remember(true);
     say('Finding your location…');
     watchGps();
     // every 15 s: if the GPS went quiet, ask it directly and restart the watch (phones sometimes stop sending updates)
@@ -390,7 +409,7 @@
     btn.textContent = 'Stop sharing'; btn.className = 'stop';
   }
   function stop(tell) {
-    if (tell) finish(null).catch(() => {});   // Stop sharing: the office map closes the live location too
+    if (tell) { finish(null).catch(() => {}); remember(false); }   // Stop sharing: the office map closes the live location too
     if (watch !== null) navigator.geolocation.clearWatch(watch);
     clearInterval(timer); watch = null; timer = null; fixAt = 0;
     try { lock?.release(); } catch { /* ignore */ }
@@ -513,6 +532,7 @@
       if (watch !== null) navigator.geolocation.clearWatch(watch);
       clearInterval(timer); watch = null; timer = null;
       try { lock?.release(); } catch { /* ignore */ }
+      remember(false);
       mode('done', 'Delivery approved', 'The office approved your delivery note. The delivery is done and location sharing is closed. Thank you!');
       btn.hidden = true; snap.hidden = true;
       say('Approved at ' + time(new Date(ph.decidedAt || Date.now())));
@@ -537,6 +557,7 @@
   const cancelBtn = $('cancelTrip'), cancelBox = $('cancelBox'), other = $('cancelOther');
   let reason = '';
   function tripOver(title, text) {
+    remember(false);
     if (watch !== null) navigator.geolocation.clearWatch(watch);
     clearInterval(timer); clearInterval(poll); clearInterval(tripPoll); watch = null; timer = null;
     try { lock?.release(); } catch { /* ignore */ }
@@ -574,11 +595,17 @@
     } catch { /* try again later */ }
   }
   if (tripId) { tripCheck(); tripPoll = setInterval(tripCheck, 30000); }
-  // just accepted a trip request: start sharing straight away (the driver tapped Start live location)
+  // just accepted a trip request, or came back to it: start sharing straight away
   if (query.get('go') === '1') { start(); history.replaceState(null, '', location.pathname + '?t=' + token + (tripId ? '&trip=' + encodeURIComponent(tripId) : '')); }
-  // opened again while a photo is still waiting: show that, and keep sharing
+  // opened again while a photo is still waiting: show that, and keep sharing. Opened again (browser closed, page reloaded)
+  // while this trip was being shared: carry on sharing without a tap, unless the office closed it meanwhile.
+  const again = watch === null && wasLive();
   fetch(base + '/driver-status?t=' + token, { headers: { apikey: CLOUD_CONFIG.key }, cache: 'no-store' })
-    .then(r => r.ok ? r.json() : null).then(st => { if (st?.photo?.status === 'pending') { start(); waiting(); } }).catch(() => {});
+    .then(r => r.ok ? r.json() : null).then(st => {
+      if (st?.photo?.status === 'pending') { if (watch === null) start(); waiting(); }
+      else if (again && st && !st.ended && watch === null) start();
+      else if (again && st?.ended) remember(false);
+    }).catch(() => { if (again && watch === null) start(); });
   // back on the page after another app or a locked screen: the phone paused sharing, so restart the GPS straight away
   document.addEventListener('visibilitychange', () => {
     if (watch === null) return;
