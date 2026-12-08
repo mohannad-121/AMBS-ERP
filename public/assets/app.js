@@ -232,7 +232,7 @@ function splitLots(s,lines){
   const take=(sku,lot,q)=>{if(!pool.has(sku))pool.set(sku,[]);const p=pool.get(sku), last=p[p.length-1];if(last&&last.lot===lot)last.qty+=q;else p.push({lot,qty:q});};
   const left=(sku,loc)=>{const k=sku+'\u0000'+loc;if(!used.has(k))used.set(k,lotsOf(s,sku,loc));return used.get(k);};
   for(const l of lines.filter(l=>l.delta<0)){
-    const tr=trackingOf(s,l.sku), avail=left(l.sku,l.location), base={sku:l.sku,location:l.location};
+    const tr=trackingOf(s,l.sku), avail=left(l.sku,l.location), base={sku:l.sku,location:l.location,...(l.kit?{kit:l.kit}:{})};
     if(l.lot){ // chosen lot(s)
       const names=lotNames(l.lot);
       need(names.length===1||tr==='serial'&&names.length===-l.delta,tr==='serial'?'Give one serial number per piece ('+nfmt(-l.delta,0)+').':'Choose one lot for this line.');
@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1228';
+const AMBS_VERSION='2026.12.08-1235';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3970,7 +3970,7 @@ function infoModal(title,body,footer=''){
     <div class="modal-body erp-modal-body">${body}</div><div class="modal-foot">${footer}<button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`,'lg');
 }
 /* Odoo keeps only the next step visible; PDF, Delete, Archive, Cancel and links live under one ⚙ Actions menu. */
-const GEAR=/^(Dropship from vendor|Return to store|Scrap material|PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;
+const GEAR=/^(Remove \/ replace parts|Delivery note|Dropship from vendor|Return to store|Scrap material|PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;
 function gearActions(view){
   const cp=view.querySelector('.o-cp-actions');if(!cp)return;
   const spots=[cp,view.querySelector('.o-form-header .o-fh-actions')].filter(Boolean);
@@ -8694,6 +8694,83 @@ function salesStatus(id,status){
     return 'Order confirmed. '+replenishText(result);
   },{text:copy[2]});
 }
+/* A product with an approved Product BOM is a set (kit): it is delivered as its parts, with the order's options.
+   Finished set stock at the source goes first, unless parts were removed or replaced on the line. */
+const isKit=(s,sku)=>{const r=get(s,'recipes',sku);return !!get(s,'products',sku)&&r?.kind==='product'&&!!r.approved&&r.lines.length>0;};
+/* the stock lines one sales line ships for n units from a location: {lines, kit: sets sent as parts, applied: changes used} */
+function lineShip(s,l,n,location){
+  if(!(n>EPS))return {lines:[],kit:0,applied:[]};
+  if(!isKit(s,l.sku))return {lines:[{sku:l.sku,location,delta:-n}],kit:0,applied:[]};
+  const changes=(l.changes||[]).filter(c=>c.qty>EPS);
+  const fin=changes.length?0:Math.min(n,Math.max(0,Math.floor(availability(s,l.sku,location)+EPS)));
+  const k=n-fin, out=fin?[{sku:l.sku,location,delta:-fin}]:[], applied=[];
+  if(k>0){
+    const m=new Map(), bump=(sku,q)=>m.set(sku,roundMeasured((m.get(sku)||0)+q));
+    for(const p of productParts(s,l.sku,k,l.options||{}))bump(p.variantId||p.partId,p.qty);
+    const left=l.qty-l.delivered, share=k>=left-EPS?1:k/left;
+    for(const c of changes){
+      const u=item(s,c.sku)?.unit, q=Math.min(m.get(c.sku)||0,share===1?c.qty:measured(u)?roundMeasured(c.qty*share):Math.round(c.qty*share));
+      if(!(q>EPS))continue;
+      bump(c.sku,-q);if(c.to)bump(c.to,q);
+      applied.push({line:l.sku,sku:c.sku,to:c.to||'',qty:q,reason:c.reason||''});
+    }
+    for(const [sku,q] of m){
+      if(!(q>EPS))continue;
+      need(!s.variants.some(v=>v.partId===sku&&v.active!==false),labelOf(s,l.sku)+': choose which '+labelOf(s,sku)+' to send (Actions › Remove / replace parts).');
+      out.push({sku,location,delta:-q,kit:l.sku});
+    }
+  }
+  return {lines:out,kit:k,applied};
+}
+/* one delivery of a sales order: amounts per line index -> stock lines, sets sent as parts, changes applied */
+function salesShipment(s,r,amounts,location){
+  const stock=[], kitSets={}, applied=[];
+  r.lines.forEach((l,i)=>{if(!(amounts[i]>EPS))return;const x=lineShip(s,l,amounts[i],location);stock.push(...x.lines);if(x.kit)kitSets[l.sku]=x.kit;applied.push(...x.applied);});
+  return {stock,kitSets,applied};
+}
+function postShipment(s,r,eventId,ship){
+  Object.assign(get(s,'events',eventId),{...(Object.keys(ship.kitSets).length?{kitSets:ship.kitSets}:{}),...(ship.applied.length?{changes:ship.applied}:{})});
+  for(const a of ship.applied){const l=r.lines.find(x=>x.sku===a.line), c=l?.changes?.find(x=>x.sku===a.sku&&(x.to||'')===a.to);
+    if(c)c.qty=roundMeasured(c.qty-a.qty);if(l?.changes){l.changes=l.changes.filter(x=>x.qty>EPS);if(!l.changes.length)delete l.changes;}}
+}
+const changeText=(s,c)=>(c.to?'Replaced '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit)+' by '+labelOf(s,c.to):'Without '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit))+(c.reason?' ('+c.reason+')':'');
+/* Remove / replace parts of a set before it is delivered (Odoo: lower the demand / add a line on the delivery). Per part of the
+   sets still to deliver: how many to leave out, and optionally which variant to send instead, with a reason. Logged on the order. */
+function salesChanges(id){
+  const o=get(state,'sales',id), kits=o.lines.map((l,i)=>({l,i,left:l.qty-l.delivered})).filter(x=>x.left>EPS&&isKit(state,x.l.sku));
+  if(!kits.length)return toast('No set is waiting to be delivered on this order.','ok');
+  const rows=[];
+  const html=kits.map(({l,i,left})=>{
+    let parts;try{parts=aggregate(productParts(state,l.sku,left,l.options||{}).map(p=>({sku:p.variantId||p.partId,qty:p.qty})));}catch(e){return note(e.message,'bad');}
+    return `<h4 class="erp-sub-head">${esc(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''))} · ${esc(qfmt(left,item(state,l.sku)?.unit))} still to deliver</h4>`+
+      parts.map(p=>{const n=rows.length, it=item(state,p.sku), pid=get(state,'variants',p.sku)?.partId||p.sku, c=(l.changes||[]).find(x=>x.sku===p.sku)||{};
+        const alts=state.variants.filter(v=>v.partId===pid&&v.active!==false&&v.id!==p.sku);
+        rows.push({line:i,sku:p.sku,std:p.qty});
+        return `<div class="form-grid"><div class="field"><label>${esc(label(it))}</label><div class="inp">${esc(qfmt(p.qty,it?.unit))} in the set${state.variants.some(v=>v.partId===p.sku)?' · choose a variant':''}</div></div>
+          ${number('Leave out (or replace)','q'+n,c.qty||'',0,'any',false)}
+          ${select('Send instead','to'+n,alts.map(v=>[v.id,label(v)]),c.to||'',false,'Nothing (remove)')}
+          ${input('Reason','why'+n,c.reason||'',{extra:'list="change-reasons" autocomplete="off" placeholder="e.g. customer already has it"'})}</div>`;}).join('');
+  }).join('');
+  formModal('Remove / replace parts · '+o.no,note('The set stays the same product; only this delivery changes. Leave out a part the customer does not need, or send another variant instead (e.g. a longer anchor bolt). The delivery note shows it as a remark.')+
+    html+`<datalist id="change-reasons">${['Customer does not need it','Customer already has it','Sent separately','Customer asked for another size','Out of stock'].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`,async f=>{
+    const picked=rows.map((r,n)=>{const raw=valOf(f,'q'+n), q=raw===''?0:qty(raw,label(item(state,r.sku)),true);
+      need(q<=r.std+EPS,'You can leave out at most '+qfmt(r.std,item(state,r.sku)?.unit)+' of '+label(item(state,r.sku))+'.');
+      const to=valOf(f,'to'+n), why=valOf(f,'why'+n);
+      need(!(q>EPS)||why,'Enter the reason for '+label(item(state,r.sku))+'.');
+      return {...r,q,to,why};});
+    await commit(s=>{
+      const r=get(s,'sales',id);need(r&&['Confirmed','Partially delivered'].includes(r.status)&&sameCloudRecord(r.lines.map(l=>l.delivered),o.lines.map(l=>l.delivered)),'This order changed. Reopen it.');
+      const log=r.changeLog||(r.changeLog=[]);
+      for(const k of kits){
+        const l=r.lines[k.i], next=picked.filter(x=>x.line===k.i&&x.q>EPS).map(x=>({sku:x.sku,to:x.to,qty:x.q,reason:x.why}));
+        const before=JSON.stringify(l.changes||[]);
+        if(next.length)l.changes=next;else delete l.changes;
+        if(JSON.stringify(l.changes||[])!==before)log.push({at:now(),by:whoami(),text:labelOf(s,l.sku)+': '+(next.length?next.map(c=>changeText(s,c)).join('; '):'all changes cleared')});
+      }
+    });
+    return 'Saved. The next delivery uses these parts.';
+  },{text:'Save changes'});
+}
 function salesDeliver(id){
   const o=get(state,'sales',id), eventId=key(), sources=custody();
   if(!sources.length)return toast('Add a custody location in Settings & Data before delivering.','warn');
@@ -8704,7 +8781,8 @@ function salesDeliver(id){
     ${input('Delivery note / reference','ref','',{required:true})}</div><div class="form-grid">`+
     open.map(l=>{const u=item(state,l.sku)?.unit;
       return number(labelOf(state,l.sku)+' · outstanding '+qfmt(l.left,u),'qty'+l.i,l.left,0,'any')+
-        `<div class="field"><label>Available at source</label><div class="inp sales-available" data-available="${l.i}">—</div></div>`;
+        `<div class="field"><label>${isKit(state,l.sku)?'Goes out as':'Available at source'}</label><div class="inp sales-available" data-available="${l.i}">—</div></div>`+
+        (isKit(state,l.sku)?`<div class="field full" data-kit="${l.i}"></div>`:'');
     }).join('')+'</div>',async f=>{
       await commit(s=>{
         const r=get(s,'sales',id);
@@ -8719,10 +8797,11 @@ function salesDeliver(id){
           need(n<=l.qty-l.delivered+EPS,'Delivery exceeds the outstanding quantity for '+labelOf(s,l.sku)+'.');
           return n;
         });
-        const stock=r.lines.map((l,i)=>({sku:l.sku,location,delta:-amounts[i]})).filter(l=>l.delta<0);
+        const ship=salesShipment(s,r,amounts,location), stock=ship.stock;
         need(stock.length,'Enter a delivered quantity.');
         event(s,eventId,'Sales delivery',stock,r.no+' · '+ref);
         Object.assign(get(s,'events',eventId),{salesId:id,reference:ref,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+        postShipment(s,r,eventId,ship);
         r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
         r.status=r.lines.every(l=>l.qty-l.delivered<=EPS)?'Delivered':'Partially delivered';
       });
@@ -8730,10 +8809,18 @@ function salesDeliver(id){
     },{text:'Confirm Delivery'});
   const update=()=>{
     const source=valOf(form,'location');
-    open.forEach(l=>{const cellEl=$(`[data-available="${l.i}"]`,form);
-      if(cellEl)cellEl.textContent=source?qfmt(availability(state,l.sku,source),item(state,l.sku)?.unit):'Choose a location';});
+    open.forEach(l=>{const cellEl=$(`[data-available="${l.i}"]`,form), kitBox=$(`[data-kit="${l.i}"]`,form);
+      if(!kitBox){if(cellEl)cellEl.textContent=source?qfmt(availability(state,l.sku,source),item(state,l.sku)?.unit):'Choose a location';return;}
+      if(!source){cellEl.textContent='Choose a location';kitBox.innerHTML='';return;}
+      const raw=valOf(form,'qty'+l.i), n=raw===''?0:Number(raw);
+      try{const x=lineShip(state,l,n,source), fin=n-x.kit;
+        cellEl.textContent=(fin?fin+' finished + ':'')+x.kit+' as parts';
+        kitBox.innerHTML=x.lines.filter(y=>y.kit).length?table(['Part','Sends','At source'],x.lines.filter(y=>y.kit).map(y=>{const it=item(state,y.sku), have=availability(state,y.sku,source);
+          return [esc(label(it)),esc(qfmt(-y.delta,it?.unit)),have+EPS< -y.delta?statusChip('bad','Only '+qfmt(have,it?.unit)):esc(qfmt(have,it?.unit))];}))+
+          (x.applied.length?note(x.applied.map(c=>changeText(state,c)).join(' · ')):''):'';
+      }catch(e){cellEl.textContent='—';kitBox.innerHTML=note(e.message,'bad');}});
   };
-  form.addEventListener('change',update);update();
+  form.addEventListener('change',update);form.addEventListener('input',update);update();
 }
 function salesView(id){
   const o=get(state,'sales',id), total=salesTotal(o);
@@ -8744,18 +8831,21 @@ function salesView(id){
       trip?button('Trip '+trip.no+' · '+trip.status,`tripView(${escapeArg(trip.id)})`,'btn-sm'):'',
       open?small('Partial delivery',`salesDeliver(${args})`):'',
       ['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>l.delivered===0)?small('Edit',`salesEdit(${args})`):'',
-      SALES_OPEN.includes(o.status)?small('Cancel order',`salesStatus(${args},'Cancelled')`):''],
+      SALES_OPEN.includes(o.status)?small('Cancel order',`salesStatus(${args},'Cancelled')`):'',
+      open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?small('Remove / replace parts',`salesChanges(${args})`):''],
       ['Draft','Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),o.status)+
     kv([['Status',o.status],['Customer',label(get(state,'customers',o.customerId))],
     ['Project',get(state,'locations',o.siteId)?.name],['Customer PO / reference',o.reference],['Customer PO date',o.referenceDate?fmtDate(o.referenceDate):''],['Order date',fmtDate(o.date)],
     ['Requested delivery',o.due?fmtDate(o.due):''],['Delivered',salesProgress(o)+'%'],['Order total',total?nfmt(total,2)+' AED':''],['Notes',o.notes]])+
     textTable(['Item / SKU','Ordered','Delivered','Outstanding','In stock (all locations)','Unit price','Line total'],o.lines.map(l=>{
       const u=item(state,l.sku)?.unit;
-      return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),qfmt(physical(state,l.sku),u),
+      return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
-    }))+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id))),
+    }))+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
+    (o.changeLog?.length?panel('Parts removed or replaced',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):''),
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
+      o.status==='Draft'||o.status==='Cancelled'?'':small('Delivery note',`deliveryNotePDF('sale',${escapeArg(id)})`),
       o.lines.every(l=>l.delivered===0)?dangerSmall('Delete',`deleteOperation('sales',${escapeArg(id)})`):''));
   studioAttach('sales',o);
 }
@@ -8902,6 +8992,49 @@ function packingContents(trip,job,sale){
     return {count:0,lines:take((open.length?open:sale.lines).map(l=>({sku:l.sku,qty:open.length?l.qty-l.delivered:l.qty})))};
   }
   return {count:0,lines:[]};
+}
+/* Delivery note: travels with the driver. Only the sets (and loose items) and their quantities, any part removed or replaced
+   as a remark, and signature boxes for the customer and the driver. The packing list stays the store's part-by-part list. */
+async function deliveryNotePDF(kind,id){
+  if(!PDFR._ok())return;
+  await PDFR._prepare();
+  let trip=kind==='trip'?get(state,'trips',id):null;
+  const sale=kind==='sale'?get(state,'sales',id):get(state,'sales',trip?.salesId);
+  if(!sale)return toast('This trip has no sales order.','warn');
+  if(!trip)trip=activeTrip('salesId',sale.id)||state.trips.filter(t=>t.salesId===sale.id&&t.status!=='Cancelled').sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||null;
+  const ev=trip&&state.events.find(e=>e.salesId===sale.id&&e.reference===trip.no);
+  const sent=sku=>ev?(ev.kitSets?.[sku]||0)+ev.lines.filter(l=>l.sku===sku&&!l.kit&&l.delta<0).reduce((n,l)=>n-l.delta,0):0;
+  const lines=sale.lines.map(l=>({l,qty:ev?sent(l.sku):Math.max(0,l.qty-l.delivered)})).filter(x=>x.qty>EPS);
+  const remarks=ev?(ev.changes||[]):sale.lines.flatMap(l=>(l.changes||[]).map(c=>({...c,line:l.sku})));
+  const customer=get(state,'customers',sale.customerId), site=get(state,'locations',sale.siteId), driver=trip&&get(state,'drivers',trip.driverId);
+  const no=trip?.no||sale.no;
+  const doc=PDFR._doc(), header=PDFR._hf(doc,'Delivery note');header();
+  const W=doc.internal.pageSize.getWidth();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('DELIVERY NOTE',40,84);
+  doc.setFontSize(12);doc.text(String(no||''),W-40,84,{align:'right'});
+  const meta=[['Customer',customer?.name||'—'],['Date',fmtDate(ev?.at||trip?.date||todayISO())],
+    ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'—'],['Sales order',sale.no],
+    ['Customer PO',sale.reference||'—'],['Driver',driver?driver.name+(trip?.vehicle?' · '+trip.vehicle:''):'—']];
+  let y=106;const colW=(W-80)/2;doc.setFontSize(9);
+  for(let i=0;i<meta.length;i+=2){let h=1;
+    for(const j of [0,1]){const m=meta[i+j];if(!m)continue;const x=40+j*colW;
+      doc.setFont('helvetica','bold');doc.setTextColor(100);doc.text(m[0],x,y);
+      doc.setFont('helvetica','normal');doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]),colW-96);doc.text(t,x+84,y);h=Math.max(h,t.length);}
+    y+=h*11+5;}
+  const rows=lines.map((x,i)=>{const it=item(state,x.l.sku);
+    return [String(i+1),{content:it?.code||'',styles:{fontStyle:'bold'}},(it?.name||labelOf(state,x.l.sku))+(x.l.options||x.l.multi?'\n'+optText(state,x.l):''),
+      {content:qfmt(x.qty).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];});
+  doc.autoTable({head:[['#','Code','Description','Qty','Unit']],body:rows.length?rows:[['','','Nothing to deliver','','']],startY:y+4,widths:[.05,.15,.6,.1,.1],
+    margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},
+    didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  let end=doc.lastAutoTable.finalY+16;
+  if(remarks.length){
+    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(155,28,28);doc.text('Remarks',40,end);end+=13;
+    doc.setFont('helvetica','normal');doc.setTextColor(20);
+    for(const c of remarks){const t=doc.splitTextToSize('• '+labelOf(state,c.line)+': '+changeText(state,c),W-80);doc.text(t,40,end);end+=t.length*11+2;}
+  }
+  PDFR._sig(doc,end+4,['Driver','Received by (customer) · name, signature, stamp']);
+  doc.save('AMBS_Delivery_Note_'+String(no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
 }
 async function packingListPDF(kind,id){
   if(!PDFR._ok())return;
@@ -9529,6 +9662,11 @@ function validateState(s){
       need(sale&&typeof e.reference==='string'&&e.partyType==='customers'&&e.partyId===sale.customerId&&
         (e.siteId||'')===(sale.siteId||'')&&e.lines.every(line=>line.delta<0),'Invalid sales delivery event.');
     }
+    if(e.salesId&&e.kitSets!=null){   // a set delivered as its parts counts as the set
+      need(typeof e.kitSets==='object'&&!Array.isArray(e.kitSets),'Invalid set delivery.');
+      for(const [k,n] of Object.entries(e.kitSets)){need(Number.isFinite(n)&&n>=0,'Invalid set delivery.');
+        const id=JSON.stringify([e.salesId,k]);shipped.set(id,(shipped.get(id)||0)+n);}
+    }
     const sumsEvent=new Map(), lotEvent=new Map();
     for(const l of e.lines){
       need(sku(l.sku)&&site(l.location)&&Number.isFinite(l.delta),'Stock event has an invalid SKU, location or quantity.');
@@ -9536,7 +9674,7 @@ function validateState(s){
       const k=JSON.stringify([l.sku,l.location]);
       sumsEvent.set(k,(sumsEvent.get(k)||0)+l.delta);
       if(l.lot){const lk=JSON.stringify([l.sku,l.location,l.lot]);lotEvent.set(lk,(lotEvent.get(lk)||0)+l.delta);}
-      if(e.salesId){
+      if(e.salesId&&!l.kit){
         const id=JSON.stringify([e.salesId,l.sku]);
         shipped.set(id,(shipped.get(id)||0)-l.delta);
       }
@@ -10143,6 +10281,21 @@ function tripCancel(id){
     return 'Trip '+t.no+' cancelled.';
   },{text:'Cancel trip',danger:true});
 }
+/* The signed delivery note (photo or PDF) attached in the office; it also marks the note signed & returned. */
+function tripSignedCopy(id){
+  formModal('Attach signed copy',note('A photo or PDF of the delivery note the customer signed. It is kept on the trip and the note is marked signed & returned.')+
+    `<div class="form-grid"><div class="field full"><label>Signed copy</label><input name="copy" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" required></div></div>`,async f=>{
+    const file=f.elements.copy.files[0];need(file,'Choose the photo or PDF.');
+    const copy={...await docValue(file),by:whoami()};
+    await commit(s=>{const t=get(s,'trips',id);need(t?.status==='Delivered','Only a delivered trip has a signed copy.');
+      Object.assign(t,{signedCopy:copy,paperStatus:'Signed & returned',papersAt:now(),papersBy:whoami(),updated:now()});});
+    return 'Signed copy attached.';
+  },{text:'Attach'});
+}
+async function openTripCopy(id){
+  const c=get(state,'trips',id)?.signedCopy;if(!c?.data)return;
+  window.open(URL.createObjectURL(await (await fetch(c.data)).blob()),'_blank');
+}
 /* the customer's signed delivery note (packing list) came back — or is missing */
 async function tripPapers(id,status){
   try{
@@ -10212,10 +10365,14 @@ function tripView(id){
       t.status==='Delivered'&&t.paperStatus!=='Missing'?small('Mark note missing',`tripPapers(${args},'Missing')`):'',
       t.status==='Delivered'&&t.paperStatus&&t.paperStatus!=='Pending'?small('Mark note pending',`tripPapers(${args},'Pending')`):'',
       t.salesId||t.jobId?button('Print packing list',`packingListPDF('trip',${args})`,'btn-sm','pdf'):'',
+      t.salesId?small('Delivery note',`deliveryNotePDF('trip',${args})`):'',
+      t.status==='Delivered'?small(t.signedCopy?'Replace signed copy':'Attach signed copy',`tripSignedCopy(${args})`):'',
       button('Driver route sheet',`driverSheetPDF(${args})`,'btn-sm','route'),
       t.transferId&&get(state,'events',t.transferId)?small('Stock transfer',`eventView(${escapeArg(t.transferId)})`):'',
       t.purchaseId&&get(state,'purchases',t.purchaseId)?small('Purchase request',`purchaseView(${escapeArg(t.purchaseId)})`):''],
       ['Next','On the way','Delivered'],t.status)+tripBody(t,d)+
+  (t.signedCopy?.data?`<section class="tv-card"><h4>${ic('ok')} Signed copy</h4>${t.signedCopy.type==='image'?thumb(t.signedCopy.data,'Signed copy','trip-photo'):''}
+    <div class="sub">${esc(t.signedCopy.name||'')} · ${esc(stamp(t.signedCopy.at))}${t.signedCopy.by?' · '+esc(t.signedCopy.by):''} ${small('Open',`openTripCopy(${args})`)}</div></section>`:'')+
   (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="${esc(id)}"></div>`),
   actionGroup(d?small('Driver',`closeModal();driverView(${escapeArg(d.id)})`):'',
     dangerSmall('Delete trip',`closeModal();deleteTrip(${escapeArg(id)})`)));
@@ -10700,11 +10857,12 @@ function postSalesDelivery(s,r,location,ref){
   loc(s,location);
   need(!s.events.some(e=>e.salesId===r.id&&e.reference.toLowerCase()===ref.toLowerCase()),'This order already has a delivery with reference '+ref+'.');
   const amounts=r.lines.map(l=>{const left=l.qty-l.delivered;return left>EPS?(measured(item(s,l.sku).unit)?roundMeasured(left):left):0;});
-  const stock=r.lines.map((l,i)=>({sku:l.sku,location,delta:-amounts[i]})).filter(l=>l.delta<0);
+  const ship=salesShipment(s,r,amounts,location), stock=ship.stock;
   if(!stock.length)return;
   const eventId=key();
   event(s,eventId,'Sales delivery',stock,r.no+' · '+ref);
   Object.assign(get(s,'events',eventId),{salesId:r.id,reference:ref,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+  postShipment(s,r,eventId,ship);
   r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
   r.status=r.lines.every(l=>l.qty-l.delivered<=EPS)?'Delivered':'Partially delivered';
 }

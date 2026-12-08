@@ -236,6 +236,11 @@ function validateState(s){
       need(sale&&typeof e.reference==='string'&&e.partyType==='customers'&&e.partyId===sale.customerId&&
         (e.siteId||'')===(sale.siteId||'')&&e.lines.every(line=>line.delta<0),'Invalid sales delivery event.');
     }
+    if(e.salesId&&e.kitSets!=null){   // a set delivered as its parts counts as the set
+      need(typeof e.kitSets==='object'&&!Array.isArray(e.kitSets),'Invalid set delivery.');
+      for(const [k,n] of Object.entries(e.kitSets)){need(Number.isFinite(n)&&n>=0,'Invalid set delivery.');
+        const id=JSON.stringify([e.salesId,k]);shipped.set(id,(shipped.get(id)||0)+n);}
+    }
     const sumsEvent=new Map(), lotEvent=new Map();
     for(const l of e.lines){
       need(sku(l.sku)&&site(l.location)&&Number.isFinite(l.delta),'Stock event has an invalid SKU, location or quantity.');
@@ -243,7 +248,7 @@ function validateState(s){
       const k=JSON.stringify([l.sku,l.location]);
       sumsEvent.set(k,(sumsEvent.get(k)||0)+l.delta);
       if(l.lot){const lk=JSON.stringify([l.sku,l.location,l.lot]);lotEvent.set(lk,(lotEvent.get(lk)||0)+l.delta);}
-      if(e.salesId){
+      if(e.salesId&&!l.kit){
         const id=JSON.stringify([e.salesId,l.sku]);
         shipped.set(id,(shipped.get(id)||0)-l.delta);
       }
