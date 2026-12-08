@@ -65,6 +65,16 @@ On a phone AMBS works like a phone app:
 - **Exclude For** (on the part or product form, under Attributes / Options): pick two values that never go together, like *Capacity: 3 t* with *Color: blue*. On a part, no variant is made for that combination (existing ones are tagged *Excluded*: archive them if unused). On a product, that combination cannot be picked on a sales order, production plan or dispatch job.
 - **BoM overview for any quantity**: type a **Quantity** in the overview to see materials, labour and cost for that many, plus the cost of one.
 
+## Alternative BOMs, lead time, readiness, by-products (Dec 2026) 🧪
+Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, days to prepare, readiness, consumed in operation, by-product, offcut, custom value, customer request
+- **Add another BOM** (part page → Bill of Materials): an alternative way to make the same part, with its own **Reference** (required, e.g. *Welded frame*). It starts as a copy of the main BOM. A **production order** shows a **Bill of Materials** choice when the part has alternatives, and a **reordering rule** can pick one too. Otherwise the main BOM (or the variant's own BOM) is used. Delete the alternatives before the main BOM.
+- **Compare BoMs** (part page): the main BOM, the alternatives and the variants' own BOMs side by side: quantity per part of each component (wastage included), operation minutes, lead time, made by and by-products.
+- **Days to prepare** and **Manufacturing lead time** on a Part BOM: a production order shows **Planned start** (the day it was made + days to prepare) and **Planned finish** (+ lead time).
+- **Manufacturing readiness**: *When all components are available* (default) or *When the components of the first operation are available*. The production order shows **Components: Ready** or **Waiting: …**.
+- **Consumed in operation** on a component line: ties it to one operation (paint at *Painting*, bolts at *Assembly*). The production order's **Work steps** show what each step uses.
+- **By-products**: what else comes out when the BOM is made (e.g. usable offcuts), for the BoM quantity. A production order keeps them for its quantity, and **Receive pieces** brings them into stock with the pieces (in proportion; the last receipt brings the rest).
+- **Custom value** on an attribute value (Attributes → edit → tick *Custom value*): when that value is picked on a sales order line, a **Customer's request** box appears (e.g. *RAL 5015 sky blue*). It is required, and it prints with the options on the order, delivery note and invoice.
+
 ## Work centers and operations: labour time and cost (Dec 2026) 🏭
 - **Master Data › Work Centers** lists where parts are worked on, like the saw, the welding bay or the paint shop, each with a **rate in AED per hour**.
 - On a **Part BOM**, the **Operations** section lists the work steps for one part: the operation (Cutting, Welding, Painting…), its work center and the **minutes per part**. An operation can use **Apply on** too: painting only for the Safety yellow variant.

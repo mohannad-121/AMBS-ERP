@@ -373,15 +373,21 @@ function recipeLine(s,line,ownerId=''){
 /* BoM Quantity (Odoo): a Part BOM's lines and operation minutes are for this many parts (default 1). */
 const bomMakes=r=>r?.kind==='part'&&Number.isFinite(r.makes)&&r.makes>0?r.makes:1;
 /* Variant-specific BOM: a variant with its own BOM uses it instead of its part's BOM. */
-const partRecipe=(s,partId,variantId='')=>(variantId&&get(s,'recipes',variantId))||get(s,'recipes',partId);
-function expandPart(s,partId,count,variantId=''){
+/* Alternative BOMs (Odoo: a second BoM with its own Reference): extra Part BOMs with alt:true and partId. A production
+   order or a reordering rule can pick one (bomId); otherwise the variant's own BOM, else the part BOM, is used. */
+const altBoms=(s,partId)=>s.recipes.filter(r=>r.alt&&r.partId===partId);
+const partRecipe=(s,partId,variantId='',bomId='')=>{const a=bomId&&get(s,'recipes',bomId);
+  return a&&a.alt&&a.partId===partId?a:(variantId&&get(s,'recipes',variantId))||get(s,'recipes',partId);};
+const bomName=r=>r?.alt?'Alternative · '+(r.ref||'no reference'):r?.ref?'Main · '+r.ref:'Main BOM';
+const recipeOwner=r=>r?.alt?r.partId:r?.id;
+function expandPart(s,partId,count,variantId='',bomId=''){
   const part=live(s,'parts',partId);
   const sku=variantId||part.id;
   const stock=stockItem(s,sku);
   need(!variantId||stock.partId===part.id,'The selected variant belongs to a different part.');
-  const recipe=partRecipe(s,part.id,variantId), own=recipe&&recipe.id!==part.id;
+  const recipe=partRecipe(s,part.id,variantId,bomId), own=recipe&&recipe.id!==part.id;
   if(['Purchased','Stocked'].includes(part.source))return [];
-  need(recipe?.kind==='part' && recipe.approved && recipe.lines.length,'Approve the '+(own?'variant BOM for '+label(stock):'Part BOM for '+label(part))+' first.');
+  need(recipe?.kind==='part' && recipe.approved && recipe.lines.length,'Approve the '+(recipe?.alt?'alternative BOM '+(recipe.ref||'')+' for '+label(part):own?'variant BOM for '+label(stock):'Part BOM for '+label(part))+' first.');
   const combo=variantId?get(s,'variants',variantId)?.combo||{}:{}, makes=bomMakes(recipe);
   return recipe.lines.filter(line=>applies(s,line.apply,combo)).map(line=>{
     const l=recipeLine(s,line);
@@ -391,7 +397,7 @@ function expandPart(s,partId,count,variantId=''){
 /* Subcontracting (Odoo BoM Type Subcontracting): an outside company (Metal Solutions, Creative Color…) makes the part from
    components we send them. The production order sends the components to the vendor's stock site; receiving the pieces
    uses the components up there and brings the finished parts into our store. */
-const subOf=(s,partId,variantId='')=>{const r=partRecipe(s,partId,variantId);return r?.kind==='part'&&r.subcontractorId&&get(s,'suppliers',r.subcontractorId)?r:null;};
+const subOf=(s,partId,variantId='',bomId='')=>{const r=partRecipe(s,partId,variantId,bomId);return r?.kind==='part'&&r.subcontractorId&&get(s,'suppliers',r.subcontractorId)?r:null;};
 function subSite(s,vendorId){ // the vendor's site holding our stock; made the first time it is needed
   const v=live(s,'suppliers',vendorId);
   let site=s.locations.find(l=>l.ownerType==='suppliers'&&l.ownerId===v.id&&l.stock&&l.active!==false);
@@ -400,8 +406,8 @@ function subSite(s,vendorId){ // the vendor's site holding our stock; made the f
   return site;
 }
 /* what a new production order takes from its part's BOM: the subcontractor and the site the material goes to */
-function subFields(s,partId,variantId=''){
-  const r=subOf(s,partId,variantId);
+function subFields(s,partId,variantId='',bomId=''){
+  const r=subOf(s,partId,variantId,bomId);
   return r?{subcontract:true,processorId:r.subcontractorId,processorSiteId:subSite(s,r.subcontractorId).id}:{};
 }
 const SEND='Sent to subcontractor', RETURN='Returned from subcontractor', SCRAP='Scrap', SUB_MOVES=[SEND,RETURN,SCRAP];
@@ -3523,7 +3529,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1512';
+const AMBS_VERSION='2026.12.08-1520';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5349,7 +5355,7 @@ function masterEdit(type,id){
         input('Category','category',row.category,{extra:'list="erp-categories"'}))+
       suggestedInput('Stock unit','unit',row.unit||'PCS',unitChoices(),true)+
       (product?number('Quantity','orderQty',row.orderQty??1,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`):
-        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+reorderFields(row,true)+
+        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+reorderFields(row,true,row.id||'')+
         input('Dimensions / specifications','dimensions',row.dimensions))+
       number('Sales price (AED, optional)','salesPrice',row.salesPrice??'',0,'any',false)+
       imageField(row.image,product?'Product photo':'Part photo'))+
@@ -5512,8 +5518,9 @@ function deleteMaster(type,id){
   },'Delete');
 }
 function deleteRecipe(id){
-  const old=get(state,'recipes',id),owner=item(state,id);
+  const old=get(state,'recipes',id),owner=item(state,recipeOwner(old)||id);
   if(!old)return toast('This BOM no longer exists.','warn');
+  if(!old.alt&&altBoms(state,id).length)return toast('Delete the alternative BOMs of this part first.','warn');
   approval('Delete BOM · '+(owner?.name||id),'Permanently remove this BOM. The part or product remains available.',s=>{
     need(sameCloudRecord(get(s,'recipes',id),old),'This BOM changed. Reopen it before deleting.');
     s.recipes=s.recipes.filter(row=>row.id!==id);
@@ -5577,7 +5584,7 @@ function connectedPanels(type,row){
     type==='parts'?state.recipes.filter(recipe=>recipe.lines.some(line=>line.partId===row.id||line.sku===row.id||get(state,'variants',line.sku)?.partId===row.id)):
     type==='variants'?state.recipes.filter(recipe=>recipe.lines.some(line=>line.sku===row.id||line.variantId===row.id)):[];
   const boms=bomOwners.length?panel('Used in BOMs',table(['Owner','Type'],bomOwners.map(recipe=>[
-    esc(label(item(state,recipe.id)))+openBtn(`recipeView(${escapeArg(recipe.kind==='part'?(get(state,'variants',recipe.id)?'variants':'parts'):'products')},${escapeArg(recipe.id)})`),esc(recipe.kind)
+    esc(label(item(state,recipeOwner(recipe)))+(recipe.alt?' · '+bomName(recipe):''))+openBtn(`recipeView(${escapeArg(recipe.kind==='part'?(get(state,'variants',recipe.id)?'variants':'parts'):'products')},${escapeArg(recipe.id)})`),esc(recipe.kind)
   ]))):'';
   return stock+related+boms+history;
 }
@@ -5610,7 +5617,8 @@ function masterView(type,id){
             esc(qfmt(l.count,pt?.unit))+(l.apply?.length?` <span class="o-tag">only ${esc(applyText(state,l.apply))}</span>`:''),esc(qfmt(physical(state,l.variantId||l.partId),pt?.unit))];})))+
         (rec.ops?.length?table(['Operation','Work center',bomMakes(rec)===1?'Minutes per part':'Minutes per '+nfmt(bomMakes(rec),2)+' parts'],rec.ops.map(o=>[esc(o.name)+(o.apply?.length?` <span class="o-tag">only ${esc(applyText(state,o.apply))}</span>`:''),
           esc(get(state,'workcenters',o.workcenterId)?.name||'—'),esc(fmtMinutes(+o.minutes||0))])):'')+
-        `<div class="card-body">${rec.ref?`<p class="sub">Reference: ${esc(rec.ref)}</p>`:''}${own.length?`<p class="sub">Own BOM (used instead of this one): ${own.map(v=>esc(v.name)).join(', ')}</p>`:''}${small('Edit BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)} ${small('BoM overview',`bomOverview(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`:
+        `<div class="card-body">${rec.ref?`<p class="sub">Reference: ${esc(rec.ref)}</p>`:''}${own.length?`<p class="sub">Own BOM (used instead of this one): ${own.map(v=>esc(v.name)).join(', ')}</p>`:''}${small('Edit BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)} ${small('BoM overview',`bomOverview(${escapeArg(type)},${escapeArg(r.id)})`)}${type==='parts'?' '+small('Add another BOM',`closeModal();recipeEdit('parts',${escapeArg(r.id)},'new')`):''}${type==='parts'&&(altBoms(state,r.id).length||own.length)?' '+small('Compare BoMs',`bomCompare(${escapeArg(r.id)})`):''}
+          ${type==='parts'&&altBoms(state,r.id).length?`<p class="sub">Alternative BOMs: ${altBoms(state,r.id).map(a=>esc(a.ref||'no reference')+' '+small('Open',`closeModal();recipeView('parts',${escapeArg(a.id)})`)).join(' · ')}</p>`:''}</div>`:
         `<div class="card-body"><p class="sub">No BOM yet.</p>${small('Create BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`);})():'')+
     (type==='materials'?panel('Vendors',table(['Priority','Vendor','Bundles','Units','Phone'],rankedVendors(state,r.id).map((v,i)=>{const x=vendorSupplies(v).find(y=>y.sku===r.id)||{};return [
       vendorRankCell(type,r.id,r.id,v,i),`<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
@@ -6432,7 +6440,7 @@ function variantEdit(partId,id){
   const v=get(state,'variants',id)||{}, part=get(state,'parts',partId), vlines=part?variantAttrLines(state,part):[];
   if(!id&&vlines.length)return formModal('Add Variant · '+label(part),`<div class="form-grid">${vlines.map(({a,values})=>
       select(a.name,'va_'+a.id,values.map(x=>[x.id,x.name]),'',true,'Choose '+a.name.toLowerCase()+'…')).join('')}
-    ${reorderFields({},true)}</div>`,async f=>{
+    ${reorderFields({},true,partId)}</div>`,async f=>{
     const combo=Object.fromEntries(vlines.map(({a})=>[a.id,valOf(f,'va_'+a.id)]));
     need(Object.values(combo).every(Boolean),'Choose a value for every attribute.');
     const rule={};readReorder(f,rule);
@@ -6448,7 +6456,7 @@ function variantEdit(partId,id){
   const partRule=Number.isFinite(part?.reorderMin)?`The part's rule (${nfmt(part.reorderMin,2)} / ${nfmt(part.reorderMax,2)}) is used when these are empty.`:'';
   formModal(id?'Edit Variant':'Add Variant',`<div class="form-grid">${input('SKU','code',v.code,{required:true})}
     ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${number('Sales price (AED, optional)','salesPrice',v.salesPrice??'',0,'any',false)}${imageField(v.image)}
-    ${reorderFields(v,true)}${partRule?`<div class="field full material-help">${esc(partRule)}</div>`:''}</div>`,async f=>{
+    ${reorderFields(v,true,partId)}${partRule?`<div class="field full material-help">${esc(partRule)}</div>`:''}</div>`,async f=>{
     const image=await imageValue(f,v.image);
     const rule={};readReorder(f,rule);
     const sp=valOf(f,'salesPrice'), salesPrice=sp===''?null:round2(qty(sp,'Sales price',true));
@@ -6503,7 +6511,8 @@ function attrCombos(s,part){
 function comboText(s,combo){return Object.entries(combo||{}).map(([a,v])=>(Array.isArray(v)?v:[v]).map(x=>attrValue(s,a,x)?.name).filter(Boolean).join(' + ')).filter(Boolean).join(', ');}
 /* Internal reference of one configuration (Odoo: the variant's Internal Reference, e.g. RPC, BPC … YHD), kept on the product */
 const configCode=(s,sku,options)=>{const p=sku&&get(s,'products',sku);return p?.configCodes?.[comboKey(options||{})]||'';};
-const optText=(s,l)=>{const code=configCode(s,l?.sku||l?.productId,l?.options), t=comboText(s,{...(l?.options||{}),...(l?.multi||{})});return code?code+(t?' · '+t:''):t;};
+const optText=(s,l)=>{const code=configCode(s,l?.sku||l?.productId,l?.options), t=comboText(s,{...(l?.options||{}),...(l?.multi||{})})+
+  (l?.custom?Object.values(l.custom).map(x=>' · Request: '+x).join(''):'');return code?code+(t?' · '+t:''):t;};
 /* every configuration of a product's single-choice options (multi-checkbox options are not part of it), minus Exclude For */
 function configCombos(s,p){
   const lines=partAttrLines(s,p).filter(({a})=>a.display!=='Multi-checkbox');
@@ -6677,6 +6686,7 @@ function attributeEdit(id){
     for(const l of lines()){
       const vid=l.querySelector('[data-id]').value, pre=l.querySelector('[name$="_value"]').name.replace(/_value$/,''), was=row.values.find(v=>v.id===vid);
       const v={id:vid||key(),name:fieldValue(l,'value'),color:colorWord(fieldValue(l,'swatch'))}, ex=fieldValue(l,'extra');
+      if(l.querySelector('[name$="_custom"]')?.checked)v.custom=true;
       if(ex!==''){const x=Number(ex);need(Number.isFinite(x),'Extra price of “'+v.name+'” must be a number.');if(x)v.extra=round2(x);}
       const image=await imageValue(f,was?.image||'',pre+'_photo',pre+'_rmimg');if(image)v.image=image;
       if(v.name)values.push(v);
@@ -6700,6 +6710,7 @@ function attributeEdit(id){
   const lines=repeat(form,'[data-values]',(v,n)=>`<div class="form-grid"><input type="hidden" data-id value="${esc(v.id||'')}">
     ${input('Value','v'+n+'_value',v.name,{extra:'placeholder="e.g. 3 t"'})}${input('Swatch color','v'+n+'_swatch',/^#/.test(v.color||'')?'':v.color||'',{extra:'list="attr-color-words" autocomplete="off" placeholder="optional, e.g. red" data-color-word'})}
     ${input('Extra price (AED)','v'+n+'_extra',v.extra??'',{type:'number',extra:'step="0.01" placeholder="0"'})}
+    <div class="field">${tick('Custom value: the customer types their request','v'+n+'_custom',!!v.custom)}</div>
     <div class="field attr-sw-preview" data-sw-preview>${swatch({color:v.color,name:v.name})}</div>
     <div class="field full attr-val-img" data-img-field${(row.display||'Pills')==='Image'?'':' hidden'}><span class="image-label">Picture (Image display)</span>
       <div class="image-row">${v.image&&validImage(v.image)?`<img class="attr-img" src="${esc(v.image)}" alt="">`:''}<input class="inp" name="v${n}_photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div>
@@ -6856,14 +6867,34 @@ function workcenterEdit(id){
 const opCost=(s,minutes,workcenterId)=>minutes/60*(+get(s,'workcenters',workcenterId)?.rate||0);
 const fmtMinutes=m=>{m=Math.round(m*10)/10;return m>=60?Math.floor(m/60)+' h'+(m%60?' '+nfmt(m%60,1)+' min':''):nfmt(m,1)+' min';};
 /* The operations of a part's BOM that apply to the variant being made. */
-function partOps(s,partId,variantId=''){
-  const recipe=partRecipe(s,partId,variantId), combo=variantId?get(s,'variants',variantId)?.combo||{}:{}, makes=bomMakes(recipe);
+function partOps(s,partId,variantId='',bomId=''){
+  const recipe=partRecipe(s,partId,variantId,bomId), combo=variantId?get(s,'variants',variantId)?.combo||{}:{}, makes=bomMakes(recipe);
   // minutes are stored for the BoM quantity; returned per one part
   return (recipe?.kind==='part'&&recipe.approved?recipe.ops||[]:[]).filter(o=>applies(s,o.apply,combo)).map(o=>makes===1?o:{...o,minutes:(+o.minutes||0)/makes});
 }
+/* What a new production order keeps from its BOM besides components and steps: the chosen BOM and its by-products
+   (Odoo By-products: e.g. usable offcuts), scaled to the quantity ordered. */
+function bomExtras(s,partId,variantId,count,bomId=''){
+  const r=partRecipe(s,partId,variantId,bomId), makes=bomMakes(r);
+  const by=(r?.byproducts||[]).map(b=>{const u=item(s,b.sku)?.unit, n=b.qty*count/makes;return {sku:b.sku,qty:measured(u)?roundMeasured(n):Math.floor(n+EPS)};}).filter(b=>b.qty>0);
+  return {...(bomId&&r?.id===bomId?{bomId}:{}),...(by.length?{byproducts:by}:{})};
+}
+/* Planned dates (Odoo Days to prepare + Manufacturing lead time on the BoM), counted from when the order was made */
+function orderPlan(s,o){
+  const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId);if(!r||r.prepDays==null&&r.leadDays==null)return null;
+  const day=n=>new Date(new Date(String(o.at||now()).slice(0,10)+'T12:00:00').getTime()+n*864e5).toISOString().slice(0,10);
+  const prep=r.prepDays||0;return {start:day(prep),finish:day(prep+(r.leadDays||0))};
+}
+/* Manufacturing readiness (Odoo): "all" = every component is at the location; "first" = only those consumed in the
+   first operation. Returns the items still short. */
+function orderShort(s,o){
+  const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId), first=r?.readiness==='first'&&o.steps?.[0]?.id;
+  const want=first?aggregate((o.source||[]).filter(l=>l.op===first)):o.materials, at=o.subcontract?o.processorSiteId:o.location;
+  return {first:!!first,short:want.filter(m=>availability(s,m.sku,at)+EPS<m.qty)};
+}
 /* Work steps of a production order: copied from the BOM operations when the order is saved; ticked done one by one. */
-function orderSteps(s,partId,variantId,count,previous=[]){
-  return partOps(s,partId,variantId).map(o=>{const was=(previous||[]).find(x=>x.id===o.id);
+function orderSteps(s,partId,variantId,count,previous=[],bomId=''){
+  return partOps(s,partId,variantId,bomId).map(o=>{const was=(previous||[]).find(x=>x.id===o.id);
     return {id:o.id,name:o.name,workcenterId:o.workcenterId,minutes:(+o.minutes||0)*count,done:!!was?.done,...(was?.doneAt?{doneAt:was.doneAt,doneBy:was.doneBy}:{})};});
 }
 function orderStep(id,stepId){
@@ -6878,7 +6909,8 @@ function stepsPanel(o){
   if(!o.steps?.length)return '';
   const next=o.status==='Released'?o.steps.find(x=>!x.done):null;
   const total=o.steps.reduce((n,x)=>n+x.minutes,0), cost=o.steps.reduce((n,x)=>n+opCost(state,x.minutes,x.workcenterId),0);
-  return panel('Work steps',table(['Step','Work center','Planned time','Status'],o.steps.map(x=>[esc(x.name),esc(get(state,'workcenters',x.workcenterId)?.name||'—'),
+  const uses=id=>aggregate((o.source||[]).filter(l=>l.op===id)).map(m=>labelOf(state,m.sku)+' '+qfmt(m.qty,item(state,m.sku)?.unit)).join(', ');
+  return panel('Work steps',table(['Step','Work center','Planned time','Status'],o.steps.map(x=>[esc(x.name)+(uses(x.id)?`<div class="sub">Uses ${esc(uses(x.id))}</div>`:''),esc(get(state,'workcenters',x.workcenterId)?.name||'—'),
     esc(fmtMinutes(x.minutes)),x.done?statusChip('ok','Done')+(x.doneBy?` <small class="sub">${esc(x.doneBy)} · ${esc(stamp(x.doneAt))}</small>`:''):
       x===next?button('Done',`orderStep(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','ok'):statusChip('neutral','To do')]))+
     `<div class="card-body sub">Planned ${esc(fmtMinutes(total))} · labour ${esc(nfmt(cost,2))} AED · ${o.steps.filter(x=>x.done).length} of ${o.steps.length} steps done</div>`);
@@ -6909,7 +6941,7 @@ function openBOMOwner(button){
 }
 /* Read-only look at what is inside a BOM. */
 function recipeView(type,id){
-  const owner=get(state,type,id), recipe=get(state,'recipes',id), isPart=type==='parts'||type==='variants';
+  const recipe=get(state,'recipes',id), owner=get(state,type,recipeOwner(recipe)||id), isPart=type==='parts'||type==='variants';
   if(!recipe)return toast('This item has no BOM yet.','warn');
   const makes=bomMakes(recipe), per=makes===1?'Per part':'Per '+nfmt(makes,2)+' parts';
   const body=isPart?table(['Component','Formula',per,'Wastage',per+' incl. wastage','On hand'],recipe.lines.map(l=>{
@@ -6925,12 +6957,28 @@ function recipeView(type,id){
         esc(qfmt(physical(state,sku),part?.unit))];
     }));
   infoModal('BOM · '+label(owner),`<div class="co-hero">${recordPicture(owner,'thumb-record')}<div class="co-hero-main">
-      <div class="co-hero-name">${esc(owner.name)}</div><div class="co-hero-sub">${esc(owner.code)}${recipe.ref?' · '+esc(recipe.ref):''} · ${type==='variants'?'Variant → Components (own BOM)':isPart?'Part → Components':'Product → Parts'}${recipe.subcontractorId?' · made by '+esc(get(state,'suppliers',recipe.subcontractorId)?.name||'subcontractor'):''}
+      <div class="co-hero-name">${esc(owner.name)}</div><div class="co-hero-sub">${esc(owner.code)}${recipe.alt?' · Alternative BOM':''}${recipe.ref?' · '+esc(recipe.ref):''} · ${type==='variants'?'Variant → Components (own BOM)':isPart?'Part → Components':'Product → Parts'}${recipe.subcontractorId?' · made by '+esc(get(state,'suppliers',recipe.subcontractorId)?.name||'subcontractor'):''}
       ${chip(recipe.approved?'Approved':'Review required')}</div></div></div>`+
     note(isPart?(makes===1?'Quantities are for one part.':'Quantities are for '+nfmt(makes,2)+' parts (the BoM quantity).')+' Wastage is added on top.':'Quantities are for one complete product.')+
     panel((isPart?'Components':'Parts')+' in this BOM · '+recipe.lines.length+' lines',body),
-    actionGroup(button('Edit BOM',`closeModal();recipeEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
+    actionGroup(button('Edit BOM',`closeModal();recipeEdit(${escapeArg(type)},${escapeArg(owner.id)},${escapeArg(recipe.alt?id:'')})`,'btn-sm btn-primary'),
       dangerSmall('Delete BOM',`deleteRecipe(${escapeArg(id)})`)));
+}
+/* Compare BoMs (Odoo Actions › Compare BoMs): the main BOM, its alternatives and the variants' own BOMs of one part side
+   by side, per one part (wastage included), with operation minutes, lead time and by-products. */
+function bomCompare(partId){
+  const part=get(state,'parts',partId), list=[get(state,'recipes',partId),...altBoms(state,partId),...state.variants.filter(v=>v.partId===partId).map(v=>get(state,'recipes',v.id))].filter(Boolean);
+  const head=r=>r.alt?bomName(r):get(state,'variants',r.id)?'Own BOM · '+(get(state,'variants',r.id).name):bomName(r);
+  const per=(r,sku)=>{const ls=r.lines.filter(l=>l.sku===sku);if(!ls.length)return '—';
+    const n=ls.reduce((a,l)=>{const e=evalFormula(l.formula);return a+(e.ok?e.value*(1+(+l.wastage||0)/100):0);},0)/bomMakes(r);
+    return qfmt(n,item(state,sku)?.unit)+(ls.some(l=>l.apply?.length)?' *':'');};
+  const skus=[...new Set(list.flatMap(r=>r.lines.map(l=>l.sku)))];
+  const rows=[...skus.map(sku=>[labelOf(state,sku),...list.map(r=>per(r,sku))]),
+    ['Operations (minutes per part)',...list.map(r=>r.ops?.length?nfmt(r.ops.reduce((n,o)=>n+(+o.minutes||0),0)/bomMakes(r),1)+' · '+r.ops.map(o=>o.name).join(', '):'—')],
+    ['Lead time',...list.map(r=>r.prepDays!=null||r.leadDays!=null?(r.prepDays||0)+' + '+(r.leadDays||0)+' days':'—')],
+    ['Made by',...list.map(r=>r.subcontractorId?get(state,'suppliers',r.subcontractorId)?.name||'—':'In house')],
+    ['By-products',...list.map(r=>(r.byproducts||[]).map(b=>labelOf(state,b.sku)).join(', ')||'—')]];
+  infoModal('Compare BoMs · '+label(part),note('Quantities per one part, wastage included. * = the line is used only for some variants (Apply on).')+textTable(['Component',...list.map(head)],rows));
 }
 /* Bills of Materials: what each part / product is made of — tabs for parts, products, missing and needs-review */
 const BOM_TABS=[['','All'],['parts','Parts'],['products','Products'],['missing','No BOM yet'],['review','Needs review']];
@@ -6974,20 +7022,29 @@ function recipePage(){
 function bomVariantOptions(partId,selected=''){
   return choiceOptions(pair(current(state,'variants').filter(v=>v.partId===partId)),selected,'Select during planning / dispatch');
 }
-function recipeEdit(type,id){
-  const row=get(state,type,id), isVariant=type==='variants', isPart=type==='parts'||isVariant, old=get(state,'recipes',id);
+/* alt: '' = the part's (or variant's) own BOM, 'new' = a new alternative BOM of this part, else the alternative's id */
+function recipeEdit(type,id,alt=''){
+  const row=get(state,type,id), isVariant=type==='variants', isPart=type==='parts'||isVariant;
+  alt=type==='parts'?alt:'';
+  const old=alt==='new'?null:get(state,'recipes',alt||id), recId=alt==='new'?key():alt||id;
   const choices=isVariant?[]:variantAttrLines(state,row), combo=row?.combo||{};
-  // a new variant BOM starts as a copy of the part BOM lines that apply to this variant
-  const base=isVariant&&!old?get(state,'recipes',row.partId):null;
-  const startLines=old?.lines||(base?.lines||[]).filter(l=>applies(state,l.apply,combo)).map(({apply,...l})=>l);
-  const startOps=old?.ops||(base?.ops||[]).filter(o=>applies(state,o.apply,combo)).map(({apply,id,...o})=>o);
+  // a new variant BOM starts as a copy of the part BOM lines that apply to this variant; a new alternative as a copy of the part BOM
+  const base=isVariant&&!old?get(state,'recipes',row.partId):alt==='new'?get(state,'recipes',id):null;
+  const startLines=old?.lines||(alt?base?.lines||[]:(base?.lines||[]).filter(l=>applies(state,l.apply,combo)).map(({apply,...l})=>l));
+  const startOps=old?.ops||(alt?base?.ops||[]:(base?.ops||[]).filter(o=>applies(state,o.apply,combo)).map(({apply,id,...o})=>o));
+  const srcOps=old?.ops||base?.ops||[], opNameOf=oid=>srcOps.find(o=>o.id===oid)?.name||'';
+  const from=old||base||{};
   const makes0=old?.makes??base?.makes??1;
-  const form=formModal((old?'Edit ':'Create ')+(isVariant?'Variant BOM':isPart?'Part BOM':'Product BOM')+' · '+label(row),
+  const form=formModal((old?'Edit ':'Create ')+(alt?'Alternative BOM':isVariant?'Variant BOM':isPart?'Part BOM':'Product BOM')+' · '+label(row),
+    (alt?note('An alternative way to make '+label(row)+'. Production orders and reordering rules can choose it; otherwise the main BOM is used.'+(alt==='new'&&base?' It starts as a copy of the main BOM.':'')):'')+
     (old?.approved===false?note('Legacy recipe. Verify every formula and wastage value before approving it.','warn'):'')+
     (isVariant?note('This BOM is used only for this variant, instead of the BOM of '+label(get(state,'parts',row.partId))+'.'+(base?' It starts as a copy of the part BOM lines for this variant.':'')):'')+
     formSection('list','BOM','A short name, and for a Part BOM how many parts it makes',
-      input('Reference (optional)','ref',old?.ref,{extra:'placeholder="e.g. Heavy frame 3 t"'})+
-      (isPart?number('BoM quantity (makes)','makes',makes0,0)+'<div class="field full material-help">The lines and operation minutes below are for this many parts. Leave 1 to enter them per part.</div>':''))+
+      input(alt?'Reference':'Reference (optional)','ref',old?.ref,{required:!!alt,extra:'placeholder="e.g. Heavy frame 3 t"'})+
+      (isPart?number('BoM quantity (makes)','makes',makes0,0)+'<div class="field full material-help">The lines and operation minutes below are for this many parts. Leave 1 to enter them per part.</div>'+
+        number('Days to prepare (optional)','prepDays',from.prepDays??'',0,1,false)+number('Manufacturing lead time, days (optional)','leadDays',from.leadDays??'',0,1,false)+
+        select('Manufacturing readiness','readiness',[['','When all components are available'],['first','When the components of the first operation are available']],from.readiness||'',false)+
+        '<div class="field full material-help">A production order shows <b>Planned start</b> (made + days to prepare) and <b>Planned finish</b> (+ lead time), and whether its components are <b>Ready</b>. Choose the first operation only when the rest can arrive while work has started.</div>':''))+
     (isPart?formSection('truck','Made by','In your own workshop, or by a subcontractor: an outside company that makes it from the components you send them',
       select('Made by','subcontractor',pair(current(state,'suppliers').concat(state.suppliers.filter(v=>v.id===(old?.subcontractorId||base?.subcontractorId)&&v.active===false)),v=>'Subcontractor · '+v.name),old?.subcontractorId??base?.subcontractorId??'',false,'In house (our workshop)')+
       number('Subcontractor charge per part (AED, optional)','subPrice',old?.subPrice??base?.subPrice??'',0,'any',false)+
@@ -6996,25 +7053,30 @@ function recipeEdit(type,id){
       ' Complete this line and the next one appears by itself — empty lines are ignored.'+
       (choices.length?(isPart?' Tick “Apply on” values when a line is used only for some variants (like yellow paint only for the yellow variant).':
         ' Tick “Apply on” values when a line is used only for some options. A line without a fixed variant packs the part variant matching the chosen options.'):''))+
-    '<div data-recipe></div>'+(isPart&&current(state,'workcenters').length?formSection('factory','Operations (optional)','The work steps to make one part: cutting, welding, painting… Each runs at a work center for a number of minutes. Production orders list them as steps, and their time adds labour cost.',
+    '<div data-recipe></div>'+(isPart?formSection('box','By-products (optional)','What else comes out when this BOM is made, like usable offcuts. It comes into stock with the pieces received.',
+      '<div data-byp class="full"></div>'):'')+(isPart&&current(state,'workcenters').length?formSection('factory','Operations (optional)','The work steps to make one part: cutting, welding, painting… Each runs at a work center for a number of minutes. Production orders list them as steps, and their time adds labour cost.',
       '<div data-ops class="full"></div>'):'')+
     '<div style="margin-top:12px">'+tick('Approve for operational use','approve',old?.approved??!old)+'</div>',async f=>{
     const raw=lines().map(l=>({...(isPart?{sku:fieldValue(l,'sku'),unit:unit(fieldValue(l,'unit')),formula:fieldValue(l,'formula'),
-      wastage:fieldValue(l,'wastage')||0,notes:fieldValue(l,'notes')}:{partId:fieldValue(l,'part'),variantId:fieldValue(l,'variant'),count:fieldValue(l,'count')}),apply:readApply(l)}));
+      wastage:fieldValue(l,'wastage')||0,notes:fieldValue(l,'notes'),opName:fieldValue(l,'op')}:{partId:fieldValue(l,'part'),variantId:fieldValue(l,'variant'),count:fieldValue(l,'count')}),apply:readApply(l)}));
     need(raw.length,'Add at least one BOM line.');
     const ops=opLines?opLines().map(l=>({id:l.querySelector('[data-id]').value||key(),name:fieldValue(l,'opname'),workcenterId:fieldValue(l,'wc'),
       minutes:qty(fieldValue(l,'minutes')||0,'Minutes',true),apply:readApply(l)})).map(({apply,...o})=>apply.length?{...o,apply}:o):[];
     for(const o of ops)need(o.workcenterId,'Choose the work center for “'+o.name+'”.');
     const makes=isPart?qty(valOf(f,'makes')||1,'BoM quantity'):1, ref=valOf(f,'ref').slice(0,80);
+    need(!alt||ref,'Give the alternative BOM a reference, e.g. “Welded frame”.');
+    const days=n=>{const v=isPart?valOf(f,n):'';if(v==='')return null;const d=qty(v,'Days',true);need(Number.isSafeInteger(d)&&d<=365,'Days must be a whole number up to 365.');return d;};
+    const prepDays=days('prepDays'), leadDays=days('leadDays'), readiness=isPart?valOf(f,'readiness'):'';
+    const byRaw=bypLines?bypLines().map(l=>({sku:fieldValue(l,'bysku'),qty:fieldValue(l,'byqty')})).filter(b=>b.sku||b.qty):[];
+    const opId=name=>ops.find(o=>o.name===name)?.id;
     need(makes>0,'The BoM quantity must be more than zero.');
     const subcontractorId=isPart?valOf(f,'subcontractor'):'', subPrice=subcontractorId&&valOf(f,'subPrice')!==''?qty(valOf(f,'subPrice'),'Subcontractor charge',true):null;
     await commit(s=>{
       live(s,type,id);if(isVariant)live(s,'parts',row.partId);
       if(subcontractorId)need(get(s,'suppliers',subcontractorId),'Choose a vendor as the subcontractor.');
       for(const o of ops)live(s,'workcenters',o.workcenterId);
-      need(sameCloudRecord(get(s,'recipes',id)||null,old||null),'This BOM changed in another tab. Reopen it to edit.');
       const withApply=(l,rec)=>{const {apply,...rest}=rec;return l.apply.length?{...rest,apply:l.apply}:rest;};
-      const records=isPart?raw.map(l=>withApply(l,recipeLine(s,l,id))):raw.map(l=>{
+      const records=isPart?raw.map(({opName,...l})=>{const rec=withApply(l,recipeLine(s,l,id)), o=opName&&opId(opName);return o?{...rec,op:o}:rec;}):raw.map(l=>{
         const part=live(s,'parts',l.partId), partId=part.id, count=componentQty(l.count,part.unit);
         if(!l.variantId)return withApply(l,{partId,count});
         need(stockItem(s,l.variantId).partId===partId,'Choose a size / color SKU belonging to this part.');
@@ -7022,7 +7084,12 @@ function recipeEdit(type,id){
       });
       if(!isPart)need(new Set(records.map(l=>JSON.stringify([l.partId,l.variantId||'',[...(l.apply||[])].sort()]))).size===records.length,
         'Use one Product BOM line per part, size / color SKU and Apply on choice.');
-      add(s.recipes,{id,kind:isPart?'part':'product',...(isVariant?{partId:row.partId}:{}),approved:checked(f,'approve'),lines:records,...(ops.length?{ops}:{}),
+      const byproducts=byRaw.map(b=>{const it=stockItem(s,b.sku);need((get(s,'variants',it.id)?.partId||it.id)!==(isVariant?row.partId:id),'A by-product cannot be the part itself.');
+        return {sku:it.id,qty:componentQty(b.qty,it.unit,'By-product quantity of '+label(it))};});
+      need(new Set(byproducts.map(b=>b.sku)).size===byproducts.length,'Use one by-product line per item.');
+      need(sameCloudRecord(get(s,'recipes',recId)||null,old||null),'This BOM changed in another tab. Reopen it to edit.');
+      add(s.recipes,{id:recId,kind:isPart?'part':'product',...(isVariant?{partId:row.partId}:{}),...(alt?{alt:true,partId:id}:{}),approved:checked(f,'approve'),lines:records,...(ops.length?{ops}:{}),
+        ...(prepDays!=null?{prepDays}:{}),...(leadDays!=null?{leadDays}:{}),...(readiness?{readiness}:{}),...(byproducts.length?{byproducts}:{}),
         ...(makes!==1?{makes}:{}),...(ref?{ref}:{}),...(subcontractorId?{subcontractorId}:{}),...(subPrice!=null?{subPrice}:{}),at:now()});
     });
     return old?'BOM updated.':'BOM created.';
@@ -7036,7 +7103,8 @@ function recipeEdit(type,id){
     ${searchable('Component (raw material or part)',n+'_sku',l.sku&&!components.some(([x])=>x===l.sku)?[...components,[l.sku,label(item(state,l.sku))]]:components,l.sku)}
     ${suggestedInput('Unit',n+'_unit',l.unit||'',unitChoices(),true)}
     ${input('Consumption formula',n+'_formula',l.formula,{required:true,extra:'placeholder="1/10 + 1/30"'})}
-    ${number('Wastage %',n+'_wastage',l.wastage??0)}${input('Line notes',n+'_notes',l.notes,{full:true})}${applyChips(n+'_apply',choices,l.apply)}</div><p class="sub" data-result></p>`:
+    ${number('Wastage %',n+'_wastage',l.wastage??0)}${current(state,'workcenters').length?field('Consumed in operation',`<select class="sel" name="${n}_op" data-opsel data-cur="${esc(opNameOf(l.op))}"><option value="">Any (not tied to a step)</option></select>`):''}
+    ${input('Line notes',n+'_notes',l.notes,{full:true})}${applyChips(n+'_apply',choices,l.apply)}</div><p class="sub" data-result></p>`:
     `<legend>Part line</legend><div class="form-grid">
     ${searchable('Part',n+'_part',pair(state.parts.filter(x=>x.active!==false||x.id===l.partId)),l.partId)}
     ${number('Quantity per product',n+'_count',l.count,0)}
@@ -7050,6 +7118,14 @@ function recipeEdit(type,id){
     ${input('Minutes (for the BoM quantity)',n+'_minutes',o.minutes??'',{type:'number',extra:'min="0" step="any" placeholder="e.g. 30"'})}
     ${applyChips(n+'_apply',choices,o.apply)}</div>`,startOps,'Add operation',{min:1,filled:line=>!!fieldValue(line,'opname'),
       complete:line=>!!fieldValue(line,'opname')&&!!fieldValue(line,'wc')}):null;
+  const bypLines=isPart?repeat(form,'[data-byp]',(b,n)=>`<legend>By-product</legend><div class="form-grid">
+    ${searchable('Item',n+'_bysku',pair(skus()),b.sku||'')}${number('Quantity (for the BoM quantity)',n+'_byqty',b.qty??'',0,'any',false)}</div>`,from.byproducts||[],'Add by-product',
+    {filled:line=>!!fieldValue(line,'bysku')}):null;
+  // "Consumed in operation" lists the operations typed below, by name
+  const opSync=()=>{if(!opLines)return;const names=opLines().map(l=>fieldValue(l,'opname')).filter(Boolean);
+    form.querySelectorAll('[data-opsel]').forEach(sel=>{const cur=sel.value||sel.dataset.cur||'';
+      sel.innerHTML='<option value="">Any (not tied to a step)</option>'+names.map(x=>`<option${x===cur?' selected':''}>${esc(x)}</option>`).join('');sel.dataset.cur='';});};
+  form.addEventListener('focusin',e=>{if(e.target.matches?.('[data-opsel]'))opSync();});form.addEventListener('change',e=>{if(/_opname$/.test(e.target.name||''))opSync();});opSync();
   if(!isPart)form.addEventListener('change',e=>{
     if(e.target.name?.endsWith('_part')){
       const picker=$('[data-bom-variant]',e.target.closest('fieldset'));
@@ -7279,46 +7355,51 @@ function orderEdit(initialPart='',initialLocation='',id){
     ${select('Customer site (optional)','customerSite',[],'',false,'No linked site')}
     ${searchable('Processing vendor (optional)','processor',pair(current(state,'suppliers')),old?.processorId)}
     ${select('Processing site (optional)','processorSite',[],'',false,'No linked site')}
-    <div data-variant></div>${area('Notes','notes',old?.notes)}</div><div data-preview></div>${studioSlot('orders',old||{},'more','grid')}`,async f=>{
+    <div data-variant></div><div data-bom></div>${area('Notes','notes',old?.notes)}</div><div data-preview></div>${studioSlot('orders',old||{},'more','grid')}`,async f=>{
       const studioX=studioRead(f,'orders',old);
       await commit(s=>{
         const prev=get(s,'orders',id);
         need(!id||prev?.status!=='Completed'&&!prev?.received&&sameCloudRecord(prev,old),'This order changed or has posted stock. Reopen it before saving.');
         const part=live(s,'parts',valOf(f,'part'));
         need(part.source==='Manufactured','Choose a manufactured part.');
-        const count=whole(valOf(f,'qty')), variant=valOf(f,'variant'), source=expandPart(s,part.id,count,variant);
+        const count=whole(valOf(f,'qty')), variant=valOf(f,'variant'), bomId=f.elements.bom?valOf(f,'bom'):'';
+        need(!bomId||altBoms(s,part.id).some(r=>r.id===bomId),'Choose a BOM of this part.');
+        const source=expandPart(s,part.id,count,variant,bomId);
         const location=loc(s,valOf(f,'location')).id;
         const customerId=valOf(f,'customer'),customerSiteId=valOf(f,'customerSite');
         checkedCompanySite(s,'customers',customerId,customerSiteId);
         // a part made by a subcontractor: the order goes to them, whatever was typed
-        const sub=prev?.status==='Released'&&prev.subcontract?{subcontract:true,processorId:prev.processorId,processorSiteId:prev.processorSiteId}:subFields(s,part.id,variant);
+        const sub=prev?.status==='Released'&&prev.subcontract?{subcontract:true,processorId:prev.processorId,processorSiteId:prev.processorSiteId}:subFields(s,part.id,variant,bomId);
         const processorId=sub.processorId||valOf(f,'processor'),processorSiteId=sub.processorSiteId||valOf(f,'processorSite');
         checkedCompanySite(s,procType(s,processorId),processorId,processorSiteId);
         need(!prev?.subcontract||!orderSends(s,id).length||prev.sku===(variant||part.id)&&prev.qty===count,'Materials were already sent for this order. Its part and quantity cannot change.');
-        const steps=orderSteps(s,part.id,variant,count,prev?.steps);
-        add(s.orders,{id:id||key(),x:studioX,no:prev?.no||operationNo('MO'),location,partId:part.id,sku:variant||part.id,qty:count,
+        const steps=orderSteps(s,part.id,variant,count,prev?.steps,bomId);
+        add(s.orders,{id:id||key(),x:studioX,no:prev?.no||operationNo('MO'),location,partId:part.id,sku:variant||part.id,qty:count,...bomExtras(s,part.id,variant,count,bomId),
           ...(steps.length?{steps}:{}),source,materials:aggregate(source),customerId,customerSiteId,processorId,processorSiteId,...(sub.subcontract?{subcontract:true}:{}),
           ...(prev?.received!=null?{received:prev.received}:{}),notes:valOf(f,'notes'),
           status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return old?'Production order updated.':'Draft production order saved.';
     },{text:old?'Save Order':'Save Draft',studio:'orders',row:old||{}});
-  const variant=$('[data-variant]',form), preview=$('[data-preview]',form);
+  const variant=$('[data-variant]',form), preview=$('[data-preview]',form), bomBox=$('[data-bom]',form);
   wireCompanySite(form,'customers','customer','customerSite',old?.customerSiteId);
   wireCompanySite(form,'suppliers','processor','processorSite',old?.processorSiteId);
-  function updateVariant(v=''){variant.innerHTML=variantControl('variant',valOf(form,'part'),v);}
+  function updateVariant(v=''){variant.innerHTML=variantControl('variant',valOf(form,'part'),v);
+    const alts=altBoms(state,valOf(form,'part'));
+    bomBox.innerHTML=alts.length?select('Bill of Materials','bom',[['','Main BOM (or the variant\'s own)'],...alts.map(r=>[r.id,bomName(r)])],'',false):'';}
   function update(e){
     if(e?.target.name==='part')updateVariant();
     try{
       const partId=valOf(form,'part');
       if(!partId){preview.innerHTML='';return;}
-      const source=expandPart(state,partId,whole(valOf(form,'qty')),valOf(form,'variant'));
-      const r=subOf(state,partId,valOf(form,'variant')), v=r&&get(state,'suppliers',r.subcontractorId);
+      const bomId=form.elements.bom?valOf(form,'bom'):'';
+      const source=expandPart(state,partId,whole(valOf(form,'qty')),valOf(form,'variant'),bomId);
+      const r=subOf(state,partId,valOf(form,'variant'),bomId), v=r&&get(state,'suppliers',r.subcontractorId);
       preview.innerHTML=(v?note('Made by subcontractor '+v.name+' (set on the Part BOM). After you release the order, Send materials moves these components to them; Receive pieces brings the finished parts back here.'):'')+
         panel('Required components',requireTable(state,aggregate(source),valOf(form,'location'),id));
     }catch(err){preview.innerHTML=note(err.message,'warn');}
   }
-  updateVariant(old?.sku===old?.partId?'':old?.sku);
+  updateVariant(old?.sku===old?.partId?'':old?.sku);if(old?.bomId&&form.elements.bom)form.elements.bom.value=old.bomId;
   form.addEventListener('change',update);form.addEventListener('input',update);update();
 }
 function orderView(id){
@@ -7335,6 +7416,10 @@ function orderView(id){
     kv([['Status',orderStatusText(o)],['Quantity ordered',o.qty],
     ['Received',o.status==='Completed'&&o.received==null?o.qty:(o.received||0)],
     ['Still to receive',o.status==='Released'?o.qty-(o.received||0):''],['Location',locName(state,o.location)],
+    ['Bill of Materials',o.bomId?bomName(get(state,'recipes',o.bomId)):''],
+    ...(p=>p?[['Planned start',fmtDate(p.start)],['Planned finish',fmtDate(p.finish)]]:[])(['Draft','Released'].includes(o.status)?orderPlan(state,o):null),
+    ['Components',['Draft','Released'].includes(o.status)&&!o.received?(x=>x.short.length?'Waiting: '+x.short.map(m=>labelOf(state,m.sku)).join(', ')+(x.first?' (first operation)':''):'Ready'+(x.first?' for the first operation':''))(orderShort(state,o)):''],
+    ['By-products',(o.byproducts||[]).map(b=>labelOf(state,b.sku)+' × '+qfmt(b.qty,item(state,b.sku)?.unit)).join(', ')],
     ['Customer',get(state,'customers',o.customerId)?.name],['Customer site',get(state,'locations',o.customerSiteId)?.name],
     [sub?'Subcontractor':'Processing vendor',procOf(state,o.processorId)?.name],[sub?'Material goes to':'Processing site',sub?locName(state,o.processorSiteId):get(state,'locations',o.processorSiteId)?.name],
     ['Notes',o.notes]])+
@@ -7415,7 +7500,9 @@ function orderReceive(id){
         if(r.subcontract)for(const l of lines)need(atSub(s,r,l.sku)+EPS>=-l.delta,'Send the materials to '+(procOf(s,r.processorId)?.name||'the subcontractor')+' first: '+
           label(item(s,l.sku))+' needs '+qfmt(-l.delta,item(s,l.sku)?.unit)+', '+qfmt(atSub(s,r,l.sku),item(s,l.sku)?.unit)+' is there.');
         const eventId='production:'+id+':'+(orderEvents(s,id).length+1);
-        event(s,eventId,'Production completion',[...lines,{sku:r.sku,location:r.location,delta:n,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})}],r.no+' · '+n+' of '+r.qty+' pcs');
+        const got=sku=>orderEvents(s,id).reduce((m,e)=>m+e.lines.filter(x=>x.sku===sku&&x.delta>0).reduce((a,x)=>a+x.delta,0),0);
+        const by=(r.byproducts||[]).map(b=>{const u=item(s,b.sku)?.unit, d=full?b.qty-got(b.sku):b.qty*n/r.qty;return {sku:b.sku,location:r.location,delta:measured(u)?roundMeasured(d):Math.floor(d+EPS)};}).filter(l=>l.delta>0);
+        event(s,eventId,'Production completion',[...lines,{sku:r.sku,location:r.location,delta:n,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})},...by],r.no+' · '+n+' of '+r.qty+' pcs');
         Object.assign(get(s,'events',eventId),{orderId:id,
           ...(r.customerId?{partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''}:{})});
       }
@@ -8579,13 +8666,14 @@ function salesEdit(id){
     ${area('Notes','notes',old?.notes)}</div><div data-sales></div><div data-sales-total></div>${studioSlot('sales',old||{},'more','grid')}`,async f=>{
       const studioX=studioRead(f,'sales',old);
       const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty'),price:fieldValue(l,'price'),
-        ...readOptionControls(l,'sopt')}));
+        ...readOptionControls(l,'sopt'),custom:Object.fromEntries([...l.querySelectorAll('[data-custom-for]:not([hidden]) [data-scustom]')].map(x=>[x.dataset.scustom,x.value.trim()]))}));
       need(items.length,'Add at least one order line.');
       for(const l of items)need(Object.values(l.options).every(Boolean),'Choose every option for '+labelOf(state,l.sku)+'.');
       for(const l of items){const bad=excludedPick(state,get(state,'products',l.sku),{...l.options,...l.multi});
         if(bad)need(false,labelOf(state,l.sku)+': '+excludeText(state,bad)+' cannot go together (Exclude For).');}
       need(items.every(l=>l.sku),'Choose an item on every order line.');
-      need(new Set(items.map(l=>JSON.stringify([l.sku,l.options,l.multi]))).size===items.length,'Two lines have the same item with the same options. Put them on one line.');
+      for(const l of items)for(const [a,v] of Object.entries(l.custom))need(v,'Type the customer\'s request for '+(get(state,'attributes',a)?.name||'the option')+' on '+labelOf(state,l.sku)+'.');
+      need(new Set(items.map(l=>JSON.stringify([l.sku,l.options,l.multi,l.custom]))).size===items.length,'Two lines have the same item with the same options. Put them on one line.');
       await commit(s=>{
         const prev=get(s,'sales',id);
         need(!id||prev&&prev.lines.every(l=>l.delivered===0)&&sameCloudRecord(prev,old),
@@ -8599,7 +8687,7 @@ function salesEdit(id){
         const orderLines=items.map(l=>{
           const row=stockItem(s,l.sku);
           return {sku:l.sku,qty:componentQty(l.qty,row.unit,'Ordered quantity'),
-            price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{})};
+            price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{}),...(Object.keys(l.custom).length?{custom:l.custom}:{})};
         });
         need(!(prev?.invoices||[]).some(i=>i.status!=='Cancelled'),'This order has an invoice. Delete or cancel the invoice before changing the order.');
         add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),date,due,
@@ -8615,9 +8703,11 @@ function salesEdit(id){
   const lines=repeat(form,'[data-sales]',(l,n)=>`<legend>Order line</legend><div class="form-grid">
     ${searchable('Item / SKU',n+'_sku',pair(skus()),l.sku)}
     ${number('Ordered quantity',n+'_qty',l.qty??'',0,'any')}
-    ${input('Unit price (AED, optional)',n+'_price',l.price||'',{type:'number',extra:'min="0" step="0.01"'})}</div><div data-sopts>${salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})})}</div>`,
+    ${input('Unit price (AED, optional)',n+'_price',l.price||'',{type:'number',extra:'min="0" step="0.01"'})}</div><div data-sopts>${salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom)}</div>`,
     old?.lines||[{}],'Add Line');
-  form.addEventListener('change',e=>{if(e.target.name?.endsWith('_sku')){const box=$('[data-sopts]',e.target.closest('fieldset'));if(box)box.innerHTML=salesOptionPickers(e.target.value);}});
+  form.addEventListener('change',e=>{if(e.target.name?.endsWith('_sku')){const box=$('[data-sopts]',e.target.closest('fieldset'));if(box)box.innerHTML=salesOptionPickers(e.target.value);}
+    const sopt=e.target.closest?.('[data-sopt]');if(sopt){const box=sopt.closest('[data-sopts]')?.querySelector(`[data-custom-for="${sopt.dataset.sopt}"]`);
+      if(box){const v=sopt.tagName==='SELECT'?sopt.value:sopt.querySelector('input:checked')?.value;box.hidden=!box.dataset.customIds.split(' ').includes(v);}}});
   // unit price fills itself from the Sales Price + Extra Prices until someone types a price
   form.addEventListener('input',e=>{if(e.target.name?.endsWith('_price'))e.target.dataset.auto=e.target.value===''?'':'0';});
   form.addEventListener('change',e=>{const line=e.target.closest('fieldset'), box=line?.querySelector('[name$="_price"]');
@@ -8682,10 +8772,10 @@ function replenishSale(s,o){
         const count=Math.ceil(short-EPS), variant=row.partId?sku:'';
         let source;
         try{source=expandPart(s,part.id,count,variant);}catch(e){skip.push(e.message);continue;}
-        const steps=orderSteps(s,part.id,variant,count);
+        const steps=orderSteps(s,part.id,variant,count), extras=bomExtras(s,part.id,variant,count);
         const no=operationNo('MO');
         add(s.orders,{id:key(),no,location:home.id,partId:part.id,sku,qty:count,...(steps.length?{steps}:{}),source,materials:aggregate(source),
-          ...subFields(s,part.id,variant),customerId:o.customerId,customerSiteId:o.siteId||'',notes:'For '+o.no+(o.reference?' · '+o.reference:''),salesId:o.id,status:'Draft',at:now()});
+          ...extras,...subFields(s,part.id,variant),customerId:o.customerId,customerSiteId:o.siteId||'',notes:'For '+o.no+(o.reference?' · '+o.reference:''),salesId:o.id,status:'Draft',at:now()});
         made.push(no);
         for(const m of aggregate(source)){
           const c=item(s,m.sku), cp=get(s,'parts',c?.partId||m.sku);
@@ -8725,20 +8815,23 @@ function linkedDocsPanel(id){
     ...state.purchases.filter(p=>p.salesId===id).map(p=>['Purchase request',p.no,(get(state,'suppliers',p.supplierId)?.name||'—')+' · '+p.lines.length+' line'+(p.lines.length===1?'':'s'),p.status,`purchaseView(${escapeArg(p.id)})`])];
   return rows.length?panel('Created by this order',table(['Document','Number','What','Status'],rows.map(([k,no,what,st,open])=>[esc(k),`<b>${esc(no)}</b>`+openBtn('closeModal();'+open),esc(what),chip(st)]))):'';
 }
-function salesOptionPickers(sku,chosen={}){
+function salesOptionPickers(sku,chosen={},custom={}){
   const p=get(state,'products',sku), opts=p?partAttrLines(state,p):[];
-  return opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,optionControl(a,values,chosen?.[a.id],'sopt'),true)).join('')}</div>`:'';
+  return opts.length?`<div class="form-grid">${opts.map(({a,values})=>field(a.name,optionControl(a,values,chosen?.[a.id],'sopt'),true)+
+    (values.some(v=>v.custom)?`<div class="field full" data-custom-for="${esc(a.id)}" data-custom-ids="${esc(values.filter(v=>v.custom).map(v=>v.id).join(' '))}"${values.some(v=>v.custom&&v.id===chosen?.[a.id])?'':' hidden'}>
+      <label>Customer's request (${esc(values.filter(v=>v.custom).map(v=>v.name).join(' / '))})<input class="inp" data-scustom="${esc(a.id)}" maxlength="200" value="${esc(custom?.[a.id]||'')}" placeholder="e.g. RAL 5015 sky blue"></label></div>`:'')).join('')}</div>`:'';
 }
 /* Reordering rules (Odoo min / max): when the forecast (on hand + being made or bought − already needed) drops below
    "Reorder at", order up to "Order up to". Buy for materials and bought parts, make for parts we manufacture. */
-const REORDER_KEYS=['reorderMin','reorderMax','reorderAuto','reorderMultiple','reorderRoute','reorderVendor','reorderSnooze'];
-function reorderFields(row,canMake=false){
-  const vendors=current(state,'suppliers').map(v=>[v.id,v.name]);
+const REORDER_KEYS=['reorderMin','reorderMax','reorderAuto','reorderMultiple','reorderRoute','reorderVendor','reorderSnooze','reorderBom'];
+function reorderFields(row,canMake=false,partId=''){
+  const vendors=current(state,'suppliers').map(v=>[v.id,v.name]), alts=partId?altBoms(state,partId):[];
   return number('Reorder at (min)','reorderMin',row.reorderMin??'',0,'any',false)+number('Order up to (max)','reorderMax',row.reorderMax??'',0,'any',false)+
     number('Multiple quantity (optional)','reorderMultiple',row.reorderMultiple??'',0,'any',false)+
     select('Trigger','reorderAuto',[['','Manual: wait on Replenishment until Order once'],['1','Auto: make the drafts by itself (once a day)']],row.reorderAuto?'1':'',false)+
     (canMake?select('Route','reorderRoute',[['','Default (from Part source)'],['buy','Buy: purchase request'],['make','Manufacture: production order']],row.reorderRoute||'',false):'')+
     select('Vendor (optional)','reorderVendor',[['','1st choice vendor'],...vendors],row.reorderVendor||'',false)+
+    (alts.length?select('Bill of Materials (to manufacture)','reorderBom',[['','Main BOM (or the variant\'s own)'],...alts.map(r=>[r.id,bomName(r)])],row.reorderBom||'',false):'')+
     '<div class="field full material-help">Leave min and max empty for no rule. When the forecast drops below <b>Reorder at</b>, Operations › Replenishment suggests ordering up to <b>Order up to</b>, rounded up to the <b>Multiple quantity</b> (e.g. 6 for whole 6 m bars). <b>Manual</b>: the line waits there with its To order quantity until you press <b>Order once</b>. <b>Auto</b>: the draft purchase request or production order is made by itself once a day (still a draft: nothing is ordered until someone confirms it).</div>';
 }
 function readReorder(f,data){
@@ -8749,6 +8842,7 @@ function readReorder(f,data){
   if(valOf(f,'reorderAuto'))data.reorderAuto=true;
   if(f.elements.reorderRoute&&valOf(f,'reorderRoute'))data.reorderRoute=valOf(f,'reorderRoute');
   if(valOf(f,'reorderVendor'))data.reorderVendor=valOf(f,'reorderVendor');
+  if(f.elements.reorderBom&&valOf(f,'reorderBom'))data.reorderBom=valOf(f,'reorderBom');
   if(snooze&&snooze>=todayISO())data.reorderSnooze=snooze;
   if(mult!==''){const m=qty(mult,'Multiple quantity',true);if(m>0)data.reorderMultiple=m;}
   data.reorderMin=qty(min||0,'Reorder at',true);data.reorderMax=qty(max||min||0,'Order up to',true);
@@ -8984,9 +9078,10 @@ function replenishDrafts(s,pick,why,amount=x=>snoozed(x)?0:x.toOrder){
     const buy=new Map();let made=0;
     for(const x of replenishRows(s).filter(x=>amount(x)>0&&x.make&&pick(x))){made++;const q=amount(x);
       const variant=x.kind==='variants'?x.r.id:'';
-      const source=expandPart(s,x.part.id,q,variant), steps=orderSteps(s,x.part.id,variant,q);
+      const bomId=altBoms(s,x.part.id).some(r=>r.id===x.rule.reorderBom)?x.rule.reorderBom:'';
+      const source=expandPart(s,x.part.id,q,variant,bomId), steps=orderSteps(s,x.part.id,variant,q,[],bomId);
       add(s.orders,{id:key(),no:operationNo('MO'),location:home.id,partId:x.part.id,sku:x.r.id,qty:q,...(steps.length?{steps}:{}),source,materials:aggregate(source),
-        ...subFields(s,x.part.id,variant),notes:why+' (below '+nfmt(x.min,2)+')',status:'Draft',at:now()});
+        ...bomExtras(s,x.part.id,variant,q,bomId),...subFields(s,x.part.id,variant,bomId),notes:why+' (below '+nfmt(x.min,2)+')',status:'Draft',at:now()});
     }
     for(const x of replenishRows(s).filter(x=>amount(x)>0&&!x.make&&x.vendor&&pick(x))){
       if(!buy.has(x.vendor.id))buy.set(x.vendor.id,[]);
@@ -10138,7 +10233,7 @@ function validateState(s){
   }
   for(const v of s.variants)need(get(s,'parts',v.partId)?.unit===v.unit,'Variant has an invalid parent or unit.');
   for(const a of s.attributes)need(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.values)&&
-    a.values.every(v=>v&&typeof v.id==='string'&&typeof v.name==='string'&&v.name.trim()),'Invalid attribute '+(a.name||'')+'.');
+    a.values.every(v=>v&&typeof v.id==='string'&&typeof v.name==='string'&&v.name.trim()&&(v.custom==null||v.custom===true)),'Invalid attribute '+(a.name||'')+'.');
   const attrHas=(aid,vid)=>!!get(s,'attributes',aid)?.values.some(v=>v.id===vid);
   for(const a of s.attributes)need((a.create==null||['instant','dynamic','never'].includes(a.create))&&(a.display==null||['Radio','Pills','Select','Color','Multi-checkbox','Image'].includes(a.display))&&
     (a.display!=='Multi-checkbox'||a.create==='never')&&a.values.every(v=>!v.image||validImage(v.image)),'Invalid display or variant creation on attribute '+a.name+'.');
@@ -10146,6 +10241,9 @@ function validateState(s){
   for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okMulti(l?.multi)),'A plan has an unknown product option.');
   for(const j of s.jobs)need(okMulti(j.multi),'A dispatch job has an unknown product option.');
   for(const o of s.sales)need(!Array.isArray(o.lines)||o.lines.every(l=>okMulti(l?.multi)),'A sales order has an unknown product option.');
+  const customValue=(aid,vid)=>!!get(s,'attributes',aid)?.values.some(v=>v.id===vid&&v.custom===true);
+  for(const o of s.sales)need(!Array.isArray(o.lines)||o.lines.every(l=>l?.custom==null||typeof l.custom==='object'&&!Array.isArray(l.custom)&&
+    Object.entries(l.custom).every(([a,x])=>customValue(a,l.options?.[a])&&typeof x==='string'&&x.trim()&&x.length<=200)),'A sales order has an invalid customer request.');
   for(const p of s.parts)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
     'Part '+p.code+' has an unknown attribute value.');
   for(const v of s.variants)need(v.combo==null||typeof v.combo==='object'&&!Array.isArray(v.combo)&&Object.entries(v.combo).every(([a,x])=>attrHas(a,x)),
@@ -10161,6 +10259,16 @@ function validateState(s){
     'Invalid Exclude For on '+r.code+'.');
   for(const r of s.recipes)need((r.makes==null||r.kind==='part'&&Number.isFinite(r.makes)&&r.makes>0)&&(r.ref==null||typeof r.ref==='string'&&r.ref.length<=80),
     'Invalid BoM quantity or reference.');
+  const days=d=>d==null||Number.isSafeInteger(d)&&d>=0&&d<=365;
+  for(const r of s.recipes)need((r.kind==='part'||r.prepDays==null&&r.leadDays==null&&r.readiness==null&&r.byproducts==null&&r.alt==null)&&days(r.prepDays)&&days(r.leadDays)&&
+    (r.readiness==null||r.readiness==='first')&&(r.alt==null||r.alt===true&&typeof r.ref==='string'&&r.ref.trim())&&
+    (!Array.isArray(r.lines)||r.lines.every(l=>l?.op==null||(r.ops||[]).some(o=>o?.id===l.op)))&&
+    (r.byproducts==null||Array.isArray(r.byproducts)&&r.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&(get(s,'variants',b.sku)?.partId||b.sku)!==(r.partId||r.id))),
+    'Invalid lead time, readiness, by-product or alternative BOM.');
+  const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
+  for(const o of s.orders)need((o.bomId==null||altOf(o.bomId,o.partId))&&(o.byproducts==null||Array.isArray(o.byproducts)&&o.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&b.sku!==o.sku)),
+    'A production order has an invalid BOM choice or by-product.');
+  for(const r of [...s.parts,...s.variants])need(r.reorderBom==null||altOf(r.reorderBom,r.partId||r.id),'Invalid BOM on the reordering rule of '+r.code+'.');
   const okOptions=o=>o==null||typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([a,v])=>attrHas(a,v));
   for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okOptions(l?.options)),'A plan has an unknown product option.');
   for(const j of s.jobs)need(okOptions(j.options),'A dispatch job has an unknown product option.');
@@ -10195,7 +10303,8 @@ function validateState(s){
     need(typeof r.approved==='boolean'&&Array.isArray(r.lines)&&r.lines.length,'BOM has invalid lines.');
     if(r.kind==='part'){
       // a variant-specific BOM has the variant's id and its part's id in partId
-      need((get(s,'parts',r.id)&&r.partId==null||get(s,'variants',r.id)&&get(s,'variants',r.id).partId===r.partId)&&
+      need((get(s,'parts',r.id)&&r.partId==null&&r.alt==null||get(s,'variants',r.id)&&get(s,'variants',r.id).partId===r.partId&&r.alt==null||
+        r.alt===true&&get(s,'parts',r.partId)&&!item(s,r.id))&&
         r.lines.every(l=>sku(l.sku)&&!get(s,'products',l.sku)&&l.sku!==r.id&&(get(s,'variants',l.sku)?.partId||l.sku)!==(r.partId||r.id)&&typeof l.formula==='string')&&
         (r.subcontractorId==null||!!get(s,'suppliers',r.subcontractorId))&&(r.subPrice==null||positive(r.subPrice)),'Part BOM has invalid references.');
       if(r.approved)for(const l of r.lines){
@@ -10228,7 +10337,7 @@ function validateState(s){
     (!t.jobId||get(s,'jobs',t.jobId))&&(!t.salesId||get(s,'sales',t.salesId))&&Number.isFinite(t.km)&&t.km>=0&&
     ['Next','On the way','Delivered','Cancelled'].includes(t.status),'Invalid delivery trip.');
   for(const o of s.sales)need(typeof o.no==='string'&&get(s,'customers',o.customerId)&&linkedSite('customers',o.customerId,o.siteId)&&
-    Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{}]))).size===o.lines.length&&
+    Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{},l.custom||{}]))).size===o.lines.length&&
     (o.invoiceAddress==null||typeof o.invoiceAddress==='string'&&o.invoiceAddress.length<=400)&&
     o.lines.every(l=>sku(l.sku)&&(component(l.qty,sku(l.sku).unit)||l.qty===0&&l.dropped>0)&&(l.dropped==null||Number.isFinite(l.dropped)&&l.dropped>0)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
