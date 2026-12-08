@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1426';
+const AMBS_VERSION='2026.12.08-1429';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3544,6 +3544,22 @@ const GROUPS=[
   ['Operations',[['sales','invoice'],['invoices','invoice'],['purchase','cart'],['replenish','refresh'],['production','wrench'],['inventory','layers'],['stockloc','pin'],['lots','tag'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
+/* red count on a menu: something waits for you (Odoo-style). Deliveries ready without transport, items below their
+   minimum, confirmed sales orders still to invoice. Worked out once per screen draw. */
+let NAV_COUNTS=null;
+function navCounts(){
+  if(NAV_COUNTS)return NAV_COUNTS;
+  const c={};
+  try{if(state&&!isOwner()){
+    c.deliveries=deliveryQueue().length;
+    c.replenish=replenishRows(state).filter(x=>x.toOrder>0).length;
+    c.sales=state.sales.filter(o=>salesInvoiceStatus(o)==='To invoice').length;
+  }}catch(e){console.warn('menu counts',e);}
+  NAV_COUNTS=c;setTimeout(()=>{NAV_COUNTS=null;});
+  return c;
+}
+const NAV_WHY={deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
+const navBadge=r=>{const n=navCounts()[r];return n?`<b class="o-badge" title="${esc(n+' '+NAV_WHY[r])}">${n>99?'99+':n}</b>`:'';};
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
 const COMPANIES=['customers','suppliers','processors'];
 const qfmt=(n,u='')=>nfmt(Math.abs(n)<EPS?0:n,6)+(u?' '+u:'');
@@ -11045,10 +11061,10 @@ const monthName=m=>{const [y,mo]=String(m).split('-').map(Number);return y&&mo?n
 const tripChip=t=>(t.priority==='Urgent'&&!['Delivered','Cancelled'].includes(t.status)?statusChip('bad','Urgent')+' ':'')+
   statusChip({Next:'neutral','On the way':'info',Delivered:'ok',Cancelled:'bad'}[t.status]||'neutral',t.status);
 const Drv={
-  f:{q:'',driver:'',status:'',month:'',priority:''},
+  f:{q:'',driver:'',status:'',month:'',priority:'',paper:''},
   filtered(){
     const f=this.f, q=searchKey(f.q);
-    return state.trips.filter(t=>(!f.driver||t.driverId===f.driver)&&(!f.status||t.status===f.status)&&(!f.month||monthKey(t.date)===f.month)&&
+    return state.trips.filter(t=>(!f.driver||t.driverId===f.driver)&&(!f.status||t.status===f.status)&&(!f.paper||noteMissing(t))&&(!f.month||monthKey(t.date)===f.month)&&
       (!f.priority||t.priority===f.priority)&&(!q||searchKey([t.no,t.customerName,t.project,t.system,t.description,t.location,t.vehicle,
         get(state,'drivers',t.driverId)?.name].join(' ')).includes(q)))
       .sort((a,b)=>(b.date||'').localeCompare(a.date||'')||String(b.no).localeCompare(String(a.no)));
@@ -11067,14 +11083,29 @@ const Drv={
 const DLV_STEPS=[['Next','Ready to leave','Driver assigned, not left yet'],['On the way','On the road','Driving to the customer now'],
   ['Delivered','Delivered','Arrived and confirmed'],['','All trips','Every trip']];
 const DLV_ORDER={'On the way':0,Next:1,Delivered:2,Cancelled:3};
-function dlvBase(){const f=Drv.f, st=f.status;f.status='';const base=Drv.filtered();f.status=st;return base;}
+function dlvBase(){const f=Drv.f, st=f.status, pa=f.paper;f.status='';f.paper='';const base=Drv.filtered();f.status=st;f.paper=pa;return base;}
+/* a delivered trip whose signed delivery note is not back yet (no signed copy attached, not ticked as signed) */
+const noteMissing=t=>t.status==='Delivered'&&t.paperStatus!=='Signed & returned';
+/* delivered this calendar month: trips, and sets / pieces from the sales and dispatch deliveries */
+function dlvMonth(){
+  const m=monthKey(todayISO()), trips=state.trips.filter(t=>t.status==='Delivered'&&monthKey(t.date)===m);
+  let sets=0;
+  for(const e of state.events){if(monthKey(String(e.at||'').slice(0,10))!==m)continue;
+    if(e.salesId){const o=get(state,'sales',e.salesId);if(!o)continue;
+      sets+=e.lineQty?e.lineQty.reduce((n,q)=>n+(+q||0),0):Object.values(e.kitSets||{}).reduce((n,q)=>n+q,0)+e.lines.filter(l=>!l.kit&&l.delta<0&&o.lines.some(x=>x.sku===l.sku)).reduce((n,l)=>n-l.delta,0);}
+    else if(e.jobId)sets+=+e.deliveredQty||0;}
+  return {trips:trips.length,sets:roundMeasured(sets)};
+}
 function dlvSteps(){
   const base=dlvBase(), st=Drv.f.status, queue=deliveryQueue().length, n=k=>k?base.filter(t=>t.status===k).length:base.length;
+  const missing=base.filter(noteMissing).length, month=dlvMonth();
   const step=(no,key,title,sub,count,action,on,tone='')=>`<button type="button" class="dl-step${on?' on':''}${tone?' '+tone:''}" onclick="${action}">
       <span class="dl-step-no">${no}</span><span class="dl-step-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${count}</span></button>`;
-  return `<div class="dl-steps">${step(1,'q','Waiting for a driver','Orders with no driver yet',queue,
+  return `<div class="dl-steps">${step(1,'q','Waiting for a driver','Ready, no transport yet',queue,
       "document.getElementById('dlv-queue')?.scrollIntoView({behavior:'smooth'})",false,queue?'warn':'')}
-    ${DLV_STEPS.map(([k,t,sub],i)=>step(k?i+2:'≡',k,t,sub,n(k),`Drv.set('status','${k}')`,st===k)).join('')}</div>`;
+    ${DLV_STEPS.map(([k,t,sub],i)=>step(k?i+2:'≡',k,t,sub,n(k),`Drv.f.paper='';Drv.set('status','${k}')`,st===k&&!Drv.f.paper)).join('')}
+    ${step('!','paper','Signed note missing','Delivered, signed copy not back',missing,`Drv.f.paper='1';Drv.set('status','Delivered')`,!!Drv.f.paper,missing?'warn':'')}</div>
+    <div class="dl-month">${ic('ok')} Delivered this month: <b>${month.trips}</b> trip${month.trips===1?'':'s'} · <b>${esc(nfmt(month.sets,2))}</b> sets / pieces</div>`;
 }
 function dlvQueue(){
   const queue=deliveryQueue();
@@ -11131,7 +11162,7 @@ function dlvRows(){
 }
 function dlvTrips(){
   const f=Drv.f, drivers=state.drivers.slice().sort((a,b)=>a.name.localeCompare(b.name));
-  const title=(DLV_STEPS.find(([k])=>k===f.status)||[])[1]||'All trips';
+  const title=f.paper?'Signed note missing':(DLV_STEPS.find(([k])=>k===f.status)||[])[1]||'All trips';
   return `<section class="card dl-card" id="dlv-trips" data-studio="trips:list"><div class="dl-head dl-head-row"><h3>${ic('truck')} ${esc(f.status?title:'Delivery trips')}</h3>
       <div class="dl-filters"><div class="search">${ic('search')}<input class="inp" aria-label="Search trips" placeholder="Search trip, customer, driver, place…" value="${esc(f.q)}" data-suggest="trip,order,driver,customer,item" oninput="Drv.set('q',this.value)"></div>
         <select class="sel" aria-label="Driver" onchange="Drv.set('driver',this.value)"><option value="">All drivers</option>
@@ -12675,7 +12706,7 @@ function homePage(){
   return `<div class="o-home"><div class="o-home-search"><div class="search">${ic('search')}<input id="home-search" class="inp" autocomplete="off" spellcheck="false"
       placeholder="Search apps… (just start typing)" aria-label="Search apps"><div class="o-sdrop o-home-drop" id="home-drop" role="listbox" hidden></div></div></div>
     <div class="o-apps" id="o-apps">${apps.map((a,k)=>`<a href="#/${a.r}" class="o-app" data-k="${k}" data-search="${esc(TITLES[a.r]+' '+a.g)}"
-      onclick="event.preventDefault();App.go('${a.r}')"><span class="o-app-ic">${ic(a.i)}</span><span class="o-app-name">${esc(TITLES[a.r])}</span></a>`).join('')}</div>
+      onclick="event.preventDefault();App.go('${a.r}')"><span class="o-app-ic">${ic(a.i)}${navBadge(a.r)}</span><span class="o-app-name">${esc(TITLES[a.r])}</span></a>`).join('')}</div>
     <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
 }
 function wireHome(){
@@ -12750,7 +12781,7 @@ const App={
     return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
       <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows])=>`<div class="o-side-group"><div class="o-side-head">${esc(group)}</div>
         ${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
-          onclick="event.preventDefault();App.go('${r}')">${ic(i)}<span>${esc(TITLES[r])}</span></a>`).join('')}</div>`).join('')}</nav>
+          onclick="event.preventDefault();App.go('${r}')">${ic(i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div>`).join('')}</nav>
       <div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
   },
   toggleNavigation(open){
@@ -12897,7 +12928,7 @@ const Mobile={
     sheet.innerHTML=`<div class="m-more-head"><span class="o-brand-mark">AM</span><div><b>AMBS</b><small>${esc(SET.company)}</small></div>
         <button type="button" class="m-more-x" aria-label="Close menu" onclick="Mobile.closeMore()">${ic('x')}</button></div>
       <div class="m-more-body">${groups.map(([group,rows])=>`<section><h3>${esc(group)}</h3><div class="m-tiles">${rows.concat(group==='System'?tools.filter(([r])=>!rows.some(x=>x[0]===r)):[]).map(([r,i])=>
-        `<button type="button" class="m-tile${App.route===r?' on':''}" onclick="Mobile.go('${r}')"><span>${ic(i)}</span><em>${esc(TITLES[r])}</em></button>`).join('')}</div></section>`).join('')}
+        `<button type="button" class="m-tile${App.route===r?' on':''}" onclick="Mobile.go('${r}')"><span>${ic(i)}${navBadge(r)}</span><em>${esc(TITLES[r])}</em></button>`).join('')}</div></section>`).join('')}
         <section class="m-more-list">
           ${$('.as-fab')?`<button type="button" onclick="Mobile.closeMore();document.querySelector('.as-fab').click()">💬<span>Ask AMBS — help with any page</span></button>`:''}
           <button type="button" onclick="Mobile.closeMore();refreshCloudWorkspace(true)">${ic('refresh')}<span>Refresh data</span></button>
