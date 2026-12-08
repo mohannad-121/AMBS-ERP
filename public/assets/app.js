@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1605';
+const AMBS_VERSION='2026.12.08-1608';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4041,7 +4041,7 @@ function infoModal(title,body,footer=''){
     <div class="modal-body erp-modal-body">${body}</div><div class="modal-foot">${footer}<button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`,'lg');
 }
 /* Odoo keeps only the next step visible; PDF, Delete, Archive, Cancel and links live under one ⚙ Actions menu. */
-const GEAR=/^(Remove \/ replace parts|Delivery note|Dropship from vendor|Return to store|Scrap material|PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;
+const GEAR=/^(Duplicate|Remove \/ replace parts|Delivery note|Dropship from vendor|Return to store|Scrap material|PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;
 function gearActions(view){
   const cp=view.querySelector('.o-cp-actions');if(!cp)return;
   const spots=[cp,view.querySelector('.o-form-header .o-fh-actions')].filter(Boolean);
@@ -5688,9 +5688,32 @@ function masterView(type,id){
       type==='parts'?button('Stock adjustment',`quickAdjust(${escapeArg(id)})`,'btn-sm','plus'):'',
       type==='parts'?small('Variants',`variantsView(${escapeArg(id)})`):'',
       type==='products'&&configCombos(state,r).length?small('Configuration codes',`configCodesEdit(${escapeArg(id)})`):'',
+      small('Duplicate',`masterDuplicate(${escapeArg(type)},${escapeArg(id)})`),
       type!=='materials'||r.active===false?small(r.active===false?'Restore':'Archive',`masterArchive(${escapeArg(type)},${escapeArg(id)})`):'',
       dangerSmall('Delete',`deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
 
+}
+/* Duplicate (Odoo ⚙ Actions › Duplicate): a copy with a new code and its bills of materials (main and alternative),
+   then the copy opens. Stock, variants and history are not copied. */
+function masterDuplicate(type,id){
+  const r0=get(state,type,id);if(!r0)return;
+  const what={materials:'material',parts:'part',products:'product'}[type];
+  formModal('Duplicate · '+label(r0),note('Makes a copy of this '+what+(type==='materials'?'':' with its bill of materials')+' and opens it. The copy gets the next free code'+
+    (type==='parts'?'. Variants, stock and history are not copied: add variants on the copy.':'. Stock and history are not copied.')),async()=>{
+    let nid;
+    await commit(s=>{
+      const r=live(s,type,id);nid=key();
+      const copy={...structuredClone(r),id:nid,code:'',name:(r.name+' (copy)').slice(0,200),active:true};
+      const alts=type==='parts'?altBoms(s,id):[], ids=new Map(alts.map(a=>[a.id,key()]));
+      if(copy.reorderBom)copy.reorderBom=ids.get(copy.reorderBom)||undefined;
+      if(!copy.reorderBom)delete copy.reorderBom;
+      codeCheck(s,type,copy);add(s[type],copy);
+      const main=get(s,'recipes',id);if(main)add(s.recipes,{...structuredClone(main),id:nid,at:now()});
+      for(const a of alts)add(s.recipes,{...structuredClone(a),id:ids.get(a.id),partId:nid,at:now()});
+    });
+    setTimeout(()=>masterView(type,nid),50);
+    return 'Copy saved as '+get(state,type,nid)?.code+'.';
+  },{text:'Duplicate'});
 }
 function searchableTable(columns,rows,empty,searchTerms=[],options={}){
   const {className='',placeholder='Search by name, code or size…',noun='records'}=options;
@@ -9467,6 +9490,24 @@ function salesDeliver(id){
   };
   form.addEventListener('change',update);form.addEventListener('input',update);update();
 }
+/* Duplicate a sales order (Odoo ⚙ Actions › Duplicate): a new draft with the same customer, customer PO, invoice address
+   and lines (nothing delivered or invoiced). The project is left empty: the form opens to pick the other delivery site. */
+function salesDuplicate(id){
+  const o0=get(state,'sales',id);if(!o0)return;
+  formModal('Duplicate · '+o0.no,note('Copies this order as a new draft: same customer, customer PO, invoice address and lines. Then pick the other project (delivery site).'),async()=>{
+    let nid;
+    await commit(s=>{
+      const o=get(s,'sales',id);need(o,'This order no longer exists.');live(s,'customers',o.customerId);nid=key();
+      add(s.sales,{id:nid,...(o.x?{x:structuredClone(o.x)}:{}),no:operationNo('SO'),customerId:o.customerId,siteId:'',reference:o.reference||'',
+        ...(o.referenceDate?{referenceDate:o.referenceDate}:{}),date:todayISO(),due:o.due&&o.due>=todayISO()?o.due:'',notes:o.notes||'',
+        ...(o.invoiceAddress?{invoiceAddress:o.invoiceAddress}:{}),
+        lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price||0,delivered:0,...(l.options?{options:structuredClone(l.options)}:{}),
+          ...(l.multi?{multi:structuredClone(l.multi)}:{}),...(l.custom?{custom:structuredClone(l.custom)}:{})})),status:'Draft',at:now()});
+    });
+    setTimeout(()=>salesEdit(nid),50);
+    return 'Copied as '+get(state,'sales',nid)?.no+'. Pick the other project.';
+  },{text:'Duplicate'});
+}
 function salesView(id){
   const o=get(state,'sales',id), total=salesTotal(o);
   const trip=activeTrip('salesId',id), open=['Confirmed','Partially delivered'].includes(o.status), args=escapeArg(id);
@@ -9479,6 +9520,7 @@ function salesView(id){
       ['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>l.delivered===0)&&!(o.invoices||[]).some(i=>i.status!=='Cancelled')?small('Edit',`salesEdit(${args})`):'',
       o.status==='Cancelled'&&o.lines.every(l=>l.delivered===0)?small('Set to Quotation',`salesRequote(${args})`):'',
       SALES_OPEN.includes(o.status)&&o.lines.every(l=>l.delivered===0)?small('Cancel order',`salesStatus(${args},'Cancelled')`):'',
+      small('Duplicate',`salesDuplicate(${args})`),
       o.status==='Partially delivered'?small('Close the rest (no backorder)',`salesCloseRest(${args})`):'',
       open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?small('Remove / replace parts',`salesChanges(${args})`):''],
       ['Draft','Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),o.status)+
