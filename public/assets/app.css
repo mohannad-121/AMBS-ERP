@@ -835,6 +835,7 @@ body[data-page="tracking"]{--pc:#06b6d4} body[data-page="drivers"]{--pc:#f97316}
 .btn.btn-view:hover{background:color-mix(in srgb,var(--pc,#2563c9) 55%,#000)}
 .link-btn{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--info);cursor:pointer;text-align:left}
 .link-btn:hover{text-decoration:underline}
+.link-btn{display:inline-flex;align-items:center;gap:5px}.link-btn svg{width:15px;height:15px;flex:none}
 .papers-confirm label{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1.5px solid var(--warn-bd);border-radius:12px;background:var(--warn-bg);cursor:pointer}
 .papers-confirm input{width:20px;height:20px;margin-top:2px;accent-color:var(--ok)}
 .papers-confirm span{display:flex;flex-direction:column;gap:2px}.papers-confirm small{color:var(--muted);font-weight:400}
