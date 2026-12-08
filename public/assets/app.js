@@ -3529,7 +3529,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1520';
+const AMBS_VERSION='2026.12.08-1522';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7484,6 +7484,10 @@ function orderReceive(id){
   const form=formModal('Receive pieces · '+o.no,
     note('Ordered '+o.qty+' · received so far '+done+' · still to receive '+left+'. Raw materials are used in proportion to the pieces received.')+
     `<div class="form-grid">${number('Pieces received now','pieces',left,0,1)}${trackingOf(state,o.sku)?lotInput('lot',trackingOf(state,o.sku)):''}
+    ${o.materials.map((m,i)=>{const tr=trackingOf(state,m.sku);if(!tr)return '';const at=o.subcontract?o.processorSiteId:o.location, it=item(state,m.sku);
+      const lots=[...lotsOf(state,m.sku,at)].filter(([k,q])=>k&&q>EPS);
+      return tr==='serial'?input('Serial numbers used · '+label(it)+' (empty = oldest first)','mlot_'+i,'',{full:true,extra:'autocomplete="off" placeholder="e.g. SN-1001, SN-1002"'}):
+        select('Lot used · '+label(it),'mlot_'+i,lots.map(([k,q])=>[k,k+' · '+qfmt(q,it?.unit)+' here']),'',false,'Oldest first (automatic)');}).join('')}
     ${tick('Close the order — no more pieces are coming','close',false)}</div><div data-receive-preview></div>`,async f=>{
     const n=whole(valOf(f,'pieces'),'Pieces received',true), close=checked(f,'close');
     await commit(s=>{
@@ -7494,7 +7498,8 @@ function orderReceive(id){
       need(n>0||close&&before>0,n===0&&before===0?'Enter the pieces received, or cancel the order instead.':'Enter the pieces received.');
       if(n>0){
         const full=before+n===r.qty, from=r.subcontract?r.processorSiteId:r.location;
-        const lines=r.materials.map(l=>({sku:l.sku,location:from,delta:-(full?roundMeasured(l.qty-materialUsed(s,id,l.sku)):roundMeasured(l.qty*n/r.qty))}))
+        const lines=r.materials.map((l,i)=>({sku:l.sku,location:from,delta:-(full?roundMeasured(l.qty-materialUsed(s,id,l.sku)):roundMeasured(l.qty*n/r.qty)),
+          ...(f.elements['mlot_'+i]&&valOf(f,'mlot_'+i)?{lot:valOf(f,'mlot_'+i)}:{})}))
           .filter(l=>l.delta<0);
         // subcontracted: the pieces are made from what was sent; say so plainly instead of a stock error
         if(r.subcontract)for(const l of lines)need(atSub(s,r,l.sku)+EPS>=-l.delta,'Send the materials to '+(procOf(s,r.processorId)?.name||'the subcontractor')+' first: '+
@@ -8923,7 +8928,22 @@ function lotView(sku,lot){
       const linked=eventLinks(state,e), mine=e.lines.filter(l=>l.sku===sku&&l.lot===lot);
       return [esc(stamp(e.at))+openBtn(`closeModal();eventView(${escapeArg(e.id)})`),esc(evType(e.type)),
         esc(mine.map(l=>locName(state,l.location)).join(' → ')),
-        esc(mine.map(l=>(l.delta>0?'+':'')+qfmt(l.delta,it?.unit)).join(' / ')),esc(linked.company||'—'),esc(e.note||'—')];}),'No movements.'));
+        esc(mine.map(l=>(l.delta>0?'+':'')+qfmt(l.delta,it?.unit)).join(' / ')),esc(linked.company||'—'),esc(e.note||'—')];}),'No movements.')+
+    lotGenealogy(state,sku,lot));
+}
+/* Production traceability (Odoo: a finished serial points back to the component lots and vendor receipts). A production
+   receipt holds the component lots it used (stock out) and the lot / serial it made (stock in), so:
+   Made from = the component lots in the receipts that made this lot; Used to make = what was made in the receipts that used it. */
+function lotGenealogy(s,sku,lot){
+  const made=s.events.filter(e=>e.type==='Production completion'&&e.lines.some(l=>l.sku===sku&&l.lot===lot&&l.delta>0));
+  const used=s.events.filter(e=>e.type==='Production completion'&&e.lines.some(l=>l.sku===sku&&l.lot===lot&&l.delta<0));
+  const row=(e,l)=>{const it=item(s,l.sku), tr=trackingOf(s,l.sku);
+    return [esc(label(it)),l.lot?`<b>${esc(l.lot)}</b>`+openBtn(`closeModal();lotView(${escapeArg(l.sku)},${escapeArg(l.lot)})`):`<span class="sub">${tr?'no lot (stock from before tracking)':'not tracked'}</span>`,
+      esc(qfmt(Math.abs(l.delta),it?.unit)),esc((s.orders.find(o=>o.id===e.orderId)?.no||'')+' · '+stamp(e.at))];};
+  const from=made.flatMap(e=>e.lines.filter(l=>l.delta<0).map(l=>row(e,l)));
+  const into=used.flatMap(e=>e.lines.filter(l=>l.delta>0).map(l=>row(e,l)));
+  return (from.length?panel('Made from',table(['Component','Lot / serial','Quantity','Production order'],from)):'')+
+    (into.length?panel('Used to make',table(['Item made','Lot / serial','Quantity','Production order'],into)):'');
 }
 /* Stock by Location (Odoo Inventory › Reporting › Stock by Location): every item, with what sits in each of our stores and
    at each vendor / subcontractor site, so material sent out for cutting, welding or coating stays visible until it comes back. */
