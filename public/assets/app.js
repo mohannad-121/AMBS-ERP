@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1559';
+const AMBS_VERSION='2026.12.08-1605';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3639,7 +3639,7 @@ const panel=(name,html)=>`<section class="card erp-table"><div class="card-head"
 const chip=s=>statusChip(['Active','Approved','Complete','Completed','Delivered','Received','Closed'].includes(s)?'ok':
   ['Missing','Cancelled','Archived','Rejected'].includes(s)?'bad':
   ['Review required','Partially delivered','Partially received','Reserved','Shortage','Low stock'].includes(s)?'warn':
-  ['Released','Ordered','Open','In progress','Confirmed'].includes(s)?'info':'neutral',s);
+  ['Released','Ordered','Open','In progress','In Progress','To Close','Confirmed'].includes(s)?'info':'neutral',s);
 const cell=(main,sub='')=>`<strong>${esc(main)}</strong>${sub?`<div class="sub">${esc(sub)}</div>`:''}`;
 const thumb=(src,alt='',size='')=>validImage(src)?`<img class="thumb ${size}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`:'';
 const recordPicture=(row,size='thumb-record')=>thumb(row.image,row.name,size)||
@@ -6963,7 +6963,26 @@ function orderShort(s,o){
 /* Work steps of a production order: copied from the BOM operations when the order is saved; ticked done one by one. */
 function orderSteps(s,partId,variantId,count,previous=[],bomId=''){
   return partOps(s,partId,variantId,bomId).map(o=>{const was=(previous||[]).find(x=>x.id===o.id);
-    return {id:o.id,name:o.name,...(o.workcenterId?{workcenterId:o.workcenterId}:{rate:+o.rate||0}),minutes:(+o.minutes||0)*count,done:!!was?.done,...(was?.doneAt?{doneAt:was.doneAt,doneBy:was.doneBy}:{})};});
+    return {id:o.id,name:o.name,...(o.workcenterId?{workcenterId:o.workcenterId}:{rate:+o.rate||0}),minutes:(+o.minutes||0)*count,done:!!was?.done,
+      ...(was?.startedAt?{startedAt:was.startedAt}:{}),...(was?.doneAt?{doneAt:was.doneAt,doneBy:was.doneBy}:{}),...(was?.actual!=null?{actual:was.actual}:{})};});
+}
+/* Odoo MO stages while Released: Released (not started) → In Progress (started) → To Close (every step done, pieces still to receive). */
+function orderStage(o){
+  if(o.status!=='Released'||o.subcontract)return o.status;
+  if(o.steps?.length&&o.steps.every(x=>x.done))return 'To Close';
+  return o.startedAt||o.steps?.some(x=>x.startedAt||x.done)?'In Progress':'Released';
+}
+/* Start: the order goes In Progress and its next step starts (Odoo Start on the MO / work order). */
+function orderStart(id,stepId=''){
+  approval(stepId?'Start step':'Start production',stepId?'This step goes In Progress. Press Done when it is finished.':'The order goes In Progress and its first step starts.',s=>{
+    const o=get(s,'orders',id);
+    need(o?.status==='Released'&&!o.subcontract,'Release this order before starting it.');
+    const st=stepId?o.steps?.find(x=>x.id===stepId):o.steps?.find(x=>!x.done);
+    need(!stepId||st&&!st.done&&!st.startedAt,'This step already started.');
+    need(stepId||!o.startedAt,'This order already started.');
+    if(!o.startedAt){o.startedAt=now();o.startedBy=whoami();}
+    if(st&&!st.startedAt)st.startedAt=now();
+  },stepId?'Start':'Start');
 }
 function orderStep(id,stepId){
   const o0=get(state,'orders',id), st0=o0?.steps?.find(x=>x.id===stepId);if(!st0)return;
@@ -6975,8 +6994,11 @@ function orderStep(id,stepId){
       need(o?.status==='Released','Release this order before ticking work steps.');
       need(st&&!st.done,'This step is already done.');
       st.done=true;st.doneAt=now();st.doneBy=whoami();st.actual=roundMeasured(actual);
+      if(!st.startedAt)st.startedAt=st.doneAt;
+      if(!o.startedAt){o.startedAt=st.doneAt;o.startedBy=st.doneBy;}
     });
-    setTimeout(()=>orderView(id),50);return 'Step done.';
+    setTimeout(()=>orderView(id),50);
+    return orderStage(get(state,'orders',id))==='To Close'?'All steps done: the order is To Close. Press Receive pieces.':'Step done.';
   },{text:'Done'});
 }
 function stepsPanel(o){
@@ -6986,7 +7008,8 @@ function stepsPanel(o){
   const uses=id=>aggregate((o.source||[]).filter(l=>l.op===id)).map(m=>labelOf(state,m.sku)+' '+qfmt(m.qty,item(state,m.sku)?.unit)).join(', ');
   return panel('Work steps',table(['Step','Work center','Planned time','Status'],o.steps.map(x=>[esc(x.name)+(uses(x.id)?`<div class="sub">Uses ${esc(uses(x.id))}</div>`:''),esc(opWhere(state,x)),
     esc(fmtMinutes(x.minutes)),x.done?statusChip('ok','Done')+(x.doneBy?` <small class="sub">${esc(x.doneBy)} · ${esc(stamp(x.doneAt))}</small>`:''):
-      x===next?button('Done',`orderStep(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','ok'):statusChip('neutral','To do')].map((c,i)=>i===2&&x.done&&x.actual!=null?c+`<div class="sub">actual ${esc(fmtMinutes(x.actual))}</div>`:c)))+
+      x===next?(x.startedAt?statusChip('info','In Progress')+' '+button('Done',`orderStep(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','ok'):
+        button('Start',`orderStart(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary')):x.startedAt?statusChip('info','In Progress'):statusChip('neutral','To Do')].map((c,i)=>i===2&&x.done&&x.actual!=null?c+`<div class="sub">actual ${esc(fmtMinutes(x.actual))}</div>`:c)))+
     `<div class="card-body sub">Planned ${esc(fmtMinutes(total))} · labour ${esc(nfmt(cost,2))} AED · ${o.steps.filter(x=>x.done).length} of ${o.steps.length} steps done</div>`);
 }
 
@@ -7453,6 +7476,7 @@ function orderEdit(initialPart='',initialLocation='',id){
         add(s.orders,{id:id||key(),x:studioX,no:prev?.no||operationNo('MO'),location,partId:part.id,sku:variant||part.id,qty:count,...bomExtras(s,part.id,variant,count,bomId),
           ...(steps.length?{steps}:{}),source,materials:aggregate(source),customerId,customerSiteId,processorId,processorSiteId,...(sub.subcontract?{subcontract:true}:{}),
           ...(prev?.received!=null?{received:prev.received}:{}),notes:valOf(f,'notes'),
+          ...(prev?.startedAt?{startedAt:prev.startedAt,startedBy:prev.startedBy}:{}),...(prev?.consumeAt?{consumeAt:prev.consumeAt}:{}),...(prev?.receiveAt?{receiveAt:prev.receiveAt}:{}),
           status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return old?'Production order updated.':'Draft production order saved.';
@@ -7483,12 +7507,13 @@ function orderView(id){
   infoModal(o.no+' · '+labelOf(state,o.sku),formHeader([
       o.status==='Draft'?button('Release',`orderTransition(${args},'Released')`,'btn-sm btn-primary'):'',
       unsent?button('Send materials',`orderSend(${args})`,'btn-sm btn-primary','swap'):'',
-      o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,unsent?'btn-sm':'btn-sm btn-primary'):'',
+      orderStage(o)==='Released'&&!sub&&!o.steps?.length?button('Start',`orderStart(${args})`,'btn-sm btn-primary'):'',
+      o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,unsent||orderStage(o)==='Released'&&!sub&&!o.steps?.length?'btn-sm':'btn-sm btn-primary'):'',
       ['Draft','Released'].includes(o.status)&&!o.received?small('Edit',`orderEdit('','',${args})`):'',
       ['Draft','Released'].includes(o.status)&&!o.received?small('Cancel',`orderTransition(${args},'Cancelled')`):'',
       unsent?small('Dropship from vendor',`orderDropship(${args})`):'',
       canReplace(state,o)?small('Replace component',`orderReplace(${args})`):'',
-      sub&&o.materials.some(l=>atSub(state,o,l.sku)>EPS)?small('Return to store',`orderBack(${args},'return')`)+small('Scrap material',`orderBack(${args},'scrap')`):''],['Draft','Released','Completed'],o.status)+
+      sub&&o.materials.some(l=>atSub(state,o,l.sku)>EPS)?small('Return to store',`orderBack(${args},'return')`)+small('Scrap material',`orderBack(${args},'scrap')`):''],sub?['Draft','Released','Completed']:['Draft','Released','In Progress','To Close','Completed'],orderStage(o))+
     kv([['Status',orderStatusText(o)],['Quantity ordered',o.qty],
     ['Received',o.status==='Completed'&&o.received==null?o.qty:(o.received||0)],
     ['Still to receive',o.status==='Released'?o.qty-(o.received||0):''],['Location',locName(state,o.location)],
@@ -7552,7 +7577,7 @@ const orderEvents=(s,id)=>s.events.filter(e=>(e.orderId===id||e.id==='production
 const pcs=n=>n+(n===1?' piece':' pieces');
 /* raw material already used by an order's earlier receipts */
 const materialUsed=(s,id,sku)=>orderEvents(s,id).reduce((m,e)=>m-e.lines.filter(x=>x.sku===sku&&x.delta<0).reduce((a,x)=>a+x.delta,0),0);
-const orderStatusText=o=>o.status==='Released'&&o.received>0?'Partially received ('+o.received+' of '+o.qty+')':o.status==='Completed'&&o.received!=null&&o.received<o.qty?'Closed short ('+o.received+' of '+o.qty+')':o.status;
+const orderStatusText=o=>o.status==='Released'&&o.received>0?'Partially received ('+o.received+' of '+o.qty+')':o.status==='Completed'&&o.received!=null&&o.received<o.qty?'Closed short ('+o.received+' of '+o.qty+')':orderStage(o);
 /* Receive what actually came back: all of it, part of it (order stays open), or part of it and close the order.
    Raw materials are used in proportion to the pieces received; the last receipt of a full order uses exactly the rest. */
 function orderReceive(id){
@@ -7810,8 +7835,8 @@ function orderTransition(id,status){
   },word);
 }
 /* Production: explained actions, status tabs, one plain row per order (part, progress, where, for whom) and the next step; plans below */
-const ordStatus=o=>o.status==='Released'&&o.received?'Partially received':o.status;
-const PRD_TABS=[['','All'],['Draft','Draft'],['Released','In production'],['Partially received','Partly received'],['Completed','Completed'],['Cancelled','Cancelled']];
+const ordStatus=o=>o.status==='Released'&&o.received?'Partially received':orderStage(o);
+const PRD_TABS=[['','All'],['Draft','Draft'],['Released','Released'],['In Progress','In Progress'],['To Close','To Close'],['Partially received','Partly received'],['Completed','Completed'],['Cancelled','Cancelled']];
 const Prd={tab:'',set(t){this.tab=t;const box=$('#prd-list');if(box)box.outerHTML=prdList();}};
 function prdList(){
   const all=state.orders.slice().sort(dateSort), count=t=>t?all.filter(o=>ordStatus(o)===t).length:all.length;
@@ -7822,6 +7847,7 @@ function prdList(){
     ${table(['Date','Order','Part','Made / ordered','Made at','For customer','Processing vendor','Status',''],rows.map(o=>{
       const args=escapeArg(o.id), it=item(state,o.sku), got=o.status==='Completed'&&o.received==null?o.qty:(o.received||0), pct=o.qty?Math.min(100,Math.round(got/o.qty*100)):0;
       const next=o.status==='Draft'?button('Release',`orderTransition(${args},'Released')`,'btn-sm'):
+        o.status==='Released'&&o.steps?.length&&orderStage(o)==='Released'?button('Start',`orderStart(${args})`,'btn-sm btn-primary'):
         o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,'btn-sm btn-primary','download'):'';
       const customer=get(state,'customers',o.customerId), vendor=procOf(state,o.processorId);
       return [`<span class="mv-date">${esc(fmtDate(o.at))}</span>`,cell(o.no,o.notes||'')+openBtn(`orderView(${args})`),
@@ -7842,7 +7868,7 @@ function productionPage(){
     `<div class="mv-acts">${act('wrench','New production order','Make one part from raw materials.','orderEdit()')}
       ${act('plan','New production plan','Plan several products at once and reserve their raw materials.','planEdit()')}
       ${act('download','Receive pieces',making?making+' order'+(making===1?' is':'s are')+' in production — click to see them.':'Nothing is in production right now.',
-        "Prd.set('Released');document.getElementById('prd-list')?.scrollIntoView({behavior:'smooth'})")}</div>`+
+        "Prd.set('"+(state.orders.some(o=>orderStage(o)==='To Close'&&!o.received)?'To Close':'')+"');document.getElementById('prd-list')?.scrollIntoView({behavior:'smooth'})")}</div>`+
     prdList()+
     (plans.length?'<div data-studio="plans:list">'+panel('Production plans',table(['Date','Plan','Products','Made at','For customer','Status'],plans.map(p=>{
       const customer=get(state,'customers',p.customerId);
@@ -10473,8 +10499,9 @@ function validateState(s){
   for(const w of s.workcenters)need(typeof w.name==='string'&&w.name.trim()&&Number.isFinite(w.rate)&&w.rate>=0,'Invalid work center '+(w.name||'')+'.');
   for(const r of s.recipes)need(r.ops==null||Array.isArray(r.ops)&&r.ops.every(o=>o&&typeof o.id==='string'&&typeof o.name==='string'&&o.name.trim()&&
     (o.workcenterId!=null?!!get(s,'workcenters',o.workcenterId)&&o.rate==null:Number.isFinite(o.rate)&&o.rate>=0)&&Number.isFinite(o.minutes)&&o.minutes>=0&&(o.apply==null||Array.isArray(o.apply)&&o.apply.every(anyValue))),'A BOM operation is invalid.');
-  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'&&(x.rate==null||Number.isFinite(x.rate)&&x.rate>=0)&&(x.actual==null||Number.isFinite(x.actual)&&x.actual>=0)),
+  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'&&(x.startedAt==null||typeof x.startedAt==='string')&&(x.rate==null||Number.isFinite(x.rate)&&x.rate>=0)&&(x.actual==null||Number.isFinite(x.actual)&&x.actual>=0)),
     'A production order has invalid work steps.');
+  for(const o of s.orders)need(o.startedAt==null||typeof o.startedAt==='string'&&o.status!=='Draft','A production order has an invalid start.');
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
