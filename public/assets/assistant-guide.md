@@ -165,7 +165,8 @@ Keywords: lot, batch, heat number, serial, serial number, SN, traceability, reca
 ## Reports: stock value, production analysis, work center efficiency, favorites (Dec 2026) 📊
 Keywords: stock value, valuation, planned vs actual, moves analysis, production cost, real cost, work center efficiency, OEE, favorites, save search
 - **System › Reports** now has:
-  - **Stock value**: every item and place with on hand × unit cost, and the total in the title. Unit cost = the raw material's rate, or the BoM cost of a part we make (materials + labour + subcontractor charge). Bought parts show *—* (AMBS has no purchase prices).
+  - **Stock value**: every item and place with on hand × unit cost, and the total in the title. Unit cost = the raw material's rate, or the BoM cost of a part we make (materials + labour + subcontractor charge). A bought or stocked part uses its **Cost per unit** (part form), and a variant its **Variant cost** (variant form) first. Items with no cost show *—*.
+  - **Cost on bought parts and variants** (Odoo Cost / Variant cost): type it on the part or variant form. The BoM overview then prices bought parts too, so *Lines without a price* stays empty. A part made here keeps its BOM cost; the typed cost is used only when it has no approved BOM.
   - **Production: planned vs actual**: for each production order with pieces received, what the BOM planned for those pieces against what was really used (e.g. after **Replace component** or closing short).
   - **Production cost: BOM vs real**: the planned cost against the real cost (material really used + the actual minutes of the steps done + the subcontractor charge).
   - **Work center efficiency**: steps done, planned time, actual time and efficiency (planned ÷ actual) per work center.
