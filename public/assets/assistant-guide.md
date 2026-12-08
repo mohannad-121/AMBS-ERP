@@ -76,6 +76,14 @@ On a phone AMBS works like a phone app:
 - The confirmed order itself appears in **Deliveries**, ready for a driver, as before.
 - Deleting a sales order also removes its untouched draft production orders and purchase requests; anything already released or ordered stays, without the link.
 
+## Sales prices and customer invoices (Dec 2026) 🧾
+- **Sales price**: on a product, part or part variant form, **Sales price (AED, optional)**. On an attribute, every value can have an **Extra price** (can be minus, e.g. BARE −200). On a sales order line the **Unit price** fills itself: sales price + the extra prices of the chosen options, and changes when you change the item or an option. Type your own price and it stays. A variant with its own sales price uses it as it is. Sample: K-003 safety net set 2,400 AED, HD +150, BARE −200, Knee brace +120, Both +260.
+- **Invoices** (Odoo Invoicing, policy *ordered quantities*): open a confirmed sales order → **Create invoice**. The draft copies every quantity not invoiced yet at the order's prices with **VAT 5%**. **Edit** a draft to change the date, due date, VAT %, or bill only part of the quantities (0 leaves a line off), then **Confirm**: it gets its number **INV/2026/00001** (one sequence per year) and can no longer be changed.
+- **Register payment** (Bank, Cash or Cheque, with a reference): a smaller amount is a partial payment. The invoice shows **Not paid**, **Partially paid** or **Paid**. More than the amount due is refused.
+- **Delete** a draft, or **Cancel invoice** on a confirmed one that has no payment yet: it stays on record as *Cancelled* (its number is not reused) and its quantities can be invoiced again.
+- **Operations › Invoices** lists every invoice with total, amount due and status, the money still to collect, and late due dates. On **Sales orders** the **To invoice** tab shows orders with quantities not invoiced yet. Invoice **PDF** (Tax invoice) from the invoice's ⚙ Actions.
+- A sales order with a confirmed invoice cannot be edited, cancelled or deleted: cancel the invoice first. **Set to Quotation** brings a cancelled order with nothing delivered back to Draft.
+
 ## Subcontracting: parts made by another company (Dec 2026) 🤝
 Keywords: subcontracting, subcontractor, made by, send materials, Metal Solutions, Creative Color, Super Galvanizing, cutting, welding, powder coating, galvanizing, before finishing, stock by location, resupply, مقاول باطن, تصنيع خارجي, ارسال المواد
 
