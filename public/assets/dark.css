@@ -1239,6 +1239,10 @@ html[data-theme=dark] .o-badge{background:#d92d20;color:#fff}
 html[data-theme=dark] .o-app-ic .o-badge,html[data-theme=dark] .m-tile span .o-badge{box-shadow:0 0 0 2px #1a1c21}
 html[data-theme=dark] .dl-month{color:#afb5c0}
 html[data-theme=dark] .dl-month svg{color:#94d898}
+@media (max-width:760px){
+html[data-theme=dark] .m-approw button{border:1px solid #393e48;background:#1a1c21;color:#caced6}
+html[data-theme=dark] .m-approw button.on{background:#9b1c1c;border-color:#9b1c1c;color:#fff}
+}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;

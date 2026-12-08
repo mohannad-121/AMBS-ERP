@@ -2812,3 +2812,14 @@ label.attr-chip-img{border-radius:10px;padding:4px 10px 4px 4px}
 .o-app-ic .o-badge,.m-tile span .o-badge{position:absolute;top:-6px;right:-8px;margin:0;box-shadow:0 0 0 2px #fff}
 .dl-month{display:flex;align-items:center;gap:6px;margin:-4px 2px 12px;font-size:12.5px;color:#5b6270}
 .dl-month svg{width:15px;height:15px;color:#2e7d32}
+
+/* phone: the current app's menus in a row at the top */
+.m-approw{display:none}
+@media (max-width:760px){
+  .m-approw{display:flex;gap:6px;overflow-x:auto;margin:0 -2px 10px;padding:2px;scrollbar-width:none}
+  .m-approw::-webkit-scrollbar{display:none}
+  .m-approw button{display:flex;align-items:center;gap:6px;flex:none;border:1px solid #e3e6ea;background:#fff;border-radius:18px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:600;color:#2b3340;cursor:pointer}
+  .m-approw button svg{width:15px;height:15px}
+  .m-approw button.on{background:#9b1c1c;border-color:#9b1c1c;color:#fff}
+  .m-approw .o-badge{margin-left:2px}
+}
