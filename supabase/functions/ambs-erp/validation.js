@@ -110,7 +110,7 @@ function validateState(s){
   }
   for(const v of s.variants)need(get(s,'parts',v.partId)?.unit===v.unit,'Variant has an invalid parent or unit.');
   for(const a of s.attributes)need(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.values)&&
-    a.values.every(v=>v&&typeof v.id==='string'&&typeof v.name==='string'&&v.name.trim()),'Invalid attribute '+(a.name||'')+'.');
+    a.values.every(v=>v&&typeof v.id==='string'&&typeof v.name==='string'&&v.name.trim()&&(v.custom==null||v.custom===true)),'Invalid attribute '+(a.name||'')+'.');
   const attrHas=(aid,vid)=>!!get(s,'attributes',aid)?.values.some(v=>v.id===vid);
   for(const a of s.attributes)need((a.create==null||['instant','dynamic','never'].includes(a.create))&&(a.display==null||['Radio','Pills','Select','Color','Multi-checkbox','Image'].includes(a.display))&&
     (a.display!=='Multi-checkbox'||a.create==='never')&&a.values.every(v=>!v.image||validImage(v.image)),'Invalid display or variant creation on attribute '+a.name+'.');
@@ -118,6 +118,9 @@ function validateState(s){
   for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okMulti(l?.multi)),'A plan has an unknown product option.');
   for(const j of s.jobs)need(okMulti(j.multi),'A dispatch job has an unknown product option.');
   for(const o of s.sales)need(!Array.isArray(o.lines)||o.lines.every(l=>okMulti(l?.multi)),'A sales order has an unknown product option.');
+  const customValue=(aid,vid)=>!!get(s,'attributes',aid)?.values.some(v=>v.id===vid&&v.custom===true);
+  for(const o of s.sales)need(!Array.isArray(o.lines)||o.lines.every(l=>l?.custom==null||typeof l.custom==='object'&&!Array.isArray(l.custom)&&
+    Object.entries(l.custom).every(([a,x])=>customValue(a,l.options?.[a])&&typeof x==='string'&&x.trim()&&x.length<=200)),'A sales order has an invalid customer request.');
   for(const p of s.parts)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
     'Part '+p.code+' has an unknown attribute value.');
   for(const v of s.variants)need(v.combo==null||typeof v.combo==='object'&&!Array.isArray(v.combo)&&Object.entries(v.combo).every(([a,x])=>attrHas(a,x)),
@@ -133,6 +136,16 @@ function validateState(s){
     'Invalid Exclude For on '+r.code+'.');
   for(const r of s.recipes)need((r.makes==null||r.kind==='part'&&Number.isFinite(r.makes)&&r.makes>0)&&(r.ref==null||typeof r.ref==='string'&&r.ref.length<=80),
     'Invalid BoM quantity or reference.');
+  const days=d=>d==null||Number.isSafeInteger(d)&&d>=0&&d<=365;
+  for(const r of s.recipes)need((r.kind==='part'||r.prepDays==null&&r.leadDays==null&&r.readiness==null&&r.byproducts==null&&r.alt==null)&&days(r.prepDays)&&days(r.leadDays)&&
+    (r.readiness==null||r.readiness==='first')&&(r.alt==null||r.alt===true&&typeof r.ref==='string'&&r.ref.trim())&&
+    (!Array.isArray(r.lines)||r.lines.every(l=>l?.op==null||(r.ops||[]).some(o=>o?.id===l.op)))&&
+    (r.byproducts==null||Array.isArray(r.byproducts)&&r.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&(get(s,'variants',b.sku)?.partId||b.sku)!==(r.partId||r.id))),
+    'Invalid lead time, readiness, by-product or alternative BOM.');
+  const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
+  for(const o of s.orders)need((o.bomId==null||altOf(o.bomId,o.partId))&&(o.byproducts==null||Array.isArray(o.byproducts)&&o.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&b.sku!==o.sku)),
+    'A production order has an invalid BOM choice or by-product.');
+  for(const r of [...s.parts,...s.variants])need(r.reorderBom==null||altOf(r.reorderBom,r.partId||r.id),'Invalid BOM on the reordering rule of '+r.code+'.');
   const okOptions=o=>o==null||typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([a,v])=>attrHas(a,v));
   for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okOptions(l?.options)),'A plan has an unknown product option.');
   for(const j of s.jobs)need(okOptions(j.options),'A dispatch job has an unknown product option.');
@@ -167,7 +180,8 @@ function validateState(s){
     need(typeof r.approved==='boolean'&&Array.isArray(r.lines)&&r.lines.length,'BOM has invalid lines.');
     if(r.kind==='part'){
       // a variant-specific BOM has the variant's id and its part's id in partId
-      need((get(s,'parts',r.id)&&r.partId==null||get(s,'variants',r.id)&&get(s,'variants',r.id).partId===r.partId)&&
+      need((get(s,'parts',r.id)&&r.partId==null&&r.alt==null||get(s,'variants',r.id)&&get(s,'variants',r.id).partId===r.partId&&r.alt==null||
+        r.alt===true&&get(s,'parts',r.partId)&&!item(s,r.id))&&
         r.lines.every(l=>sku(l.sku)&&!get(s,'products',l.sku)&&l.sku!==r.id&&(get(s,'variants',l.sku)?.partId||l.sku)!==(r.partId||r.id)&&typeof l.formula==='string')&&
         (r.subcontractorId==null||!!get(s,'suppliers',r.subcontractorId))&&(r.subPrice==null||positive(r.subPrice)),'Part BOM has invalid references.');
       if(r.approved)for(const l of r.lines){
@@ -200,7 +214,7 @@ function validateState(s){
     (!t.jobId||get(s,'jobs',t.jobId))&&(!t.salesId||get(s,'sales',t.salesId))&&Number.isFinite(t.km)&&t.km>=0&&
     ['Next','On the way','Delivered','Cancelled'].includes(t.status),'Invalid delivery trip.');
   for(const o of s.sales)need(typeof o.no==='string'&&get(s,'customers',o.customerId)&&linkedSite('customers',o.customerId,o.siteId)&&
-    Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{}]))).size===o.lines.length&&
+    Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{},l.custom||{}]))).size===o.lines.length&&
     (o.invoiceAddress==null||typeof o.invoiceAddress==='string'&&o.invoiceAddress.length<=400)&&
     o.lines.every(l=>sku(l.sku)&&(component(l.qty,sku(l.sku).unit)||l.qty===0&&l.dropped>0)&&(l.dropped==null||Number.isFinite(l.dropped)&&l.dropped>0)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
