@@ -3512,7 +3512,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1202';
+const AMBS_VERSION='2026.12.08-1214';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4965,7 +4965,8 @@ function vendorEdit(id){
       address:valOf(f,'address'),mapUrl:readMapUrl(f,'mapUrl'),active:old?.active!==false};
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
     delete data.address2;
-    data.supplies=supplyLines().map(l=>({sku:fieldValue(l,'sku'),bundles:qty(fieldValue(l,'bundles')||0,'Bundles',true)}));
+    data.supplies=supplyLines().map(l=>{const sku=fieldValue(l,'sku'), rank=vendorSupplies(old).find(x=>x.sku===sku)?.rank;
+      return {sku,bundles:qty(fieldValue(l,'bundles')||0,'Bundles',true),...(rank?{rank}:{})};});
     need(new Set(data.supplies.map(x=>x.sku)).size===data.supplies.length,'List each item once per vendor.');
     data.x=studioRead(f,type,old);
     data.image=await imageValue(f,old?.image);
@@ -5580,13 +5581,13 @@ function masterView(type,id){
           esc(get(state,'workcenters',o.workcenterId)?.name||'—'),esc(fmtMinutes(+o.minutes||0))])):'')+
         `<div class="card-body">${rec.ref?`<p class="sub">Reference: ${esc(rec.ref)}</p>`:''}${own.length?`<p class="sub">Own BOM (used instead of this one): ${own.map(v=>esc(v.name)).join(', ')}</p>`:''}${small('Edit BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)} ${small('BoM overview',`bomOverview(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`:
         `<div class="card-body"><p class="sub">No BOM yet.</p>${small('Create BOM',`recipeEdit(${escapeArg(type)},${escapeArg(r.id)})`)}</div>`);})():'')+
-    (type==='materials'?panel('Vendors',table(['Vendor','Bundles','Units','Phone','Address'],state.suppliers.flatMap(v=>vendorSupplies(v).filter(x=>x.sku===r.id).map(x=>[
-      `<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
-      esc(nfmt(x.bundles,2)),esc(r.bundle?qfmt(r.bundle*x.bundles,r.unit):'—'),esc(v.phone||'—'),esc(v.address||'—')])),'No vendor lists this material yet.')):'')+
+    (type==='materials'?panel('Vendors',table(['Priority','Vendor','Bundles','Units','Phone'],rankedVendors(state,r.id).map((v,i)=>{const x=vendorSupplies(v).find(y=>y.sku===r.id)||{};return [
+      vendorRankCell(type,r.id,r.id,v,i),`<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
+      esc(nfmt(x.bundles||0,2)),esc(r.bundle?qfmt(r.bundle*(x.bundles||0),r.unit):'—'),esc(v.phone||'—')];}),'No vendor lists this material yet.')+vendorRankNote(state,[r.id])):'')+
     (type==='parts'&&r.source!=='Manufactured'?(()=>{const ids=new Set([r.id,...state.variants.filter(v=>v.partId===r.id).map(v=>v.id)]);
-      return panel('Vendors',table(['Vendor','Item','Phone','Address'],state.suppliers.flatMap(v=>vendorSupplies(v).filter(x=>ids.has(x.sku)).map(x=>[
-        `<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
-        esc(label(item(state,x.sku))),esc(v.phone||'—'),esc(v.address||'—')])),'No vendor lists this part yet. Edit a vendor and add it under “What this vendor supplies”.'));})():'')+
+      return panel('Vendors',table(['Priority','Vendor','Item','Phone'],[...ids].flatMap(sku=>rankedVendors(state,sku).map((v,i)=>[
+        vendorRankCell(type,r.id,sku,v,i),`<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
+        esc(label(item(state,sku))),esc(v.phone||'—')])),'No vendor lists this part yet. Edit a vendor and add it under “What this vendor supplies”.')+vendorRankNote(state,[...ids]));})():'')+
     (['materials','parts','products','variants'].includes(type)?lotsPanel(type==='parts'?[r.id,...state.variants.filter(v=>v.partId===r.id).map(v=>v.id)]:[r.id]):'')+
     connectedPanels(type,r),
     actionGroup(button('Edit',`masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
@@ -7815,6 +7816,38 @@ function purchaseEdit(id,initial){
     ${searchable('Raw material, part or product',n+'_sku',pair(options),l.sku)}${number('Ordered quantity',n+'_qty',l.qty)}</div>`,
     old?.lines||[initial||{}],'Add Line');
 }
+/* The next vendor in priority order (after the request's own vendor) that lists every line: the backup when the first
+   choice is out of stock. */
+function backupVendor(s,p){
+  const has=(v,sku)=>vendorsFor(s,sku).includes(v), list=vendorsFor(s,p.lines[0]?.sku), at=list.findIndex(v=>v.id===p.supplierId);
+  return [...list.slice(at+1),...list.slice(0,Math.max(at,0))].find(v=>v.id!==p.supplierId&&p.lines.every(l=>has(v,l.sku)));
+}
+function purchaseSwitch(id,vendorId){
+  const v=get(state,'suppliers',vendorId);
+  approval('Switch to '+v.name,'Move this draft purchase request to '+v.name+'. The items and quantities stay the same; send it to the new vendor before marking it ordered.',s=>{
+    const p=get(s,'purchases',id);
+    need(p&&p.status==='Draft'&&p.lines.every(l=>l.received===0),'This purchase request has changed. Reopen it.');
+    live(s,'suppliers',vendorId);
+    Object.assign(p,{supplierId:vendorId,supplierSiteId:'',notes:[p.notes,'Switched from '+(get(s,'suppliers',p.supplierId)?.name||'vendor')].filter(Boolean).join(' · ')});
+  },'Switch vendor');
+}
+/* Item page: priority of a vendor for an item, with one action to make a backup the first choice. */
+const vendorRankCell=(type,id,sku,v,i)=>i===0?chip('1st choice'):`<span class="sub">${i===1?'Backup':nfmt(i+1,0)+'th'}</span> `+
+  small('Make 1st',`vendorFirst(${escapeArg(type)},${escapeArg(id)},${escapeArg(sku)},${escapeArg(v.id)})`);
+const vendorRankNote=(s,skus)=>skus.some(sku=>rankedVendors(s,sku).length>1)?
+  '<div class="card-body"><p class="sub">New purchase requests go to the 1st choice. When it is out of stock, open the draft request and switch it to the backup, or make the backup 1st until stock is back.</p></div>':'';
+async function vendorFirst(type,id,sku,vendorId){
+  try{
+    await commit(s=>{
+      const list=rankedVendors(s,sku), v=list.find(x=>x.id===vendorId);
+      need(v,'This vendor no longer lists this item.');
+      [v,...list.filter(x=>x!==v)].forEach((x,i)=>{x.supplies.find(y=>y.sku===sku).rank=i+1;});
+    });
+    if(document.querySelector('.modal'))closeModal(),masterView(type,id);else App.render();
+    [...document.querySelectorAll('.o-drawer')].find(x=>/^Vendors/.test(x.querySelector('.card-title')?.textContent||''))?._open?.();
+    toast(get(state,'suppliers',vendorId).name+' is now the 1st choice.','ok');
+  }catch(e){toast(e.message,'bad');}
+}
 function purchaseStatus(id,status){
   approval(status==='Ordered'?'Mark Ordered':'Cancel Purchase Request',
     status==='Ordered'?'Include these quantities as pending purchases at the receiving location.':'Cancel the unreceived requirement. Received stock remains in the ledger.',s=>{
@@ -7941,6 +7974,7 @@ function purchaseView(id){
       p.status==='Draft'?button('Mark ordered',`purchaseStatus(${args},'Ordered')`,'btn-sm btn-primary'):'',
       p.status==='Ordered'?button('Receive',`receiptEdit(${args})`,'btn-sm btn-primary'):'',
       untouched&&['Draft','Ordered'].includes(p.status)?small('Edit',`purchaseEdit(${args})`):'',
+      (b=>b&&untouched&&p.status==='Draft'?small('Switch to '+b.name,`purchaseSwitch(${args},${escapeArg(b.id)})`):'')(backupVendor(state,p)),
       ['Draft','Ordered'].includes(p.status)?small('Cancel',`purchaseStatus(${args},'Cancelled')`):''],['Draft','Ordered','Received'],p.status)+
     kv([['Status',p.status],['Vendor',label(get(state,'suppliers',p.supplierId))],
     ['Vendor site',get(state,'locations',p.supplierSiteId)?.name],
@@ -8255,8 +8289,12 @@ function freeStock(s,sku,salesId){
   const using=open.reduce((n,o)=>n+(o.materials||[]).filter(m=>m.sku===sku).reduce((a,m)=>a+m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1),0),0);
   return onHand+making+buying-selling-using;
 }
-const listedVendor=(s,sku)=>sku&&s.suppliers.find(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku));
-const vendorFor=(s,sku)=>listedVendor(s,sku)||listedVendor(s,get(s,'variants',sku)?.partId)||
+/* Vendor priority: the active vendors that list an item, first choice first. A supply line's rank (1 = first choice) sets
+   the order; unranked lines follow in vendor-list order. A part variant uses its own vendors, then the part's. */
+const rankedVendors=(s,sku)=>!sku?[]:s.suppliers.filter(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku))
+  .map((v,i)=>({v,i,r:+v.supplies.find(x=>x.sku===sku).rank||Infinity})).sort((a,b)=>a.r-b.r||a.i-b.i).map(x=>x.v);
+const vendorsFor=(s,sku)=>{const own=rankedVendors(s,sku);return [...own,...rankedVendors(s,get(s,'variants',sku)?.partId).filter(v=>!own.includes(v))];};
+const vendorFor=(s,sku)=>vendorsFor(s,sku)[0]||
   s.purchases.filter(p=>p.status!=='Cancelled'&&p.lines.some(l=>l.sku===sku)).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))
     .map(p=>get(s,'suppliers',p.supplierId)).find(v=>v&&v.active!==false);
 function replenishSale(s,o){
