@@ -134,6 +134,12 @@ Like Odoo's BoM Type *Subcontracting*: another company (e.g. **Metal Solutions**
 - **Multiple quantity** (optional, next to Reorder at / Order up to): the To order quantity is rounded up to a multiple of it, e.g. **6** for whole 6 m bars of steel tube (Odoo *Multiple Quantity*). Raw materials are also rounded to whole bundles.
 - **Trigger**: **Manual** (default) — the item waits on Operations › Replenishment with its **To order** quantity until you press **Order once** on its row (a draft for that item only). **Auto** — see below.
 - **Auto rules** (Dec 2026): set **Trigger** to **Auto** on a raw material, part or variant (Manual by default). Auto items get their drafts made by themselves once a day — the first time someone opens AMBS that day — with the note *Scheduler (Auto rule)*. **Run scheduler** on Replenishment does it now. They are still **drafts**: nothing is ordered or made until someone confirms. **Create drafts for N items** still covers every item below its minimum, Auto or not.
+- **Route and Vendor on a rule**: on a part or variant, **Route** can be *Buy* (purchase request) or *Manufacture* (production order) instead of the Part source; **Vendor** fixes who the purchase request goes to instead of the 1st choice vendor.
+- **Order to max**: on a line that is above its minimum but below its maximum, orders up to the maximum now (e.g. to fill a vendor order).
+- **Snooze**: hides a line until a date (1 day, 1 week, 1 month or a date you choose). Snoozed lines don't count on the red menu number, in **Create drafts** or in the scheduler. **Wake up** brings it back.
+- **Automate**: on a Manual line below its minimum, switches the rule to **Auto** in one click.
+- **Suggest min / max**: looks back 30 days to 1 year at what was really used (production, deliveries, scrap) and suggests min = daily use × lead time (the vendor's lead time, else 7 days) and max = min + 30 days of use. **Apply suggestions** saves them; items with no use keep their rule.
+- **Horizon**: click it at the top of Replenishment. Sales orders due later than today + that many days don't count in the forecast yet. Empty = every open order counts.
 
 ## Lots and serial numbers (Dec 2026) 🏷️
 Keywords: lot, batch, heat number, serial, serial number, SN, traceability, recall, which customer got

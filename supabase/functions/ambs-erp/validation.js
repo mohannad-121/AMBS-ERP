@@ -146,8 +146,11 @@ function validateState(s){
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
   for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
-    (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0),
+    (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0)&&
+    (r.reorderRoute==null||['buy','make'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
+    (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
+  need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
