@@ -2479,7 +2479,7 @@ body.studio-on{padding-right:360px}
 .drv-send svg{width:12px;height:12px}
 
 /* ---- Deliveries page: steps on top, then one easy row per order / trip (no sideways scrolling) ---- */
-.dl-steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.dl-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .dl-step{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:#fff;text-align:left;cursor:pointer;min-width:0;font:inherit;color:inherit}
 .dl-step:hover{border-color:var(--muted-2)}
 .dl-step.on{border-color:var(--o-primary,#a4161a);box-shadow:0 0 0 1px var(--o-primary,#a4161a) inset;background:#fff7f7}
@@ -2805,3 +2805,10 @@ label.attr-chip:has(input:checked){border-color:var(--red);background:var(--red-
 label.attr-chip-img{border-radius:10px;padding:4px 10px 4px 4px}
 .attr-val-img .image-row{display:flex;align-items:center;gap:10px}
 .attr-opt label.attr-chip input,.attr-radio label input{width:auto;height:auto}
+
+/* red count on a menu (something waits for you) */
+.o-badge{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#d92d20;color:#fff;font-size:10.5px;font-weight:700;line-height:18px;text-align:center;flex:none}
+.o-app-ic,.m-tile span{position:relative}
+.o-app-ic .o-badge,.m-tile span .o-badge{position:absolute;top:-6px;right:-8px;margin:0;box-shadow:0 0 0 2px #fff}
+.dl-month{display:flex;align-items:center;gap:6px;margin:-4px 2px 12px;font-size:12.5px;color:#5b6270}
+.dl-month svg{width:15px;height:15px;color:#2e7d32}
