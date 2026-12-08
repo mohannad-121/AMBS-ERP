@@ -3529,7 +3529,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1522';
+const AMBS_VERSION='2026.12.08-1527';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6898,12 +6898,18 @@ function orderSteps(s,partId,variantId,count,previous=[],bomId=''){
     return {id:o.id,name:o.name,workcenterId:o.workcenterId,minutes:(+o.minutes||0)*count,done:!!was?.done,...(was?.doneAt?{doneAt:was.doneAt,doneBy:was.doneBy}:{})};});
 }
 function orderStep(id,stepId){
-  return commit(s=>{
-    const o=get(s,'orders',id), st=o?.steps?.find(x=>x.id===stepId);
-    need(o?.status==='Released','Release this order before ticking work steps.');
-    need(st&&!st.done,'This step is already done.');
-    st.done=true;st.doneAt=now();st.doneBy=whoami();
-  }).then(()=>{toast('Step done.','ok');orderView(id);});
+  const o0=get(state,'orders',id), st0=o0?.steps?.find(x=>x.id===stepId);if(!st0)return;
+  formModal('Done · '+st0.name,`<div class="form-grid">${number('Actual minutes','actual',roundMeasured(st0.minutes),0,'any')}
+    <div class="field full material-help">Planned ${esc(fmtMinutes(st0.minutes))}. The actual time feeds Reports › Work center efficiency and the real cost of the order.</div></div>`,async f=>{
+    const actual=qty(valOf(f,'actual'),'Actual minutes',true);
+    await commit(s=>{
+      const o=get(s,'orders',id), st=o?.steps?.find(x=>x.id===stepId);
+      need(o?.status==='Released','Release this order before ticking work steps.');
+      need(st&&!st.done,'This step is already done.');
+      st.done=true;st.doneAt=now();st.doneBy=whoami();st.actual=roundMeasured(actual);
+    });
+    setTimeout(()=>orderView(id),50);return 'Step done.';
+  },{text:'Done'});
 }
 function stepsPanel(o){
   if(!o.steps?.length)return '';
@@ -6912,7 +6918,7 @@ function stepsPanel(o){
   const uses=id=>aggregate((o.source||[]).filter(l=>l.op===id)).map(m=>labelOf(state,m.sku)+' '+qfmt(m.qty,item(state,m.sku)?.unit)).join(', ');
   return panel('Work steps',table(['Step','Work center','Planned time','Status'],o.steps.map(x=>[esc(x.name)+(uses(x.id)?`<div class="sub">Uses ${esc(uses(x.id))}</div>`:''),esc(get(state,'workcenters',x.workcenterId)?.name||'—'),
     esc(fmtMinutes(x.minutes)),x.done?statusChip('ok','Done')+(x.doneBy?` <small class="sub">${esc(x.doneBy)} · ${esc(stamp(x.doneAt))}</small>`:''):
-      x===next?button('Done',`orderStep(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','ok'):statusChip('neutral','To do')]))+
+      x===next?button('Done',`orderStep(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','ok'):statusChip('neutral','To do')].map((c,i)=>i===2&&x.done&&x.actual!=null?c+`<div class="sub">actual ${esc(fmtMinutes(x.actual))}</div>`:c)))+
     `<div class="card-body sub">Planned ${esc(fmtMinutes(total))} · labour ${esc(nfmt(cost,2))} AED · ${o.steps.filter(x=>x.done).length} of ${o.steps.length} steps done</div>`);
 }
 
@@ -10033,11 +10039,56 @@ function csv(columns,rows,name){
   download('AMBS_'+name+'.csv','\ufeff'+[columns,...rows].map(r=>r.map(split).join(',')).join('\r\n'),'text/csv');
 }
 const STOCK_COLUMNS=['Item','Location','Quantity'];
+/* Unit cost of a stock item (Odoo valuation, simplified): a raw material's rate; a part we make: its BoM cost (materials,
+   labour, subcontractor charge); bought parts and products without a costed BOM: unknown (null). */
+function unitCost(s,sku,memo=new Map()){
+  if(memo.has(sku))return memo.get(sku);
+  let c=null;const m=get(s,'materials',sku);
+  if(m)c=materialRate(m)||null;
+  else{const it=item(s,sku), partId=it?.partId||(get(s,'parts',sku)?sku:'');
+    try{if(partId&&get(s,'parts',partId)?.source==='Manufactured'){const t=bomTree(s,'parts',partId,{variant:it?.partId?sku:''},1);c=t.total||null;}}catch{c=null;}}
+  memo.set(sku,c);return c;
+}
+function stockValueRows(s){
+  const memo=new Map();
+  return stockRows(s).filter(r=>r.qty>EPS&&item(s,r.sku)).map(r=>{const c=unitCost(s,r.sku,memo);return {...r,cost:c,value:c==null?null:c*r.qty};})
+    .sort((a,b)=>String(item(s,a.sku).code).localeCompare(String(item(s,b.sku).code),undefined,{numeric:true})||locName(s,a.location).localeCompare(locName(s,b.location)));
+}
+/* Production analysis (Odoo Moves Analysis + MO costs): per order with pieces received, what the BOM planned for those pieces
+   against what was really used, and the planned cost against the real cost (material + labour minutes + subcontractor). */
+function productionRows(s){
+  const memo=new Map(), rate=sku=>unitCost(s,sku,memo)||0;
+  return s.orders.filter(o=>o.status==='Completed'||(o.received||0)>0).map(o=>{
+    const made=o.received??o.qty, share=o.qty?made/o.qty:1;
+    const planned=new Map(aggregate(o.source||[]).map(m=>[m.sku,roundMeasured(m.qty*share)]));
+    const actual=new Map();for(const e of orderEvents(s,o.id))for(const l of e.lines)if(l.delta<0)actual.set(l.sku,roundMeasured((actual.get(l.sku)||0)-l.delta));
+    const skus=[...new Set([...planned.keys(),...actual.keys()])];
+    const lines=skus.map(sku=>({sku,planned:planned.get(sku)||0,actual:actual.get(sku)||0}));
+    const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId), sub=r?.subcontractorId?(+r.subPrice||0)*made:0;
+    const labourPlan=(o.steps||[]).reduce((n,x)=>n+opCost(s,x.minutes*share,x.workcenterId),0);
+    const labourReal=(o.steps||[]).filter(x=>x.done).reduce((n,x)=>n+opCost(s,x.actual??x.minutes,x.workcenterId),0);
+    return {o,made,lines,planCost:lines.reduce((n,l)=>n+l.planned*rate(l.sku),0)+labourPlan+sub,realCost:lines.reduce((n,l)=>n+l.actual*rate(l.sku),0)+labourReal+sub};
+  }).sort((a,b)=>String(b.o.at).localeCompare(String(a.o.at)));
+}
+function workcenterRows(s){
+  const m=new Map();
+  for(const o of s.orders)for(const x of o.steps||[])if(x.done){const r=m.get(x.workcenterId)||{steps:0,planned:0,actual:0};r.steps++;r.planned+=x.minutes;r.actual+=x.actual??x.minutes;m.set(x.workcenterId,r);}
+  return [...m].map(([id,r])=>({w:get(s,'workcenters',id),...r})).filter(r=>r.w);
+}
 function reportPage(){
+  const val=stockValueRows(state), total=val.reduce((n,r)=>n+(r.value||0),0), prod=productionRows(state), wc=workcenterRows(state), aed=n=>n==null?'—':nfmt(n,2)+' AED';
   return head('System','Reports',button('Stock PDF',"pdf('Stock status',STOCK_COLUMNS,balanceData())",'btn-primary','pdf'),
     button('Stock CSV',"csv(STOCK_COLUMNS,balanceData(),'stock')",'','download'),
     button('Ledger CSV','ledgerCSV()','','download'))+
     panel('Stock status',textTable(STOCK_COLUMNS,balanceData()))+
+    panel('Stock value · '+aed(total),textTable(['Item','Location','On hand','Unit cost','Value'],val.map(r=>{const it=item(state,r.sku);
+      return [label(it),locName(state,r.location),qfmt(r.qty,it.unit),r.cost==null?'—':nfmt(r.cost,2),r.value==null?'— (no cost: bought part or no rate)':nfmt(r.value,2)];}),'No stock.'))+
+    panel('Production: planned vs actual',textTable(['Order','Item made','Component','Planned (BOM)','Actual','Difference'],prod.flatMap(x=>x.lines.map(l=>{const u=item(state,l.sku)?.unit, d=roundMeasured(l.actual-l.planned);
+      return [x.o.no,labelOf(state,x.o.sku)+' × '+x.made,labelOf(state,l.sku),qfmt(l.planned,u),qfmt(l.actual,u),Math.abs(d)>EPS?(d>0?'+':'')+qfmt(d,u)+(d>0?' more':' less'):'as planned'];})),'No production received yet.'))+
+    panel('Production cost: BOM vs real',textTable(['Order','Item made','Pieces','BOM cost','Real cost','Difference'],prod.map(x=>{const d=x.realCost-x.planCost;
+      return [x.o.no,labelOf(state,x.o.sku),String(x.made),aed(x.planCost),aed(x.realCost),Math.abs(d)<0.005?'—':(d>0?'+':'')+nfmt(d,2)+' AED'];}),'No production received yet.'))+
+    panel('Work center efficiency',textTable(['Work center','Steps done','Planned time','Actual time','Efficiency'],wc.map(r=>[r.w.name,String(r.steps),fmtMinutes(r.planned),fmtMinutes(r.actual),
+      r.actual>0?Math.round(r.planned/r.actual*100)+'%':'—']),'No work steps done yet. Press Done on a step of a released production order.'))+
     panel('Reserved demand shortages',textTable(['Item','Alert','Location','Shortfall'],warningRows(),'No current stock warnings.'))+
     panel('Movement ledger',eventsTable());
 }
@@ -10295,7 +10346,7 @@ function validateState(s){
   for(const w of s.workcenters)need(typeof w.name==='string'&&w.name.trim()&&Number.isFinite(w.rate)&&w.rate>=0,'Invalid work center '+(w.name||'')+'.');
   for(const r of s.recipes)need(r.ops==null||Array.isArray(r.ops)&&r.ops.every(o=>o&&typeof o.id==='string'&&typeof o.name==='string'&&o.name.trim()&&
     get(s,'workcenters',o.workcenterId)&&Number.isFinite(o.minutes)&&o.minutes>=0&&(o.apply==null||Array.isArray(o.apply)&&o.apply.every(anyValue))),'A BOM operation is invalid.');
-  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'),
+  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'&&(x.actual==null||Number.isFinite(x.actual)&&x.actual>=0)),
     'A production order has invalid work steps.');
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
     'A sales order has an invalid PO date or product option.');
@@ -13127,7 +13178,8 @@ const OSearch={
         clear.hidden=!ls.facets.length;box.classList.toggle('has-chips',ls.facets.length>0);
         if(keep)this.store(key,ls.facets);
       };
-      const apply=()=>{renderChips();refresh();};
+      const apply=()=>{renderChips();refresh();};card._osApply=apply;
+      if(keep&&!custom&&!card.querySelector('.o-fav'))box.after(favMenu(card));
       const addFacet=(col,label,value,exact)=>{
         // plain words each get their own chip and narrow further (AND); values of one column add up (Customer: A or B)
         const f=col<0&&!exact?null:ls.facets.find(x=>x.col===col&&!!x.exact===!!exact);
@@ -13867,6 +13919,31 @@ function applyList(card){
     legend.querySelectorAll('.o-pg').forEach(b=>b.onclick=()=>{ls.page=Math.max(0,ls.page+ +b.dataset.d);applyList(card);});
   }
   card.querySelectorAll('.tbl thead th').forEach((th,i)=>{th.classList.toggle('sorted',ls.sort?.col===i);th.classList.toggle('desc',ls.sort?.col===i&&ls.sort?.dir<0);});
+}
+/* Favorites (Odoo: save the current search): the search chips, status filter, group by and sort of a list, saved by name
+   on this computer per page and list. */
+const favKey=card=>'ambs-fav-'+App.route+'-'+(card.dataset.noun||card.querySelector('.card-title')?.textContent.trim()||'list');
+const favList=card=>{try{return JSON.parse(localStorage.getItem(favKey(card))||'[]');}catch{return [];}};
+function favMenu(card){
+  const s=document.createElement('select');s.className='sel o-fav';s.setAttribute('aria-label','Favorites');
+  const draw=()=>{const list=favList(card);
+    s.innerHTML='<option value="">★ Favorites</option>'+list.map((f,i)=>`<option value="${i}">${esc(f.name)}</option>`).join('')+
+      '<option value="save">Save current search…</option>'+(list.length?'<option value="del">Delete a favorite…</option>':'');};
+  draw();
+  s.onchange=()=>{const v=s.value, ls=listState(card), list=favList(card);s.value='';
+    if(v==='save')return formModal('Save current search',`<div class="form-grid">${input('Name','name','',{required:true,extra:'placeholder="e.g. Open orders of Skyline"'})}</div>`,async f=>{
+      const name=valOf(f,'name').slice(0,60);need(name,'Enter a name.');
+      const next=[...list.filter(x=>x.name!==name),{name,facets:ls.facets||[],status:ls.status||'',group:ls.group||'',sort:ls.sort||null}];
+      localStorage.setItem(favKey(card),JSON.stringify(next));draw();return 'Favorite saved.';},{text:'Save'});
+    if(v==='del')return formModal('Delete a favorite',`<div class="form-grid">${select('Favorite','i',list.map((f,i)=>[String(i),f.name]),'',true)}</div>`,async f=>{
+      list.splice(+valOf(f,'i'),1);localStorage.setItem(favKey(card),JSON.stringify(list));draw();return 'Favorite deleted.';},{text:'Delete'});
+    const f=list[+v];if(!f)return;
+    Object.assign(ls,{facets:JSON.parse(JSON.stringify(f.facets||[])),status:f.status||'',group:f.group||'',sort:f.sort||null,page:0});
+    card.querySelectorAll('.o-facet').forEach(b=>b.classList.toggle('on',b.dataset.v===ls.status));
+    const g=card.querySelector('.o-groupby');if(g)g.value=ls.group;
+    if(card._osApply)card._osApply();applyList(card);
+  };
+  return s;
 }
 function enhanceTables(root){
   const tables=root.matches?.('.tbl')?[root]:[...(root.querySelectorAll?.('.tbl')||[])];
