@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1411';
+const AMBS_VERSION='2026.12.08-1419';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3726,6 +3726,7 @@ const HINT_LABELS={
   'Line notes':'e.g. Cut to 6 m lengths','Verification reason / reference':'e.g. Physical count on 24 Nov'
 };
 const HINTS={
+  invoiceAddress:'Only if the invoice goes somewhere else than the project. e.g. Emaar Properties, Accounts dept., PO Box 9440, Dubai',
   code:byPage({customers:'e.g. C-001',suppliers:'e.g. V-001',processors:'e.g. PCM-001',drivers:'e.g. D-001',materials:'e.g. RM-001',
     parts:'e.g. Part-001',products:'e.g. PDT-001'},'e.g. ITEM-001'),
   name:byPage({customers:'e.g. Emaar Construction LLC',suppliers:'e.g. Metal Solution Trading',processors:'e.g. Gulf Galvanizing Factory',
@@ -8386,6 +8387,7 @@ function salesEdit(id){
     ${input('Customer PO date (optional)','referenceDate',old?.referenceDate,{type:'date'})}
     ${input('Order date','date',old?.date||todayISO(),{type:'date',required:true})}
     ${input('Requested delivery date (optional)','due',old?.due,{type:'date'})}
+    ${area('Invoice address (optional)','invoiceAddress',old?.invoiceAddress)}
     ${area('Notes','notes',old?.notes)}</div><div data-sales></div><div data-sales-total></div>${studioSlot('sales',old||{},'more','grid')}`,async f=>{
       const studioX=studioRead(f,'sales',old);
       const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty'),price:fieldValue(l,'price'),
@@ -8395,7 +8397,7 @@ function salesEdit(id){
       for(const l of items){const bad=excludedPick(state,get(state,'products',l.sku),{...l.options,...l.multi});
         if(bad)need(false,labelOf(state,l.sku)+': '+excludeText(state,bad)+' cannot go together (Exclude For).');}
       need(items.every(l=>l.sku),'Choose an item on every order line.');
-      need(new Set(items.map(l=>l.sku)).size===items.length,'Use one line per item.');
+      need(new Set(items.map(l=>JSON.stringify([l.sku,l.options,l.multi]))).size===items.length,'Two lines have the same item with the same options. Put them on one line.');
       await commit(s=>{
         const prev=get(s,'sales',id);
         need(!id||prev&&prev.lines.every(l=>l.delivered===0)&&sameCloudRecord(prev,old),
@@ -8413,11 +8415,15 @@ function salesEdit(id){
         });
         need(!(prev?.invoices||[]).some(i=>i.status!=='Cancelled'),'This order has an invoice. Delete or cancel the invoice before changing the order.');
         add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),date,due,
-          notes:valOf(f,'notes'),lines:orderLines,status:prev?.status||'Draft',at:prev?.at||now()});
+          notes:valOf(f,'notes'),...(valOf(f,'invoiceAddress')?{invoiceAddress:valOf(f,'invoiceAddress').slice(0,400)}:{}),lines:orderLines,status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return old?'Sales order updated.':'Sales order saved.';
     },{text:'Save Order',studio:'sales',row:old||{}});
   wireCompanySite(form,'customers','customer','site',old?.siteId);
+  // invoice address: the one this customer's last order used, until someone types one
+  form.elements.customer.addEventListener('change',()=>{const box=form.elements.invoiceAddress;if(!box||box.value&&box.dataset.auto!=='1')return;
+    const last=state.sales.filter(o=>o.customerId===form.elements.customer.value&&o.invoiceAddress).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))[0];
+    box.value=last?.invoiceAddress||'';box.dataset.auto='1';});
   const lines=repeat(form,'[data-sales]',(l,n)=>`<legend>Order line</legend><div class="form-grid">
     ${searchable('Item / SKU',n+'_sku',pair(skus()),l.sku)}
     ${number('Ordered quantity',n+'_qty',l.qty??'',0,'any')}
@@ -8753,7 +8759,7 @@ function salesStatus(id,status){
    Finished set stock at the source goes first, unless parts were removed or replaced on the line. */
 const isKit=(s,sku)=>{const r=get(s,'recipes',sku);return !!get(s,'products',sku)&&r?.kind==='product'&&!!r.approved&&r.lines.length>0;};
 /* the stock lines one sales line ships for n units from a location: {lines, kit: sets sent as parts, applied: changes used} */
-function lineShip(s,l,n,location){
+function lineShip(s,l,n,location,ln){
   if(!(n>EPS))return {lines:[],kit:0,applied:[]};
   if(!isKit(s,l.sku))return {lines:[{sku:l.sku,location,delta:-n}],kit:0,applied:[]};
   const changes=(l.changes||[]).filter(c=>c.qty>EPS);
@@ -8767,7 +8773,7 @@ function lineShip(s,l,n,location){
       const u=item(s,c.sku)?.unit, q=Math.min(m.get(c.sku)||0,share===1?c.qty:measured(u)?roundMeasured(c.qty*share):Math.round(c.qty*share));
       if(!(q>EPS))continue;
       bump(c.sku,-q);if(c.to)bump(c.to,q);
-      applied.push({line:l.sku,sku:c.sku,to:c.to||'',qty:q,reason:c.reason||''});
+      applied.push({line:l.sku,...(ln==null?{}:{ln}),sku:c.sku,to:c.to||'',qty:q,reason:c.reason||''});
     }
     for(const [sku,q] of m){
       if(!(q>EPS))continue;
@@ -8780,12 +8786,13 @@ function lineShip(s,l,n,location){
 /* one delivery of a sales order: amounts per line index -> stock lines, sets sent as parts, changes applied */
 function salesShipment(s,r,amounts,location){
   const stock=[], kitSets={}, applied=[];
-  r.lines.forEach((l,i)=>{if(!(amounts[i]>EPS))return;const x=lineShip(s,l,amounts[i],location);stock.push(...x.lines);if(x.kit)kitSets[l.sku]=x.kit;applied.push(...x.applied);});
-  return {stock,kitSets,applied};
+  r.lines.forEach((l,i)=>{if(!(amounts[i]>EPS))return;const x=lineShip(s,l,amounts[i],location,i);stock.push(...x.lines);if(x.kit)kitSets[l.sku]=(kitSets[l.sku]||0)+x.kit;applied.push(...x.applied);});
+  return {stock,kitSets,applied,lineQty:r.lines.map((l,i)=>amounts[i]>EPS?amounts[i]:0)};
 }
 function postShipment(s,r,eventId,ship){
-  Object.assign(get(s,'events',eventId),{...(Object.keys(ship.kitSets).length?{kitSets:ship.kitSets}:{}),...(ship.applied.length?{changes:ship.applied}:{})});
-  for(const a of ship.applied){const l=r.lines.find(x=>x.sku===a.line), c=l?.changes?.find(x=>x.sku===a.sku&&(x.to||'')===a.to);
+  Object.assign(get(s,'events',eventId),{...(Object.keys(ship.kitSets).length?{kitSets:ship.kitSets}:{}),...(ship.applied.length?{changes:ship.applied}:{}),
+    ...(ship.lineQty?{lineQty:ship.lineQty}:{})});
+  for(const a of ship.applied){const l=a.ln!=null?r.lines[a.ln]:r.lines.find(x=>x.sku===a.line), c=l?.changes?.find(x=>x.sku===a.sku&&(x.to||'')===a.to);
     if(c)c.qty=roundMeasured(c.qty-a.qty);if(l?.changes){l.changes=l.changes.filter(x=>x.qty>EPS);if(!l.changes.length)delete l.changes;}}
 }
 const changeText=(s,c)=>(c.to?'Replaced '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit)+' by '+labelOf(s,c.to):'Without '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit))+(c.reason?' ('+c.reason+')':'');
@@ -8835,7 +8842,7 @@ function salesDeliver(id){
     `<div class="form-grid">${select('Ship from (custody location)','location',locOptions(),sources.length===1?sources[0].id:'')}
     ${input('Delivery note / reference','ref','',{required:true})}</div><div class="form-grid">`+
     open.map(l=>{const u=item(state,l.sku)?.unit;
-      return number(labelOf(state,l.sku)+' · outstanding '+qfmt(l.left,u),'qty'+l.i,l.left,0,'any')+
+      return number(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+' · outstanding '+qfmt(l.left,u),'qty'+l.i,l.left,0,'any')+
         `<div class="field"><label>${isKit(state,l.sku)?'Goes out as':'Available at source'}</label><div class="inp sales-available" data-available="${l.i}">—</div></div>`+
         (isKit(state,l.sku)?`<div class="field full" data-kit="${l.i}"></div>`:'');
     }).join('')+'</div>',async f=>{
@@ -8893,7 +8900,7 @@ function salesView(id){
       ['Draft','Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),o.status)+
     kv([['Status',o.status],['Customer',label(get(state,'customers',o.customerId))],
     ['Project',get(state,'locations',o.siteId)?.name],['Customer PO / reference',o.reference],['Customer PO date',o.referenceDate?fmtDate(o.referenceDate):''],['Order date',fmtDate(o.date)],
-    ['Requested delivery',o.due?fmtDate(o.due):''],['Delivered',salesProgress(o)+'%'],['Order total',total?nfmt(total,2)+' AED':''],['Invoice status',salesInvoiceStatus(o)],['Notes',o.notes]])+
+    ['Requested delivery',o.due?fmtDate(o.due):''],['Invoice address',o.invoiceAddress],['Delivered',salesProgress(o)+'%'],['Order total',total?nfmt(total,2)+' AED':''],['Invoice status',salesInvoiceStatus(o)],['Notes',o.notes]])+
     textTable(['Item / SKU','Ordered','Delivered','Outstanding','In stock (all locations)','Unit price','Line total'],o.lines.map(l=>{
       const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
@@ -8928,8 +8935,11 @@ const invTotal=inv=>round2(invSub(inv)+invVat(inv));
 const invPaid=inv=>round2((inv.payments||[]).reduce((n,p)=>n+p.amount,0));
 const invDue=inv=>round2(invTotal(inv)-invPaid(inv));
 const invState=inv=>inv.status!=='Posted'?inv.status:invDue(inv)<=0.005?'Paid':invPaid(inv)>0?'Partially paid':'Not paid';
-const invoicedQty=(o,sku)=>(o.invoices||[]).filter(i=>i.status!=='Cancelled').reduce((n,i)=>n+i.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+l.qty,0),0);
-const toInvoice=o=>o.lines.map(l=>({sku:l.sku,qty:roundMeasured(l.qty-invoicedQty(o,l.sku)),price:l.price||0})).filter(l=>l.qty>EPS);
+/* an invoice line bills one order line: ln is its place on the order (older invoices only have the SKU) */
+const invLineIx=(o,l)=>l.ln??o.lines.findIndex(x=>x.sku===l.sku);
+const invLines=(o,inv,ix)=>inv.lines.filter(l=>invLineIx(o,l)===ix).reduce((a,l)=>a+l.qty,0);
+const invoicedQty=(o,ix)=>(o.invoices||[]).filter(i=>i.status!=='Cancelled').reduce((n,i)=>n+invLines(o,i,ix),0);
+const toInvoice=o=>o.lines.map((l,ln)=>({sku:l.sku,ln,qty:roundMeasured(l.qty-invoicedQty(o,ln)),price:l.price||0})).filter(l=>l.qty>EPS);
 const salesInvoiceStatus=o=>['Draft','Cancelled'].includes(o.status)?'':toInvoice(o).length?'To invoice':'Fully invoiced';
 const invoicesOf=s=>s.sales.flatMap(o=>(o.invoices||[]).map(inv=>({o,inv})));
 function nextInvoiceNo(s,date){
@@ -8958,24 +8968,25 @@ function invoiceCreate(salesId){
 function invoiceEdit(salesId,invId){
   const {o,inv}=findInvoice(state,salesId,invId);
   if(inv.status!=='Draft')return toast('Only a draft invoice can be edited.','warn');
-  const left=sku=>roundMeasured(o.lines.find(l=>l.sku===sku).qty-invoicedQty(o,sku)+inv.lines.filter(l=>l.sku===sku).reduce((n,l)=>n+l.qty,0));
-  const rows=o.lines.filter(l=>left(l.sku)>EPS);
+  const left=ln=>roundMeasured(o.lines[ln].qty-invoicedQty(o,ln)+invLines(o,inv,ln));
+  const rows=o.lines.map((l,ln)=>({...l,ln})).filter(l=>left(l.ln)>EPS);
   formModal('Edit '+invName(inv)+' · '+o.no,`<div class="form-grid">${input('Invoice date','date',inv.date,{type:'date',required:true})}
     ${input('Due date (optional)','due',inv.due,{type:'date'})}${number('VAT %','vat',inv.vat,0,'any')}</div>`+
-    textTable(['Item / SKU','Left to invoice'],rows.map(l=>[labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''),qfmt(left(l.sku),item(state,l.sku)?.unit)]))+
-    `<div class="form-grid">${rows.map((l,i)=>{const x=inv.lines.find(y=>y.sku===l.sku);
-      return number(item(state,l.sku)?.code+' · quantity','q'+i,x?.qty??0,0,'any')+number(item(state,l.sku)?.code+' · unit price (AED)','p'+i,x?.price??l.price??0,0,'0.01');}).join('')}</div>`+
+    textTable(['Item / SKU','Left to invoice'],rows.map(l=>[labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''),qfmt(left(l.ln),item(state,l.sku)?.unit)]))+
+    `<div class="form-grid">${rows.map((l,i)=>{const x=inv.lines.find(y=>invLineIx(o,y)===l.ln), name=item(state,l.sku)?.code+(l.options||l.multi?' ('+optText(state,l)+')':'');
+      return number(name+' · quantity','q'+i,x?.qty??0,0,'any')+number(name+' · unit price (AED)','p'+i,x?.price??l.price??0,0,'0.01');}).join('')}</div>`+
     note('Quantity 0 leaves the line off this invoice.'),async f=>{
     const date=valOf(f,'date'), due=valOf(f,'due'), vat=qty(valOf(f,'vat')||0,'VAT %',true);
     need(isoDate(date),'Enter the invoice date.');
     need(!due||isoDate(due)&&due>=date,'The due date cannot be before the invoice date.');
     need(vat<=100,'VAT cannot be more than 100%.');
-    const lines=rows.map((l,i)=>({sku:l.sku,qty:componentQty(valOf(f,'q'+i)||0,item(state,l.sku).unit,'Quantity',true),price:round2(qty(valOf(f,'p'+i)||0,'Unit price',true))})).filter(l=>l.qty>EPS);
+    const lines=rows.map((l,i)=>({sku:l.sku,ln:l.ln,qty:componentQty(valOf(f,'q'+i)||0,item(state,l.sku).unit,'Quantity',true),price:round2(qty(valOf(f,'p'+i)||0,'Unit price',true))})).filter(l=>l.qty>EPS);
     need(lines.length,'Put a quantity on at least one line.');
     await commit(s=>{
       const x=findInvoice(s,salesId,invId);
       need(x.inv.status==='Draft','This invoice is no longer a draft.');
-      for(const l of lines){const max=roundMeasured(x.o.lines.find(y=>y.sku===l.sku).qty-invoicedQty(x.o,l.sku)+x.inv.lines.filter(y=>y.sku===l.sku).reduce((n,y)=>n+y.qty,0));
+      for(const l of lines){need(x.o.lines[l.ln]?.sku===l.sku,'This order changed. Reopen the invoice.');
+        const max=roundMeasured(x.o.lines[l.ln].qty-invoicedQty(x.o,l.ln)+invLines(x.o,x.inv,l.ln));
         need(l.qty<=max+EPS,labelOf(s,l.sku)+': only '+qfmt(max)+' is left to invoice.');}
       Object.assign(x.inv,{date,due,vat,lines});
     });
@@ -9041,7 +9052,7 @@ function invoiceView(salesId,invId){
     kv([['Status',st],['Customer',label(get(state,'customers',o.customerId))],['Sales order',o.no],['Customer PO / reference',o.reference],
       ['Invoice date',fmtDate(inv.date)],['Due date',inv.due?fmtDate(inv.due):''],['Untaxed',aed(invSub(inv))+' AED'],['VAT '+nfmt(inv.vat,2)+'%',aed(invVat(inv))+' AED'],
       ['Total',aed(invTotal(inv))+' AED'],['Paid',invPaid(inv)?aed(invPaid(inv))+' AED':''],['Amount due',inv.status==='Posted'?aed(invDue(inv))+' AED':'']])+
-    textTable(['Item / SKU','Quantity','Unit price','Amount'],inv.lines.map(l=>{const sl=o.lines.find(x=>x.sku===l.sku)||{};
+    textTable(['Item / SKU','Quantity','Unit price','Amount'],inv.lines.map(l=>{const sl=o.lines[invLineIx(o,l)]||{};
       return [labelOf(state,l.sku)+(sl.options||sl.multi?' · '+optText(state,sl):''),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)];}))+
     ((inv.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By'],inv.payments.map(p=>[fmtDate(p.date),p.method,p.ref||'',aed(p.amount),p.by||'']))):''),
     actionGroup(button('PDF',`invoicePDF(${a})`,'btn-sm','pdf'),small('Sales order',`closeModal();salesView(${escapeArg(salesId)})`)));
@@ -9055,7 +9066,7 @@ async function invoicePDF(salesId,invId){
   const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(inv.status==='Draft'?'DRAFT INVOICE':inv.status==='Cancelled'?'CANCELLED INVOICE':'TAX INVOICE',40,84);
   doc.setFontSize(12);doc.text(inv.no||'',W-40,84,{align:'right'});
-  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],['Address',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
+  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],[o.invoiceAddress?'Invoice to':'Address',o.invoiceAddress||[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
     ['Due date',inv.due?fmtDate(inv.due):'—'],['Sales order',o.no],['Customer PO',o.reference||'—']];
   let y=106;const colW=(W-80)/2;doc.setFontSize(9);
   for(let i=0;i<meta.length;i+=2){let h=1;
@@ -9064,7 +9075,7 @@ async function invoicePDF(salesId,invId){
       doc.setFont('helvetica','normal');doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]),colW-96);doc.text(t,x+84,y);h=Math.max(h,t.length);}
     y+=h*11+5;}
   const R={halign:'right'};
-  const rows=inv.lines.map((l,i)=>{const it=item(state,l.sku), sl=o.lines.find(x=>x.sku===l.sku)||{};
+  const rows=inv.lines.map((l,i)=>{const it=item(state,l.sku), sl=o.lines[invLineIx(o,l)]||{};
     return [String(i+1),{content:it?.code||'',styles:{fontStyle:'bold'}},(it?.name||labelOf(state,l.sku))+(sl.options||sl.multi?'\n'+optText(state,sl):''),
       {content:qfmt(l.qty)+' '+(it?.unit||''),styles:R},{content:aed(l.price),styles:R},{content:aed(l.qty*l.price),styles:R}];});
   const tot=(t,v,bold)=>['','',{content:t,styles:{halign:'right',fontStyle:bold?'bold':'normal'}},'','',{content:v,styles:{halign:'right',fontStyle:bold?'bold':'normal'}}];
@@ -9267,7 +9278,7 @@ async function deliveryNotePDF(kind,id){
   if(!trip)trip=activeTrip('salesId',sale.id)||state.trips.filter(t=>t.salesId===sale.id&&t.status!=='Cancelled').sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||null;
   const ev=trip&&state.events.find(e=>e.salesId===sale.id&&e.reference===trip.no);
   const sent=sku=>ev?(ev.kitSets?.[sku]||0)+ev.lines.filter(l=>l.sku===sku&&!l.kit&&l.delta<0).reduce((n,l)=>n-l.delta,0):0;
-  const lines=sale.lines.map(l=>({l,qty:ev?sent(l.sku):Math.max(0,l.qty-l.delivered)})).filter(x=>x.qty>EPS);
+  const lines=sale.lines.map((l,i)=>({l,qty:ev?(ev.lineQty?+ev.lineQty[i]||0:sent(l.sku)):Math.max(0,l.qty-l.delivered)})).filter(x=>x.qty>EPS);
   const remarks=ev?(ev.changes||[]):sale.lines.flatMap(l=>(l.changes||[]).map(c=>({...c,line:l.sku})));
   const customer=get(state,'customers',sale.customerId), site=get(state,'locations',sale.siteId), driver=trip&&get(state,'drivers',trip.driverId);
   const no=trip?.no||sale.no;
@@ -9883,7 +9894,8 @@ function validateState(s){
     (!t.jobId||get(s,'jobs',t.jobId))&&(!t.salesId||get(s,'sales',t.salesId))&&Number.isFinite(t.km)&&t.km>=0&&
     ['Next','On the way','Delivered','Cancelled'].includes(t.status),'Invalid delivery trip.');
   for(const o of s.sales)need(typeof o.no==='string'&&get(s,'customers',o.customerId)&&linkedSite('customers',o.customerId,o.siteId)&&
-    Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>l.sku)).size===o.lines.length&&
+    Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{}]))).size===o.lines.length&&
+    (o.invoiceAddress==null||typeof o.invoiceAddress==='string'&&o.invoiceAddress.length<=400)&&
     o.lines.every(l=>sku(l.sku)&&component(l.qty,sku(l.sku).unit)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
@@ -9897,14 +9909,14 @@ function validateState(s){
       const pays=i?.payments??[];
       need(i&&typeof i.id==='string'&&['Draft','Posted','Cancelled'].includes(i.status)&&typeof i.date==='string'&&Number.isFinite(i.vat)&&i.vat>=0&&i.vat<=100&&
         (i.status==='Draft'?!i.no:typeof i.no==='string'&&/^INV\/\d{4}\/\d{5,}$/.test(i.no)&&!invNos.has(i.no))&&
-        Array.isArray(i.lines)&&i.lines.every(l=>o.lines.some(x=>x.sku===l?.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
+        Array.isArray(i.lines)&&i.lines.every(l=>(l?.ln==null?o.lines.some(x=>x.sku===l?.sku):Number.isInteger(l.ln)&&o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
         Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
       if(i.no)invNos.add(i.no);
       const sub=i.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*i.vat)/100;
       need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
-      if(i.status!=='Cancelled')for(const l of i.lines)billed.set(l.sku,(billed.get(l.sku)||0)+l.qty);
+      if(i.status!=='Cancelled')for(const l of i.lines){const ix=l.ln??o.lines.findIndex(x=>x.sku===l.sku);billed.set(ix,(billed.get(ix)||0)+l.qty);}
     }
-    for(const [k,q] of billed)need(q<=o.lines.find(l=>l.sku===k).qty+EPS*10,'An invoice bills more than the order quantity.');
+    for(const [k,q] of billed)need(q<=o.lines[k].qty+EPS*10,'An invoice bills more than the order quantity.');
   }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   for(const e of s.events){
@@ -9984,7 +9996,7 @@ function validateState(s){
         (o.status==='Completed'?o.received>0:o.status==='Released'?o.received<o.qty:o.received===0),'Production receipts do not match the ledger.');
     }
   }
-  for(const o of s.sales)for(const l of o.lines)need(Math.abs((shipped.get(JSON.stringify([o.id,l.sku]))||0)-l.delivered)<EPS*10,
+  for(const o of s.sales)for(const k of new Set(o.lines.map(l=>l.sku)))need(Math.abs((shipped.get(JSON.stringify([o.id,k]))||0)-o.lines.filter(l=>l.sku===k).reduce((n,l)=>n+l.delivered,0))<EPS*10,
     'Sales delivery totals do not match the ledger.');
 }
 function nativeBackup(d){
