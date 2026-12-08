@@ -404,13 +404,18 @@ function subFields(s,partId,variantId=''){
   const r=subOf(s,partId,variantId);
   return r?{subcontract:true,processorId:r.subcontractorId,processorSiteId:subSite(s,r.subcontractorId).id}:{};
 }
-const SEND='Sent to subcontractor', isMove=t=>t==='Transfer Stock'||t===SEND;
+const SEND='Sent to subcontractor', RETURN='Returned from subcontractor', SCRAP='Scrap', SUB_MOVES=[SEND,RETURN,SCRAP];
+const isMove=t=>t==='Transfer Stock'||t===SEND||t===RETURN;
 const orderSends=(s,id)=>s.events.filter(e=>e.orderId===id&&e.type===SEND);
 const sentQty=(s,id,sku)=>orderSends(s,id).reduce((n,e)=>n+e.lines.filter(l=>l.sku===sku&&l.delta>0).reduce((a,l)=>a+l.delta,0),0);
-/* an order's material at the subcontractor now: sent minus used by the pieces received */
-const atSub=(s,o,sku)=>Math.max(0,sentQty(s,o.id,sku)-materialUsed(s,o.id,sku));
-/* still to send: the part of the requirement not yet sent (less for pieces already received) */
-const toSend=(s,o)=>o.materials.map(l=>({sku:l.sku,qty:roundMeasured(Math.max(0,l.qty-sentQty(s,o.id,l.sku)))})).filter(l=>l.qty>EPS);
+/* material of an order that left the subcontractor without being used: returned to our store (type RETURN) or scrapped there (SCRAP) */
+const backQty=(s,id,sku,type)=>s.events.filter(e=>e.orderId===id&&(type?e.type===type:e.type===RETURN||e.type===SCRAP))
+  .reduce((n,e)=>n-e.lines.filter(l=>l.sku===sku&&l.delta<0).reduce((a,l)=>a+l.delta,0),0);
+/* an order's material at the subcontractor now: sent minus used by the pieces received, returned and scrapped */
+const atSub=(s,o,sku)=>Math.max(0,roundMeasured(sentQty(s,o.id,sku)-backQty(s,o.id,sku)-materialUsed(s,o.id,sku)));
+/* still to send: the part of the requirement not yet sent (material returned or scrapped has to be sent again) */
+const toSend=(s,o)=>o.materials.map(l=>({sku:l.sku,qty:roundMeasured(Math.max(0,l.qty-sentQty(s,o.id,l.sku)+backQty(s,o.id,l.sku)))})).filter(l=>l.qty>EPS);
+const nextScrapNo=s=>'SP/'+String(s.events.filter(e=>e.type===SCRAP).length+1).padStart(5,'0');
 function productParts(s,productId,count,options={}){
   const product=live(s,'products',productId), recipe=get(s,'recipes',product.id);
   need(recipe?.kind==='product' && recipe.approved && recipe.lines.length,'Save the Product BOM for '+label(product)+' first.');
@@ -3512,7 +3517,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1214';
+const AMBS_VERSION='2026.12.08-1221';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3959,7 +3964,7 @@ function infoModal(title,body,footer=''){
     <div class="modal-body erp-modal-body">${body}</div><div class="modal-foot">${footer}<button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`,'lg');
 }
 /* Odoo keeps only the next step visible; PDF, Delete, Archive, Cancel and links live under one ⚙ Actions menu. */
-const GEAR=/^(PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;
+const GEAR=/^(Return to store|Scrap material|PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;
 function gearActions(view){
   const cp=view.querySelector('.o-cp-actions');if(!cp)return;
   const spots=[cp,view.querySelector('.o-form-header .o-fh-actions')].filter(Boolean);
@@ -7271,7 +7276,8 @@ function orderView(id){
       unsent?button('Send materials',`orderSend(${args})`,'btn-sm btn-primary','swap'):'',
       o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,unsent?'btn-sm':'btn-sm btn-primary'):'',
       ['Draft','Released'].includes(o.status)&&!o.received?small('Edit',`orderEdit('','',${args})`):'',
-      ['Draft','Released'].includes(o.status)&&!o.received?small('Cancel',`orderTransition(${args},'Cancelled')`):''],['Draft','Released','Completed'],o.status)+
+      ['Draft','Released'].includes(o.status)&&!o.received?small('Cancel',`orderTransition(${args},'Cancelled')`):'',
+      sub&&o.materials.some(l=>atSub(state,o,l.sku)>EPS)?small('Return to store',`orderBack(${args},'return')`)+small('Scrap material',`orderBack(${args},'scrap')`):''],['Draft','Released','Completed'],o.status)+
     kv([['Status',orderStatusText(o)],['Quantity ordered',o.qty],
     ['Received',o.status==='Completed'&&o.received==null?o.qty:(o.received||0)],
     ['Still to receive',o.status==='Released'?o.qty-(o.received||0):''],['Location',locName(state,o.location)],
@@ -7281,7 +7287,7 @@ function orderView(id){
     (sub?subPanel(o):'')+
     stepsPanel(o)+
     (sub&&orderSends(state,id).length?'':panel('Component requirements',requireTable(state,o.materials,o.location,o.id)))+
-    (orderSends(state,id).length?panel('Materials sent',eventsTable(orderSends(state,id).slice().sort(dateSort))):'')+
+    (orderSends(state,id).length?panel('Materials sent',eventsTable(state.events.filter(e=>e.orderId===id&&SUB_MOVES.includes(e.type)).sort(dateSort))):'')+
     (orderEvents(state,id).length?panel('Pieces received',eventsTable(orderEvents(state,id).slice().sort(dateSort))):'')+
     panel('BOM trace',traceTable(o.source)),
     actionGroup(button('PDF',`recordPDF('orders',${escapeArg(id)})`,'btn-sm','pdf'),
@@ -7289,7 +7295,7 @@ function orderView(id){
   studioAttach('orders',o);
 }
 /* the production receipts posted for an order (old orders have one event 'production:<id>', new ones one per receipt) */
-const orderEvents=(s,id)=>s.events.filter(e=>(e.orderId===id||e.id==='production:'+id)&&e.type!==SEND);
+const orderEvents=(s,id)=>s.events.filter(e=>(e.orderId===id||e.id==='production:'+id)&&!SUB_MOVES.includes(e.type));
 const pcs=n=>n+(n===1?' piece':' pieces');
 /* raw material already used by an order's earlier receipts */
 const materialUsed=(s,id,sku)=>orderEvents(s,id).reduce((m,e)=>m-e.lines.filter(x=>x.sku===sku&&x.delta<0).reduce((a,x)=>a+x.delta,0),0);
@@ -7343,10 +7349,13 @@ function subPanel(o){
   const v=procOf(state,o.processorId)?.name||'the subcontractor';
   const steps=o.status==='Draft'?'Release the order, then send the materials.':o.status!=='Released'?'':
     toSend(state,o).length?'Next: Send materials to '+v+'.':'Everything is at '+v+'. When the finished pieces come back, click Receive pieces.';
-  return panel('Subcontracted to '+v,table(['Component','Needed','Sent','Used for pieces received','At '+v+' now'],o.materials.map(l=>{
-      const m=item(state,l.sku), sent=sentQty(state,o.id,l.sku);
-      return [esc(label(m)),esc(qfmt(l.qty,m?.unit)),sent+EPS>=l.qty?statusChip('ok',qfmt(sent,m?.unit)):esc(qfmt(sent,m?.unit)),
-        esc(qfmt(materialUsed(state,o.id,l.sku),m?.unit)),`<b>${esc(qfmt(atSub(state,o,l.sku),m?.unit))}</b>`];}))+
+  const back=o.materials.some(l=>backQty(state,o.id,l.sku)>EPS);
+  return panel('Subcontracted to '+v,table(['Component','Needed','Sent','Used for pieces received',...(back?['Returned','Scrapped']:[]),'At '+v+' now'],o.materials.map(l=>{
+      const m=item(state,l.sku), sent=sentQty(state,o.id,l.sku), net=sent-backQty(state,o.id,l.sku);
+      return [esc(label(m)),esc(qfmt(l.qty,m?.unit)),net+EPS>=l.qty?statusChip('ok',qfmt(sent,m?.unit)):esc(qfmt(sent,m?.unit)),
+        esc(qfmt(materialUsed(state,o.id,l.sku),m?.unit)),
+        ...(back?[esc(qfmt(backQty(state,o.id,l.sku,RETURN),m?.unit)),esc(qfmt(backQty(state,o.id,l.sku,SCRAP),m?.unit))]:[]),
+        `<b>${esc(qfmt(atSub(state,o,l.sku),m?.unit))}</b>`];}))+
     `<div class="card-body sub">${esc(v)} makes ${esc(labelOf(state,o.sku))} from these components. Receiving pieces uses the components at ${esc(v)} and brings the pieces into ${esc(locName(state,o.location))}.${steps?' <b>'+esc(steps)+'</b>':''}</div>`);
 }
 /* Subcontracted order (Odoo Resupply Subcontractor): move what is still to send from our store to the subcontractor's site. */
@@ -7370,6 +7379,122 @@ function orderSend(id){
     return 'Materials sent to '+v+'.';
   },{text:'Send materials'});
 }
+/* Material of a subcontracted order that is still at the subcontractor: bring it back to our store, or scrap it there
+   (damaged, cutting loss…). Each component gets a quantity; empty or 0 leaves it. */
+function orderBack(id,kind){
+  const o=get(state,'orders',id), v=procOf(state,o.processorId)?.name||'the subcontractor', ret=kind==='return';
+  const rows=o.materials.filter(l=>atSub(state,o,l.sku)>EPS);
+  if(!rows.length)return toast('Nothing of '+o.no+' is at '+v+' now.','ok');
+  const form=formModal((ret?'Return to store · ':'Scrap at '+v+' · ')+o.no,
+    note(ret?'Moves material from '+locName(state,o.processorSiteId)+' back to '+locName(state,o.location)+'. If the order is still open, Send materials will offer it again.':
+      'Writes off material at '+v+' (it leaves stock), with a reason and its own SP/ number. If the order is still open, Send materials will offer a replacement.')+
+    `<div class="form-grid">${rows.map((l,i)=>{const m=item(state,l.sku);return number(label(m)+' · at '+v+' '+qfmt(atSub(state,o,l.sku),m?.unit),'q'+i,ret?atSub(state,o,l.sku):0,0,'any');}).join('')}
+    ${input(ret?'Reference / notes (optional)':'Scrap reason','why','',{full:true,required:!ret,extra:'list="scrap-reasons" autocomplete="off" placeholder="'+(ret?'e.g. order closed short':'e.g. cutting loss, damaged in coating, lost')+'"'})}
+    ${ret?'':scrapReasonList()}</div>`,async f=>{
+    const why=valOf(f,'why');
+    need(ret||why,'Enter the scrap reason.');
+    let done=0;
+    await commit(s=>{
+      const r=get(s,'orders',id);need(r?.subcontract,'This order changed. Reopen it.');
+      const site=loc(s,r.processorSiteId).id, lines=[];
+      rows.forEach((l,i)=>{
+        const raw=valOf(f,'q'+i);if(raw===''||Number(raw)===0)return;
+        const q=qty(raw,label(item(s,l.sku))), there=atSub(s,r,l.sku);
+        need(q<=there+EPS,'Only '+qfmt(there,item(s,l.sku)?.unit)+' of '+label(item(s,l.sku))+' is at '+v+' for this order.');
+        lines.push(...(ret?[{sku:l.sku,location:site,delta:-q},{sku:l.sku,location:r.location,delta:q}]:[{sku:l.sku,location:site,delta:-q}]));
+      });
+      need(lines.length,'Enter a quantity on at least one line.');
+      const n=s.events.filter(e=>e.orderId===id&&e.type===(ret?RETURN:SCRAP)).length+1;
+      const eid='production:'+id+':'+(ret?'return':'scrap')+n, no=ret?'':nextScrapNo(s);
+      event(s,eid,ret?RETURN:SCRAP,lines,[r.no,no,why].filter(Boolean).join(' · '));
+      Object.assign(get(s,'events',eid),{orderId:id,...(ret?{}:{no,reason:why})});
+      done=lines.filter(l=>l.delta<0).length;
+    });
+    return ret?'Returned to '+locName(state,o.location)+'.':done+' line'+(done===1?'':'s')+' scrapped.';
+  },{text:ret?'Return to store':'Scrap'});
+  return form;
+}
+const SCRAP_REASONS=['Cutting loss','Damaged in coating','Damaged','Lost','Offcut kept by subcontractor','Wrong size'];
+const scrapReasonList=()=>`<datalist id="scrap-reasons">${SCRAP_REASONS.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`;
+/* Scrap (Odoo Inventory › Scrap): write stock off at any location (our store or a subcontractor's site) with a reason. */
+function scrapForm(preset={}){
+  formModal('Scrap',note('The quantity leaves stock with its own SP/ number and shows in the Scrap list. Use Correct a quantity for counting mistakes instead.')+
+    `<div class="form-grid">${searchable('Item / SKU','sku',pair(skus()),preset.sku||'')}
+    ${input('Quantity to scrap','qty','',{type:'number',required:true,extra:'min="0" step="any"'})}
+    ${select('From location','location',locOptions(),preset.location||'')}
+    ${input('Scrap reason','why','',{required:true,extra:'list="scrap-reasons" autocomplete="off" placeholder="e.g. cutting loss, damaged in coating, lost"'})}${scrapReasonList()}</div>`,async f=>{
+    const why=valOf(f,'why');need(why,'Enter the scrap reason.');
+    let no='';
+    await commit(s=>{
+      const row=stockItem(s,valOf(f,'sku')), location=loc(s,valOf(f,'location')).id, q=qty(valOf(f,'qty'));
+      if(!measured(row.unit))need(Number.isSafeInteger(q),'Use a whole quantity for '+label(row)+'.');
+      const have=availability(s,row.id,location);
+      need(q<=have+EPS,'Only '+qfmt(have,row.unit)+' of '+label(row)+' at '+locName(s,location)+'.');
+      no=nextScrapNo(s);const id=key();
+      event(s,id,SCRAP,[{sku:row.id,location,delta:-q}],no+' · '+why);
+      Object.assign(get(s,'events',id),{no,reason:why},stockEventContext(s,[{location}],'',''));
+    });
+    return no+' recorded.';
+  },{text:'Scrap'});
+}
+function scrapList(){
+  const rows=state.events.filter(e=>e.type===SCRAP).slice().sort(dateSort);
+  return `<section class="card erp-table"><div class="card-head"><div class="card-title">Scrap</div>${button('Scrap','scrapForm()','btn-sm','trash')}</div>
+    ${table(['Reference','Date','Item','Quantity','From','Reason','Order'],rows.flatMap(e=>e.lines.filter(l=>l.delta<0).map(l=>{const it=item(state,l.sku), o=e.orderId&&get(state,'orders',e.orderId);
+      return [`<b>${esc(e.no||'—')}</b>`+openBtn(`eventView(${escapeArg(e.id)})`),`<span class="mv-date">${esc(fmtDate(e.at))}</span>`,cell(it?.name||'—',it?.code||''),
+        esc(qfmt(-l.delta,it?.unit)),esc(locName(state,l.location)),esc(e.reason||e.note||'—'),o?`<button type="button" class="link-btn" onclick="orderView(${escapeArg(o.id)})">${esc(o.no)}</button>`:'<span class="sub">—</span>'];})),
+      'Nothing scrapped yet.',rows.flatMap(e=>e.lines.map(l=>[e.no,e.reason,labelOf(state,l.sku),locName(state,l.location)].join(' '))))}</section>`;
+}
+/* Subcontractor balance: for every site holding our material at a vendor / subcontractor,
+   Sent = Used in parts + Returned + Scrapped + Still there. */
+function subBalance(s,siteId){
+  const m=new Map(), row=sku=>m.get(sku)||(m.set(sku,{sku,sent:0,used:0,back:0,scrap:0}),m.get(sku));
+  for(const e of s.events)for(const l of e.lines){
+    if(l.location!==siteId||Math.abs(l.delta)<EPS)continue;
+    const r=row(l.sku);
+    if(l.delta>0)r.sent+=l.delta;
+    else if(e.type==='Production completion')r.used-=l.delta;
+    else if(isMove(e.type))r.back-=l.delta;
+    else r.scrap-=l.delta;
+  }
+  return [...m.values()].map(r=>({...r,there:availability(s,r.sku,siteId)}));
+}
+/* leftover raw material at a subcontractor site that no open order there still needs (offcuts), and which closed orders it came from */
+function offcutsAt(s,siteId){
+  const open=s.orders.filter(o=>o.subcontract&&o.processorSiteId===siteId&&o.status==='Released'), closed=s.orders.filter(o=>o.subcontract&&o.processorSiteId===siteId&&o.status!=='Released');
+  return subBalance(s,siteId).filter(r=>get(s,'materials',r.sku)).map(r=>{
+    const left=roundMeasured(r.there-open.reduce((n,o)=>n+atSub(s,o,r.sku),0));
+    let rest=left;const from=closed.map(o=>{const q=Math.min(rest,atSub(s,o,r.sku));rest=roundMeasured(rest-q);return {o,q};}).filter(x=>x.q>EPS);
+    return {sku:r.sku,qty:left,from,rest};
+  }).filter(r=>r.qty>EPS);
+}
+function scrapOffcuts(siteId){
+  const site=get(state,'locations',siteId), name=locName(state,siteId), off=offcutsAt(state,siteId);
+  if(!off.length)return toast('Nothing left over at '+name+': what is there is still needed for open orders.','ok');
+  approval('Scrap offcuts · '+name,'The subcontractor keeps the offcuts and scraps them. This writes off what no open order still needs: '+
+    off.map(r=>label(item(state,r.sku))+' '+qfmt(r.qty,item(state,r.sku)?.unit)).join(', ')+'. Each order gets its own SP/ number with the reason Offcut kept by subcontractor.',s=>{
+    const now2=offcutsAt(s,siteId);need(now2.length,'Nothing left over any more.');
+    const why='Offcut kept by subcontractor', groups=new Map();
+    for(const r of now2){for(const x of r.from)(groups.get(x.o.id)||groups.set(x.o.id,[]).get(x.o.id)).push({sku:r.sku,location:siteId,delta:-x.q});
+      if(r.rest>EPS)(groups.get('')||groups.set('',[]).get('')).push({sku:r.sku,location:siteId,delta:-r.rest});}
+    for(const [oid,lines] of groups){
+      const no=nextScrapNo(s), o=oid&&get(s,'orders',oid);
+      const eid=o?'production:'+oid+':scrap'+(s.events.filter(e=>e.orderId===oid&&e.type===SCRAP).length+1):key();
+      event(s,eid,SCRAP,lines,[o?.no,no,why].filter(Boolean).join(' · '));
+      Object.assign(get(s,'events',eid),{no,reason:why,...(o?{orderId:oid}:{})});
+    }
+  },'Scrap offcuts');
+}
+function subBalancePanel(){
+  const sites=state.locations.filter(l=>l.stock&&['suppliers','processors'].includes(l.ownerType)).map(l=>({l,rows:subBalance(state,l.id).filter(r=>r.sent>EPS)})).filter(x=>x.rows.length);
+  if(!sites.length)return '';
+  return `<section class="card erp-table"><div class="card-head"><div class="card-title">Subcontractor balance</div></div>
+    <p class="sub card-body">For every subcontractor: <b>Sent = Used in parts + Returned + Scrapped + Still there</b>. Material still there that no open order needs is an offcut: <b>Scrap offcuts</b> writes it off.</p>
+    ${sites.map(({l,rows})=>{const off=offcutsAt(state,l.id).length;
+      return `<div class="card-body"><b>${esc(locName(state,l.id))}</b> ${off?small('Scrap offcuts',`scrapOffcuts(${escapeArg(l.id)})`):''}</div>`+
+      table(['Item','Sent','Used in parts','Returned','Scrapped','Still there'],rows.map(r=>{const it=item(state,r.sku),f=q=>q>EPS?esc(qfmt(q,it?.unit)):'<span class="sub">—</span>';
+        return [cell(it?.name||'—',it?.code||''),f(r.sent),f(r.used),f(r.back),f(r.scrap),`<b>${f(r.there)}</b>`];}));}).join('')}</section>`;
+}
 function orderTransition(id,status){
   const word={Released:'Release',Completed:'Confirm completion',Cancelled:'Cancel order'}[status];
   approval(word,status==='Completed'?'Consume the saved raw material requirements and receive the manufactured SKU at the fabrication location.':
@@ -7379,7 +7504,7 @@ function orderTransition(id,status){
       status==='Released'?o.status==='Draft':status==='Completed'?o.status==='Released'&&!o.received:['Draft','Released'].includes(o.status)
     ),'The order already changed status.');
     need(status!=='Cancelled'||!o.received,'Pieces were already received. Use Receive pieces and close the order instead.');
-    need(status!=='Cancelled'||!o.subcontract||!orderSends(s,id).length,'Materials were sent to the subcontractor. Receive what came back and close the order, or move the material back with Transfer Stock first.');
+    need(status!=='Cancelled'||!o.subcontract||o.materials.every(l=>atSub(s,o,l.sku)<=EPS),'Material is still at the subcontractor. Use Actions › Return to store (or Scrap material) first, then cancel.');
     need(status!=='Completed'||!o.subcontract,'A subcontracted order is completed by receiving its pieces.');
     if(status==='Released') {loc(s,o.location);stockItem(s,o.sku);o.materials.forEach(m=>stockItem(s,m.sku));
       if(o.subcontract){loc(s,o.processorSiteId);o.received=o.received||0;}} // receipts are counted one by one
@@ -7666,7 +7791,8 @@ function stockActionCards(){
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   return `<div class="mv-acts">${act('swap','Move stock','Send items from one location to another.',"inventoryForm('transfer')")}
     ${act('plus','Correct a quantity','Add or remove stock when a number is wrong (damaged, lost, found).',"inventoryForm('adjust')")}
-    ${act('check','Count stock','Enter what you counted on the shelf — the difference is fixed for you.',"inventoryForm('count')")}</div>`;
+    ${act('check','Count stock','Enter what you counted on the shelf — the difference is fixed for you.',"inventoryForm('count')")}
+    ${act('trash','Scrap','Write off damaged, lost or offcut material with a reason (SP/ number).',"scrapForm()")}</div>`;
 }
 /* Inventory: one tile per item type, then one easy row per item — its total, where it is, Move / Correct */
 const INV_TABS=[['','All items','Everything in stock'],['Raw material','Raw materials','Bought to make parts'],['Part','Parts','Made or bought parts'],['Part variant','Part variants','Sizes and finishes'],['Product','Products','Finished sets to sell']];
@@ -7724,8 +7850,8 @@ function inventoryPage(){
   const tab=(v,icon,label,n)=>`<button type="button" role="tab" class="inv-view${Inv.view===v?' on':''}" aria-selected="${Inv.view===v}" onclick="Inv.show('${v}')">${ic(icon)}${esc(label)}<span>${n}</span></button>`;
   const items=new Set(stockRows(state).filter(b=>Math.abs(b.qty)>EPS).map(b=>b.sku)).size;
   return head('Operations',TITLES.inventory)+stockActionCards()+
-    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',state.events.length)}</div>`+
-    (moves?mvWrap()+legacyMoves:invStock()+legacyChecks);
+    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',state.events.length)}${tab('scrap','trash','Scrap',state.events.filter(e=>e.type===SCRAP).length)}</div>`+
+    (Inv.view==='scrap'?scrapList():moves?mvWrap()+legacyMoves:invStock()+legacyChecks);
 }
 function movementsPage(){Inv.view='moves';return inventoryPage();}
 /* Stock Movements: every receipt, transfer, adjustment, count and delivery */
@@ -8476,7 +8602,7 @@ function stockLocPage(){
     ${table(['Item',...places.map(l=>locName(state,l.id)),'Total'],skus.map(id=>{const it=item(state,id), total=places.reduce((n,l)=>n+(qty.get(id+'|'+l.id)||0),0);
       return [`<div class="dsp-item">${recordPicture(it,'thumb-sm')}${cell(it.name,it.code||'')}</div>`+openBtn(`masterView(${escapeArg(kindOf(state,id))},${escapeArg(id)})`),
         ...places.map(l=>{const q=qty.get(id+'|'+l.id)||0;return Math.abs(q)>EPS?`<b>${esc(qfmt(q,it.unit))}</b>`:'<span class="sub">—</span>';}),
-        esc(qfmt(total,it.unit))];}),StockLoc.at?'Nothing here.':'No stock yet.',skus.map(id=>[item(state,id).code,item(state,id).name].join(' ')))}</section>`;
+        esc(qfmt(total,it.unit))];}),StockLoc.at?'Nothing here.':'No stock yet.',skus.map(id=>[item(state,id).code,item(state,id).name].join(' ')))}</section>`+subBalancePanel();
 }
 function replenishPage(){
   const rows=replenishRows(state), due=rows.filter(x=>x.toOrder>0&&(x.make||x.vendor));
@@ -10717,7 +10843,7 @@ function ledger(){
     e.lines.forEach((l,i)=>{
       const k=l.sku+'|'+l.location, bal=(run.get(k)||0)+l.delta;run.set(k,bal);
       // a send to a subcontractor moves several items at once: pair each line with the same item going the other way
-      const other=transfer?e.lines[1-i].location:e.type===SEND?e.lines.find(x=>x.sku===l.sku&&Math.sign(x.delta)===-Math.sign(l.delta))?.location||'':'';
+      const other=transfer?e.lines[1-i].location:e.type===SEND||e.type===RETURN?e.lines.find(x=>x.sku===l.sku&&Math.sign(x.delta)===-Math.sign(l.delta))?.location||'':'';
       rows.push({e,l,bal,other,...moveRoute(e,l,other)});
     });
   }
@@ -10726,7 +10852,7 @@ function ledger(){
 /* Where a stock line came from and where it went: store → store, vendor → store, store → customer site, production. */
 function moveRoute(e,l,other){
   const here=locName(state,l.location), L=eventLinks(state,e), party=[L.company,L.site].filter(Boolean).join(' · ');
-  const prod=e.orderId||e.id.startsWith('production:'), trip=e.jobId?state.trips.find(t=>t.jobId===e.jobId&&t.status!=='Cancelled'):
+  const prod=(e.orderId||e.id.startsWith('production:'))&&!SUB_MOVES.includes(e.type), trip=e.jobId?state.trips.find(t=>t.jobId===e.jobId&&t.status!=='Cancelled'):
     e.salesId?state.trips.find(t=>t.salesId===e.salesId&&t.status!=='Cancelled'):null;
   const site=get(state,'locations',e.siteId||e.destination||'');
   const map=trip?.mapUrl||(site?mapsLink(site):'');
@@ -10784,6 +10910,8 @@ function pendingTable(rows,withItem=true){
 const FEED_KIND={
   'Transfer Stock':['move','swap','Moved'],
   'Sent to subcontractor':['move','truck','Sent to subcontractor'],
+  'Returned from subcontractor':['move','truck','Returned from subcontractor'],
+  'Scrap':['fix','trash','Scrapped'],
   'Production completion':['make','factory','Made in production'],
   'Supplier receipt':['in','box','Received from vendor'],
   'Opening stock':['in','layers','Opening stock'],
@@ -11096,7 +11224,7 @@ const routeText=(routes,u)=>[...routes].map(([route,q])=>route+'  ('+qfmt(q,u)+'
 /* plain words for what happened to a stock line */
 function moveLabel(e,l){
   return {'Supplier receipt':'Goods receipt','Customer delivery':'Customer delivery','Sales delivery':'Customer delivery',
-    'Transfer Stock':'Stock transfer','Sent to subcontractor':'Sent to subcontractor','Opening stock':'Opening stock','Verified legacy opening':'Opening stock',
+    'Transfer Stock':'Stock transfer','Sent to subcontractor':'Sent to subcontractor','Returned from subcontractor':'Returned from subcontractor','Scrap':'Scrap','Opening stock':'Opening stock','Verified legacy opening':'Opening stock',
     'Record Stock Adjustment':'Stock adjustment','Physical Stock Check':'Stock count adjustment'}[e.type]||
     (e.type==='Production completion'?(l.delta<0?'Production consumption':'Production output'):evType(e.type));
 }
