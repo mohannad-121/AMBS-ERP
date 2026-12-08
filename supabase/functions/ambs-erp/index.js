@@ -398,8 +398,12 @@ Deno.serve(async request => {
         // Ledger entries already posted to stock are immutable. The one exception: an administrator's
         // "Clear data" (Settings & Data), which empties the whole ledger at once after downloading a backup.
         const fullClear = boss && candidate.events.length === 0;
-        if (!fullClear && (prior.events.length > candidate.events.length ||
-          prior.events.some((event, index) => canonical(event) !== canonical(candidate.events[index])))) {
+        // A second exception: the worked example's own moves (already tagged example when they were posted) go when
+        // "Remove example" deletes it. Tagging a real movement afterwards changes it, so that is still refused.
+        const real = list => list.filter(event => !event?.example);
+        const priorReal = real(prior.events), nextReal = real(candidate.events);
+        if (!fullClear && (priorReal.length > nextReal.length ||
+          priorReal.some((event, index) => canonical(event) !== canonical(nextReal[index])))) {
           return answer({ message: 'Existing stock movements cannot be changed or removed.' }, 422);
         }
       }

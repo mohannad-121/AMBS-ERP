@@ -1031,6 +1031,21 @@ Buttons at the top right:
 
 Each form shows a live note such as "Available X at [location] · after: Y". The note turns amber when the result would be negative.
 
+## Transfers typed by hand (Receipt, Delivery, Internal)
+Keywords: transfer, new transfer, receipt, delivery, internal, IN, OUT, INT, draft, validate, typed by hand, manual transfer
+
+**Inventory → Transfers** tab lists transfers typed by hand. The red number on the tab counts the open ones (Draft and Ready).
+
+1. Click **New transfer**. Choose the kind:
+   - **Receipt**: stock comes in. Numbers look like IN-00001.
+   - **Delivery**: stock goes out. Numbers look like OUT-00001.
+   - **Internal**: stock moves from one of our locations to another. Numbers look like INT-00001.
+2. Fill in the partner (any customer or vendor; optional), the location (and the **To** location for Internal), the date, a reference, notes and the item lines. Save: the transfer is a **Draft**.
+3. **Mark as To Do** makes it **Ready**.
+4. **Validate** posts the stock movement and makes it **Done**. A Delivery or Internal transfer is refused if there isn't enough stock at the location.
+
+A Draft or Ready transfer can be edited or **Cancelled**. Only a Draft or Cancelled one can be deleted. A Done transfer can't be changed; its movement shows on the Movements tab.
+
 ## Transfer stock between locations
 Keywords: transfer, move stock, relocate, send to site, نقل مخزون, تحويل
 
