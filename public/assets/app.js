@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1429';
+const AMBS_VERSION='2026.12.08-1433';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5602,10 +5602,13 @@ function masterView(type,id){
         vendorRankCell(type,r.id,sku,v,i),`<div class="record-media co-media">${companyAvatar(v)}<div>${cell(v.name)}</div></div>`+openBtn(`masterView('suppliers',${escapeArg(v.id)})`),
         esc(label(item(state,sku))),esc(v.phone||'—')])),'No vendor lists this part yet. Edit a vendor and add it under “What this vendor supplies”.')+vendorRankNote(state,[...ids]));})():'')+
     (['materials','parts','products','variants'].includes(type)?lotsPanel(type==='parts'?[r.id,...state.variants.filter(v=>v.partId===r.id).map(v=>v.id)]:[r.id]):'')+
+    (type==='products'&&r.configCodes&&Object.keys(r.configCodes).length?panel('Configuration codes',textTable(['Code','Configuration'],
+      configCombos(state,r).filter(c=>r.configCodes[comboKey(c)]).map(c=>[r.configCodes[comboKey(c)],comboText(state,c)]))):'')+
     connectedPanels(type,r),
     actionGroup(button('Edit',`masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
       type==='parts'?button('Stock adjustment',`quickAdjust(${escapeArg(id)})`,'btn-sm','plus'):'',
       type==='parts'?small('Variants',`variantsView(${escapeArg(id)})`):'',
+      type==='products'&&configCombos(state,r).length?small('Configuration codes',`configCodesEdit(${escapeArg(id)})`):'',
       type!=='materials'||r.active===false?small(r.active===false?'Restore':'Archive',`masterArchive(${escapeArg(type)},${escapeArg(id)})`):'',
       dangerSmall('Delete',`deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
 
@@ -6482,7 +6485,26 @@ function attrCombos(s,part){
   return lines.length?lines.reduce((acc,{a,values})=>acc.flatMap(c=>values.map(v=>({...c,[a.id]:v.id}))),[{}]).filter(c=>!excludedPick(s,part,c)):[];
 }
 function comboText(s,combo){return Object.entries(combo||{}).map(([a,v])=>(Array.isArray(v)?v:[v]).map(x=>attrValue(s,a,x)?.name).filter(Boolean).join(' + ')).filter(Boolean).join(', ');}
-const optText=(s,l)=>comboText(s,{...(l?.options||{}),...(l?.multi||{})});
+/* Internal reference of one configuration (Odoo: the variant's Internal Reference, e.g. RPC, BPC … YHD), kept on the product */
+const configCode=(s,sku,options)=>{const p=sku&&get(s,'products',sku);return p?.configCodes?.[comboKey(options||{})]||'';};
+const optText=(s,l)=>{const code=configCode(s,l?.sku||l?.productId,l?.options), t=comboText(s,{...(l?.options||{}),...(l?.multi||{})});return code?code+(t?' · '+t:''):t;};
+/* every configuration of a product's single-choice options (multi-checkbox options are not part of it), minus Exclude For */
+function configCombos(s,p){
+  const lines=partAttrLines(s,p).filter(({a})=>a.display!=='Multi-checkbox');
+  if(!lines.length)return [];
+  return lines.reduce((acc,{a,values})=>acc.flatMap(c=>values.map(v=>({...c,[a.id]:v.id}))),[{}]).filter(c=>!excludedPick(s,p,c)).slice(0,300);
+}
+function configCodesEdit(id){
+  const p=get(state,'products',id), combos=configCombos(state,p);
+  if(!combos.length)return toast('This product has no options to configure.','warn');
+  formModal('Configuration codes · '+label(p),note('A short internal reference for each configuration, e.g. <b>RPC</b> for Red, PC. It is shown in front of the options on sales orders, deliveries, delivery notes and invoices. Leave empty for none.')+
+    `<div class="form-grid">${combos.map((c,i)=>input(comboText(state,c),'c'+i,p.configCodes?.[comboKey(c)]||'',{extra:'maxlength="40" autocomplete="off"'})).join('')}</div>`,async f=>{
+    const codes={};combos.forEach((c,i)=>{const v=valOf(f,'c'+i).trim();if(v)codes[comboKey(c)]=v;});
+    const seen=new Set();for(const v of Object.values(codes)){need(!seen.has(v.toLowerCase()),'The code '+v+' is used twice.');seen.add(v.toLowerCase());}
+    await commit(s=>{const r=live(s,'products',id);if(Object.keys(codes).length)r.configCodes=codes;else delete r.configCodes;});
+    return 'Configuration codes saved.';
+  },{text:'Save codes'});
+}
 /* One option control, drawn as its attribute's Display Type. dk = data key ('opt' on plans / dispatch, 'sopt' on sales). */
 let optSeq=0;
 function optionControl(a,values,chosen,dk){
@@ -9023,7 +9045,10 @@ const invVat=inv=>round2(invSub(inv)*(inv.vat||0)/100);
 const invTotal=inv=>round2(invSub(inv)+invVat(inv));
 const invPaid=inv=>round2((inv.payments||[]).reduce((n,p)=>n+p.amount,0));
 const invDue=inv=>round2(invTotal(inv)-invPaid(inv));
-const invState=inv=>inv.status!=='Posted'?inv.status:invDue(inv)<=0.005?'Paid':invPaid(inv)>0?'Partially paid':'Not paid';
+/* Odoo: a bank or cheque payment leaves the invoice "In Payment" until the money is seen in the bank (reconciled); cash is
+   settled at once. Older payments (no pending flag) count as reconciled. */
+const invPending=inv=>(inv.payments||[]).some(p=>p.pending);
+const invState=inv=>inv.status!=='Posted'?inv.status:invDue(inv)<=0.005?(invPending(inv)?'In Payment':'Paid'):invPaid(inv)>0?'Partially paid':'Not paid';
 /* an invoice line bills one order line: ln is its place on the order (older invoices only have the SKU) */
 const invLineIx=(o,l)=>l.ln??o.lines.findIndex(x=>x.sku===l.sku);
 const invLines=(o,inv,ix)=>inv.lines.filter(l=>invLineIx(o,l)===ix).reduce((a,l)=>a+l.qty,0);
@@ -9102,18 +9127,31 @@ function invoicePay(salesId,invId){
   formModal('Register payment · '+inv.no,`<div class="form-grid">${number('Amount (AED)','amount',invDue(inv),0,'0.01')}
     ${input('Payment date','date',todayISO(),{type:'date',required:true})}
     ${select('Method','method',same(['Bank','Cash','Cheque']),'Bank')}${input('Reference (optional)','ref','')}</div>`+
-    note('Amount due · '+aed(invDue(inv))+' AED. A smaller amount is a partial payment.'),async f=>{
+    note('Amount due · '+aed(invDue(inv))+' AED. A smaller amount is a partial payment. A bank transfer or cheque shows <b>In Payment</b> until you click <b>Reconcile</b> when the money is in the bank; cash is settled at once.'),async f=>{
     const amount=round2(qty(valOf(f,'amount'),'Amount')), date=valOf(f,'date');
     need(amount>0,'Enter the amount paid.');need(isoDate(date),'Enter the payment date.');
     await commit(s=>{
       const x=findInvoice(s,salesId,invId);
       need(x.inv.status==='Posted','This invoice is not confirmed.');
       need(amount<=invDue(x.inv)+0.005,'The amount is more than what is due ('+aed(invDue(x.inv))+' AED).');
-      x.inv.payments=[...(x.inv.payments||[]),{id:key(),date,amount,method:valOf(f,'method'),ref:valOf(f,'ref'),at:now(),by:whoami()}];
+      const method=valOf(f,'method');
+      x.inv.payments=[...(x.inv.payments||[]),{id:key(),date,amount,method,ref:valOf(f,'ref'),...(method==='Cash'?{}:{pending:true}),at:now(),by:whoami()}];
     });
     invReopen(()=>invoiceView(salesId,invId));
     return 'Payment registered.';
   },{text:'Register Payment'});
+}
+/* Reconcile (Odoo bank reconciliation): the bank statement shows the money, so the pending payments are settled */
+function invoiceReconcile(salesId,invId){
+  const {inv}=findInvoice(state,salesId,invId), list=(inv.payments||[]).filter(p=>p.pending);
+  if(!list.length)return toast('Nothing waits for the bank on this invoice.','ok');
+  formModal('Reconcile · '+inv.no,note('Confirm that the bank statement shows '+(list.length===1?'this payment':'these payments')+': '+
+    list.map(p=>aed(p.amount)+' AED · '+p.method+(p.ref?' '+p.ref:'')+' · '+fmtDate(p.date)).join('; ')+'. The invoice then counts as paid.'),async()=>{
+    await commit(s=>{const x=findInvoice(s,salesId,invId);
+      for(const p of x.inv.payments||[])if(p.pending){delete p.pending;p.reconciledAt=now();p.reconciledBy=whoami();}});
+    invReopen(()=>invoiceView(salesId,invId));
+    return 'Reconciled.';
+  },{text:'Reconcile'});
 }
 function invoiceCancel(salesId,invId){
   const {inv}=findInvoice(state,salesId,invId), draft=inv.status==='Draft';
@@ -9135,15 +9173,16 @@ function invoiceView(salesId,invId){
   infoModal(invName(inv)+' · '+(get(state,'customers',o.customerId)?.name||''),formHeader([
       inv.status==='Draft'?button('Confirm',`invoicePost(${a})`,'btn-sm btn-primary'):'',
       inv.status==='Posted'&&invDue(inv)>0.005?button('Register payment',`invoicePay(${a})`,'btn-sm btn-primary'):'',
+      inv.status==='Posted'&&invPending(inv)?button('Reconcile',`invoiceReconcile(${a})`,invDue(inv)>0.005?'btn-sm':'btn-sm btn-primary'):'',
       inv.status==='Draft'?small('Edit',`invoiceEdit(${a})`):'',
       inv.status!=='Cancelled'&&!(inv.payments||[]).length?small(inv.status==='Draft'?'Delete':'Cancel invoice',`invoiceCancel(${a})`):''],
-      ['Draft','Posted','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
+      ['Draft','Posted','In Payment','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
     kv([['Status',st],['Customer',label(get(state,'customers',o.customerId))],['Sales order',o.no],['Customer PO / reference',o.reference],
       ['Invoice date',fmtDate(inv.date)],['Due date',inv.due?fmtDate(inv.due):''],['Untaxed',aed(invSub(inv))+' AED'],['VAT '+nfmt(inv.vat,2)+'%',aed(invVat(inv))+' AED'],
       ['Total',aed(invTotal(inv))+' AED'],['Paid',invPaid(inv)?aed(invPaid(inv))+' AED':''],['Amount due',inv.status==='Posted'?aed(invDue(inv))+' AED':'']])+
     textTable(['Item / SKU','Quantity','Unit price','Amount'],inv.lines.map(l=>{const sl=o.lines[invLineIx(o,l)]||{};
       return [labelOf(state,l.sku)+(sl.options||sl.multi?' · '+optText(state,sl):''),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)];}))+
-    ((inv.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By'],inv.payments.map(p=>[fmtDate(p.date),p.method,p.ref||'',aed(p.amount),p.by||'']))):''),
+    ((inv.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By','Bank'],inv.payments.map(p=>[fmtDate(p.date),p.method,p.ref||'',aed(p.amount),p.by||'',p.pending?'Waiting for the bank':p.reconciledAt?'Reconciled '+fmtDate(p.reconciledAt):'Settled']))):''),
     actionGroup(button('PDF',`invoicePDF(${a})`,'btn-sm','pdf'),small('Sales order',`closeModal();salesView(${escapeArg(salesId)})`)));
 }
 async function invoicePDF(salesId,invId){
@@ -9182,9 +9221,9 @@ function invoicesPanel(o){
   return panel('Invoices',table(['Invoice','Date','Total (AED)','Amount due','Status'],list.map(inv=>[`<b>${esc(invName(inv))}</b>`+openBtn(`closeModal();invoiceView(${escapeArg(o.id)},${escapeArg(inv.id)})`),
     esc(fmtDate(inv.date)),esc(aed(invTotal(inv))),inv.status==='Posted'?esc(aed(invDue(inv))):'—',invChip(invState(inv))])));
 }
-const invChip=st=>statusChip(st==='Paid'?'ok':st==='Cancelled'?'bad':st==='Partially paid'?'warn':st==='Not paid'?'info':'neutral',st);
+const invChip=st=>statusChip(st==='Paid'?'ok':st==='Cancelled'?'bad':st==='Partially paid'?'warn':st==='Not paid'||st==='In Payment'?'info':'neutral',st);
 /* Invoices page: every customer invoice, newest first, with what is still to be paid */
-const INVC_TABS=[['','All'],['Draft','Draft'],['Not paid','Not paid'],['Partially paid','Partly paid'],['Paid','Paid'],['Cancelled','Cancelled']];
+const INVC_TABS=[['','All'],['Draft','Draft'],['Not paid','Not paid'],['Partially paid','Partly paid'],['In Payment','In payment'],['Paid','Paid'],['Cancelled','Cancelled']];
 const Invc={tab:'',set(t){this.tab=t;const box=$('#invc-list');if(box)box.outerHTML=invcList();}};
 function invcList(){
   const all=invoicesOf(state).sort((a,b)=>String(b.inv.date).localeCompare(String(a.inv.date))||String(b.inv.no).localeCompare(String(a.inv.no)));
@@ -9913,6 +9952,8 @@ function validateState(s){
     'Variant '+v.code+' has an unknown attribute value.');
   for(const p of s.products)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
     'Product '+p.code+' has an unknown option value.');
+  for(const p of s.products)need(p.configCodes==null||typeof p.configCodes==='object'&&!Array.isArray(p.configCodes)&&
+    Object.values(p.configCodes).every(v=>typeof v==='string'&&v.length>0&&v.length<=40),'Product '+p.code+' has an invalid configuration code.');
   const anyValue=vid=>s.attributes.some(a=>a.values.some(v=>v.id===vid));
   for(const r of s.recipes)need(!Array.isArray(r.lines)||r.lines.every(l=>l?.apply==null||Array.isArray(l.apply)&&l.apply.every(anyValue)),
     'A BOM line applies on an unknown attribute value.');
