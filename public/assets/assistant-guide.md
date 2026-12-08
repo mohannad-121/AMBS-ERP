@@ -2,6 +2,21 @@
 
 The AMBS Production System is the production planning and stock control web app of AM Building Solutions DWC LLC. It keeps the master data (customers, suppliers, processing companies, raw materials, parts, products and their Bills of Materials). It also runs the daily operations: production plans and orders, purchasing and supplier receipts, stock transfers, adjustments and counts, and packing and dispatch to customer sites. Stock is held per **custody location**, and every stock change is a permanent entry in the movement ledger. The app also includes engineering tools: a steel weight calculator, a market sections catalogue, a product take-off calculator and bar/plate nesting. This guide explains every page, form, status and common error message.
 
+## The menu, grouped by app (Dec 2026) 🗂️
+- The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
+  - **Overview**: Dashboard
+  - **Sales**: Sales Orders, Customers, Invoices
+  - **Purchase**: Purchasing, Vendors
+  - **Manufacturing**: Production, Bills of Materials, Work Centers
+  - **Inventory**: Inventory, Deliveries, Packing & Dispatch, Replenishment, Lots & Serials
+  - **Tracking**: Stock by Location, Stock Movements
+  - **Transport**: Live Tracking, Drivers (the Transport report is on Deliveries)
+  - **Products**: Attributes, Raw Materials, Parts, Products
+  - **System**: Reports, Tools, Settings & Data
+- Older help may say *Operations › Deliveries* or *Master Data › Products*: the page is the same, now under its app above.
+- On a **phone**, the menus of the current app stay in a row at the top of the page (e.g. Sales Orders · Customers · Invoices).
+- **Contact buttons**: a customer page shows **Sales orders** and **Invoiced** (confirmed invoices, AED incl. VAT, and what is still due; click for the list). A vendor that works for you as a subcontractor shows **At subcontractor** (our material at their site), next to **Purchases** and **Production orders**.
+
 ## Using AMBS on your phone 📱
 Keywords: phone, mobile, iphone, android, app, install, home screen, tab bar, bottom menu, more menu, back button, موبايل, تطبيق, جوال
 

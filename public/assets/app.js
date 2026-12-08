@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1436';
+const AMBS_VERSION='2026.12.08-1458';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3538,12 +3538,22 @@ function stripWrites(root){
   root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(WRITE_ACTION.test(b.textContent.trim()))b.remove();});
   root.querySelectorAll('details.o-gear').forEach(g=>{g.querySelectorAll('.o-gear-sep').forEach(s=>{if(!s.nextElementSibling)s.remove();});if(!g.querySelector('.o-gear-item'))g.remove();});
 }
+/* The menu is grouped by Odoo app (Sales, Purchase, Manufacturing, Inventory …), with the menus used inside each one.
+   Tracking and Transport are inside Inventory in Odoo; here they are their own groups so they are one click away. */
 const GROUPS=[
-  ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
-  ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree']]],
-  ['Operations',[['sales','invoice'],['invoices','invoice'],['purchase','cart'],['replenish','refresh'],['production','wrench'],['inventory','layers'],['stockloc','pin'],['lots','tag'],['dispatch','truck'],['deliveries','route']]],
+  ['Overview',[['dashboard','dashboard']]],
+  ['Sales',[['sales','invoice'],['customers','users'],['invoices','invoice']]],
+  ['Purchase',[['purchase','cart'],['suppliers','warehouse']]],
+  ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
+  ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['lots','tag']]],
+  ['Tracking',[['stockloc','pin'],['movement','swap']]],
+  ['Transport',[['tracking','route'],['drivers','driver']]],
+  ['Products',[['attributes','list'],['materials','stack'],['parts','nut'],['products','box']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
+/* on a phone, the menus of the current app stay in a row at the top of the page */
+const appRow=()=>{const g=GROUPS.find(([,rows])=>rows.some(([x])=>x===App.route));if(!g||g[1].length<2)return '';
+  return `<nav class="m-approw" aria-label="${esc(g[0])} menus">${g[1].map(([r,i])=>`<button type="button" class="${App.route===r?'on':''}" onclick="Mobile.go('${r}')">${ic(i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</button>`).join('')}</nav>`;};
 /* red count on a menu: something waits for you (Odoo-style). Deliveries ready without transport, items below their
    minimum, confirmed sales orders still to invoice. Worked out once per screen draw. */
 let NAV_COUNTS=null;
@@ -3577,7 +3587,7 @@ const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
   if(isOwner()&&OWNER_ROUTES.has(r))return 'View only';
   return GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';};
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
-const head=(group,title,...actions)=>`<div class="view-head"><div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;
+const head=(group,title,...actions)=>`${appRow()}<div class="view-head"><div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;
 const note=(text,kind='info')=>`<div class="note ${kind}" style="margin-bottom:12px">${esc(text)}</div>`;
 const table=(columns,rows,empty='No records yet.',searchTerms=[])=>`<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map(c=>c&&typeof c==='object'?`<th data-studio-k="x:${esc(c.studio)}">${esc(c.label)}</th>`:`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map(c=>`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>`;
 const textTable=(columns,rows,empty)=>table(columns,rows.map(r=>r.map(esc)),empty);
@@ -5223,10 +5233,14 @@ function companyView(type,id){
   const openValue=openSales.reduce((n,o)=>n+o.lines.reduce((m,l)=>m+(l.price||0)*Math.max(0,l.qty-l.delivered),0),0);
   const orderedValue=sales.filter(o=>o.status!=='Cancelled').reduce((n,o)=>n+salesTotal(o),0);
   const openPurchases=purchases.filter(p=>['Draft','Ordered'].includes(p.status));
+  const invs=sales.flatMap(o=>(o.invoices||[]).filter(i=>i.status==='Posted').map(inv=>({o,inv})));
+  const invoiced=invs.reduce((n,x)=>n+invTotal(x.inv),0), owed=invs.reduce((n,x)=>n+invDue(x.inv),0);
+  const subcon=type!=='customers'&&(orders.some(o=>o.subcontract)||sites.some(l=>l.stock));
   const openOrders=orders.filter(o=>['Draft','Released'].includes(o.status));
   const go=target=>`showSection('${target}')`;
   const smart=({customers:[
       ['invoice','Sales orders',sales.length,openSales.length+' open','co-sales'],
+      ['invoice','Invoiced',invoiced?nfmt(invoiced,0):'',invoiced?'AED incl. VAT · '+(owed>0.005?nfmt(owed,0)+' due':'all paid'):'','co-invoices'],
       ['chart','Ordered value',orderedValue?nfmt(orderedValue,0):'—',orderedValue?'AED, excl. cancelled':'Add prices to orders','co-sales'],
       ['truck','Deliveries',events.filter(e=>e.salesId||e.jobId).length,'Sales & dispatch','co-moves'],
       ['box','Dispatch jobs',jobs.length,jobs.filter(j=>['Open','Partially delivered'].includes(j.status)).length+' open','co-jobs']],
@@ -5238,7 +5252,8 @@ function companyView(type,id){
     processors:[
       ['wrench','Production orders',orders.length,openOrders.length+' open','co-orders']]
     }[type]).concat([
-      ['layers','Stock at sites',stock.length,stock.length?'Item balances':'Nothing held','co-stock'],
+      subcon?['layers','At subcontractor',stock.filter(b=>b.qty>EPS).length,stock.some(b=>b.qty>EPS)?'Items of ours there':'Nothing there now','co-stock']:
+        ['layers','Stock at sites',stock.length,stock.length?'Item balances':'Nothing held','co-stock'],
       ['swap','Item movements',new Set(flow.map(r=>r.e.id)).size,new Set(flow.map(r=>r.l.sku)).size+' items','co-moves'],
       ['users','Contacts',contacts.length,contacts[0]?.name||'None yet','co-contacts']]); // projects / locations are shown first, above these
   const over=type==='customers'&&r.creditLimit>0&&openValue>r.creditLimit;
@@ -5295,6 +5310,9 @@ function companyView(type,id){
     (type==='customers'?section('co-sales',panel('Sales orders',table(['Order','Order date','Requested','Delivered','Value (AED)','Status',''],sales.map(o=>[
       cell(o.no,o.reference),esc(fmtDate(o.date)),esc(o.due?fmtDate(o.due):'—'),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(o.status),
       openBtn(`salesView(${escapeArg(o.id)})`)]),'No sales orders yet.'))):'')+
+    (type==='customers'&&invs.length?section('co-invoices',panel('Invoices',table(['Invoice','Date','Sales order','Total (AED)','Amount due','Status'],
+      invs.sort((a,b)=>String(b.inv.date).localeCompare(String(a.inv.date))).map(({o,inv})=>[`<b>${esc(invName(inv))}</b>`+openBtn(`invoiceView(${escapeArg(o.id)},${escapeArg(inv.id)})`),
+        esc(fmtDate(inv.date)),esc(o.no),esc(aed(invTotal(inv))),esc(aed(invDue(inv))),invChip(invState(inv))])))):'')+
     (type==='customers'&&jobs.length?section('co-jobs',panel('Dispatch jobs',table(['Job','Items & quantities','Delivered','Status'],jobs.map(j=>[
       cell(j.no,j.name)+openBtn(`dispatchView(${escapeArg(j.id)})`),
       // the product on top, then (for packed jobs) every part packed into it
@@ -5310,7 +5328,7 @@ function companyView(type,id){
       openBtn(`purchaseView(${escapeArg(p.id)})`)]),'No purchase requests yet.'))):'')+
     (orders.length?section('co-orders',panel('Production orders',table(['Order','Part / SKU','Qty','Status'],orders.map(o=>[
       esc(o.no)+openBtn(`orderView(${escapeArg(o.id)})`),esc(labelOf(state,o.sku)),esc(o.qty),chip(o.status)])))):'')+
-    section('co-stock',panel('Stock at this company’s sites',textTable(['Item / SKU','Location','Balance'],stock.map(b=>[
+    section('co-stock',panel(subcon?'Our material at this subcontractor':'Stock at this company’s sites',textTable(['Item / SKU','Location','Balance'],stock.map(b=>[
       labelOf(state,b.sku),locName(state,b.location),qfmt(b.qty,item(state,b.sku)?.unit)]),'No stock is held at this company’s sites.')))+
     section('co-activity',panel('Report by dates',reportBar(fmt=>`companyReport(${escapeArg(type)},${escapeArg(id)},'${fmt}',this)`))+
       panel('What moved with them · by period',companyActivity(type,flow)))+
