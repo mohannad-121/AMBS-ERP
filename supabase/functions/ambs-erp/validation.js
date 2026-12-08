@@ -143,7 +143,8 @@ function validateState(s){
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
   for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
-  for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin,
+  for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
+    (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0),
     'Invalid reordering rule on '+r.code+'.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
