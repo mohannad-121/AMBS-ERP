@@ -77,7 +77,10 @@ Like Odoo's BoM Type *Subcontracting*: another company (e.g. **Metal Solutions**
 - **Confirming a sales order** plans every level: e.g. 2 sets RPC → drilling orders in house, Metal Solutions orders for the parts before finishing, Creative Color orders for the PC parts.
 - **Operations › Stock by Location** shows every item with one column per place: your stores, then each vendor / subcontractor site, then customer sites. Click a place card to see only its items, or tick *Only items at a vendor / subcontractor*.
 - The movement feed shows **Sent to subcontractor** (store → vendor site) and the receipt as **Made in production**.
-- The sample data includes the **AM Safety Net System 4.0 × 3.1M** set up this way (Colour Red/Blue/Yellow × Steel finish PC/HD = RPC … YHD), with 200 of every raw material, a 2 × RPC sales order, and the tube already sent to Metal Solutions (192 / 8 m, 198 / 2 m, 188 / 12 m).
+- The sample data includes the **AM Safety Net System 4.0 × 3.1M** set up this way: **Colour** (Red, Blue, Yellow) × **Steel finish** (PC, HD, **BARE**) × **Support Type** (Extension leg, Knee brace, Both) = **27 configurations** from one Product BOM (RPC … YHD are the extension leg sets). It has 200 of every raw material and bought part, a 2 × RPC sales order, and the tube already sent to Metal Solutions (192 / 8 m, 198 / 2 m, 188 / 12 m).
+- **BARE** is the untreated set for urgent orders: it ships the parts *before finishing* and the plain adjustable coupler, so no Creative Color or Super Galvanizing step is needed.
+- **Knee brace** parts: KNEE BRACE (BEFORE FINISHING) is cut and welded by Metal Solutions from 1.2 m of 50×50 and 0.5 m of 60×60 tube, then powder coated (KNEE BRACE PC) or galvanized (KNEE BRACE HD). *Both* means 2 extension legs and 2 knee braces per set. The extension leg is 1.5 m.
+- The **anchor bolt** is one part with a **Length** attribute (100, 110, 120 MM), 200 of each. The set uses the 110 MM; Paradis sells it, together with the adjustable and double couplers.
 
 ## Reordering rules and the Replenishment page (Dec 2026) 🔁
 - On a **raw material** (Stock section) or a **part**, fill **Reorder at (min)** and **Order up to (max)**. Leave both empty for no rule.
