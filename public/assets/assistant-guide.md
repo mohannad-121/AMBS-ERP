@@ -160,6 +160,7 @@ Keywords: lot, batch, heat number, serial, serial number, SN, traceability, reca
 - **Operations › Lots & Serials** lists every lot and serial in stock (item, quantity, where, when and how it came in). Tick *Show used and delivered lots* for the history. Click a lot for its **traceability**: every movement with the vendor or customer and the document — e.g. which customer received serial PUMP-00002, or which vendor delivery heat HEAT-1 came from.
 - An item's page shows its **Lots & serial numbers**; each stock event shows the lot on every line.
 - Stock already on hand when tracking is switched on has no lot; it is used first.
+- **Production traceability**: **Receive pieces** on a production order asks which **lot** of each tracked component was used (or serial numbers), *Oldest first* if you leave it. The lot page of a finished lot or serial then shows **Made from** (the component lots, each clickable back to its vendor receipt), and a component lot shows **Used to make** (the finished lots / serials and the production order). Example: serial PUMP-00002 → made from paint lot HEAT-2 → received from the vendor.
 
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
