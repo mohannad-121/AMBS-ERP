@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1242';
+const AMBS_VERSION='2026.12.08-1245';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -6441,6 +6441,7 @@ function variantEdit(partId,id){
       variantReady(s,partId);
       const row={...v,id:id||key(),partId,image,unit:part.unit,active:v.active!==false,...rule};
       if(!('reorderMin' in rule)){delete row.reorderMin;delete row.reorderMax;}
+      if(!rule.reorderAuto)delete row.reorderAuto;
       for(const n of ['code','name','size','color'])row[n]=valOf(f,n);
       codeCheck(s,'variants',row);add(s.variants,row);
     });
@@ -8550,12 +8551,14 @@ function salesOptionPickers(sku,chosen={}){
    "Reorder at", order up to "Order up to". Buy for materials and bought parts, make for parts we manufacture. */
 function reorderFields(row){
   return number('Reorder at (min)','reorderMin',row.reorderMin??'',0,'any',false)+number('Order up to (max)','reorderMax',row.reorderMax??'',0,'any',false)+
-    '<div class="field full material-help">Leave both empty for no rule. When the forecast drops below <b>Reorder at</b>, Operations › Replenishment suggests ordering up to <b>Order up to</b>.</div>';
+    tick('Auto: make the drafts by itself (once a day)','reorderAuto',!!row.reorderAuto)+
+    '<div class="field full material-help">Leave both empty for no rule. When the forecast drops below <b>Reorder at</b>, Operations › Replenishment suggests ordering up to <b>Order up to</b>. With <b>Auto</b> the draft purchase request or production order is made by itself once a day (still a draft: nothing is ordered until someone confirms it).</div>';
 }
 function readReorder(f,data){
   const min=valOf(f,'reorderMin'), max=valOf(f,'reorderMax');
-  delete data.reorderMin;delete data.reorderMax;
+  delete data.reorderMin;delete data.reorderMax;delete data.reorderAuto;
   if(min===''&&max==='')return;
+  if(checked(f,'reorderAuto'))data.reorderAuto=true;
   data.reorderMin=qty(min||0,'Reorder at',true);data.reorderMax=qty(max||min||0,'Order up to',true);
   need(data.reorderMax>=data.reorderMin,'“Order up to” must be at least “Reorder at”.');
 }
@@ -8572,7 +8575,7 @@ function replenishRows(s){
     const min=rule.reorderMin, max=Math.max(rule.reorderMax,min), forecast=freeStock(s,r.id,''), make=part?.source==='Manufactured';
     const gap=max-forecast;
     const toOrder=forecast>=min-EPS?0:kind==='materials'?suggestBuy(gap,+r.bundle||0):Math.ceil(gap-EPS);
-    return {r,kind,part,min,max,fromPart,make,onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,vendor:make?null:vendorFor(s,r.id)};
+    return {r,kind,part,min,max,fromPart,make,auto:!!rule.reorderAuto,onHand:custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0),forecast,toOrder,vendor:make?null:vendorFor(s,r.id)};
   }).sort((a,b)=>(b.toOrder>0)-(a.toOrder>0)||String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
 }
 function lotInput(name,tr){
@@ -8652,13 +8655,14 @@ function stockLocPage(){
 }
 function replenishPage(){
   const rows=replenishRows(state), due=rows.filter(x=>x.toOrder>0&&(x.make||x.vendor));
-  return head('Operations',TITLES.replenish,due.length?button('Create drafts for '+due.length+' item'+(due.length===1?'':'s'),'replenishOrder()','btn-primary','cart'):'')+
+  return head('Operations',TITLES.replenish,due.length?button('Create drafts for '+due.length+' item'+(due.length===1?'':'s'),'replenishOrder()','btn-primary','cart'):'',
+    rows.some(x=>x.auto)?button('Run scheduler','replenishRun()','','refresh'):'')+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Replenishment</div></div>
     <p class="sub card-body">Items with a reordering rule (set <b>Reorder at</b> / <b>Order up to</b> on a raw material, a part or a part variant; variants without their own rule use their part's rule). Forecast = on hand + being made or bought − what open orders need. Below the minimum, AMBS suggests ordering up to the maximum (raw materials round up to whole bundles).</p>
     ${table(['Item','On hand','Forecast','Min / Max','To order','How'],rows.map(x=>[
       `<b>${esc(x.r.name)}</b> <small class="sub">${esc(x.r.code)}</small>`+(x.kind==='variants'?` <span class="o-tag">Variant of ${esc(x.part.name)}</span>`:'')+openBtn(`masterView(${escapeArg(x.kind)},${escapeArg(x.r.id)})`),
-      esc(qfmt(x.onHand,x.r.unit)),`<span class="${x.forecast<x.min-EPS?'inv-total low':''}">${esc(qfmt(x.forecast,x.r.unit))}</span>`,
-      esc(nfmt(x.min,2)+' / '+nfmt(x.max,2))+(x.fromPart?'<div class="sub">part rule</div>':''),
+      esc(qfmt(x.onHand,x.r.unit)),`<button type="button" class="link-btn${x.forecast<x.min-EPS?' inv-total low':''}" title="See how the forecast is made" onclick="forecastView(${escapeArg(x.r.id)})">${esc(qfmt(x.forecast,x.r.unit))}</button>`,
+      esc(nfmt(x.min,2)+' / '+nfmt(x.max,2))+(x.auto?' <span class="o-tag">Auto</span>':'')+(x.fromPart?'<div class="sub">part rule</div>':''),
       x.toOrder>0?`<b>${esc(qfmt(x.toOrder,x.r.unit))}</b>`:statusChip('ok','Enough'),
       esc(x.make?'Make (production order)':x.vendor?'Buy from '+x.vendor.name:'Buy (no vendor lists it)')]),
       'No reordering rules yet. Open a raw material or part, and fill Reorder at and Order up to.',rows.map(x=>[x.r.code,x.r.name].join(' ')))}</section>`;
@@ -8666,22 +8670,65 @@ function replenishPage(){
 function replenishOrder(){
   const due=replenishRows(state).filter(x=>x.toOrder>0&&(x.make||x.vendor));
   approval('Create replenishment drafts','Creates draft purchase requests per vendor and draft production orders for '+due.length+' item'+(due.length===1?'':'s')+' below their minimum. Nothing is ordered until you confirm each draft.',s=>{
+    replenishDrafts(s,()=>true,'Replenishment');
+  },'Create drafts');
+}
+/* Run scheduler (Odoo): drafts for the items whose rule is on Auto only. Also runs by itself once a day. */
+function replenishRun(){
+  const due=replenishRows(state).filter(x=>x.auto&&x.toOrder>0&&(x.make||x.vendor));
+  if(!due.length)return toast('Nothing to do: every Auto item is above its minimum (or already has a draft).','ok');
+  approval('Run scheduler','Makes drafts now for the '+due.length+' Auto item'+(due.length===1?'':'s')+' below the minimum: '+due.map(x=>x.r.code||x.r.name).join(', ')+'.',s=>{
+    replenishDrafts(s,x=>x.auto,'Scheduler (Auto rule)');
+  },'Run scheduler');
+}
+const Scheduler={busy:false,
+  key:()=>'ambs-scheduler-'+todayISO(),
+  async maybe(){
+    if(this.busy||typeof state==='undefined'||!state||isOwner())return;
+    try{if(localStorage.getItem(this.key()))return;}catch{return;}
+    const due=replenishRows(state).filter(x=>x.auto&&x.toOrder>0&&(x.make||x.vendor));
+    try{localStorage.setItem(this.key(),'1');}catch{}
+    if(!due.length)return;
+    this.busy=true;
+    try{let n=0;await commit(s=>{n=replenishDrafts(s,x=>x.auto,'Scheduler (Auto rule)');});
+      if(n)toast('Daily scheduler: '+n+' draft'+(n===1?'':'s')+' made for Auto items below their minimum (Operations › Replenishment).','ok');}
+    catch(e){console.warn('scheduler',e);}finally{this.busy=false;}
+  }};
+/* the drafts for the rows that pass pick: production orders for parts we make first (their raw materials then count
+   in the forecast of what to buy), then one purchase request per 1st-choice vendor. Returns how many were made. */
+function replenishDrafts(s,pick,why){
     const home=homeLocation(s);
     need(home,'Add a stock location in Settings & Data first.');
-    const buy=new Map();
-    // parts to make first: their raw materials then count in the forecast of what to buy
-    for(const x of replenishRows(s).filter(x=>x.toOrder>0&&x.make)){
+    const buy=new Map();let made=0;
+    for(const x of replenishRows(s).filter(x=>x.toOrder>0&&x.make&&pick(x))){made++;
       const variant=x.kind==='variants'?x.r.id:'';
       const source=expandPart(s,x.part.id,x.toOrder,variant), steps=orderSteps(s,x.part.id,variant,x.toOrder);
       add(s.orders,{id:key(),no:operationNo('MO'),location:home.id,partId:x.part.id,sku:x.r.id,qty:x.toOrder,...(steps.length?{steps}:{}),source,materials:aggregate(source),
-        ...subFields(s,x.part.id,variant),notes:'Replenishment (below '+nfmt(x.min,2)+')',status:'Draft',at:now()});
+        ...subFields(s,x.part.id,variant),notes:why+' (below '+nfmt(x.min,2)+')',status:'Draft',at:now()});
     }
-    for(const x of replenishRows(s).filter(x=>x.toOrder>0&&!x.make&&x.vendor)){
+    for(const x of replenishRows(s).filter(x=>x.toOrder>0&&!x.make&&x.vendor&&pick(x))){
       if(!buy.has(x.vendor.id))buy.set(x.vendor.id,[]);
       buy.get(x.vendor.id).push({sku:x.r.id,qty:x.toOrder,received:0});
     }
-    for(const [supplierId,lines] of buy)add(s.purchases,{id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location:home.id,notes:'Replenishment',lines,status:'Draft',at:now()});
-  },'Create drafts');
+    for(const [supplierId,lines] of buy){made++;add(s.purchases,{id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location:home.id,notes:why,lines,status:'Draft',at:now()});}
+    return made;
+}
+/* Forecast of one item, line by line (Odoo Forecasted report): on hand per store, + being made, + being bought,
+   − open sales orders, − what open production orders still need. Same sums as freeStock. */
+function forecastView(sku){
+  const s=state, it=item(s,sku), u=it?.unit, q=n=>qfmt(n,u), rows=[];
+  for(const l of custody(s)){const n=availability(s,sku,l.id);if(Math.abs(n)>EPS)rows.push(['On hand',locName(s,l.id),'+'+q(n),n]);}
+  const open=s.orders.filter(o=>['Draft','Released'].includes(o.status));
+  for(const o of open.filter(o=>o.sku===sku)){const n=Math.max(0,o.qty-(o.received||0));if(n>EPS)rows.push(['Being made',o.no+' · '+o.status,'+'+q(n),n,`orderView(${escapeArg(o.id)})`]);}
+  for(const p of s.purchases.filter(p=>['Draft','Ordered'].includes(p.status)))for(const l of p.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-(l.received||0));
+    if(n>EPS)rows.push(['Being bought',p.no+' · '+p.status+' · '+(get(s,'suppliers',p.supplierId)?.name||''),'+'+q(n),n,`purchaseView(${escapeArg(p.id)})`]);}
+  for(const o of s.sales.filter(o=>SALES_OPEN.includes(o.status)&&o.status!=='Draft'))for(const l of o.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-l.delivered);
+    if(n>EPS)rows.push(['Sales order',o.no+' · '+(get(s,'customers',o.customerId)?.name||''),'−'+q(n),-n,`salesView(${escapeArg(o.id)})`]);}
+  for(const o of open)for(const m of (o.materials||[]).filter(m=>m.sku===sku)){const n=m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1);
+    if(n>EPS)rows.push(['Needed for production',o.no+' · '+labelOf(s,o.sku),'−'+q(n),-n,`orderView(${escapeArg(o.id)})`]);}
+  const total=rows.reduce((n,r)=>n+r[3],0), x=replenishRows(s).find(r=>r.r.id===sku);
+  infoModal('Forecast · '+label(it),table(['What','Document / place','Quantity'],rows.map(r=>[esc(r[0]),esc(r[1])+(r[4]?openBtn(r[4]):''),`<b>${esc(r[2])}</b>`]),'Nothing on hand, coming in or needed.')+
+    note('Forecast = '+q(total)+(x?' · rule '+nfmt(x.min,2)+' / '+nfmt(x.max,2)+(x.auto?' · Auto':'')+(x.toOrder>0?' · to order '+q(x.toOrder):' · enough'):'')));
 }
 function salesStatus(id,status){
   const copy={Confirmed:['Confirm Sales Order','Confirm this order so it can be delivered. It then appears in Operations → Deliveries, ready to assign a driver. Lines can still be edited until the first delivery.','Confirm Order'],
@@ -12765,7 +12812,7 @@ var Notify={
     if(!this.on())return;
     this.start();
     this.seen=this.counts(); // after our own saves: the new totals are not news
-    PhotoReview.start();TripGPS.start();TripOffers.start();
+    PhotoReview.start();TripGPS.start();TripOffers.start();Scheduler.maybe();
     const n=this.drafts().length+this.items().length+PhotoReview.list.length, b=$('#o-bell-n');
     if(b){b.textContent=n>99?'99+':String(n);b.hidden=!n;}
     if($('#o-notify'))this.toggle(true);
