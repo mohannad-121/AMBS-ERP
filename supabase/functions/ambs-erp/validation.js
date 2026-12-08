@@ -194,7 +194,8 @@ function validateState(s){
     (!t.jobId||get(s,'jobs',t.jobId))&&(!t.salesId||get(s,'sales',t.salesId))&&Number.isFinite(t.km)&&t.km>=0&&
     ['Next','On the way','Delivered','Cancelled'].includes(t.status),'Invalid delivery trip.');
   for(const o of s.sales)need(typeof o.no==='string'&&get(s,'customers',o.customerId)&&linkedSite('customers',o.customerId,o.siteId)&&
-    Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>l.sku)).size===o.lines.length&&
+    Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{}]))).size===o.lines.length&&
+    (o.invoiceAddress==null||typeof o.invoiceAddress==='string'&&o.invoiceAddress.length<=400)&&
     o.lines.every(l=>sku(l.sku)&&component(l.qty,sku(l.sku).unit)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
@@ -208,14 +209,14 @@ function validateState(s){
       const pays=i?.payments??[];
       need(i&&typeof i.id==='string'&&['Draft','Posted','Cancelled'].includes(i.status)&&typeof i.date==='string'&&Number.isFinite(i.vat)&&i.vat>=0&&i.vat<=100&&
         (i.status==='Draft'?!i.no:typeof i.no==='string'&&/^INV\/\d{4}\/\d{5,}$/.test(i.no)&&!invNos.has(i.no))&&
-        Array.isArray(i.lines)&&i.lines.every(l=>o.lines.some(x=>x.sku===l?.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
+        Array.isArray(i.lines)&&i.lines.every(l=>(l?.ln==null?o.lines.some(x=>x.sku===l?.sku):Number.isInteger(l.ln)&&o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
         Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
       if(i.no)invNos.add(i.no);
       const sub=i.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*i.vat)/100;
       need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
-      if(i.status!=='Cancelled')for(const l of i.lines)billed.set(l.sku,(billed.get(l.sku)||0)+l.qty);
+      if(i.status!=='Cancelled')for(const l of i.lines){const ix=l.ln??o.lines.findIndex(x=>x.sku===l.sku);billed.set(ix,(billed.get(ix)||0)+l.qty);}
     }
-    for(const [k,q] of billed)need(q<=o.lines.find(l=>l.sku===k).qty+EPS*10,'An invoice bills more than the order quantity.');
+    for(const [k,q] of billed)need(q<=o.lines[k].qty+EPS*10,'An invoice bills more than the order quantity.');
   }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   for(const e of s.events){
@@ -295,7 +296,7 @@ function validateState(s){
         (o.status==='Completed'?o.received>0:o.status==='Released'?o.received<o.qty:o.received===0),'Production receipts do not match the ledger.');
     }
   }
-  for(const o of s.sales)for(const l of o.lines)need(Math.abs((shipped.get(JSON.stringify([o.id,l.sku]))||0)-l.delivered)<EPS*10,
+  for(const o of s.sales)for(const k of new Set(o.lines.map(l=>l.sku)))need(Math.abs((shipped.get(JSON.stringify([o.id,k]))||0)-o.lines.filter(l=>l.sku===k).reduce((n,l)=>n+l.delivered,0))<EPS*10,
     'Sales delivery totals do not match the ledger.');
 }
 function nativeBackup(d){

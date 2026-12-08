@@ -58,7 +58,8 @@ On a phone AMBS works like a phone app:
 - A work center used by an operation cannot be deleted; remove it from the BOM first.
 
 ## Confirm a sales order: AMBS plans what is missing (Dec 2026) 📋
-- On a **sales order**, the customer's **PO / LPO number** goes in *Customer PO / reference* and its date in **Customer PO date**. A product with options (Capacity, Finish…) gets one picker per option on its order line.
+- On a **sales order**, the customer's **PO / LPO number** goes in *Customer PO / reference* and its date in **Customer PO date**. A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add Line** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
+- **Invoice address (optional)** on the sales order: where the invoice goes when it is not the project (e.g. the customer's accounts department, PO box). A new order for the same customer fills it from their last order. The tax invoice PDF prints it as **Invoice to**; empty = the project address.
 - **Confirm** now shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
   - a **product** that is short is broken down into its parts with the chosen options;
   - **parts we make** that are short get a **draft production order** (with its raw materials and work steps);
