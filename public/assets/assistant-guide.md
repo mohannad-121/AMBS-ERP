@@ -162,6 +162,16 @@ Keywords: lot, batch, heat number, serial, serial number, SN, traceability, reca
 - Stock already on hand when tracking is switched on has no lot; it is used first.
 - **Production traceability**: **Receive pieces** on a production order asks which **lot** of each tracked component was used (or serial numbers), *Oldest first* if you leave it. The lot page of a finished lot or serial then shows **Made from** (the component lots, each clickable back to its vendor receipt), and a component lot shows **Used to make** (the finished lots / serials and the production order). Example: serial PUMP-00002 → made from paint lot HEAT-2 → received from the vendor.
 
+## Reports: stock value, production analysis, work center efficiency, favorites (Dec 2026) 📊
+Keywords: stock value, valuation, planned vs actual, moves analysis, production cost, real cost, work center efficiency, OEE, favorites, save search
+- **System › Reports** now has:
+  - **Stock value**: every item and place with on hand × unit cost, and the total in the title. Unit cost = the raw material's rate, or the BoM cost of a part we make (materials + labour + subcontractor charge). Bought parts show *—* (AMBS has no purchase prices).
+  - **Production: planned vs actual**: for each production order with pieces received, what the BOM planned for those pieces against what was really used (e.g. after **Replace component** or closing short).
+  - **Production cost: BOM vs real**: the planned cost against the real cost (material really used + the actual minutes of the steps done + the subcontractor charge).
+  - **Work center efficiency**: steps done, planned time, actual time and efficiency (planned ÷ actual) per work center.
+- **Done** on a work step now asks the **Actual minutes** (the planned time is filled in). The step shows *actual …* under the planned time.
+- **★ Favorites** next to a list's search box: **Save current search…** keeps the search chips, status filter, group by and sort under a name (on this computer). Pick it later to get the same view back; **Delete a favorite…** removes one.
+
 ## Dark mode 🌙
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.
