@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1533';
+const AMBS_VERSION='2026.12.08-1557';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -5408,6 +5408,8 @@ function masterEdit(type,id){
         select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+stockRuleFields(row)+reorderFields(row,true,row.id||'')+
         input('Dimensions / specifications','dimensions',row.dimensions))+
       number('Sales price (AED, optional)','salesPrice',row.salesPrice??'',0,'any',false)+
+      (product?'':number('Cost per unit (AED, optional)','cost',row.cost??'',0,'any',false)+
+        `<div class="field full material-help">Cost of a bought or stocked part. A part made here gets its cost from its BOM; this is used only when it has no approved BOM.</div>`)+
       imageField(row.image,product?'Product photo':'Part photo'))+
     (product?packingParts(packing.rows,packing.quantities,true,row.orderQty??1):'')+
     (type==='parts'||product?partAttrFields(row,product):'')+
@@ -5426,6 +5428,7 @@ function masterEdit(type,id){
     }else{
       for(const name of (product?['category','unit']:['category','unit','dimensions','source','profileKey']))data[name]=valOf(f,name);
       {const sp=valOf(f,'salesPrice');if(sp==='')delete data.salesPrice;else data.salesPrice=round2(qty(sp,'Sales price',true));}
+      if(!product){const c=valOf(f,'cost');if(c==='')delete data.cost;else data.cost=round2(qty(c,'Cost',true));}
       if(product){
         if(!data.category&&!packingCategory(row.category))data.category=row.category||'';
         data.orderQty=whole(valOf(f,'orderQty')||1,'Quantity');
@@ -6505,17 +6508,19 @@ function variantEdit(partId,id){
   });
   const partRule=Number.isFinite(part?.reorderMin)?`The part's rule (${nfmt(part.reorderMin,2)} / ${nfmt(part.reorderMax,2)}) is used when these are empty.`:'';
   formModal(id?'Edit Variant':'Add Variant',`<div class="form-grid">${input('SKU','code',v.code,{required:true})}
-    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${number('Sales price (AED, optional)','salesPrice',v.salesPrice??'',0,'any',false)}${imageField(v.image)}
+    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${number('Sales price (AED, optional)','salesPrice',v.salesPrice??'',0,'any',false)}${number('Variant cost (AED, optional)','cost',v.cost??'',0,'any',false)}${imageField(v.image)}
     ${reorderFields(v,true,partId)}${partRule?`<div class="field full material-help">${esc(partRule)}</div>`:''}</div>`,async f=>{
     const image=await imageValue(f,v.image);
     const rule={};readReorder(f,rule);
     const sp=valOf(f,'salesPrice'), salesPrice=sp===''?null:round2(qty(sp,'Sales price',true));
+    const vc=valOf(f,'cost'), cost=vc===''?null:round2(qty(vc,'Variant cost',true));
     await commit(s=>{
       const part=live(s,'parts',partId);
       variantReady(s,partId);
       const row={...v,id:id||key(),partId,image,unit:part.unit,active:v.active!==false,...rule};
       for(const k of REORDER_KEYS)if(!(k in rule))delete row[k];
       if(salesPrice==null)delete row.salesPrice;else row.salesPrice=salesPrice;
+      if(cost==null)delete row.cost;else row.cost=cost;
       for(const n of ['code','name','size','color'])row[n]=valOf(f,n);
       codeCheck(s,'variants',row);add(s.variants,row);
     });
@@ -6809,20 +6814,30 @@ function convertTypedVariants(){
 /* BoM overview: the whole tree for one product (or part) in the chosen options, with quantities and cost.
    Raw material cost = its rate (AED per kg for KG stock, otherwise AED per stock unit). */
 const materialRate=m=>m?(m.unit==='KG'?+m.rateKg||0:+m.ratePc||0):0;
+/* Typed cost of a part (Odoo Cost / Variant cost): the variant's own cost, else the part's. Null when none is set. */
+function ownCost(s,partId,variantId){
+  const v=variantId?get(s,'variants',variantId):null, c=v?.cost??get(s,'parts',partId)?.cost;
+  return Number.isFinite(c)?c:null;
+}
 /* Raw material cost = rate × quantity; operation cost = minutes / 60 × the work center's hourly rate. */
 function bomTree(s,type,id,choice,qtyWanted=1){
   const rows=[];let total=0,unpriced=0;
-  const partRows=(partId,variantId,count,depth)=>{
+  const partRows=(partId,variantId,count,depth,at=-1)=>{
     const part=get(s,'parts',partId), recipe=partRecipe(s,partId,variantId);
     if(!part)return 0;
-    if(part.source!=='Manufactured'||!(recipe?.kind==='part'&&recipe.approved)){unpriced++;return null;}
+    if(part.source!=='Manufactured'||!(recipe?.kind==='part'&&recipe.approved)){ // bought, stocked or no BOM: its typed cost
+      const c=ownCost(s,partId,variantId);
+      if(c==null){unpriced++;return null;}
+      if(rows[at])rows[at].rateText=nfmt(c,2);
+      return c*count;
+    }
     let sum=0;
     for(const l of expandPart(s,partId,count,variantId)){
       const m=get(s,'materials',l.sku), onlyFor=l.apply?.length?'only '+applyText(s,l.apply):'';
       if(!m){ // a part used as a component (e.g. MAIN BODY before finishing): its own BOM gives its cost
         const c=item(s,l.sku), cpId=c?.partId||l.sku, cp=get(s,'parts',cpId), at=rows.length;
         rows.push({depth,kind:'Part',name:label(c),qty:l.qty,unit:l.unit,note:[onlyFor,cp?.source==='Manufactured'?'':'bought / stocked'].filter(Boolean).join(' · ')});
-        const cost=depth<8?partRows(cpId,c?.partId?l.sku:'',l.qty,depth+1):null;
+        const cost=depth<8?partRows(cpId,c?.partId?l.sku:'',l.qty,depth+1,at):null;
         rows[at].cost=cost;if(cost)sum+=cost;
         continue;
       }
@@ -6852,7 +6867,7 @@ function bomTree(s,type,id,choice,qtyWanted=1){
         note:part?.source==='Manufactured'?'':'bought / stocked'});
       // a part kept per variant, with no variant matching these options: the variant is chosen when packing
       if(part&&s.variants.some(v=>v.partId===part.id)&&!l.variantId){rows[at].note='variant chosen when packing';rows[at].cost=null;unpriced++;continue;}
-      const cost=partRows(l.partId,l.variantId,l.qty,1);
+      const cost=partRows(l.partId,l.variantId,l.qty,1,at);
       rows[at].cost=cost;if(cost)total+=cost;
       if(l.variantId&&get(s,'recipes',l.variantId))rows[at].note='own BOM';
     }
@@ -6882,7 +6897,7 @@ function bomOverview(type,id,choice){
     ${own?note('This variant has its own BOM. It is used instead of the part BOM.'):''}
     ${kv([['BOM',[rec?.ref,type==='parts'&&bomMakes(rec)!==1?'makes '+nfmt(bomMakes(rec),2):''].filter(Boolean).join(' · ')],
       ['Cost for '+count+' '+plural,money(tree.total)],['Cost for one '+what,count>1?money(tree.total/count):''],
-      ['Lines without a price',tree.unpriced?String(tree.unpriced)+' (set the material rate or the subcontractor charge, or the part is bought)':'']])}
+      ['Lines without a price',tree.unpriced?String(tree.unpriced)+' (set the material rate, the subcontractor charge, or the cost of a bought part)':'']])}
     ${table(['Item','Quantity','Rate','Cost'],tree.rows.map(r=>[
       `<div class="bom-ov-item" style="padding-left:${r.depth*22}px"><small class="sub">${esc(r.kind)}</small> ${esc(r.name)}${r.note?` <span class="o-tag">${esc(r.note)}</span>`:''}</div>`,
       esc(r.qtyText||qfmt(r.qty,r.unit)),esc(r.rateText||''),`<b>${esc(money(r.cost))}</b>`]),'This BOM has no lines for these choices.')}</div>`);
@@ -10146,13 +10161,14 @@ function csv(columns,rows,name){
 }
 const STOCK_COLUMNS=['Item','Location','Quantity'];
 /* Unit cost of a stock item (Odoo valuation, simplified): a raw material's rate; a part we make: its BoM cost (materials,
-   labour, subcontractor charge); bought parts and products without a costed BOM: unknown (null). */
+   labour, subcontractor charge); a bought part or one without a costed BOM: its typed cost (variant cost first), else unknown (null). */
 function unitCost(s,sku,memo=new Map()){
   if(memo.has(sku))return memo.get(sku);
   let c=null;const m=get(s,'materials',sku);
   if(m)c=materialRate(m)||null;
   else{const it=item(s,sku), partId=it?.partId||(get(s,'parts',sku)?sku:'');
-    try{if(partId&&get(s,'parts',partId)?.source==='Manufactured'){const t=bomTree(s,'parts',partId,{variant:it?.partId?sku:''},1);c=t.total||null;}}catch{c=null;}}
+    try{if(partId&&get(s,'parts',partId)?.source==='Manufactured'){const t=bomTree(s,'parts',partId,{variant:it?.partId?sku:''},1);c=t.total||null;}}catch{c=null;}
+    if(c==null&&partId)c=ownCost(s,partId,it?.partId?sku:'');}
   memo.set(sku,c);return c;
 }
 function stockValueRows(s){
@@ -10188,7 +10204,7 @@ function reportPage(){
     button('Ledger CSV','ledgerCSV()','','download'))+
     panel('Stock status',textTable(STOCK_COLUMNS,balanceData()))+
     panel('Stock value · '+aed(total),textTable(['Item','Location','On hand','Unit cost','Value'],val.map(r=>{const it=item(state,r.sku);
-      return [label(it),locName(state,r.location),qfmt(r.qty,it.unit),r.cost==null?'—':nfmt(r.cost,2),r.value==null?'— (no cost: bought part or no rate)':nfmt(r.value,2)];}),'No stock.'))+
+      return [label(it),locName(state,r.location),qfmt(r.qty,it.unit),r.cost==null?'—':nfmt(r.cost,2),r.value==null?'— (no cost: set the part cost or material rate)':nfmt(r.value,2)];}),'No stock.'))+
     panel('Production: planned vs actual',textTable(['Order','Item made','Component','Planned (BOM)','Actual','Difference'],prod.flatMap(x=>x.lines.map(l=>{const u=item(state,l.sku)?.unit, d=roundMeasured(l.actual-l.planned);
       return [x.o.no,labelOf(state,x.o.sku)+' × '+x.made,labelOf(state,l.sku),qfmt(l.planned,u),qfmt(l.actual,u),Math.abs(d)>EPS?(d>0?'+':'')+qfmt(d,u)+(d>0?' more':' less'):'as planned'];})),'No production received yet.'))+
     panel('Production cost: BOM vs real',textTable(['Order','Item made','Pieces','BOM cost','Real cost','Difference'],prod.map(x=>{const d=x.realCost-x.planCost;
@@ -10458,6 +10474,7 @@ function validateState(s){
     'A sales order has an invalid PO date or product option.');
   for(const r of [...s.orders,...s.purchases])need(r.salesId==null||!!get(s,'sales',r.salesId),'A production order or purchase request is linked to a missing sales order.');
   for(const r of [...s.materials,...s.parts,...s.products])need(r.tracking==null||['lot','serial'].includes(r.tracking),'Invalid tracking on '+r.code+'.');
+  for(const r of [...s.parts,...s.variants])need(r.cost==null||Number.isFinite(r.cost)&&r.cost>=0,'Invalid cost on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
     (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0)&&
     (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
