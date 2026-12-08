@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1400';
+const AMBS_VERSION='2026.12.08-1402';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4723,13 +4723,6 @@ const COMPANY_KIND={customers:'Customer',suppliers:'Vendor',processors:'Processi
 const companyContacts=r=>Array.isArray(r?.contacts)&&r.contacts.length?r.contacts:(r?.contact?[{name:r.contact,job:'',phone:'',email:''}]:[]);
 const initials=name=>String(name||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
 /* Click a customer / vendor avatar to upload (or replace) its logo or photo straight away. */
-function logoUploader(type,r,size='co-avatar-sm'){
-  const what=type==='drivers'?'photo':'logo / photo';
-  return `<label class="co-avatar-up" data-tip="${validImage(r.image)?'Change '+what:'Upload a '+what}" onclick="event.stopPropagation()">
-    ${companyAvatar(r,size)}<span class="co-avatar-cam" aria-hidden="true">${ic('plus')}</span>
-    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Upload logo for ${esc(r.name)}"
-      onchange="uploadCompanyLogo(${escapeArg(type)},${escapeArg(r.id)},this)"></label>`;
-}
 function photoUploader(type,r,size='thumb-record'){
   return `<label class="photo-up" data-tip="${validImage(r.image)?'Change photo':'Upload a photo'}" onclick="event.stopPropagation()">
     ${recordPicture(r,size)}<span class="co-avatar-cam" aria-hidden="true">${ic('plus')}</span>
@@ -5281,7 +5274,7 @@ function companyView(type,id){
       [['Lead time',r.leadTime!=null?esc(r.leadTime+' days'):'—']]),
     [type==='customers'?'Account manager':'Buyer / manager',esc(r.manager||'—')]];
   const section=(anchor,html)=>html?`<div id="${anchor}" class="co-section">${html}</div>`:'';
-  infoModal(r.name,`<div class="co-hero">${logoUploader(type,r,'co-avatar-lg')}<div class="co-hero-main">
+  infoModal(r.name,`<div class="co-hero">${companyAvatar(r,'co-avatar-lg')}<div class="co-hero-main">
       <div class="co-hero-name">${esc(r.name)}</div>
       <div class="co-hero-sub">${esc(r.code)} · ${esc(COMPANY_KIND[type])} ${chip(r.active===false?'Archived':'Active')}</div>${tagChips(r.tags)}</div></div>`+
     (over?note('Open sales orders ('+nfmt(openValue,2)+' AED) are above this customer’s credit limit ('+nfmt(r.creditLimit,2)+' AED).','warn'):'')+
@@ -10968,7 +10961,7 @@ function driverView(id){
   const onTrip=all.some(t=>t.status==='On the way');
   const liveCard=`<div class="card drv-live-card${onTrip?' drv-live-now':''}" id="drv-live"><div class="card-head"><div class="card-title">${ic('pin')} Live location${onTrip?' · on a trip now':''}</div><span class="drv-live-state" data-live-state>Loading…</span></div>
       <div class="drv-live" data-driver-live="${esc(id)}"></div></div>`;
-  infoModal(d.name,`<div class="co-hero">${logoUploader('drivers',d,'co-avatar-lg')}<div class="co-hero-main">
+  infoModal(d.name,`<div class="co-hero">${companyAvatar(d,'co-avatar-lg')}<div class="co-hero-main">
       <div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.phone||'no phone')} ${papersChip(d)}</div></div></div>`+
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+details+
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
