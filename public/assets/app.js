@@ -407,14 +407,20 @@ function subFields(s,partId,variantId=''){
 const SEND='Sent to subcontractor', RETURN='Returned from subcontractor', SCRAP='Scrap', SUB_MOVES=[SEND,RETURN,SCRAP];
 const isMove=t=>t==='Transfer Stock'||t===SEND||t===RETURN;
 const orderSends=(s,id)=>s.events.filter(e=>e.orderId===id&&e.type===SEND);
-const sentQty=(s,id,sku)=>orderSends(s,id).reduce((n,e)=>n+e.lines.filter(l=>l.sku===sku&&l.delta>0).reduce((a,l)=>a+l.delta,0),0);
+/* Dropship: purchase requests linked to a subcontracted order (orderId) deliver straight to the subcontractor's site. */
+const dropBuys=(s,id)=>s.purchases.filter(p=>p.orderId===id&&p.status!=='Cancelled');
+const dropReceived=(s,id,sku)=>s.events.filter(e=>e.type==='Supplier receipt'&&e.purchaseId&&get(s,'purchases',e.purchaseId)?.orderId===id)
+  .reduce((n,e)=>n+e.lines.filter(l=>l.sku===sku&&l.delta>0).reduce((a,l)=>a+l.delta,0),0);
+const dropPending=(s,id,sku)=>dropBuys(s,id).filter(p=>['Draft','Ordered'].includes(p.status)).reduce((n,p)=>n+p.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+Math.max(0,l.qty-l.received),0),0);
+/* sent to the subcontractor: from our store (Send materials) or dropshipped by a vendor */
+const sentQty=(s,id,sku)=>orderSends(s,id).reduce((n,e)=>n+e.lines.filter(l=>l.sku===sku&&l.delta>0).reduce((a,l)=>a+l.delta,0),0)+dropReceived(s,id,sku);
 /* material of an order that left the subcontractor without being used: returned to our store (type RETURN) or scrapped there (SCRAP) */
 const backQty=(s,id,sku,type)=>s.events.filter(e=>e.orderId===id&&(type?e.type===type:e.type===RETURN||e.type===SCRAP))
   .reduce((n,e)=>n-e.lines.filter(l=>l.sku===sku&&l.delta<0).reduce((a,l)=>a+l.delta,0),0);
 /* an order's material at the subcontractor now: sent minus used by the pieces received, returned and scrapped */
 const atSub=(s,o,sku)=>Math.max(0,roundMeasured(sentQty(s,o.id,sku)-backQty(s,o.id,sku)-materialUsed(s,o.id,sku)));
 /* still to send: the part of the requirement not yet sent (material returned or scrapped has to be sent again) */
-const toSend=(s,o)=>o.materials.map(l=>({sku:l.sku,qty:roundMeasured(Math.max(0,l.qty-sentQty(s,o.id,l.sku)+backQty(s,o.id,l.sku)))})).filter(l=>l.qty>EPS);
+const toSend=(s,o)=>o.materials.map(l=>({sku:l.sku,qty:roundMeasured(Math.max(0,l.qty-sentQty(s,o.id,l.sku)+backQty(s,o.id,l.sku)-dropPending(s,o.id,l.sku)))})).filter(l=>l.qty>EPS);
 const nextScrapNo=s=>'SP/'+String(s.events.filter(e=>e.type===SCRAP).length+1).padStart(5,'0');
 function productParts(s,productId,count,options={}){
   const product=live(s,'products',productId), recipe=get(s,'recipes',product.id);
@@ -3517,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1221';
+const AMBS_VERSION='2026.12.08-1228';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3964,7 +3970,7 @@ function infoModal(title,body,footer=''){
     <div class="modal-body erp-modal-body">${body}</div><div class="modal-foot">${footer}<button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`,'lg');
 }
 /* Odoo keeps only the next step visible; PDF, Delete, Archive, Cancel and links live under one ⚙ Actions menu. */
-const GEAR=/^(Return to store|Scrap material|PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;
+const GEAR=/^(Dropship from vendor|Return to store|Scrap material|PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;
 function gearActions(view){
   const cp=view.querySelector('.o-cp-actions');if(!cp)return;
   const spots=[cp,view.querySelector('.o-form-header .o-fh-actions')].filter(Boolean);
@@ -7277,6 +7283,7 @@ function orderView(id){
       o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,unsent?'btn-sm':'btn-sm btn-primary'):'',
       ['Draft','Released'].includes(o.status)&&!o.received?small('Edit',`orderEdit('','',${args})`):'',
       ['Draft','Released'].includes(o.status)&&!o.received?small('Cancel',`orderTransition(${args},'Cancelled')`):'',
+      unsent?small('Dropship from vendor',`orderDropship(${args})`):'',
       sub&&o.materials.some(l=>atSub(state,o,l.sku)>EPS)?small('Return to store',`orderBack(${args},'return')`)+small('Scrap material',`orderBack(${args},'scrap')`):''],['Draft','Released','Completed'],o.status)+
     kv([['Status',orderStatusText(o)],['Quantity ordered',o.qty],
     ['Received',o.status==='Completed'&&o.received==null?o.qty:(o.received||0)],
@@ -7286,7 +7293,10 @@ function orderView(id){
     ['Notes',o.notes]])+
     (sub?subPanel(o):'')+
     stepsPanel(o)+
-    (sub&&orderSends(state,id).length?'':panel('Component requirements',requireTable(state,o.materials,o.location,o.id)))+
+    (sub&&(orderSends(state,id).length||dropBuys(state,id).length)?'':panel('Component requirements',requireTable(state,o.materials,o.location,o.id)))+
+    (sub&&dropBuys(state,id).length?panel('Dropship purchase requests',table(['Request','Vendor','Items','Status'],dropBuys(state,id).map(p=>[
+      `<b>${esc(p.no)}</b>`+openBtn(`purchaseView(${escapeArg(p.id)})`),esc(get(state,'suppliers',p.supplierId)?.name||'—'),
+      esc(p.lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')),chip(purStatus(p))]))):'')+
     (orderSends(state,id).length?panel('Materials sent',eventsTable(state.events.filter(e=>e.orderId===id&&SUB_MOVES.includes(e.type)).sort(dateSort))):'')+
     (orderEvents(state,id).length?panel('Pieces received',eventsTable(orderEvents(state,id).slice().sort(dateSort))):'')+
     panel('BOM trace',traceTable(o.source)),
@@ -7348,7 +7358,8 @@ function orderReceive(id){
 function subPanel(o){
   const v=procOf(state,o.processorId)?.name||'the subcontractor';
   const steps=o.status==='Draft'?'Release the order, then send the materials.':o.status!=='Released'?'':
-    toSend(state,o).length?'Next: Send materials to '+v+'.':'Everything is at '+v+'. When the finished pieces come back, click Receive pieces.';
+    toSend(state,o).length?'Next: Send materials to '+v+' from your store, or have the vendor deliver them straight to '+v+' (Actions › Dropship from vendor).':
+    o.materials.some(l=>dropPending(state,o.id,l.sku)>EPS)?'Waiting for the vendor to deliver to '+v+' (dropship). Receive it on the purchase request when '+v+' confirms.':'Everything is at '+v+'. When the finished pieces come back, click Receive pieces.';
   const back=o.materials.some(l=>backQty(state,o.id,l.sku)>EPS);
   return panel('Subcontracted to '+v,table(['Component','Needed','Sent','Used for pieces received',...(back?['Returned','Scrapped']:[]),'At '+v+' now'],o.materials.map(l=>{
       const m=item(state,l.sku), sent=sentQty(state,o.id,l.sku), net=sent-backQty(state,o.id,l.sku);
@@ -7378,6 +7389,27 @@ function orderSend(id){
     });
     return 'Materials sent to '+v+'.';
   },{text:'Send materials'});
+}
+/* Dropship (Odoo Dropship Subcontractor): instead of sending components from our store, draft purchase requests (one per
+   1st-choice vendor) are made with Deliver to = the subcontractor's site. Receiving them counts as sent for this order. */
+function orderDropship(id){
+  const o=get(state,'orders',id), v=procOf(state,o.processorId)?.name||'the subcontractor', rows=toSend(state,o).map(l=>({...l,vendor:vendorFor(state,l.sku)}));
+  if(!rows.length)return toast('Nothing of '+o.no+' is left to send.','ok');
+  const ok=rows.filter(l=>l.vendor);
+  formModal('Dropship to '+v+' · '+o.no,note('Makes draft purchase requests with the vendor delivering straight to '+locName(state,o.processorSiteId)+'. The material never enters your store. Order them as usual; receive them when '+v+' confirms the delivery (ask them for the signed delivery note or a photo).')+
+    table(['Component','Quantity','Vendor'],rows.map(l=>{const m=item(state,l.sku);return [esc(label(m)),esc(qfmt(l.qty,m?.unit)),l.vendor?esc(l.vendor.name):statusChip('bad','No vendor lists it — use Send materials')];})),async()=>{
+    need(ok.length,'No vendor lists these components. Add them under “What this vendor supplies” on a vendor, or use Send materials.');
+    let made=0;
+    await commit(s=>{
+      const r=get(s,'orders',id);need(r?.status==='Released'&&r.subcontract,'Release this order first.');
+      const site=loc(s,r.processorSiteId).id, by=new Map();
+      for(const l of toSend(s,r)){const vend=vendorFor(s,l.sku);if(!vend)continue;(by.get(vend.id)||by.set(vend.id,[]).get(vend.id)).push({sku:l.sku,qty:l.qty,received:0});}
+      need(by.size,'Nothing left to dropship.');
+      for(const [supplierId,lines] of by){add(s.purchases,{id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location:site,
+        notes:'Dropship to '+(procOf(s,r.processorId)?.name||'subcontractor')+' for '+r.no,lines,orderId:id,status:'Draft',at:now()});made++;}
+    });
+    return made+' draft purchase request'+(made===1?'':'s')+' made (dropship).';
+  },{text:'Make dropship drafts'});
 }
 /* Material of a subcontracted order that is still at the subcontractor: bring it back to our store, or scrap it there
    (damaged, cutting loss…). Each component gets a quantity; empty or 0 leaves it. */
@@ -7504,6 +7536,8 @@ function orderTransition(id,status){
       status==='Released'?o.status==='Draft':status==='Completed'?o.status==='Released'&&!o.received:['Draft','Released'].includes(o.status)
     ),'The order already changed status.');
     need(status!=='Cancelled'||!o.received,'Pieces were already received. Use Receive pieces and close the order instead.');
+    need(status!=='Cancelled'||!dropBuys(s,id).some(p=>p.status==='Ordered'),'A dropship purchase request of this order is already ordered. Cancel it (or receive it) first.');
+    if(status==='Cancelled')dropBuys(s,id).filter(p=>p.status==='Draft').forEach(p=>{p.status='Cancelled';});
     need(status!=='Cancelled'||!o.subcontract||o.materials.every(l=>atSub(s,o,l.sku)<=EPS),'Material is still at the subcontractor. Use Actions › Return to store (or Scrap material) first, then cancel.');
     need(status!=='Completed'||!o.subcontract,'A subcontracted order is completed by receiving its pieces.');
     if(status==='Released') {loc(s,o.location);stockItem(s,o.sku);o.materials.forEach(m=>stockItem(s,m.sku));
@@ -7918,7 +7952,8 @@ function purchaseEdit(id,initial){
   const form=formModal(old?'Edit Purchase Request':'New Purchase Request',`<div class="form-grid">
     ${searchable('Vendor','supplier',pair(current(state,'suppliers')),old?.supplierId)}
     ${select('Vendor site (optional)','supplierSite',[],'',false,'No linked site')}
-    ${select('Receiving custody location','location',locOptions(),old?.location||'')}
+    ${select('Deliver to','location',locOptions(),old?.location||'')}
+    <div class="field full"><div class="hint">Your store, or a subcontractor's site to dropship: the vendor delivers straight to the subcontractor.</div></div>
     ${area('Reference / notes','notes',old?.notes)}</div><div data-purchase></div>${studioSlot('purchases',old||{},'more','grid')}`,async f=>{
       const studioX=studioRead(f,'purchases',old);
       const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:qty(fieldValue(l,'qty')),received:0}));
@@ -7932,6 +7967,7 @@ function purchaseEdit(id,initial){
         checkedCompanySite(s,'suppliers',supplierId,supplierSiteId);
         items.forEach(l=>{stockItem(s,l.sku);if(!get(s,'materials',l.sku))componentQty(l.qty,item(s,l.sku).unit,'Purchased component quantity');});
         add(s.purchases,{id:id||key(),x:studioX,no:prev?.no||operationNo('PR'),supplierId,supplierSiteId,location,notes:valOf(f,'notes'),lines:items,
+          ...(prev?.salesId?{salesId:prev.salesId}:{}),...(prev?.orderId?{orderId:prev.orderId}:{}),
           status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return 'Purchase request saved.';
@@ -7944,6 +7980,7 @@ function purchaseEdit(id,initial){
 }
 /* The next vendor in priority order (after the request's own vendor) that lists every line: the backup when the first
    choice is out of stock. */
+const isDrop=(s,p)=>['suppliers','processors'].includes(get(s,'locations',p.location)?.ownerType);
 function backupVendor(s,p){
   const has=(v,sku)=>vendorsFor(s,sku).includes(v), list=vendorsFor(s,p.lines[0]?.sku), at=list.findIndex(v=>v.id===p.supplierId);
   return [...list.slice(at+1),...list.slice(0,Math.max(at,0))].find(v=>v.id!==p.supplierId&&p.lines.every(l=>has(v,l.sku)));
@@ -8000,7 +8037,7 @@ function receiptEdit(id){
   const p=get(state,'purchases',id), eventId=key();
   const drivers=state.drivers.filter(d=>d.active!==false);
   const toPlace=()=>pickedAddress(state,p.location,'')?.place||get(state,'locations',p.location);
-  const form=formModal('Vendor Receipt · '+p.no,`<div class="inv-form">${note('Receiving into '+locName(state,p.location))}
+  const form=formModal('Vendor Receipt · '+p.no,`<div class="inv-form">${note(isDrop(state,p)?'Dropship: the vendor delivered straight to '+locName(state,p.location)+'. Enter what they confirm they received (ask them for the signed delivery note or a photo).':'Receiving into '+locName(state,p.location))}
     ${formSection('box','Delivery & quantities','',
       input('Delivery note / reference','ref','',{required:true,full:true})+p.lines.map((l,i)=>{
         const m=item(state,l.sku);
@@ -8104,7 +8141,8 @@ function purchaseView(id){
       ['Draft','Ordered'].includes(p.status)?small('Cancel',`purchaseStatus(${args},'Cancelled')`):''],['Draft','Ordered','Received'],p.status)+
     kv([['Status',p.status],['Vendor',label(get(state,'suppliers',p.supplierId))],
     ['Vendor site',get(state,'locations',p.supplierSiteId)?.name],
-    ['Receiving location',locName(state,p.location)],['Notes',p.notes]])+
+    [isDrop(state,p)?'Deliver to (dropship)':'Receiving location',locName(state,p.location)],
+    ['For production order',get(state,'orders',p.orderId)?.no],['Notes',p.notes]])+
     textTable(['Material / SKU','Ordered','Received','Outstanding'],p.lines.map(l=>{
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit)];
