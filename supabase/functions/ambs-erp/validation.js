@@ -1,7 +1,7 @@
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
 const UNITS=['PCS','TUBE','SHEET','SET','M','M²','M³','MM','KG','G','T','L','ROLL','BOX','PACK','PAIR','BUNDLE'];
 const validUnit=value=>typeof value==='string'&&/^[A-Z][A-Z0-9²³ _/-]{0,23}$/.test(value);
@@ -202,6 +202,10 @@ function validateState(s){
     o.lines.every(l=>sku(l.sku)&&(component(l.qty,sku(l.sku).unit)||l.qty===0&&l.dropped>0)&&(l.dropped==null||Number.isFinite(l.dropped)&&l.dropped>0)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
+  // transfers typed by hand: Draft → Ready → Done (Done has its stock event)
+  for(const t of s.transfers)need(typeof t.no==='string'&&['Receipt','Delivery','Internal'].includes(t.kind)&&['Draft','Ready','Done','Cancelled'].includes(t.status)&&
+    site(t.location)&&(t.kind!=='Internal'||site(t.to)&&t.to!==t.location)&&Array.isArray(t.lines)&&t.lines.length&&t.lines.every(l=>sku(l?.sku)&&positive(l.qty)&&l.qty>0)&&
+    (!t.partyId||COMPANIES.includes(t.partyType)&&get(s,t.partyType,t.partyId))&&(t.status!=='Done'||get(s,'events',t.eventId)),'Invalid transfer '+(t.no||'')+'.');
   // customer invoices on a sales order: lines from the order, no more invoiced than ordered, payments only on confirmed ones
   const invNos=new Set();
   for(const o of s.sales){

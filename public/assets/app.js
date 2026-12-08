@@ -110,7 +110,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers'];
 /* Workspaces saved before a collection existed simply get an empty list. */
 const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1458';
+const AMBS_VERSION='2026.12.08-1505';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7968,10 +7968,107 @@ function inventoryPage(){
   const tab=(v,icon,label,n)=>`<button type="button" role="tab" class="inv-view${Inv.view===v?' on':''}" aria-selected="${Inv.view===v}" onclick="Inv.show('${v}')">${ic(icon)}${esc(label)}<span>${n}</span></button>`;
   const items=new Set(stockRows(state).filter(b=>Math.abs(b.qty)>EPS).map(b=>b.sku)).size;
   return head('Operations',TITLES.inventory)+stockActionCards()+
-    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',state.events.length)}${tab('scrap','trash','Scrap',state.events.filter(e=>e.type===SCRAP).length)}</div>`+
-    (Inv.view==='scrap'?scrapList():moves?mvWrap()+legacyMoves:invStock()+legacyChecks);
+    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',state.events.length)}${tab('scrap','trash','Scrap',state.events.filter(e=>e.type===SCRAP).length)}${tab('transfers','swap','Transfers',state.transfers.filter(t=>['Draft','Ready'].includes(t.status)).length)}</div>`+
+    (Inv.view==='transfers'?transfersList():Inv.view==='scrap'?scrapList():moves?mvWrap()+legacyMoves:invStock()+legacyChecks);
 }
 function movementsPage(){Inv.view='moves';return inventoryPage();}
+/* Transfers typed by hand (Odoo Inventory › Transfers): a Receipt (goods come in), a Delivery (goods go out) or an
+   Internal move, written line by line. Draft → Mark as To Do (Ready) → Validate (Done): only Validate moves the stock.
+   Numbers: IN-00001, OUT-00001, INT-00001. Receipts and deliveries made from purchases and sales orders stay where they are. */
+const TRF_KINDS={Receipt:['IN','Receipt','Goods come in from a vendor, a customer return…'],Delivery:['OUT','Delivery','Goods go out to a customer or another company'],
+  Internal:['INT','Internal transfer','From one of our locations to another']};
+const TRF_EVENT={Receipt:'Receipt',Delivery:'Delivery',Internal:'Transfer Stock'};
+function nextTransferNo(s,kind){
+  const pre=TRF_KINDS[kind][0]+'-', top=s.transfers.map(t=>t.no||'').filter(n=>n.startsWith(pre)).reduce((m,n)=>Math.max(m,+n.slice(pre.length)||0),0);
+  return pre+String(top+1).padStart(5,'0');
+}
+const trfStatus=t=>t.status==='Ready'?'Ready':t.status;
+const trfChip=t=>statusChip({Draft:'neutral',Ready:'info',Done:'ok',Cancelled:'bad'}[t.status]||'neutral',t.status==='Ready'?'Ready (to do)':t.status);
+const trfParty=(s,t)=>t.partyId?get(s,t.partyType,t.partyId)?.name||'—':'';
+const trfRoute=(s,t)=>t.kind==='Receipt'?(trfParty(s,t)||'Outside')+' → '+locName(s,t.location):t.kind==='Delivery'?locName(s,t.location)+' → '+(trfParty(s,t)||'Outside'):locName(s,t.location)+' → '+locName(s,t.to);
+function transfersList(){
+  const rows=state.transfers.slice().sort((a,b)=>({Ready:0,Draft:1,Done:2,Cancelled:3}[a.status]-{Ready:0,Draft:1,Done:2,Cancelled:3}[b.status])||String(b.date).localeCompare(String(a.date))||String(b.no).localeCompare(String(a.no)));
+  return `<section class="card erp-table"><div class="card-head"><div class="card-title">Transfers typed by hand</div>${button('New transfer','transferEdit()','btn-sm btn-primary','plus')}</div>
+    <p class="sub card-body">A receipt, delivery or internal move that does not come from a purchase or a sales order. Save it as <b>Draft</b>, click <b>Mark as To Do</b> when it is planned, and <b>Validate</b> when the goods really moved: only then does the stock change.</p>
+    ${table(['Transfer','Type','Route','Items','Date','Status'],rows.map(t=>[`<b>${esc(t.no)}</b>`+openBtn(`transferView(${escapeArg(t.id)})`),esc(TRF_KINDS[t.kind][1]),esc(trfRoute(state,t)),
+      esc(t.lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).slice(0,2).join(', ')+(t.lines.length>2?' + '+(t.lines.length-2)+' more':'')),
+      esc(fmtDate(t.date)),trfChip(t)]),'No transfers yet. Click New transfer to type a receipt, delivery or internal move.',rows.map(t=>[t.no,t.reference,trfParty(state,t)].join(' ')))}</section>`;
+}
+function transferEdit(id){
+  const old=id?get(state,'transfers',id):null;
+  if(old&&!['Draft','Ready'].includes(old.status))return toast('A '+old.status.toLowerCase()+' transfer cannot be edited.','warn');
+  const parties=COMPANIES.flatMap(type=>current(state,type).map(row=>[JSON.stringify([type,row.id]),ENTITY[type]+' · '+row.name]));
+  const form=formModal(old?'Edit '+old.no:'New transfer',`<div class="form-grid">
+    ${select('Type','kind',Object.entries(TRF_KINDS).map(([k,v])=>[k,v[1]+' — '+v[2]]),old?.kind||'Receipt')}
+    ${searchable('Partner (optional)','party',parties,old?.partyId?JSON.stringify([old.partyType,old.partyId]):'')}
+    ${select('Our location','location',locOptions(),old?.location||(custody()[0]?.id||''))}
+    <div data-to>${select('To location','to',locOptions(),old?.to||'',false,'Choose…')}</div>
+    ${input('Scheduled date','date',old?.date||todayISO(),{type:'date',required:true})}
+    ${input('Reference (optional)','reference',old?.reference||'',{extra:'placeholder="e.g. vendor delivery note, customer return note"'})}
+    ${area('Notes','notes',old?.notes||'')}</div><div data-lines></div>`,async f=>{
+    const kind=valOf(f,'kind'), raw=valOf(f,'party'), party=raw?JSON.parse(raw):null, date=valOf(f,'date');
+    need(TRF_KINDS[kind],'Choose the type.');need(isoDate(date),'Enter the scheduled date.');
+    const lines=rows().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty')})).filter(l=>l.sku||l.qty);
+    need(lines.length,'Add at least one item.');
+    await commit(s=>{
+      const prev=old&&get(s,'transfers',id);need(!old||prev&&['Draft','Ready'].includes(prev.status),'This transfer changed. Reopen it.');
+      const location=loc(s,valOf(f,'location')).id, to=kind==='Internal'?loc(s,valOf(f,'to')).id:'';
+      need(kind!=='Internal'||to!==location,'Choose two different locations.');
+      if(party)live(s,party[0],party[1]);
+      const ls=lines.map(l=>{const it=stockItem(s,l.sku);return {sku:it.id,qty:componentQty(l.qty,it.unit,'Quantity of '+label(it))};});
+      need(new Set(ls.map(l=>l.sku)).size===ls.length,'Use one line per item.');
+      add(s.transfers,{...prev,id:id||key(),no:prev&&prev.kind===kind?prev.no:nextTransferNo(s,kind),kind,location,to,...(party?{partyType:party[0],partyId:party[1]}:{partyType:'',partyId:''}),
+        date,reference:valOf(f,'reference'),notes:valOf(f,'notes'),lines:ls,status:prev?.status||'Draft',by:prev?.by||whoami(),at:prev?.at||now(),updated:now()});
+    });
+    return old?'Transfer saved.':'Transfer saved as Draft.';
+  },{text:old?'Save':'Save as Draft'});
+  const rows=repeat(form,'[data-lines]',(l,n)=>`<legend>Item</legend><div class="form-grid">${searchable('Item / SKU',n+'_sku',pair(skus()),l.sku||'')}${number('Quantity',n+'_qty',l.qty??'',0,'any')}</div>`,
+    old?.lines||[{}],'Add Line');
+  const sync=()=>{const k=valOf(form,'kind');$('[data-to]',form).hidden=k!=='Internal';
+    form.elements.location.closest('.field').querySelector('label').firstChild.textContent=k==='Receipt'?'Receive into':k==='Delivery'?'Ship from':'From location';};
+  form.elements.kind.addEventListener('change',sync);sync();
+}
+function transferView(id){
+  const t=get(state,'transfers',id);if(!t)return toast('This transfer no longer exists.','warn');
+  const a=escapeArg(id), open=['Draft','Ready'].includes(t.status);
+  infoModal(t.no+' · '+TRF_KINDS[t.kind][1],formHeader([
+      t.status==='Draft'?button('Mark as To Do',`transferStep(${a},'Ready')`,'btn-sm btn-primary'):'',
+      t.status==='Ready'?button('Validate',`transferValidate(${a})`,'btn-sm btn-primary','ok'):'',
+      open?small('Edit',`transferEdit(${a})`):'',
+      open?small('Cancel',`transferStep(${a},'Cancelled')`):''],['Draft','Ready','Done'],t.status==='Cancelled'?'':t.status)+
+    kv([['Status',t.status==='Ready'?'Ready (to do)':t.status],['Type',TRF_KINDS[t.kind][1]],['Route',trfRoute(state,t)],['Partner',trfParty(state,t)],
+      ['Scheduled date',fmtDate(t.date)],['Reference',t.reference],['Validated',t.doneAt?stamp(t.doneAt)+(t.doneBy?' · '+t.doneBy:''):''],['Notes',t.notes]])+
+    textTable(['Item / SKU','Quantity',t.kind==='Receipt'?'In '+locName(state,t.location)+' now':'Available at '+locName(state,t.location)],t.lines.map(l=>{const u=item(state,l.sku)?.unit;
+      return [labelOf(state,l.sku),qfmt(l.qty,u),qfmt(availability(state,l.sku,t.location),u)];}))+
+    (t.eventId&&get(state,'events',t.eventId)?panel('Stock move',eventsTable([get(state,'events',t.eventId)])):''),
+    actionGroup(['Draft','Cancelled'].includes(t.status)?dangerSmall('Delete',`transferDelete(${a})`):''));
+}
+function transferStep(id,status){
+  approval(status==='Ready'?'Mark as To Do':'Cancel transfer',status==='Ready'?'The transfer is planned and waits to be validated. Nothing moves in stock yet.':'The transfer is cancelled. Nothing moves in stock.',s=>{
+    const t=get(s,'transfers',id);need(t&&(status==='Ready'?t.status==='Draft':['Draft','Ready'].includes(t.status)),'This transfer changed.');
+    t.status=status;t.updated=now();
+  },status==='Ready'?'Mark as To Do':'Cancel transfer');
+}
+function transferValidate(id){
+  const t=get(state,'transfers',id);
+  approval('Validate '+t.no,'The goods really moved: '+trfRoute(state,t)+'. The stock changes now and the transfer is Done.',s=>{
+    const r=get(s,'transfers',id);need(r?.status==='Ready','Mark the transfer as To Do first.');
+    const lines=r.lines.flatMap(l=>r.kind==='Receipt'?[{sku:l.sku,location:r.location,delta:l.qty}]:r.kind==='Delivery'?[{sku:l.sku,location:r.location,delta:-l.qty}]:
+      [{sku:l.sku,location:r.location,delta:-l.qty},{sku:l.sku,location:r.to,delta:l.qty}]);
+    for(const l of r.lines)if(r.kind!=='Receipt')need(availability(s,l.sku,r.location)+EPS>=l.qty,labelOf(s,l.sku)+': only '+qfmt(availability(s,l.sku,r.location),item(s,l.sku)?.unit)+' at '+locName(s,r.location)+'.');
+    const eid=key();
+    event(s,eid,TRF_EVENT[r.kind],lines,r.no+(r.reference?' · '+r.reference:''));
+    Object.assign(get(s,'events',eid),stockEventContext(s,lines,r.partyId?JSON.stringify([r.partyType,r.partyId]):''),{transferId:r.id,reference:r.no});
+    Object.assign(r,{status:'Done',eventId:eid,doneAt:now(),doneBy:whoami(),updated:now()});
+  },'Validate');
+}
+function transferDelete(id){
+  approval('Delete transfer','The transfer is removed. Nothing moves in stock.',s=>{
+    const t=get(s,'transfers',id);need(t&&['Draft','Cancelled'].includes(t.status),'Only a draft or cancelled transfer can be deleted.');
+    s.transfers=s.transfers.filter(x=>x.id!==id);
+  },'Delete');
+}
+
 /* Stock Movements: every receipt, transfer, adjustment, count and delivery */
 /* Stock Movements: three plain actions on top, then one history list with simple filters (in / out / moved / made / corrections) */
 /* one line of text that ends in "…" when it does not fit; the full text shows on hover */
@@ -10048,6 +10145,10 @@ function validateState(s){
     o.lines.every(l=>sku(l.sku)&&(component(l.qty,sku(l.sku).unit)||l.qty===0&&l.dropped>0)&&(l.dropped==null||Number.isFinite(l.dropped)&&l.dropped>0)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
+  // transfers typed by hand: Draft → Ready → Done (Done has its stock event)
+  for(const t of s.transfers)need(typeof t.no==='string'&&['Receipt','Delivery','Internal'].includes(t.kind)&&['Draft','Ready','Done','Cancelled'].includes(t.status)&&
+    site(t.location)&&(t.kind!=='Internal'||site(t.to)&&t.to!==t.location)&&Array.isArray(t.lines)&&t.lines.length&&t.lines.every(l=>sku(l?.sku)&&positive(l.qty)&&l.qty>0)&&
+    (!t.partyId||COMPANIES.includes(t.partyType)&&get(s,t.partyType,t.partyId))&&(t.status!=='Done'||get(s,'events',t.eventId)),'Invalid transfer '+(t.no||'')+'.');
   // customer invoices on a sales order: lines from the order, no more invoiced than ordered, payments only on confirmed ones
   const invNos=new Set();
   for(const o of s.sales){
@@ -11767,6 +11868,8 @@ const FEED_KIND={
   'Scrap':['fix','trash','Scrapped'],
   'Production completion':['make','factory','Made in production'],
   'Supplier receipt':['in','box','Received from vendor'],
+  'Receipt':['in','box','Received (transfer)'],
+  'Delivery':['out','truck','Delivered (transfer)'],
   'Opening stock':['in','layers','Opening stock'],
   'Verified legacy opening':['in','layers','Opening stock'],
   'Customer delivery':['out','truck','Delivered to customer'],
@@ -12076,7 +12179,7 @@ const routeText=(routes,u)=>[...routes].map(([route,q])=>route+'  ('+qfmt(q,u)+'
 /* ---------------- Owner reports: one item or one company between two dates ---------------- */
 /* plain words for what happened to a stock line */
 function moveLabel(e,l){
-  return {'Supplier receipt':'Goods receipt','Customer delivery':'Customer delivery','Sales delivery':'Customer delivery',
+  return {'Receipt':'Goods receipt','Delivery':'Delivery','Supplier receipt':'Goods receipt','Customer delivery':'Customer delivery','Sales delivery':'Customer delivery',
     'Transfer Stock':'Stock transfer','Sent to subcontractor':'Sent to subcontractor','Returned from subcontractor':'Returned from subcontractor','Scrap':'Scrap','Opening stock':'Opening stock','Verified legacy opening':'Opening stock',
     'Record Stock Adjustment':'Stock adjustment','Physical Stock Check':'Stock count adjustment'}[e.type]||
     (e.type==='Production completion'?(l.delta<0?'Production consumption':'Production output'):evType(e.type));
