@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1402';
+const AMBS_VERSION='2026.12.08-1411';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -4723,25 +4723,6 @@ const COMPANY_KIND={customers:'Customer',suppliers:'Vendor',processors:'Processi
 const companyContacts=r=>Array.isArray(r?.contacts)&&r.contacts.length?r.contacts:(r?.contact?[{name:r.contact,job:'',phone:'',email:''}]:[]);
 const initials=name=>String(name||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
 /* Click a customer / vendor avatar to upload (or replace) its logo or photo straight away. */
-function photoUploader(type,r,size='thumb-record'){
-  return `<label class="photo-up" data-tip="${validImage(r.image)?'Change photo':'Upload a photo'}" onclick="event.stopPropagation()">
-    ${recordPicture(r,size)}<span class="co-avatar-cam" aria-hidden="true">${ic('plus')}</span>
-    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden aria-label="Upload photo for ${esc(r.name)}"
-      onchange="uploadCompanyLogo(${escapeArg(type)},${escapeArg(r.id)},this)"></label>`;
-}
-async function uploadCompanyLogo(type,id,inputEl){
-  if(!inputEl.files[0])return;
-  const holder=document.createElement('form'), viewing=!!inputEl.closest('.modal');
-  holder.append(Object.assign(inputEl.cloneNode(),{name:'photo'}));
-  holder.elements.photo.files=inputEl.files;
-  try{
-    const image=await imageValue(holder,'');
-    await commit(s=>{const row=get(s,type,id);need(row,'This record no longer exists.');row.image=image;row.at=now();});
-    if(viewing){closeModal();type==='drivers'?driverView(id):masterView(type,id);}
-    App.render();toast(COMPANIES.includes(type)?'Logo saved.':'Photo saved.','ok');
-  }catch(e){toast(e.message,'bad');}
-  finally{inputEl.value='';}
-}
 function companyAvatar(r,size='co-avatar-sm'){
   return validImage(r.image)?`<img class="thumb co-avatar ${size}" src="${esc(r.image)}" alt="${esc(r.name)}" loading="lazy">`:
     `<span class="co-avatar co-initials ${size}" aria-hidden="true">${esc(initials(r.name))}</span>`;
@@ -5570,7 +5551,7 @@ function masterView(type,id){
   const r=get(state,type,id);
   const locations=COMPANIES.includes(type)?companyLocations(state,type,id,false):[];
   const packing=type==='products'?productPacking(state,r,get(state,'recipes',id)):null;
-  infoModal(label(r),(STUDIO_SCOPES[type]?`<div data-studio="${type}:details">`:'')+(!COMPANIES.includes(type)?`<div class="record-detail-image">${['materials','parts','products'].includes(type)?photoUploader(type,r,'thumb-detail'):recordPicture(r,'thumb-detail')}</div>`:'')+
+  infoModal(label(r),(STUDIO_SCOPES[type]?`<div data-studio="${type}:details">`:'')+(!COMPANIES.includes(type)?`<div class="record-detail-image">${recordPicture(r,'thumb-detail')}</div>`:'')+
     (type==='materials'?(()=>{const on=physical(state,r.id), ord=state.purchases.filter(p=>p.status==='Ordered').reduce((t,p)=>t+
         p.lines.filter(l=>l.sku===r.id).reduce((s,l)=>s+Math.max(0,l.qty-l.received),0),0);
       return kv([['On hand',qfmt(on,r.unit)],['On order',ord>EPS?qfmt(ord,r.unit):''],['Opening stock',qfmt(materialOpening(state,r.id),r.unit)],
@@ -6293,7 +6274,7 @@ function masterPage(type){
       noun:isParts?'parts':'products',empty:'Add your first '+title.toLowerCase()+'.',studio:type,
       list:{columns:['Code','Item','Category',...(isParts?['Source']:[]),'Stock unit','On hand','BOM','Status',...(isParts?['Actions']:[])],
         rows:info.map(({r,onHand,recipe,open,sub})=>[esc(r.code)+openBtn(open),
-          `<div class="record-media">${photoUploader(type,r)}<div>${cell(r.name,sub)}</div></div>`,esc(r.category||'—'),
+          `<div class="record-media">${recordPicture(r,'thumb-record')}<div>${cell(r.name,sub)}</div></div>`,esc(r.category||'—'),
           ...(isParts?[esc(r.source||'—')]:[]),esc(r.unit),`<strong class="num">${esc(qfmt(onHand))}</strong>`,
           recipe?chip(recipe.approved?'Approved':'Review required'):'—',chip(r.active===false?'Archived':'Active'),
           ...(isParts?[`<button type="button" class="btn btn-sm" onclick="event.stopPropagation();quickAdjust(${escapeArg(r.id)})">Stock adjustment</button>`]:[])])}});
