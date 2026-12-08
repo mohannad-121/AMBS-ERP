@@ -3523,7 +3523,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1419';
+const AMBS_VERSION='2026.12.08-1424';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -7064,7 +7064,7 @@ function requireTable(s,materials,location,exclude=''){
   return table(['Raw Material','Required','Physical','Reserved elsewhere','Pending purchases','Shortage'],materials.map(l=>{
     const m=item(s,l.sku), on=availability(s,l.sku,location), reserve=reserved(s,l.sku,location,exclude),
       buy=pending(s,l.sku,location), shortage=Math.max(0,l.qty-Math.max(0,on-reserve));
-    return [esc(label(m)),esc(qfmt(l.qty,m?.unit)),esc(qfmt(on,m?.unit)),esc(qfmt(reserve,m?.unit)),esc(qfmt(buy,m?.unit)),
+    return [esc(label(m))+(l.replaces?` <small class="sub">Added: replaces ${esc(l.replaces)}</small>`:''),esc(qfmt(l.qty,m?.unit)),esc(qfmt(on,m?.unit)),esc(qfmt(reserve,m?.unit)),esc(qfmt(buy,m?.unit)),
       shortage>EPS?statusChip('bad',qfmt(shortage,m?.unit)):statusChip('ok','Covered')];
   }));
 }
@@ -7275,6 +7275,7 @@ function orderView(id){
       ['Draft','Released'].includes(o.status)&&!o.received?small('Edit',`orderEdit('','',${args})`):'',
       ['Draft','Released'].includes(o.status)&&!o.received?small('Cancel',`orderTransition(${args},'Cancelled')`):'',
       unsent?small('Dropship from vendor',`orderDropship(${args})`):'',
+      canReplace(state,o)?small('Replace component',`orderReplace(${args})`):'',
       sub&&o.materials.some(l=>atSub(state,o,l.sku)>EPS)?small('Return to store',`orderBack(${args},'return')`)+small('Scrap material',`orderBack(${args},'scrap')`):''],['Draft','Released','Completed'],o.status)+
     kv([['Status',orderStatusText(o)],['Quantity ordered',o.qty],
     ['Received',o.status==='Completed'&&o.received==null?o.qty:(o.received||0)],
@@ -7290,10 +7291,45 @@ function orderView(id){
       esc(p.lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')),chip(purStatus(p))]))):'')+
     (orderSends(state,id).length?panel('Materials sent',eventsTable(state.events.filter(e=>e.orderId===id&&SUB_MOVES.includes(e.type)).sort(dateSort))):'')+
     (orderEvents(state,id).length?panel('Pieces received',eventsTable(orderEvents(state,id).slice().sort(dateSort))):'')+
+    (o.changeLog?.length?panel('Components replaced',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):'')+
     panel('BOM trace',traceTable(o.source)),
     actionGroup(button('PDF',`recordPDF('orders',${escapeArg(id)})`,'btn-sm','pdf'),
       o.status!=='Completed'&&!o.received?dangerSmall('Delete',`deleteOperation('orders',${escapeArg(id)})`):''));
   studioAttach('orders',o);
+}
+/* Replace a component on an open production order (Odoo: add a line with the other item, set the BoM line to 0, Produce).
+   All or part of one component line is swapped for another item (e.g. anchor bolt 110 MM -> 120 MM); the new line is marked
+   "Added: replaces …" and the change is logged. Only before any piece is received and, for a subcontractor, before material is sent. */
+const canReplace=(s,o)=>['Draft','Released'].includes(o.status)&&!o.received&&!(o.subcontract&&(orderSends(s,o.id).length||dropBuys(s,o.id).length));
+function orderReplace(id){
+  const o=get(state,'orders',id);
+  if(!canReplace(state,o))return toast('Components can be replaced only before pieces are received or material is sent.','warn');
+  const alts=sku=>{const pid=get(state,'variants',sku)?.partId||sku;return state.variants.filter(v=>v.partId===pid&&v.active!==false&&v.id!==sku);};
+  const form=formModal('Replace component · '+o.no,note('Use another item instead of a BOM component on this order only (the BOM does not change). The order then uses and reserves the new item.')+
+    `<div class="form-grid">${select('Component','line',o.materials.map((l,i)=>[String(i),label(item(state,l.sku))+' · '+qfmt(l.qty,item(state,l.sku)?.unit)]),'',true)}
+    ${number('Quantity to replace','qty','',0,'any')}
+    ${searchable('Use instead','to',pair(skus()),'')}
+    ${input('Reason','why','',{extra:'list="change-reasons" autocomplete="off" placeholder="e.g. customer asked for 120 MM"'})}</div><div data-alts></div>
+    <datalist id="change-reasons">${['Customer asked for another size','Out of stock','Better fit on site'].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`,async f=>{
+    const i=+valOf(f,'line'), to=valOf(f,'to'), why=valOf(f,'why');
+    need(to,'Choose the item to use instead.');need(why,'Enter the reason.');
+    await commit(s=>{
+      const r=get(s,'orders',id);need(r&&canReplace(s,r)&&sameCloudRecord(r.materials,o.materials),'This order changed. Reopen it.');
+      const l=r.materials[i];need(l,'Choose a component.');need(to!==l.sku,'Choose a different item.');
+      const it=stockItem(s,to), n=qty(valOf(f,'qty'),'Quantity to replace');
+      need(n<=l.qty+EPS,'Only '+qfmt(l.qty,item(s,l.sku)?.unit)+' of '+label(item(s,l.sku))+' is on this order.');
+      const from=label(item(s,l.sku));
+      l.qty=roundMeasured(l.qty-n);
+      const add=measured(it.unit)?roundMeasured(n):Math.ceil(n-EPS), old=r.materials.find(x=>x.sku===to);
+      if(old)old.qty=roundMeasured(old.qty+add);else r.materials.push({sku:to,qty:add,replaces:from});
+      r.materials=r.materials.filter(x=>x.qty>EPS);
+      (r.changeLog||(r.changeLog=[])).push({at:now(),by:whoami(),text:'Replaced '+from+' × '+qfmt(n,item(s,l.sku)?.unit)+' by '+label(it)+' ('+why+')'});
+    });
+    return 'Component replaced.';
+  },{text:'Replace'});
+  const fill=()=>{const l=o.materials[+valOf(form,'line')];if(!l)return;form.elements.qty.value=l.qty;
+    const a=alts(l.sku);$('[data-alts]',form).innerHTML=a.length?note('Other variants of this part: '+a.map(v=>label(v)).join(', ')):'';};
+  form.elements.line.addEventListener('change',fill);fill();
 }
 /* the production receipts posted for an order (old orders have one event 'production:<id>', new ones one per receipt) */
 const orderEvents=(s,id)=>s.events.filter(e=>(e.orderId===id||e.id==='production:'+id)&&!SUB_MOVES.includes(e.type));
@@ -8734,10 +8770,11 @@ function salesRequote(id){
 }
 function salesStatus(id,status){
   const copy={Confirmed:['Confirm Sales Order','Confirm this order so it can be delivered. It then appears in Operations → Deliveries, ready to assign a driver. Lines can still be edited until the first delivery.','Confirm Order'],
-    Cancelled:['Cancel Sales Order','Close the undelivered balance. Delivered quantities and posted stock stay recorded.','Cancel Order']}[status];
+    Cancelled:['Cancel Sales Order','Cancel this order. Possible only while nothing is delivered and no invoice is confirmed. Set to Quotation brings it back.','Cancel Order']}[status];
   const work=s=>{
     const o=get(s,'sales',id);
     need(o&&(status==='Confirmed'?o.status==='Draft':SALES_OPEN.includes(o.status)),'This order status has changed.');
+    need(status!=='Cancelled'||o.lines.every(l=>l.delivered===0),'Part of this order is delivered, so it cannot be cancelled. Use Close the rest (no backorder) instead.');
     if(status==='Confirmed'){live(s,'customers',o.customerId);o.lines.forEach(l=>stockItem(s,l.sku));}
     if(status==='Cancelled'){
       need(!(o.invoices||[]).some(i=>i.status==='Posted'),'This order has a confirmed invoice. Cancel the invoice first (possible only before any payment).');
@@ -8833,6 +8870,25 @@ function salesChanges(id){
     return 'Saved. The next delivery uses these parts.';
   },{text:'Save changes'});
 }
+/* No backorder (Odoo): what is not delivered is closed. The line keeps what was delivered; the rest is noted as dropped.
+   Not allowed below what is already invoiced. Open trips of the order are cancelled when nothing is left. */
+function closeRest(s,r,why){
+  const done=[];
+  r.lines.forEach((l,i)=>{const rest=roundMeasured(l.qty-l.delivered);if(!(rest>EPS))return;
+    need(invoicedQty(r,i)<=l.delivered+EPS,labelOf(s,l.sku)+': '+qfmt(invoicedQty(r,i),item(s,l.sku)?.unit)+' is already invoiced. Edit or cancel the invoice first.');
+    l.dropped=roundMeasured((l.dropped||0)+rest);l.qty=l.delivered;done.push(labelOf(s,l.sku)+' × '+qfmt(rest,item(s,l.sku)?.unit));});
+  if(done.length)(r.changeLog||(r.changeLog=[])).push({at:now(),by:whoami(),text:why+': not delivered '+done.join(', ')});
+  if(r.lines.every(l=>l.qty-l.delivered<=EPS))for(const t of s.trips)if(t.salesId===r.id&&['Next','On the way'].includes(t.status))t.status='Cancelled';
+  return done.length;
+}
+function salesCloseRest(id){
+  approval('Close the rest (no backorder)','Part of this order is delivered. What is still open is closed: it is not delivered, not invoiced, and its stock stays in the store. Delivered quantities stay recorded.',s=>{
+    const r=get(s,'sales',id);
+    need(r&&r.status==='Partially delivered','Only a partly delivered order can close its rest.');
+    need(closeRest(s,r,'Rest closed'),'Nothing is left to deliver.');
+    r.status='Delivered';
+  },'Close the rest');
+}
 function salesDeliver(id){
   const o=get(state,'sales',id), eventId=key(), sources=custody();
   if(!sources.length)return toast('Add a custody location in Settings & Data before delivering.','warn');
@@ -8840,7 +8896,7 @@ function salesDeliver(id){
   const form=formModal('Deliver · '+o.no,
     note('Choose where the goods leave from and how much of each line is delivered now. Leave 0 for lines that are not shipped yet.')+
     `<div class="form-grid">${select('Ship from (custody location)','location',locOptions(),sources.length===1?sources[0].id:'')}
-    ${input('Delivery note / reference','ref','',{required:true})}</div><div class="form-grid">`+
+    ${input('Delivery note / reference','ref','',{required:true})}</div><div data-backorder hidden>${tick('No backorder: close what is not delivered now (it stays in the store and is not invoiced)','nobackorder',false)}</div><div class="form-grid">`+
     open.map(l=>{const u=item(state,l.sku)?.unit;
       return number(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+' · outstanding '+qfmt(l.left,u),'qty'+l.i,l.left,0,'any')+
         `<div class="field"><label>${isKit(state,l.sku)?'Goes out as':'Available at source'}</label><div class="inp sales-available" data-available="${l.i}">—</div></div>`+
@@ -8865,12 +8921,14 @@ function salesDeliver(id){
         Object.assign(get(s,'events',eventId),{salesId:id,reference:ref,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
         postShipment(s,r,eventId,ship);
         r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
+        if(checked(f,'nobackorder'))closeRest(s,r,'No backorder on delivery '+ref);
         r.status=r.lines.every(l=>l.qty-l.delivered<=EPS)?'Delivered':'Partially delivered';
       });
-      return 'Delivery confirmed.';
+      return checked(f,'nobackorder')?'Delivery confirmed. The rest is closed (no backorder).':'Delivery confirmed. The rest stays to deliver (backorder).';
     },{text:'Confirm Delivery'});
   const update=()=>{
     const source=valOf(form,'location');
+    $('[data-backorder]',form).hidden=!open.some(l=>{const raw=valOf(form,'qty'+l.i), n=raw===''?0:Number(raw);return n<l.left-EPS;});
     open.forEach(l=>{const cellEl=$(`[data-available="${l.i}"]`,form), kitBox=$(`[data-kit="${l.i}"]`,form);
       if(!kitBox){if(cellEl)cellEl.textContent=source?qfmt(availability(state,l.sku,source),item(state,l.sku)?.unit):'Choose a location';return;}
       if(!source){cellEl.textContent='Choose a location';kitBox.innerHTML='';return;}
@@ -8895,7 +8953,8 @@ function salesView(id){
       salesInvoiceStatus(o)==='To invoice'?button('Create invoice',`invoiceCreate(${args})`,'btn-sm'):'',
       ['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>l.delivered===0)&&!(o.invoices||[]).some(i=>i.status!=='Cancelled')?small('Edit',`salesEdit(${args})`):'',
       o.status==='Cancelled'&&o.lines.every(l=>l.delivered===0)?small('Set to Quotation',`salesRequote(${args})`):'',
-      SALES_OPEN.includes(o.status)?small('Cancel order',`salesStatus(${args},'Cancelled')`):'',
+      SALES_OPEN.includes(o.status)&&o.lines.every(l=>l.delivered===0)?small('Cancel order',`salesStatus(${args},'Cancelled')`):'',
+      o.status==='Partially delivered'?small('Close the rest (no backorder)',`salesCloseRest(${args})`):'',
       open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?small('Remove / replace parts',`salesChanges(${args})`):''],
       ['Draft','Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),o.status)+
     kv([['Status',o.status],['Customer',label(get(state,'customers',o.customerId))],
@@ -8903,10 +8962,10 @@ function salesView(id){
     ['Requested delivery',o.due?fmtDate(o.due):''],['Invoice address',o.invoiceAddress],['Delivered',salesProgress(o)+'%'],['Order total',total?nfmt(total,2)+' AED':''],['Invoice status',salesInvoiceStatus(o)],['Notes',o.notes]])+
     textTable(['Item / SKU','Ordered','Delivered','Outstanding','In stock (all locations)','Unit price','Line total'],o.lines.map(l=>{
       const u=item(state,l.sku)?.unit;
-      return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
+      return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):'')+(l.dropped?' · No backorder: '+qfmt(l.dropped,u)+' not delivered':''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+invoicesPanel(o)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
-    (o.changeLog?.length?panel('Parts removed or replaced',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):''),
+    (o.changeLog?.length?panel('Changes',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):''),
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Delivery note',`deliveryNotePDF('sale',${escapeArg(id)})`),
@@ -9896,7 +9955,7 @@ function validateState(s){
   for(const o of s.sales)need(typeof o.no==='string'&&get(s,'customers',o.customerId)&&linkedSite('customers',o.customerId,o.siteId)&&
     Array.isArray(o.lines)&&o.lines.length&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{}]))).size===o.lines.length&&
     (o.invoiceAddress==null||typeof o.invoiceAddress==='string'&&o.invoiceAddress.length<=400)&&
-    o.lines.every(l=>sku(l.sku)&&component(l.qty,sku(l.sku).unit)&&Number.isFinite(l.price)&&l.price>=0&&
+    o.lines.every(l=>sku(l.sku)&&(component(l.qty,sku(l.sku).unit)||l.qty===0&&l.dropped>0)&&(l.dropped==null||Number.isFinite(l.dropped)&&l.dropped>0)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
   // customer invoices on a sales order: lines from the order, no more invoiced than ordered, payments only on confirmed ones
