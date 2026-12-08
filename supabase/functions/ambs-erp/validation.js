@@ -124,6 +124,8 @@ function validateState(s){
     'Variant '+v.code+' has an unknown attribute value.');
   for(const p of s.products)need(p.attrs==null||Array.isArray(p.attrs)&&p.attrs.every(l=>l&&Array.isArray(l.values)&&l.values.every(v=>attrHas(l.attributeId,v))),
     'Product '+p.code+' has an unknown option value.');
+  for(const p of s.products)need(p.configCodes==null||typeof p.configCodes==='object'&&!Array.isArray(p.configCodes)&&
+    Object.values(p.configCodes).every(v=>typeof v==='string'&&v.length>0&&v.length<=40),'Product '+p.code+' has an invalid configuration code.');
   const anyValue=vid=>s.attributes.some(a=>a.values.some(v=>v.id===vid));
   for(const r of s.recipes)need(!Array.isArray(r.lines)||r.lines.every(l=>l?.apply==null||Array.isArray(l.apply)&&l.apply.every(anyValue)),
     'A BOM line applies on an unknown attribute value.');
