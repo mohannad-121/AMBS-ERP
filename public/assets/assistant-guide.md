@@ -1,6 +1,6 @@
 # AMBS Production System — User Guide
 
-The AMBS Production System is the production planning and stock control web app of AM Building Solutions DWC LLC. It keeps the master data (customers, suppliers, processing companies, raw materials, parts, products and their Bills of Materials). It also runs the daily operations: production plans and orders, purchasing and supplier receipts, stock transfers, adjustments and counts, and packing and dispatch to customer sites. Stock is held per **custody location**, and every stock change is a permanent entry in the movement ledger. The app also includes engineering tools: a steel weight calculator, a market sections catalogue, a product take-off calculator and bar/plate nesting. This guide explains every page, form, status and common error message.
+The AMBS Production System is the production planning and stock control web app of AM Building Solutions DWC LLC. It keeps the master data (customers with their projects, vendors and subcontractors, drivers, attributes, raw materials, parts, products and their Bills of Materials, work centers). It also runs the daily work from start to end: sales orders that plan what is missing, purchasing and vendor receipts, production and subcontracting, stock transfers, counts, scrap and replenishment, deliveries with drivers and trips, and customer invoices and payments. Stock is held per **custody location**, and every stock change is a permanent entry in the movement ledger. The app also includes engineering tools: a steel weight calculator, a market sections catalogue, a product take-off calculator and bar/plate nesting. This guide explains every page, form, status and common error message.
 
 ## The menu, grouped by app (Dec 2026) 🗂️
 - The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
@@ -42,7 +42,7 @@ On a phone AMBS works like a phone app:
 - Trip requests work on the website only (they need the AMBS cloud).
 
 ## Attributes: sizes, colors and capacities that make variants (Dec 2026) 🎨
-- **Master Data › Attributes** lists the choices a part comes in, like **Size**, **Color** or **Capacity**, each with its values (4.5 × 3.1 m, 6.5 × 3.1 m · Yellow, Green · 2 t, 3 t). Click **New**, type the attribute name and one value per line. Click an attribute in the list to edit it. **Swatch color** is optional: write the color as a word, like red, blue, yellow, black or dark green; capitals become small letters, a dot shows the color as you type, and codes such as #ff0000 are not accepted. A value named like a color (Red, Yellow…) gets its swatch by itself.
+- **Products › Attributes** lists the choices a part comes in, like **Size**, **Color** or **Capacity**, each with its values (4.5 × 3.1 m, 6.5 × 3.1 m · Yellow, Green · 2 t, 3 t). Click **New**, type the attribute name and one value per line. Click an attribute in the list to edit it. **Swatch color** is optional: write the color as a word, like red, blue, yellow, black or dark green; capitals become small letters, a dot shows the color as you type, and codes such as #ff0000 are not accepted. A value named like a color (Red, Yellow…) gets its swatch by itself.
 - **Display type** (as in Odoo) is how the choice looks on sales orders, production plans and dispatch: **Radio** buttons, **Pills**, a **Select** list, **Color** swatches, **Multi-checkbox** (the customer can pick several, e.g. Extras: Lifting eye + Spare pin) or **Image** tiles (each value gets a **Picture** box in the form). It does not change BOMs or cost.
 - **Variant creation**: **Instantly** — every ticked combination is a variant (stock item) now. **Dynamically** — no variants up front; a variant is made when a confirmed sales order picks that combination (or click **Add Variant** on the part and choose the values). **Never** — information only: no variants and not used for BOM *Apply on*, but it can still be chosen on a sales order line. **Multi-checkbox** needs **Never** (AMBS switches it for you). Variant creation is **locked** once a part or product uses the attribute.
 - On a **part**, the **Attributes & variants** section shows every attribute with its values as chips. Tick the values the part comes in and save: AMBS creates **one variant (stock item) per combination**, with a code like PART-001-3T-GALVANISED. Saving again never makes duplicates.
@@ -55,7 +55,7 @@ On a phone AMBS works like a phone app:
 - On a **BOM line**, tick **Apply on** values when the line is used only for some variants or options: yellow paint only for *Safety yellow*, a 90 kg channel only for *3 t*. Values of the same attribute mean *any of them*; values of different attributes must *all* match. Leave it empty and the line is always used.
 - A product BOM line **without a fixed variant** packs the part variant that matches the chosen options. Example: the product is ordered in *Safety yellow*, so the Deck panel (Safety yellow) variant is packed. If the part has more attributes than the product, you still choose its variant when packing.
 - When you plan production or pack a dispatch job for a product with options, pick each option on the product line. The parts list and raw material demand follow your choice.
-- **BoM overview** (on a part or product page, next to Edit BOM) shows the whole tree for the chosen options: parts, raw materials, quantities and cost. Raw material cost uses the material's rate (AED per kg for KG stock, otherwise AED per stock unit); bought parts show no cost.
+- **BoM overview** (on a part or product page, next to Edit BOM) shows the whole tree for the chosen options: parts, raw materials, quantities and cost. Raw material cost uses the material's rate (AED per kg for KG stock, otherwise AED per stock unit); a bought part uses its **Cost per unit** (a variant its **Variant cost**); operations add their labour and a subcontractor its charge per part.
 - Kits: an AMBS product is already a kit. It is packed from its parts and delivered, not manufactured. Parts with a Part BOM are what gets manufactured.
 
 ## BoM quantity, variant BOMs and Exclude For (Dec 2026) 📐
@@ -76,9 +76,10 @@ Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, day
 - **Custom value** on an attribute value (Attributes → edit → tick *Custom value*): when that value is picked on a sales order line, a **Customer's request** box appears (e.g. *RAL 5015 sky blue*). It is required, and it prints with the options on the order, delivery note and invoice.
 
 ## Work centers and operations: labour time and cost (Dec 2026) 🏭
-- **Master Data › Work Centers** lists where parts are worked on, like the saw, the welding bay or the paint shop, each with a **rate in AED per hour**.
+- **Manufacturing › Work Centers** lists where parts are worked on, like the saw, the welding bay or the paint shop, each with a **rate in AED per hour**.
 - On a **Part BOM**, the **Operations** section lists the work steps for one part: the operation (Cutting, Welding, Painting…), its work center and the **minutes per part**. An operation can use **Apply on** too: painting only for the Safety yellow variant.
-- A **production order** copies the operations as **Work steps** (minutes × pieces). Open the order, click **Work steps** and press **Done** on each step as it is finished. AMBS records who did it and when. Steps don't block receiving pieces.
+- A **production order** copies the operations as **Work steps** (minutes × pieces). Open the order, click **Work steps**, press **Start** when a step begins and **Done** (with the actual minutes) when it is finished. AMBS records who did it and when. When every step is Done the order is **To Close**. Steps don't block receiving pieces.
+- An operation with no work center can carry its **Own rate (AED / hour)** instead (see *Six Odoo additions*).
 - The **BoM overview** adds each operation's labour cost (minutes ÷ 60 × hourly rate) to the raw material cost, so you see the full cost of one part or product.
 - A work center used by an operation cannot be deleted; remove it from the BOM first.
 
@@ -100,7 +101,7 @@ Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, day
 - **Own drivers and hired transporters** (Dec 2026): on a driver, **Works for** = *Our company* or a vendor (a transport company you hire), plus the driver's **Vehicle category** (1 TON … LOWBED TRAILER) and **Plate no.**. On the transport company's vendor form, **Transport rates** gives its price per trip for each vehicle category.
 - **Trip cost**: Assign driver / a trip has one truck block under Driver: **Vehicle category** (the truck type, sets the hired rate) and **Plate no.** (which truck), both filled from the driver, plus **Price (AED)**. With a hired transporter's driver the price fills in from its rate (you can still type another). The trip page shows *Own driver* or *Hired from …*.
 - **Several orders on one truck**: when assigning a driver to another order, choose **Same truck as (shared trip)** and pick a trip that has not left yet. The new delivery gets its own trip number with the same driver, vehicle and date (those boxes are hidden while a shared trip is chosen), and the truck's cost (the first price plus what you enter) is **split equally** between the trips.
-- **Transport report** (Operations › Deliveries → **Transport report**): pick From / To dates. Shows trips and cost per driver / transporter, what is **owed to each hired transporter** (delivered trips) and what is still to come, trips per vehicle category, and the cost of every delivery (shared trips marked). **Excel (CSV)** and **PDF** export the delivery list.
+- **Transport report** (Inventory › Deliveries → **Transport report**): pick From / To dates. Shows trips and cost per driver / transporter, what is **owed to each hired transporter** (delivered trips) and what is still to come, trips per vehicle category, and the cost of every delivery (shared trips marked). **Excel (CSV)** and **PDF** export the delivery list.
 - Everything created is linked to the order: open it and click **Created by this order**. The drafts still need your **Release** / **Order** as usual, so nothing happens without a person checking it.
 - The confirmed order itself appears in **Deliveries**, ready for a driver, as before.
 - Deleting a sales order also removes its untouched draft production orders and purchase requests; anything already released or ordered stays, without the link.
@@ -112,7 +113,7 @@ Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, day
 - **Configuration codes** (Odoo variant *Internal Reference*): open a product with options → ⚙ Actions › **Configuration codes**: one short code per configuration, e.g. **RPC** = Red, PC, Extension leg. The code is shown in front of the options on sales orders, deliveries, delivery notes and invoices. The sample safety net set has all 27: colour + finish + support (RPC, RPCK knee brace, RPCLK both, RBARE …).
 - **Register payment** (Bank, Cash or Cheque, with a reference): a smaller amount is a partial payment. The invoice shows **Not paid**, **Partially paid** or **Paid**. More than the amount due is refused.
 - **Delete** a draft, or **Cancel invoice** on a confirmed one that has no payment yet: it stays on record as *Cancelled* (its number is not reused) and its quantities can be invoiced again.
-- **Operations › Invoices** lists every invoice with total, amount due and status, the money still to collect, and late due dates. On **Sales orders** the **To invoice** tab shows orders with quantities not invoiced yet. Invoice **PDF** (Tax invoice) from the invoice's ⚙ Actions.
+- **Sales › Invoices** lists every invoice with total, amount due and status, the money still to collect, and late due dates. On **Sales orders** the **To invoice** tab shows orders with quantities not invoiced yet. Invoice **PDF** (Tax invoice) from the invoice's ⚙ Actions.
 - A sales order with a confirmed invoice cannot be edited, cancelled or deleted: cancel the invoice first. **Set to Quotation** brings a cancelled order with nothing delivered back to Draft.
 
 ## Subcontracting: parts made by another company (Dec 2026) 🤝
@@ -122,14 +123,14 @@ Like Odoo's BoM Type *Subcontracting*: another company (e.g. **Metal Solutions**
 - **Part BOM › Made by**: choose *Subcontractor · <vendor>* instead of *In house*, and optionally their **charge per part** (AED). The charge adds to the cost in the **BoM overview**.
 - **Part BOM lines can be parts**, not only raw materials: *MAIN BODY 3.0 M PC* is made from 1 *MAIN BODY 3.0 M (BEFORE FINISHING)*, which Metal Solutions makes from 3 m of tube. A part cannot be made from itself.
 - A **production order** for such a part goes to the subcontractor automatically (from the BOM). After **Release**, click **Send materials**: the components move from your store to *Vendor / Subcontracting* (made automatically the first time; the vendor's existing stock site is used if it has one). Then **Receive pieces** when the parts come back: the components are used up **at the subcontractor**, and the finished parts arrive in your store. Receiving before sending says *Send the materials to … first*. The order page shows *Subcontracted to …*: needed, sent, used, and what is at the subcontractor now.
-- **Worked example** (Operations › Sales Orders, top right, admins): **Load the worked example** adds the fictional customer *DEMO Example Contracting (fictional)* with **S00001** (LPO DEMOLPO001: 10 sets each of RPC, RHD, BPC, BHD, YPC, YHD = 60 sets) with every step done — raw materials bought and received, material sent to Metal Solutions / Creative Color / Super Galvanizing and the pieces back, drilling produced, delivered on one trip with a hired **12 M TRAILER**, invoice confirmed and paid — and **S00002** (DEMOLPO002, 2 × RPC) made the same way and **ready to deliver**: try Remove / replace parts, Assign driver, the Packing list and the Delivery note there. It buys everything it uses, so real orders keep their stock. **Remove example** deletes the customer with all its orders, purchases, production orders, stock moves, trip and invoice; the stock goes back to exactly what it was. Needs the AM Safety Net System set (sample data).
+- **Worked example** (Sales › Sales Orders, top right, admins): **Load the worked example** adds the fictional customer *DEMO Example Contracting (fictional)* with **S00001** (LPO DEMOLPO001: 10 sets each of RPC, RHD, BPC, BHD, YPC, YHD = 60 sets) with every step done — raw materials bought and received, material sent to Metal Solutions / Creative Color / Super Galvanizing and the pieces back, drilling produced, delivered on one trip with a hired **12 M TRAILER**, invoice confirmed and paid — and **S00002** (DEMOLPO002, 2 × RPC) made the same way and **ready to deliver**: try Remove / replace parts, Assign driver, the Packing list and the Delivery note there. It buys everything it uses, so real orders keep their stock. **Remove example** deletes the customer with all its orders, purchases, production orders, stock moves, trip and invoice; the stock goes back to exactly what it was. Needs the AM Safety Net System set (sample data).
 - **Confirming a sales order** plans every level: e.g. 2 sets RPC → drilling orders in house, Metal Solutions orders for the parts before finishing, Creative Color orders for the PC parts.
-- **Operations › Stock by Location** shows every item with one column per place: your stores, then each vendor / subcontractor site, then customer sites. Click a place card to see only its items, or tick *Only items at a vendor / subcontractor*.
+- **Tracking › Stock by Location** shows every item with one column per place: your stores, then each vendor / subcontractor site, then customer sites. Click a place card to see only its items, or tick *Only items at a vendor / subcontractor*.
 - The movement feed shows **Sent to subcontractor** (store → vendor site) and the receipt as **Made in production**.
 - **Dropship to a subcontractor** (the vendor delivers straight to the subcontractor; the material never enters your store): on a released subcontracted order click ⚙ **Actions › Dropship from vendor** instead of **Send materials**. It makes draft purchase requests (one per 1st-choice vendor) with **Deliver to** = the subcontractor's site, linked to the order. Order them as usual and **Receive** them when the subcontractor confirms (ask them for the signed delivery note or a photo); the received quantity counts as sent for the order and shows in the subcontractor balance. A purchase request made by hand can also use **Deliver to** = a subcontractor's site. Cancelling the order cancels its draft dropship requests; an already ordered one must be cancelled or received first.
 - **Return to store** / **Scrap material** (subcontracted order → ⚙ **Actions**): while material of the order is still at the subcontractor, bring some back to your store, or write it off there with a **reason** (e.g. cutting loss, damaged in coating). If the order is still open, **Send materials** offers it again. An order can only be **cancelled** once nothing of it is left at the subcontractor.
-- **Scrap** (Operations › Inventory → **Scrap** card): write off any item at any location (your store or a subcontractor's site) with a reason. Each scrap gets an **SP/00001**-style number. The **Scrap** tab on the Inventory page lists every scrap (reference, item, quantity, from, reason, order).
-- **Subcontractor balance** (bottom of Operations › Stock by Location): per subcontractor and item, **Sent = Used in parts + Returned + Scrapped + Still there**. Raw material still there that no open order needs is an offcut: **Scrap offcuts** writes it off with the reason *Offcut kept by subcontractor*.
+- **Scrap** (Inventory › Inventory → **Scrap** card): write off any item at any location (your store or a subcontractor's site) with a reason. Each scrap gets an **SP/00001**-style number. The **Scrap** tab on the Inventory page lists every scrap (reference, item, quantity, from, reason, order).
+- **Subcontractor balance** (bottom of Tracking › Stock by Location): per subcontractor and item, **Sent = Used in parts + Returned + Scrapped + Still there**. Raw material still there that no open order needs is an offcut: **Scrap offcuts** writes it off with the reason *Offcut kept by subcontractor*.
 - The sample data includes the **AM Safety Net System 4.0 × 3.1M** set up this way: **Colour** (Red, Blue, Yellow) × **Steel finish** (PC, HD, **BARE**) × **Support Type** (Extension leg, Knee brace, Both) = **27 configurations** from one Product BOM (RPC … YHD are the extension leg sets). It has 200 of every raw material and bought part, a 2 × RPC sales order, and the tube already sent to Metal Solutions (192 / 8 m, 198 / 2 m, 188 / 12 m).
 - **BARE** is the untreated set for urgent orders: it ships the parts *before finishing* and the plain adjustable coupler, so no Creative Color or Super Galvanizing step is needed.
 - **Knee brace** parts: KNEE BRACE (BEFORE FINISHING) is cut and welded by Metal Solutions from 1.2 m of 50×50 and 0.5 m of 60×60 tube, then powder coated (KNEE BRACE PC) or galvanized (KNEE BRACE HD). *Both* means 2 extension legs and 2 knee braces per set. The extension leg is 1.5 m.
@@ -137,12 +138,12 @@ Like Odoo's BoM Type *Subcontracting*: another company (e.g. **Metal Solutions**
 
 ## Reordering rules and the Replenishment page (Dec 2026) 🔁
 - On a **raw material** (Stock section) or a **part**, fill **Reorder at (min)** and **Order up to (max)**. Leave both empty for no rule.
-- **Operations › Replenishment** lists every item with a rule: on hand, **forecast** (on hand + being made or bought − what open production and confirmed sales orders need), min / max and **To order**. When the forecast drops below the min, AMBS suggests ordering up to the max; raw materials round up to whole bundles.
+- **Inventory › Replenishment** lists every item with a rule: on hand, **forecast** (on hand + being made or bought − what open production and confirmed sales orders need), min / max and **To order**. When the forecast drops below the min, AMBS suggests ordering up to the max; raw materials round up to whole bundles.
 - **Create drafts** makes draft production orders for parts we make first, then draft purchase requests per vendor (the 1st choice vendor that lists the item, or else the vendor you last bought it from), using the new forecast. Nothing is ordered until you confirm each draft. Items with no vendor stay on the page as *Buy (no vendor lists it)*.
 - **Part variants** have their own rule: open the part → **Variants** → **Edit** a variant → **Reorder at (min)** / **Order up to (max)**. The Variants list shows each variant's **Min / Max**. A variant with no rule of its own uses its **part's rule**, so one rule on the part covers every variant (e.g. keep 20–50 of each bolt color). Replenishment then shows one row per variant (tagged *Variant of …*, with *part rule* under Min / Max when it is inherited) and makes a production order or a purchase request for that exact variant. A bought variant goes to the vendor that lists the variant, else the vendor that lists its part, else the vendor you last bought it from.
-- **Forecast breakdown**: on Operations › Replenishment click an item's **Forecast** number. It lists, line by line, what is on hand in each store (and at subcontractors), what is being made (+), being bought (+), on open sales orders (−) and still needed by open production orders (−), with links to each document.
+- **Forecast breakdown**: on Inventory › Replenishment click an item's **Forecast** number. It lists, line by line, what is on hand in each store (and at subcontractors), what is being made (+), being bought (+), on open sales orders (−) and still needed by open production orders (−), with links to each document.
 - **Multiple quantity** (optional, next to Reorder at / Order up to): the To order quantity is rounded up to a multiple of it, e.g. **6** for whole 6 m bars of steel tube (Odoo *Multiple Quantity*). Raw materials are also rounded to whole bundles.
-- **Trigger**: **Manual** (default) — the item waits on Operations › Replenishment with its **To order** quantity until you press **Order once** on its row (a draft for that item only). **Auto** — see below.
+- **Trigger**: **Manual** (default) — the item waits on Inventory › Replenishment with its **To order** quantity until you press **Order once** on its row (a draft for that item only). **Auto** — see below.
 - **Auto rules** (Dec 2026): set **Trigger** to **Auto** on a raw material, part or variant (Manual by default). Auto items get their drafts made by themselves once a day — the first time someone opens AMBS that day — with the note *Scheduler (Auto rule)*. **Run scheduler** on Replenishment does it now. They are still **drafts**: nothing is ordered or made until someone confirms. **Create drafts for N items** still covers every item below its minimum, Auto or not.
 - **Route and Vendor on a rule**: on a part or variant, **Route** can be *Buy* (purchase request) or *Manufacture* (production order) instead of the Part source; **Vendor** fixes who the purchase request goes to instead of the 1st choice vendor.
 - **Order to max**: on a line that is above its minimum but below its maximum, orders up to the maximum now (e.g. to fill a vendor order).
@@ -157,7 +158,7 @@ Keywords: lot, batch, heat number, serial, serial number, SN, traceability, reca
 - **Stock coming in** gets a number: the **Vendor Receipt** has a **Lot number** (or **Serial numbers**, one per piece, separated by commas or new lines) under each tracked line; **Receive pieces** on a production order has the same box. Leave it empty and AMBS names it: lots *LOT-YYMMDD-01*, serials *<item code>-00001* and up.
 - **Stock going out** (production, packing, deliveries, transfers, adjustments) uses the **oldest lots first**. To pick one, type or choose it in **Lot / serial number** on the Transfer, Adjustment or Stock Check form (it shows the lots at that place, oldest first). A transfer carries the same lots to the new place.
 - A serial number can be in stock only once; a lot can never go below zero.
-- **Operations › Lots & Serials** lists every lot and serial in stock (item, quantity, where, when and how it came in). Tick *Show used and delivered lots* for the history. Click a lot for its **traceability**: every movement with the vendor or customer and the document — e.g. which customer received serial PUMP-00002, or which vendor delivery heat HEAT-1 came from.
+- **Inventory › Lots & Serials** lists every lot and serial in stock (item, quantity, where, when and how it came in). Tick *Show used and delivered lots* for the history. Click a lot for its **traceability**: every movement with the vendor or customer and the document — e.g. which customer received serial PUMP-00002, or which vendor delivery heat HEAT-1 came from.
 - An item's page shows its **Lots & serial numbers**; each stock event shows the lot on every line.
 - Stock already on hand when tracking is switched on has no lot; it is used first.
 - **Production traceability**: **Receive pieces** on a production order asks which **lot** of each tracked component was used (or serial numbers), *Oldest first* if you leave it. The lot page of a finished lot or serial then shows **Made from** (the component lots, each clickable back to its vendor receipt), and a component lot shows **Used to make** (the finished lots / serials and the production order). Example: serial PUMP-00002 → made from paint lot HEAT-2 → received from the vendor.
@@ -166,17 +167,20 @@ Keywords: lot, batch, heat number, serial, serial number, SN, traceability, reca
 Keywords: stock value, valuation, planned vs actual, moves analysis, production cost, real cost, work center efficiency, OEE, favorites, save search
 - **System › Reports** now has:
   - **Stock value**: every item and place with on hand × unit cost, and the total in the title. Unit cost = the raw material's rate, or the BoM cost of a part we make (materials + labour + subcontractor charge). A bought or stocked part uses its **Cost per unit** (part form), and a variant its **Variant cost** (variant form) first. Items with no cost show *—*.
-  - **Cost on bought parts and variants** (Odoo Cost / Variant cost): type it on the part or variant form. The BoM overview then prices bought parts too, so *Lines without a price* stays empty. A part made here keeps its BOM cost; the typed cost is used only when it has no approved BOM.
-  - **Own rate on an operation** (Odoo): in a Part BOM, leave the operation's **Work center** on *Own rate (no work center)* and type **Own rate (AED / hour)**. Its minutes are priced at that rate in the BoM overview, on the production order steps and in Reports. Operations can be added even before any work center exists.
-  - **Production order stages** (Odoo MO): Draft → Released → **In Progress** → **To Close** → Completed. Press **Start** (on the first work step, or on the order when it has no steps): the order goes In Progress. Each step shows **To Do**, then **Start** → **In Progress** → **Done**. When every step is Done the order is **To Close**: press **Receive pieces**. The Production list has Released / In Progress / To Close tabs. Subcontracted orders keep Released → Completed.
-  - **Duplicate** (Odoo ⚙ Actions › Duplicate): on a sales order it makes a new draft with the same customer, customer PO, invoice address and lines, then opens it so you pick the other project (another site on the same LPO). On a part, product or raw material it makes a copy with the next free code and its BOMs (main and alternative), then opens the copy. Stock, variants and history are not copied.
-  - **Open draft purchase requests fill up** (Odoo keeps adding lines to an RFQ while it is still an RFQ): confirming a sales order, or creating drafts on Replenishment, adds its lines to the vendor's open **Draft** purchase request for the same store instead of making a new one. The same item adds up on one line. The sales order still lists that request under *Created by this order*. Dropship requests and requests with receipts are never filled up.
-  - **Count sheet** (Odoo Physical Inventory › Apply all): Inventory → **Count stock** opens every item at one location with its quantity on record. Type the counted quantity on as many lines as you counted (the difference shows at once), use *Find* to filter, then **Apply all**. Each changed line is saved as a stock count; empty lines are not touched. Tick *Show items with no stock here too* to count new items. To count one item, use **Count** on its Track page.
   - **Production: planned vs actual**: for each production order with pieces received, what the BOM planned for those pieces against what was really used (e.g. after **Replace component** or closing short).
   - **Production cost: BOM vs real**: the planned cost against the real cost (material really used + the actual minutes of the steps done + the subcontractor charge).
   - **Work center efficiency**: steps done, planned time, actual time and efficiency (planned ÷ actual) per work center.
 - **Done** on a work step now asks the **Actual minutes** (the planned time is filled in). The step shows *actual …* under the planned time.
 - **★ Favorites** next to a list's search box: **Save current search…** keeps the search chips, status filter, group by and sort under a name (on this computer). Pick it later to get the same view back; **Delete a favorite…** removes one.
+
+## Six Odoo additions: costs, own rate, In Progress / To Close, Duplicate, open purchase drafts, count sheet (Dec 2026) ✨
+Keywords: cost, variant cost, own rate, in progress, to close, start, duplicate, copy, open draft purchase, RFQ, count sheet, apply all, physical inventory
+- **Cost on bought parts and variants** (Odoo Cost / Variant cost): type it on the part or variant form. The BoM overview then prices bought parts too, so *Lines without a price* stays empty. A part made here keeps its BOM cost; the typed cost is used only when it has no approved BOM.
+- **Own rate on an operation** (Odoo): in a Part BOM, leave the operation's **Work center** on *Own rate (no work center)* and type **Own rate (AED / hour)**. Its minutes are priced at that rate in the BoM overview, on the production order steps and in Reports. Operations can be added even before any work center exists.
+- **Production order stages** (Odoo MO): Draft → Released → **In Progress** → **To Close** → Completed. Press **Start** (on the first work step, or on the order when it has no steps): the order goes In Progress. Each step shows **To Do**, then **Start** → **In Progress** → **Done**. When every step is Done the order is **To Close**: press **Receive pieces**. The Production list has Released / In Progress / To Close tabs. Subcontracted orders keep Released → Completed.
+- **Duplicate** (Odoo ⚙ Actions › Duplicate): on a sales order it makes a new draft with the same customer, customer PO, invoice address and lines, then opens it so you pick the other project (another site on the same LPO). On a part, product or raw material it makes a copy with the next free code and its BOMs (main and alternative), then opens the copy. Stock, variants and history are not copied.
+- **Open draft purchase requests fill up** (Odoo keeps adding lines to an RFQ while it is still an RFQ): confirming a sales order, or creating drafts on Replenishment, adds its lines to the vendor's open **Draft** purchase request for the same store instead of making a new one. The same item adds up on one line. The sales order still lists that request under *Created by this order*. Dropship requests and requests with receipts are never filled up.
+- **Count sheet** (Odoo Physical Inventory › Apply all): Inventory → **Count stock** opens every item at one location with its quantity on record. Type the counted quantity on as many lines as you counted (the difference shows at once), use *Find* to filter, then **Apply all**. Each changed line is saved as a stock count; empty lines are not touched. Tick *Show items with no stock here too* to count new items. To count one item, use **Count** on its Track page.
 
 ## Warehouses: sub-locations, steps, putaway, removal, rules per store (Dec 2026) 🏬
 Keywords: sub-location, shelf, zone, parent location, putaway, input, quality control, output, pick, pre-production, post-production, 2 steps, 3 steps, FIFO, LIFO, FEFO, expiry, resupply, warehouse, store rule
@@ -200,7 +204,7 @@ Keywords: sub-location, shelf, zone, parent location, putaway, input, quality co
 ## What changed in November 2026 (owner requests) 🆕
 Keywords: vendor, supplier renamed, driver, delivery, trip, papers, tracking, live, excel, phone +971, required
 
-- **Automatic codes**: every New form shows the next code as a grey hint in the small **Code** box next to the name — **C-001** customers, **V-001** vendors, **D-001** drivers, **PCM-001** processing companies, **RM-001** raw materials, **Part-001** parts, **PDT-001** products (the number is one after the highest in use). Press **Tab** in the Code box to fill it in, or just leave it empty — it is given automatically when you save. You can always type your own code or change it later; it must be unique.
+- **Automatic codes**: every New form shows the next code as a grey hint in the small **Code** box next to the name — **C-001** customers, **V-001** vendors, **D-001** drivers, **RM-001** raw materials, **Part-001** parts, **PDT-001** products (the number is one after the highest in use). Press **Tab** in the Code box to fill it in, or just leave it empty — it is given automatically when you save. You can always type your own code or change it later; it must be unique.
 - **Nothing you type is lost (drafts)**: every New / Add / Edit form is saved in this browser while you type. If you click another menu, the breadcrumb, or refresh the page, nothing is lost — after a refresh the form comes back by itself with a yellow "Your unsaved draft is back" bar, and the list page shows **Unsaved draft — Continue / Discard**. Only **Save** or **Discard** (which asks first) clears a draft. A chosen photo file cannot be kept in a draft — pick it again before saving. **Drafts follow you to every device**: they are stored in the cloud under your own sign-in, so a form started on the laptop shows as **Unsaved draft — Continue** when you open that page on your phone (and saving it on one device removes it everywhere). Other employees never see your drafts.
 - **Moving field titles**: in forms, an empty text box shows its title inside the box; when you click in or type, the title slides up onto the box's top border (the box gets a blue outline) and the example hint (e.g. *e.g. Emaar Construction LLC*) appears in the box. Dropdowns, dates and notes boxes keep their title above.
 - **Nothing is marked "Required"** any more. A save only stops when something truly cannot work, for example a record without a name.
@@ -209,23 +213,22 @@ Keywords: vendor, supplier renamed, driver, delivery, trip, papers, tracking, li
 - **Google Maps location**: customers, vendors and delivery trips have a **Google Maps link** box. In Google Maps open the place → **Share → Copy link** and paste it (coordinates like `25.2048, 55.2708` also work). A small 📍 **pin** next to the address then opens the location — on the customer page, the trip list, the driver's "Where now" and Live Tracking. A new trip takes the customer's map link automatically, and the link is included in the Excel export.
 - **Logo / photo** for customers and vendors: click **Edit** and choose it in the **Logo / photo** box at the top of the form (drivers: **Photo**). The record page only shows the picture; it can be changed only from Edit. PNG, JPEG, WebP or GIF up to 10 MB; it is optimized automatically. Drivers work the same way: a **Driver photo** box in the driver form, or click the driver's avatar in the Drivers list or on the driver's page.
 - **Suppliers are now called Vendors**. Form: **Name** with the small **Code** box, phone, email, **Company address** + its Google Maps link (half and half), then **Factory address 1** + Google Maps link with a **+** to add more factories, and at the bottom **What this vendor supplies**: the **raw materials and bought parts** (including part variants such as *Bolt · 2t · red*) you buy from them, each with optional **Bundles**. Each item can be listed once per vendor. The vendor page shows them under **Items supplied**; a material's or bought part's page lists its **Vendors**. Sales order confirm and **Replenishment** send short items to the vendor that lists them; if no vendor lists an item, they use the vendor you last bought it from.
-- **Processing companies** have a **Their work** field (e.g. Powder coating, Galvanizing — pick a suggestion or type it).
-- **Raw materials**: the form starts with **Material name**, followed by code, category and a **Material photo** box. **Parts** and **Products** have a **Part photo** / **Product photo** box in the form. A photo is added, changed or removed only from **Edit**; the list and the item page just show it. Safety / minimum stock and the Archive button were removed.
+- **Processing companies are now vendors** (Dec 2026): galvanizers, painters and other companies that work on your parts are added under **Purchase › Vendors** and used as **subcontractors** (see *Subcontracting*). Their old records, sites and stock were moved into Vendors by themselves.
+- **Raw materials**: the form starts with **Material name**, followed by code, category and a **Material photo** box. **Parts** and **Products** have a **Part photo** / **Product photo** box in the form. A photo is added, changed or removed only from **Edit**; the list and the item page just show it. The old safety stock field was replaced by **reordering rules** (see *Reordering rules and the Replenishment page*).
 - **Bills of Materials**: **Create BOM** opens a large window with a search box and the full list, each item shown with its photo — type part of a name or code to narrow it down. Item search boxes elsewhere (BOM lines, sales, stock) also show photos. Click a BOM row to see what is inside. In the BOM form there is no "Add line" button: it opens with one line, and the next line appears by itself only after the current one is complete (raw material + formula, or part + quantity); empty lines are ignored.
 - **Drivers & Deliveries** (`#/drivers`): add drivers with the same form layout as customers (photo square on the left, the name as a big title, phone under it; then Code, WhatsApp and Notes; then a **Documents** section) — code (D-001 …), phone, photo and three optional **document attachments** — **Driving licence**, **Mulkiya** and **Emirates ID** (a photo or a PDF of each). (Driver type, vehicle type and the papers tick box were removed in Dec 2026.) The documents are **optional** (since Dec 2026): any driver can be chosen for a trip and can start and deliver it with or without them. The driver card shows **Papers OK** when all three are attached, otherwise a grey *2 of 3 documents* / *No documents* tag (just information, nothing is blocked). Each trip has a packing number (PL2026-11-001), customer, project, system, short description, from / delivery location, distance in km, priority, status (Next → On the way → Delivered), delivery date and signed delivery note status. Export everything with **PDF** or **Excel** (Excel has a Deliveries sheet and a Drivers sheet); each driver's page has its own PDF / Excel under **⚙ Actions**.
 - **Live Tracking** (`#/tracking`): every movement reads **From → To** (vendor → store, store → store, store → production, store → customer site with a 📍 map pin) with the **trip and driver** that carried it; a **Waiting to be delivered** panel lists open dispatch jobs and sales orders per item with from → to and the assigned trip (or an **Assign driver** button). The **Movement feed** is a timeline grouped by day: one card per movement (a transfer shows once, not as an out line and an in line), coloured by kind — green *stock in*, orange *stock out*, blue *moved*, purple *production*, amber *correction* — with the item, quantity, from → to (or *at* a location), the balance left there, the reference, the trip and who did it. Click an item name to track it. Also: where every item is now (click a row to track it), filters for item type, location, movement type and dates, a **Track** timeline per item, and an Excel export. Dashboard, Live Tracking and Drivers refresh themselves every 30 seconds.
 - **Dashboard**: live KPI cards, stock movements over 14 days, deliveries by status and per driver, where stock is held, most moved items, the live movement feed and deliveries to watch.
 
-## Master data vs operations (Nov 2026)
+## Master data vs daily work
 Keywords: master data, data entry, operations, deliveries, assign driver, to deliver, delivered, trip
 
-- **Overview**: Dashboard, Live Tracking, Customers, Vendors, Drivers, Processing Companies.
-- **Master Data** (typed once, changed rarely): Raw Materials, Parts, Products, Bills of Materials. Store locations are in Settings & Data.
-- **Operations** (daily work, almost no typing): Sales Orders, Purchasing, Production, **Inventory**, Packing & Dispatch, **Deliveries**.
-- **Inventory** (`#/inventory`) has two tabs: **Stock on hand** shows how much of every item we have and where; **Movements** shows every movement (receipts, transfers, adjustments, counts, deliveries). It used to be two pages (Inventory and Stock Movements); they are now one. It has **Transfer Stock**, **Stock Adjustment** and **Stock Check**.
+- **Typed once, changed rarely** (master data): the **Products** app (Attributes, Raw Materials, Parts, Products), **Manufacturing › Bills of Materials** and **Work Centers**, customers, vendors and drivers. Stores are in **System › Settings & Data**. Older help may call this *Master Data*.
+- **Daily work, almost no typing**: Sales Orders, Purchasing, Production, Inventory, Deliveries, Packing & Dispatch, Replenishment, Invoices. Older help may call this *Operations*.
+- **Inventory** (`#/inventory`) shows how much of every item we have and where, with the tabs **Movements**, **Transfers** and **Scrap**, and the cards **Move stock**, **Correct a quantity**, **Count stock** and **Scrap**.
 - **Inventory** (`#/inventory`): the balance table is **sorted by item code** (Part-002 before Part-010, then by location), and so is the **Stock Movement Report PDF** (every section: **Stock**, the **Monthly summary** and **Movement details** — newest first within each item); click any row of it to open that item's details — its picture, where it is now, the balance over time and every movement, with PDF / Excel by dates. The details page also has **Transfer**, **Adjust** and **Count** buttons that open the stock form with that item and the location holding most of it already filled in; after you confirm, the new movement shows in the item's PDF / Excel report.
-- **Deliveries are not typed in.** When a sales order is **confirmed** or a dispatch job is saved, it appears in **Operations → Deliveries → To deliver** with the customer, delivery address, map and items already filled.
-- Click **Assign driver**: choose the driver (blocked if papers are missing), the km, and for sales orders the store it ships from. That creates the trip.
+- **Deliveries are not typed in.** When a sales order is **confirmed** or a dispatch job is saved, it appears in **Inventory → Deliveries → Waiting for a driver** with the customer, delivery address, map and items already filled.
+- Click **Assign driver**: choose the driver (only a driver document with an expired date stops it), the km, and for sales orders the store it ships from. That creates the trip.
 - On the trip click **Start**, then **Mark as delivered** — Mark as delivered also takes the goods out of stock and closes the order. No separate "record delivery" step is needed.
 - **Other trip** is only for trips that are not linked to an order.
 
@@ -243,10 +246,10 @@ Keywords: edit, save, discard, status bar, smart buttons, tabs, history, sort, f
 ## Odoo-style layout (Nov 2026)
 Keywords: menu, top bar, open record, click row, breadcrumb, new button, search
 
-- The menu is a **sidebar on the left**, grouped under Overview, Master Data, Operations and System. On a phone or narrow window, open it with the ☰ button at the top left.
+- The menu is a **sidebar on the left**, grouped by app: Overview, Sales, Purchase, Manufacturing, Inventory, Tracking, Transport, Products and System (see *The menu, grouped by app*). On a phone or narrow window, open it with the ☰ button at the top left.
 - **Live driver locations**: open a driver → **Location link** → **Send on WhatsApp** (or Copy link). The driver opens the link on the phone and taps **Start sharing** (allow location; keep the page open — the screen stays on). **Drivers → Map view** (pin icon) then shows each driver's photo and name on a red pin at their latest position, refreshed every 20 seconds; a grey pin means the last position is older than 15 minutes. Click a pin for when it was updated, speed, the current trip, **Open** and **Google Maps**. **New link** in the same window stops the old link working. Live locations work on the website only (not the local demo copy). The trip's **Driver route sheet** → **WhatsApp** message also contains the driver's live-location link for that trip. At the delivery the driver records the signed **delivery note**: in the **AMBS Driver phone app** they tap **Delivered — scan delivery note**, which opens a document scanner like WhatsApp's (it finds the page edges, crops and straightens the page); on the web link they tap **Delivered — scan delivery note**, take a picture, check the green corners the page placed on the paper's corners (drag them if needed) and tap **Done**; the page straightens it and whitens the paper like a scanner. Pictures that are not a written paper (sky, wall, floor, a blank page) are refused, in the app and on the web. They check it and tap **Send for approval**; the phone shows *Waiting for approval* and keeps sharing the location. The office gets it under the bell (**Delivery notes to approve**); the person who created the trip also gets the pop-up with sound. This happens **in real time** — within a second or two of the driver sending the photo, with no page refresh (approvals and denials made by a colleague also update everyone's bell at once). If AMBS is in a background tab or minimised, the computer or phone also shows a system notification, once you allow notifications the first time the browser asks. Click it to see the photo, trip, customer, time and where it was taken, then **Approve** (the driver's live location closes, the phone shows *Delivery approved*, and the usual **Mark delivered** confirmation opens — stock leaves the store) or **Deny** (optional reason; the phone shows *Delivery note not approved* with the reason and can send a new photo; then **Chat on WhatsApp** with the driver). The trip page shows each photo with *Waiting for approval / Approved / Denied* and an **Approve / deny** button while waiting. The view-only owner cannot decide. A photo sent from the general driver link (not a trip's WhatsApp link) is matched to the trip the driver is *On the way* with. The driver's page also lists their delivery photos. When a new version of AMBS is published, an open tab shows **A new version of AMBS is ready → Reload now** (an old tab does not get new features such as photo approvals). **Stop sharing** on the phone closes the location without a photo.
 - **Follow one driver live** (Dec 2026): open the driver (Drivers → click the driver) → the **Live location** panel near the top (or the red **Live location** button) shows a map with the driver as a **red truck with the driver's name above it**, refreshed every 15 seconds. The trip's **road route** is drawn: a blue line for the whole trip (from the store / pickup pin to the destination pin) and a red line for the road the driver still has to drive, with the km and minutes left by road. The Drivers **Map view** uses the same truck pins. The truck moves **the moment the driver's phone sends** (about every 10 seconds while driving, every 30 seconds when standing still) and glides to its new spot. The phone only sends fresh GPS positions, so a truck that stops moving really has stopped, or the phone has paused sharing. **Important:** the phone shares only while the driver keeps the AMBS link page open on the screen — locking the phone or switching to WhatsApp / Google Maps pauses it (the map then says *Last seen … ago*); opening the page again restarts it straight away. The badge says **● Live** (green, pulsing pin), **Last seen …** (no update for 15 minutes — the phone page was closed) or **Not sharing** (send the **Location link** on WhatsApp first). When the driver has a trip on the way (or the next assigned trip), the trip's destination is a red pin with a dashed line and the straight-line km left. The map follows the driver; drag it to look around and **Follow driver** brings it back. **Google Maps** opens the driver's exact position.
-- **Map view**: **Customers**, **Vendors** and **Processing Companies** have a third view button (pin icon) next to Kanban / List. It opens a map inside the app with a red pin for every place that has a Google Maps link — the company's logo (or initials) and name on the pin. A customer gets one pin per project; a vendor one for its address and one per factory site. Click a pin for **Open** (the record) or **Google Maps**. Searching the page filters the pins; a note at the bottom counts places without a map link. The choice of view is remembered.
+- **Map view**: **Customers** and **Vendors** have a third view button (pin icon) next to Kanban / List. It opens a map inside the app with a red pin for every place that has a Google Maps link — the company's logo (or initials) and name on the pin. A customer gets one pin per project; a vendor one for its address and one per factory site. Click a pin for **Open** (the record) or **Google Maps**. Searching the page filters the pins; a note at the bottom counts places without a map link. The choice of view is remembered.
 - **Customers, Vendors and Drivers** show cards, several per row. Type in the search box to filter, click a card to open it. Customers, Vendors, Drivers, **Raw Materials, Parts and Products** have a **Kanban / List** switch (part cards show on hand, source and BOM; a part or product page has a **Bill of Materials** tab with Edit BOM / Create BOM) (material cards show the photo, on-hand quantity, stock status, bundle size and number of vendors; a material's page shows on hand, on order, opening stock, bundle, stock length, rates and a **Vendors** tab) at the top right (cards or table rows); the choice is remembered. A customer's page has a **Deliveries** tab listing every trip for that customer.
 - In every list, **click a row** to open the record as a full page. The breadcrumb at the top (e.g. *Customers / Emaar*) goes back to the list.
 - Lists have **no buttons on the rows** — click a row or card to open the record.
@@ -288,12 +291,12 @@ If a button is not in the menu either, the record's status does not allow it (fo
 ## Owner area (super admin): see every employee's work 👑
 Keywords: owner, super admin, manager view, boss, team activity, who did what, employee work, view only, read only, items and stock, owner overview, المالك, المدير, شغل الموظفين
 
-The owner (role **owner**, super admin) is a **view-only** account. He always lands on **Owner overview** (after signing in and after every refresh). His menu:
+The owner (role **owner**, super admin) is a **view-only** account. The owner always lands on **Owner overview** (after signing in and after every refresh). His menu:
 - **Super admin**
   - **Owner overview** in plain words: things done today, deliveries this month, orders waiting for a driver, items in stock; **Needs your attention**; **Who worked today**; **What happened last**.
   - **Team activity**: every action by every employee, by person and period, with search.
   - **Items & stock**: every raw material, part and product — how much, where, and the last movement with who made it. Click an item for its tracking timeline.
-- **View only**: **Live Tracking**, **Deliveries**, **Customers**, **Vendors**, **Processing Companies** — open and search them, open any record.
+- **View only**: **Live Tracking**, **Deliveries**, **Customers**, **Vendors** — open and search them, open any record.
 
 The owner cannot add, edit, delete, change status or upload photos: those buttons are hidden and any save is refused ("The owner account is view-only"). PDF, Excel, packing list and movement exports still work. Employees (admin and staff) keep the full system; administrators also see the owner pages under **Owner view**.
 
@@ -318,22 +321,24 @@ Keywords: start, getting started, first time, setup, new system, empty system, w
 
 Do these once, in this order:
 1. **Company profile**: **Settings & Data** (`#/settings`) → **Edit company profile** — company name, operator name, address, phone, logo (used on every PDF).
-2. **Store**: in **Settings & Data**, check you have a store such as **Main Store · DIP**. If not, click **Add Custody Location**.
-3. **Raw materials**: **Master Data → Raw Materials → New** (`#/materials`).
-4. **Vendors**: **Overview → Vendors → New** (`#/suppliers`), with the raw materials and bought parts each vendor supplies (**What this vendor supplies** at the bottom of the form).
-5. **Parts** and **Products**: **Master Data → Parts / Products → New**.
-6. **Bills of Materials**: **Master Data → Bills of Materials → New** (`#/bom`) — one for each manufactured part and each product.
-7. **Customers** and **Drivers**: **Overview → Customers / Drivers → New**.
+2. **Store**: in **Settings & Data**, check you have a store such as **Main Store · DIP**. If not, click **Add Custody Location** (shelves and store steps are optional).
+3. **Attributes**: **Products → Attributes → New** (`#/attributes`) — colours, finishes, sizes, with extra prices.
+4. **Raw materials**: **Products → Raw Materials → New** (`#/materials`), with their rate and a reordering rule if you want one.
+5. **Work centers**: **Manufacturing → Work Centers → New** (`#/workcenters`), with the rate per hour (optional).
+6. **Vendors and subcontractors**: **Purchase → Vendors → New** (`#/suppliers`), with what each vendor supplies (**What this vendor supplies** at the bottom of the form).
+7. **Customers** with their projects: **Sales → Customers → New** (`#/customers`). **Drivers**: **Transport → Drivers → New** (`#/drivers`).
+8. **Parts** and **Products**: **Products → Parts / Products → New**, with their attributes, variants, options and prices.
+9. **Bills of Materials**: **Manufacturing → Bills of Materials → New** (`#/bom`) — one for each part you make (with operations and *Made by*); a product's parts are its Product BOM.
 
-Then the daily work is in **Operations**: buy (Purchasing), make (Production), sell (Sales Orders or Packing & Dispatch), deliver (Deliveries). Ask me *"job 1"*, *"job 2"* or *"job 3"* for a full walk-through.
+Then the daily work: sell (Sales Orders — Confirm plans what is missing), buy (Purchasing), make (Production), deliver (Deliveries), invoice (Invoices). Ask me *"job 1"*, *"job 2"* or *"job 3"* for a full walk-through, or press **Guide** for the lessons.
 
 ## Job 1 (A to Z): buy raw materials and receive them 🛒
 Keywords: job 1, first job, test job, buy, purchase walkthrough, receive goods, how to buy steel, purchase to stock, A to Z, step by step, شراء خطوة بخطوة
 
 Goal: the store has the raw materials, received from a vendor.
-1. **Add the raw materials**: **Master Data → Raw Materials → New** (`#/materials`). Example: `MS SHS 50×50×2.5 mm` (unit TUBE, bundle 10) and `Galvanized bolt M12×100` (unit PCS, bundle 100). Opening stock 0 → **Save**.
-2. **Add the vendor**: **Overview → Vendors → New** (`#/suppliers`). Name, phone, address, Google Maps link. Add the **Company address** and any **Factory addresses** (press **+** for more) → **Save**.
-3. **Create the purchase**: **Operations → Purchasing → New** (`#/purchase`). Vendor, receiving location **Main Store · DIP**, lines SHS 50 and bolts 500 → **Save** (status Draft).
+1. **Add the raw materials**: **Products → Raw Materials → New** (`#/materials`). Example: `MS SHS 50×50×2.5 mm` (unit TUBE, bundle 10) and `Galvanized bolt M12×100` (unit PCS, bundle 100). Opening stock 0 → **Save**.
+2. **Add the vendor**: **Purchase → Vendors → New** (`#/suppliers`). Name, phone, address, Google Maps link. Add the **Company address** and any **Factory addresses** (press **+** for more) → **Save**.
+3. **Create the purchase**: **Purchase → Purchasing → New** (`#/purchase`). Vendor, receiving location **Main Store · DIP**, lines SHS 50 and bolts 500 → **Save** (status Draft).
 4. **Order it**: open the purchase → **Mark ordered**.
 5. **Receive it**: click **Receive** → delivery note (e.g. `DN-1001`) → quantities → **Confirm Receipt**.
 
@@ -343,21 +348,21 @@ Check: Raw Materials shows 50 TUBE and 500 PCS; **Live Tracking** shows *Vendor 
 Keywords: job 2, second job, make parts, production walkthrough, manufacture, bom then production, A to Z, build product, تصنيع خطوة بخطوة
 
 Goal: parts are made in the store and a product is defined.
-1. **Add the parts**: **Master Data → Parts → New** (`#/parts`), source **Manufactured**, unit PCS. Example: `Edge protection post 1.2 m` and `Handrail tube 2.0 m`.
-2. **Part BOMs**: **Master Data → Bills of Materials → New** (`#/bom`) → pick the part → raw material + formula (post: SHS `1/5`, then bolts `2`; handrail: SHS `1/4`). The next line appears when the current one is complete → **Create BOM**.
-3. **Product**: **Master Data → Products → New** (`#/products`) — `Edge Protection Kit`, unit SET → **Save**. Then **Bills of Materials → New** → the kit → post **2**, handrail **2** → **Create BOM**.
-4. **Make the parts**: **Operations → Production → New** (`#/production`) → part, quantity 20, location Main Store → **Save** → open it → **Release** → **Receive pieces**. Repeat for the handrail.
+1. **Add the parts**: **Products → Parts → New** (`#/parts`), source **Manufactured**, unit PCS. Example: `Edge protection post 1.2 m` and `Handrail tube 2.0 m`.
+2. **Part BOMs**: **Manufacturing → Bills of Materials → New** (`#/bom`) → pick the part → raw material + formula (post: SHS `1/5`, then bolts `2`; handrail: SHS `1/4`). The next line appears when the current one is complete → **Create BOM**.
+3. **Product**: **Products → Products → New** (`#/products`) — `Edge Protection Kit`, unit SET; under **Product parts** add the post **2** and the handrail **2** → **Save** (this is its Product BOM).
+4. **Make the parts**: **Manufacturing → Production → New** (`#/production`) → part, quantity 20, location Main Store → **Save Draft** → open it → **Release** → (**Start** / **Done** on the work steps, if it has operations) → **Receive pieces**. Repeat for the handrail.
 
 Check: Parts show 20 posts and 20 handrails; raw materials went down (SHS 50 → 41, bolts 500 → 460); Live Tracking shows *Main Store → Used in production* and *Made in production → Main Store*.
 
 ## Job 3 (A to Z): sell, pack, deliver with a driver, export 🚚
 Keywords: job 3, third job, sell and deliver, dispatch walkthrough, delivery walkthrough, assign driver steps, packing list steps, customer delivery, A to Z, export reports, تسليم خطوة بخطوة
 
-Goal: a product is packed, delivered to a customer by a driver with valid papers, and the reports are exported.
-1. **Customer**: **Overview → Customers → New** (`#/customers`) — name, code, phone (+971 is already there), email, website (optional), logo → **Save**. Then on the customer page → **Projects** → **+ Project** for each project (name, delivery address, Google Maps link, contact person, phone).
-2. **Drivers**: **Overview → Drivers → New** (`#/drivers`) — one driver with **Official papers checked and on file** ticked; one without (to test the block).
-3. **Dispatch job**: **Operations → Packing & Dispatch → New** (`#/dispatch`) — reference, source store, customer, delivery site, product, quantity 5, fulfilment **Pack from parts** → **Save Job**.
-4. **Assign a driver**: **Operations → Deliveries** (`#/deliveries`) → the job is under **To deliver** → **Assign driver**. The driver without papers is **blocked** (correct). Choose the good driver, km → **Assign driver**. The trip gets a number like **PL2026-11-001**.
+Goal: a product is packed, delivered to a customer by a driver, and the reports are exported.
+1. **Customer**: **Sales → Customers → New** (`#/customers`) — name, code, phone (+971 is already there), email, website (optional), logo → **Save**. Then on the customer page → **Projects** → **+ Project** for each project (name, delivery address, Google Maps link, contact person, phone).
+2. **Driver**: **Transport → Drivers → New** (`#/drivers`) — name, phone, vehicle category and plate (documents are optional).
+3. **Dispatch job**: **Inventory → Packing & Dispatch → New** (`#/dispatch`) — reference, source store, customer, delivery site, product, quantity 5, fulfilment **Pack from parts** → **Save Job**.
+4. **Assign a driver**: **Inventory → Deliveries** (`#/deliveries`) → the job is under **Waiting for a driver** → **Assign driver**. Choose the driver; the km fill in → **Assign driver**. The trip gets a number like **PL2026-11-001** and the **Send to the driver** window opens for the WhatsApp trip request.
 5. **Packing list**: open the trip (click its row) → **Print packing list**. The PDF lists every line **sorted by item code**: a very large picture with the item code as a small line at the top of the picture box (there is no separate Code column), then item, quantity and unit, under a slim product band; check each line while loading and get the signatures.
    A dispatch job's **Requested quantity** may be **0** (for example to set the job up now and fill in the quantity later).
 6. **Deliver**: on the trip → **Start trip** → **Mark as delivered** → confirm. This takes the goods out of stock and closes the job.
@@ -368,9 +373,9 @@ Check: the parts went down by (5 × parts per kit); Live Tracking shows *Main St
 ## Add a driver 🚗
 Keywords: add driver, new driver, driver form, truck driver, vehicle, licence, license, mulkiya, papers, driver photo, سائق, اضافة سائق, رخصة
 
-1. **Overview → Drivers** (`#/drivers`) → **New**.
-2. Fill **Driver name**, **Phone number** (+971 is already there), **Code** (press Tab for the next D-00x), **Vehicle plate number** (e.g. Dubai A 12345), optional **Driver photo** and **Notes**.
-3. Under **Documents (photo or PDF)** attach the **Driving licence**, **Mulkiya (vehicle registration)** and **Emirates ID** — a phone photo or a PDF up to 700 KB each. To replace one, choose a new file; to delete one, tick **Remove this attachment**.
+1. **Transport → Drivers** (`#/drivers`) → **New**.
+2. Fill **Driver name**, **Phone number** (+971 is already there), **Code** (press Tab for the next D-00x), **Works for** (our company or a transport company you hire), **Vehicle category** (1 TON … LOWBED TRAILER), **Plate no.** (e.g. Dubai A 12345), optional **Driver photo** and **Notes**.
+3. Optional: under **Documents (photo or PDF)** attach the **Driving licence**, **Mulkiya (vehicle registration)** and **Emirates ID** — a phone photo or a PDF up to 700 KB each. To replace one, choose a new file; to delete one, tick **Remove this attachment**.
 4. **Save driver**.
 
 The driver card shows the photo, plate number, documents status (Papers OK, or a grey *x of 3 documents* / *No documents* tag — documents are optional) and where the driver is now. Click the card for the driver's page: the **Trips** tab comes first — choose a **Month** to see that month's trips, km and trip prices; every trip row opens the trip; **Price (AED)** can be typed straight into the table (saved when you leave the box). The **Driver details** tab shows the code, phone, plate number and the three documents (click one to open it). **⚙ Actions → PDF / Excel** export the trips of the chosen month.
@@ -378,31 +383,29 @@ The driver card shows the photo, plate number, documents status (Papers OK, or a
 ## Driver papers rule (why a driver is blocked) 🛂
 Keywords: blocked driver, papers missing, expired licence, cannot assign driver, driver not allowed, papers expired, no papers, cannot start trip, السائق ممنوع, اوراق ناقصة
 
-A driver can only be given a trip when **all** of these are true:
-- the **Driving licence**, **Mulkiya** and **Emirates ID** are all attached (drivers saved earlier with the old "papers on file" tick keep working until their documents are uploaded).
+Since December 2026 driver documents are **optional**: some customers never ask for them, so any driver can be given a trip, start it and deliver it with or without the licence, Mulkiya and Emirates ID attached.
 
-Otherwise **Assign driver**, **Start trip** and **Mark as delivered** are refused with a message naming the problem (e.g. "papers not on file", "licence expired"). Fix it: open the driver → **Edit** → attach the missing document(s) → **Save**. The Dashboard card **Driver papers** counts drivers with problems.
+Only one thing stops a driver: a document whose **expiry date has passed**. Then **Assign driver**, **Start trip** and **Mark as delivered** are refused with a message such as "Driving licence expired 03 Dec 2026". Fix it: open the driver → **Edit** → attach the new document and its date (or clear the old date) → **Save**. The driver card shows *Papers OK*, *2 of 3 documents* or *No documents* only as information.
 
 ## Deliveries page: what is waiting and what is on the road 📦
 Keywords: deliveries page, to deliver, waiting for driver, ready to leave, on the road, delivery trips, trip list, filter trips, delivery status, التوصيلات
 
-**Operations → Deliveries** (`#/deliveries`):
-- Cards: **To deliver** (waiting for a driver), **Ready to leave** (driver assigned), **On the road**, **This month** (trips and km).
-- **Deliveries summary** (top of Operations › Deliveries): **Waiting for a driver** (ready, no transport yet), Ready to leave, On the road, Delivered, All trips, and **Signed note missing** (delivered trips whose signed delivery note is not back yet: click it to list them, then tick *Note signed* or **Attach signed copy** on the trip). Under it: **Delivered this month** with the number of trips and sets / pieces.
+**Inventory → Deliveries** (`#/deliveries`):
+- **Deliveries summary** (top of the page): **Waiting for a driver** (ready, no transport yet), Ready to leave, On the road, Delivered, All trips, and **Signed note missing** (delivered trips whose signed delivery note is not back yet: click it to list them, then tick *Note signed* or **Attach signed copy** on the trip). Under it: **Delivered this month** with the number of trips and sets / pieces.
 - **Red numbers on the menu** (side menu, home apps and phone menu): something waits for you. **Deliveries** = orders ready without transport (no driver yet); **Replenishment** = items below their minimum (to order); **Sales Orders** = confirmed orders still to invoice. Hover the number to see what it counts.
-- **To deliver**: every **confirmed sales order** and **open dispatch job** without a trip, with customer, address (📍 pin), items and requested date, and the **Assign driver** button. Nothing is typed in — it appears automatically.
+- **Waiting for a driver**: every **confirmed sales order** and **open dispatch job** without a trip, with customer, address (📍 pin), items and requested date, and the **Assign driver** button. Nothing is typed in — it appears automatically.
 - **Delivery trips**: a timeline grouped by trip date — one card per trip, coloured by status (blue *ready to leave*, orange *on the road*, green *delivered*, grey *cancelled*). Each card shows the packing no., Urgent, from → to (📍), km, customer / project, driver / vehicle, the items carried and, once delivered, the signed-note status. Buttons on the card: **Start trip**, **Delivered**, **Mark note signed** and **Open**. Click the packing no. or the driver's name to open them. Filter by search, driver, status, priority and month.
 - Top right: **PDF** and **Excel** export the filtered trips; **Other trip** creates a trip not linked to an order.
 
 ## Assign a driver to an order (create the trip)
 Keywords: assign driver, give to driver, create trip, send with driver, choose driver, ship from, km, تعيين سائق, ارسال مع سائق
 
-1. **Deliveries → To deliver** → **Assign driver** on the order (also on the sales order or dispatch job page).
-2. Pick the **Driver** — drivers with missing or expired papers are refused.
+1. **Deliveries → Waiting for a driver** → **Assign driver** on the order (also on the sales order or dispatch job page).
+2. Pick the **Driver** (only a driver with an expired document is refused). **Same truck as** puts the order on a trip that has not left yet; the truck cost is split.
 3. For a sales order choose **Ship from** (the store); AMBS suggests the store that has the stock.
 4. Check the **Vehicle category** and **Plate no.**, **Distance (km)** (filled automatically — see "How is the distance calculated?"), **Trip date**, **Priority** and **Signed delivery note** status → **Assign driver**.
 
-A trip is created with status **Next** and a packing number **PL<year>-<month>-<nnn>**. The order leaves *To deliver* and shows under *Ready to leave*.
+A trip is created with status **Next** and a packing number **PL<year>-<month>-<nnn>**, and the **Send to the driver** window opens (see *Sending a trip to a driver*). The order leaves *Waiting for a driver* and shows under *Ready to leave*.
 
 ## How is the distance calculated?
 Keywords: distance, km, kilometres, automatic distance, route, road distance, google maps api, المسافة
@@ -419,7 +422,8 @@ Keywords: start trip, on the way, delivered, mark delivered, finish delivery, cl
 
 1. Open the trip (click its row in **Deliveries**).
 2. **Start trip** (one click) → status **On the way**; Live Tracking and the driver card show it on the road.
-3. When the customer has the goods → **Mark as delivered** → confirm.
+3. When the customer has the goods → **Mark as delivered** → confirm. (If the driver sent a delivery note photo, **Approve** it from the bell first.)
+4. Attach the customer's signed note with **Attach signed copy**, or click **Mark note signed**.
 
 **Mark as delivered** takes the goods out of the store (parts for *Pack from parts*, products for *Finished stock*, or the sales order lines), posts the movement *store → customer* with the trip and driver, and closes the order (**Mark as delivered**). When the driver brings back the customer's **signed delivery note** (packing list), tick its **Paper status** box in the **Delivery trips** list on the Deliveries main page (ticked = *Signed*, unticked = *Pending*; works for any trip that isn't cancelled), or open the delivered trip and click **Mark note signed** (or **Mark note missing**; **Mark note pending** undoes it). The change is shown in the trip's history. Before delivery the papers status can also be set with **Edit**. Note: this is different from the driver's **Official papers** (licence / Mulkiya on file). **⚙ Actions** has **Driver**, **Sales order** / **Dispatch job** links and **Delete trip**.
 
@@ -438,7 +442,7 @@ Keywords: export deliveries, delivery report, driver report, trips excel, trips 
 ## Live Tracking: where every item is and where it went 🛰️
 Keywords: live tracking, track item, where is my item, item history, from to, movement trail, who delivered, which driver, track, تتبع, وين البضاعة
 
-**Overview → Live Tracking** (`#/tracking`):
+**Transport → Live Tracking** (`#/tracking`):
 - **On the road now**: trips on the way with driver and 📍 destination.
 - **Waiting to be delivered**: open orders per item, from → to, and their trip (or **Assign driver**).
 - **Where every item is now**: balance per item and location.
@@ -472,27 +476,32 @@ Inside each list there is also a small search box at the left to filter that lis
 ## Navigating the app (sidebar and pages)
 Keywords: menu, sidebar, navigation, pages, where is, find page, القائمة, صفحة
 
-The left sidebar has five groups:
+The left sidebar is grouped by app, in the order of the work:
 
-1. **Overview**: **Dashboard** (`#/dashboard`), **Live Tracking** (`#/tracking`).
-2. **Contacts & Products**: **Customers** (`#/customers`), **Vendors** (`#/suppliers`, previously called Suppliers), **Products** (`#/products`), **Bills of Materials** (`#/bom`).
-3. **Master Data**: **Raw Materials** (`#/materials`), **Parts** (`#/parts`), **Processing Companies** (`#/processors`).
-4. **Operations**: **Sales Orders** (`#/sales`), **Production** (`#/production`), **Purchasing** (`#/purchase`), **Inventory** (`#/inventory`, tabs **Stock on hand** and **Movements**), **Packing & Dispatch** (`#/dispatch`), **Drivers & Deliveries** (`#/drivers`).
-5. **System**: **Reports** (`#/reports`), **Tools** (`#/tools`), **Settings & Data** (`#/settings`).
+1. **Overview**: **Dashboard** (`#/dashboard`).
+2. **Sales**: **Sales Orders** (`#/sales`), **Customers** (`#/customers`), **Invoices** (`#/invoices`).
+3. **Purchase**: **Purchasing** (`#/purchase`), **Vendors** (`#/suppliers`, previously Suppliers; processing companies are vendors now).
+4. **Manufacturing**: **Production** (`#/production`), **Bills of Materials** (`#/bom`), **Work Centers** (`#/workcenters`).
+5. **Inventory**: **Inventory** (`#/inventory`), **Deliveries** (`#/deliveries`), **Packing & Dispatch** (`#/dispatch`), **Replenishment** (`#/replenish`), **Lots & Serials** (`#/lots`).
+6. **Tracking**: **Stock by Location** (`#/stockloc`), **Stock Movements** (`#/movement`).
+7. **Transport**: **Live Tracking** (`#/tracking`), **Drivers** (`#/drivers`).
+8. **Products**: **Attributes** (`#/attributes`), **Raw Materials** (`#/materials`), **Parts** (`#/parts`), **Products** (`#/products`).
+9. **System**: **Reports** (`#/reports`), **Tools** (`#/tools`), **Settings & Data** (`#/settings`).
 
 The Tools pages (Steel Weight Calculator `#/steel`, Market Sections `#/market`, Product Calculator `#/prodcalc`, Product Nesting `#/nesting`) highlight **Tools** in the sidebar. On a narrow screen or phone, the sidebar is hidden. Open it with the menu button at the top left of the top bar. Press **Escape** or tap outside it to close it.
 
-Most actions open a form in a pop-up window. Close a form with **Cancel**, the **×** button, a click outside it, or **Escape**.
+**New** and **Edit** forms open on the page itself, with **Save** and **Discard** at the top; small confirmations (Receive, Assign driver…) open in a window that closes with **×**, a click outside it, or **Escape**.
 
 ## Top bar buttons
 Keywords: top bar, Refresh, Sign out, clock, header, user, reload data
 
-The top bar shows the current page title and these items, from left to right:
+The top bar shows the path of the current page (e.g. *Customers / Emaar*) and these items:
 
-- **Refresh** reloads the latest saved workspace data and shows "Workspace refreshed." It refuses with "Close the current form before refreshing." while a form is open. Use it when a colleague or another browser tab has saved changes.
-- In the browser workspace, a chip reads **Saved in this browser**. In the cloud workspace, a **Sign out** button appears instead.
-- A clock shows the date and time.
-- An avatar and the signed-in identity appear at the far right.
+- **⊞** (apps) goes back to **Home**; the **search bar** (press **/** or **Ctrl+K**) jumps to any page.
+- **Guide** opens the lessons (see *Guide button*); the **moon / sun** switches dark mode; the **bell** shows your drafts and what needs someone.
+- **Refresh** reloads the latest saved data and shows "Workspace refreshed." It refuses with "Close the current form before refreshing." while a form is open.
+- In the browser demo a chip reads **Saved in this browser**. On the website a **Sign out** button appears instead.
+- An avatar and the signed-in person appear at the far right.
 
 The sidebar footer shows the company name and either **Browser workspace** or **Cloud workspace**.
 
@@ -502,9 +511,9 @@ Keywords: demo mode, local, offline, browser, cloud, Supabase, where is my data 
 The app runs in one of two modes:
 
 - **Browser workspace** (demo mode) stores all data only inside this browser (IndexedDB) on this computer. No sign-in is needed and you act as administrator. Data does not reach other computers, other browsers or other browser profiles. Clearing the browser's site data deletes it. Use **Settings & Data** → **Export Backup (JSON)** regularly (`#/settings`). The sidebar shows **Browser workspace** and the top bar shows **Saved in this browser**.
-- **Cloud workspace** shares one company workspace through the AMBS cloud service. Users must sign in with an authorized email. The top bar shows **Sign out**.
+- **Cloud workspace** (the website, ambs-erp.vercel.app) shares one company workspace through the AMBS cloud. Everyone signs in with an authorized email and sees the same data live. The top bar shows **Sign out**.
 
-⚠️ In the current build of the app, the mode switch is fixed to the browser workspace, so the sign-in screens do not appear. If your colleagues cannot see your data, you are probably each working in a separate browser workspace. Move data between them with backup export and import.
+The **website is always the cloud workspace**. A copy opened on this computer (localhost) is the browser demo: its data stays in that browser only. If a colleague cannot see your data, check that you both use the website.
 
 If the cloud service isn't configured, the app shows a **Supabase setup** message. An administrator has to fix that in the deployment.
 
@@ -553,7 +562,7 @@ If the code is wrong or expired, you see "Unable to verify the reset code. Reque
 ## Administrator vs staff permissions
 Keywords: admin, staff, role, permission, access denied, not allowed, صلاحيات, مسؤول
 
-In the cloud workspace, each member is either **admin** or **staff**. Members and roles are set by the administrator in the database, not inside the app. In the browser workspace you are always admin.
+In the cloud workspace, each member is **admin**, **staff** or **owner** (view only, see *Owner area*). Members and roles are set by the administrator in the database, not inside the app. In the browser workspace you are always admin.
 
 Both roles see the same pages and buttons. The server enforces these rules when you save:
 
@@ -567,7 +576,7 @@ Keywords: dashboard, home, overview, kpi, summary, what to do, to do, main page,
 
 The **Dashboard** (`#/dashboard`) is written in plain words:
 - **4 big numbers**: Items in stock, Waiting for a driver, On the road, Delivered this month. Click one to open its page.
-- **What to do now**: only the things that need someone, each with the next step — orders waiting for a driver (**Assign driver**), trips ready to leave (**Start trip**), deliveries on the road, draft sales orders (**Confirm**), purchases to order or receive, production to release or complete, drivers with bad papers, items out of stock or running low. When nothing is waiting: "✅ All done".
+- **What to do now**: only the things that need someone, each with the next step — orders waiting for a driver (**Assign driver**), trips ready to leave (**Start trip**), deliveries on the road, draft sales orders (**Confirm**), purchases to order or receive, production to release or receive, drivers with expired papers, items below their reorder minimum, items out of stock or running low. When nothing is waiting: "✅ All done".
 - **Trucks out and waiting**: every trip on the road or ready to leave — packing no., driver → customer, address. Click to open the trip.
 - **Latest stock movements**: the last 10 movements as sentences ("Utrkash recorded a transfer stock — DN-2001"). Click to open it; **Live Tracking →** shows everything.
 
@@ -581,20 +590,20 @@ Keywords: search, filter, find record, picker, dropdown, typo, بحث
 - **Searchable pickers** in forms (for example **Item / SKU**, **Product**, **Supplier**, **Raw Material**): click the box to see all choices, type to narrow them, then click one. Arrow-down moves into the list and Enter picks the only match. If you type but don't click a choice, the field stays empty and the form reports a missing selection.
 - **"No matching records"** means nothing active matches. Archived records don't appear in pickers.
 
-## Add a customer, supplier or processing company 🏢
-Keywords: add customer, new supplier, processor, vendor, client, company, contact, TRN, VAT, tags, payment terms, credit limit, logo, عميل, مورد, شركة, زبون
+## Add a customer or vendor (supplier, subcontractor, transporter) 🏢
+Keywords: add customer, new supplier, processor, processing company, vendor, subcontractor, transporter, client, company, contact, TRN, VAT, tags, payment terms, credit limit, logo, عميل, مورد, شركة, زبون
 
-1. Open **Customers** (`#/customers`), **Suppliers** (`#/suppliers`) or **Processing Companies** (`#/processors`) from the sidebar group **Overview**.
+1. Open **Sales → Customers** (`#/customers`) or **Purchase → Vendors** (`#/suppliers`). Processing companies (galvanizing, painting) and transport companies are vendors.
 2. Click **New** (top right). Every company type uses one short form:
    - **Customers** (Odoo contact layout): Logo square | big Name, Email and Phone icon lines; then Code | Website rows. General info only: projects are added on the customer page. Projects are added on the customer page (**+ Project**).
    - **Vendors** (Odoo contact layout, like customers): Logo square | big Name, Email and Phone icon lines; then Address and Google Maps | Code rows. General info only: factory addresses are added on the vendor page with **+ Location**.
-   - **Processing companies**: Name | small Code, Phone | Email, Their work, Address | Google Maps link. Saving creates their **Processing site**, which holds AMBS stock, so parts can be transferred there (see "Send parts to a processing company and back").
+   - A vendor that makes parts for you is used as a **subcontractor** on a Part BOM (*Made by*); its site holding your material is made by itself. A transport company gets **Transport rates** per vehicle category.
 
 3. Click **Save**.
 
-The list shows cards with the logo (or initials), name, phone, address and open orders (processing companies: items held there and open production). Use the Kanban / List switch for a table.
+The list shows cards with the logo (or initials), name, phone, address and open orders. Use the Kanban / List switch for a table.
 
-## Customer, supplier and processor page (smart buttons)
+## Customer and vendor page (smart buttons)
 Keywords: customer page, customer profile, customer details, smart buttons, customer history, supplier page, open orders of customer, credit limit warning, صفحة العميل, ملف العميل
 
 Click a company card (or row) to open its page:
@@ -602,8 +611,8 @@ Click a company card (or row) to open its page:
 - **Header**: logo, name, code, type, status and tags.
 - **Smart buttons** with live numbers (boxes with nothing to show are hidden). Click one to jump to its tab:
   - Customers: **Sales orders**, **Ordered value**, **Deliveries**, **Dispatch jobs**
-  - Suppliers: **Purchases**, **Receipts**, **Items supplied**
-  - Processing companies: **Production orders**
+  - Customers also: **Invoiced** (confirmed invoices and what is still due)
+  - Vendors: **Purchases**, **Receipts**, **Items supplied**, and for subcontractors **Production orders** and **At subcontractor**
   - All: **Stock at sites**, **Contacts**, **Locations**
 - **Details**: TRN, email and phone (click to email or call), website, address, payment terms, credit limit or lead time, account manager.
 - Smart buttons (top of the page) for the company's sales orders, deliveries, dispatch jobs, purchases, production orders, stock held at its sites, stock movements and report by dates; click one to open the list. The **Projects** (customers) / **Locations** (vendors) block sits under the details. Click a row to open it.
@@ -615,7 +624,7 @@ Keywords: site, location, address, project site, delivery site, Google Maps, lat
 
 Company sites are added inside the company record:
 
-1. Open the customer, supplier or processing company and click **Edit**, or create a new one.
+1. Open the customer or vendor and click **Edit**, or create a new one. (Customers usually add sites as **projects** with **+ Project**; vendors with **+ Location**.)
 2. Under **Company locations**, click **Add Location**.
 3. Fill **Location name** (required, and unique within that company). Optionally add **City / emirate**, **Address**, **Google Maps URL**, **Latitude**, **Longitude** and **Location notes**.
 4. Tick **Use as AMBS stock custody location** only if AMBS stock will be physically held there and tracked.
@@ -632,7 +641,7 @@ A **custody location** is a place where AMBS stock is counted. Every balance in 
 
 There are two kinds:
 1. **AMBS's own locations**, such as a factory, store or yard. Add them in **Settings & Data** → **Add Custody Location** (`#/settings`). They always count as custody locations.
-2. **Company sites** (customer, supplier or processor locations). They count only when **Use as AMBS stock custody location** is ticked in that company's record. Example: AMBS stock kept at a customer's project site.
+2. **Company sites** (customer or vendor locations; a subcontractor's site is made by itself). They count only when **Use as AMBS stock custody location** is ticked in that company's record. Example: AMBS stock kept at a customer's project site.
 
 Only active custody locations appear in **Receiving custody location**, **Production location**, **Fabrication location**, **Source custody location**, **From location** / **To location** and **Custody location** fields. Sites of an archived company drop out of these lists.
 
@@ -654,7 +663,7 @@ Keywords: custody location empty, no locations, dropdown empty, can't select loc
 If a **Custody location**, **Receiving custody location**, **Production location**, **Fabrication location** or **From/To location** dropdown is empty or is missing a site, check these points:
 
 1. **No AMBS location exists yet.** Go to **Settings & Data** → **Add Custody Location** (`#/settings`) and create one, for example "Main Store".
-2. **The site belongs to a company but isn't marked for custody.** Open the customer, supplier or processor, click **Edit**, and tick **Use as AMBS stock custody location** on that site. Save.
+2. **The site belongs to a company but isn't marked for custody.** Open the customer or vendor, click **Edit**, and tick **Use as AMBS stock custody location** on that site. Save.
 3. **The location is archived.** In **Settings & Data** → **Locations**, check its Status and click **Restore** for an AMBS location. A company site removed in its company form becomes archived. Add it again in the company record.
 4. **The owning company is archived.** Restore the company.
 5. **You are in a different workspace or browser.** Data in the browser workspace is per browser. Click **Refresh** or check the workspace mode.
@@ -672,7 +681,7 @@ To keep AMBS stock tracked at a customer's site, for example materials left on a
 4. Click **Save**.
 
 The site now appears in custody dropdowns as "Customer name / Site name". You can then:
-- **Transfer Stock** to it on **Inventory**.
+- **Move stock** to it on **Inventory**.
 - Tick **Keep delivered stock tracked at customer site** on a dispatch job.
 
 You can't untick custody on a site that still has a balance or open operations: "This location is used by stock or an open operation." Move or reconcile the stock first.
@@ -680,16 +689,16 @@ You can't untick custody on a site that still has a balance or open operations: 
 ## Send parts to a processing company and back (galvanizing, painting) 🏭
 Keywords: processing company, processor, send to galvanizing, galvanize, painting, powder coating, shift parts, send parts out, subcontractor, outside processing, transfer to processor, return from processor, ارسال للجلفنة, شركة معالجة, دهان
 
-**Once per company**: **Overview → Processing Companies → New** — Name, Code, Phone, Email, Address, Google Maps link → **Save**. AMBS creates its **Processing site** automatically; it holds AMBS stock.
+**The usual way now is subcontracting** (see *Subcontracting*): the company is a **vendor** (**Purchase → Vendors**), the Part BOM of the finished part says **Made by: Subcontractor · <vendor>**, and its production order has **Send materials** and **Receive pieces**. AMBS then knows what they hold, used, returned and scrapped.
 
-**Send the parts:**
-1. **Operations → Inventory → Transfer Stock**.
+**To just move stock there by hand** (no production order):
+1. **Inventory → Inventory → Move stock**.
 2. **Item / SKU**: the part. **From location**: your store (e.g. Main Store · DIP). **To location**: *Company / Processing site*.
 3. **Quantity to transfer**, and the delivery note in **Reference / notes** (e.g. *DN-2001 for galvanizing*) → save.
 
 The store goes down, the processor's site goes up (total stock is unchanged). **Live Tracking** shows *Main Store → Processing company*, and the company's page and card show what is sitting there (**Stock at this company's sites**, "N items here").
 
-**When they come back:** **Transfer Stock** again from *Company / Processing site* to your store, with their delivery note.
+**When they come back:** **Move stock** again from the vendor's site to your store, with their delivery note.
 
 To record the truck as well, add a trip with **Deliveries → Other trip** (it does not move stock).
 
@@ -707,12 +716,12 @@ Go to **Settings & Data** → **Locations** (`#/settings`). Every location, both
 ## Add a raw material 📦
 Keywords: add raw material, new material, steel, tube, sheet, aluminium, stock item, مادة خام, إضافة مادة
 
-1. Open **Raw Materials** (`#/materials`) in **Master Data**.
-2. Click **Add raw material** (top right).
+1. Open **Products → Raw Materials** (`#/materials`).
+2. Click **New** (top right).
 3. **Code** shows the next free code as a hint (RM-001, RM-002 …) — press Tab to use it or leave it empty. You can change it, but it must be unique across materials, parts, products and variants.
 4. Fill **Material name *** and optionally **Category** (suggestions: Tubes, Steel sections, Sheets, Accessories).
 5. Choose **Unit**, for example PCS, M, KG or TUBE.
-6. Optionally fill **Bundle quantity (units per bundle)**, **Safety / minimum stock**, **Opening / initial stock** (see the next section), **Section profile (links to calculators)**, **Stock length (m)**, **Rate (AED per kg)**, **Rate (AED per piece)**, **Dimensions / specifications**, **Image** and **Notes**.
+6. Optionally fill **Bundle quantity (units per bundle)**, a **reordering rule** (Reorder at / Order up to / Multiple quantity / Trigger), **Tracking** (lot or serial), **Putaway** and **Removal**, **Opening / initial stock** (see the next section), **Section profile (links to calculators)**, **Stock length (m)**, **Rate (AED per kg)**, **Rate (AED per piece)**, **Dimensions / specifications**, **Image** and **Notes**.
 7. Keep **Active (available for planning and movements)** ticked.
 8. Click **Save material**.
 
@@ -723,7 +732,7 @@ Keywords: opening stock, initial stock, starting balance, first stock, رصيد 
 
 You can post an opening balance only while **creating** a raw material:
 
-1. In **Add raw material**, enter **Opening / initial stock** greater than 0.
+1. In the **New** raw material form, enter **Opening / initial stock** greater than 0.
 2. The **Opening stock custody location** field appears. Choose where the stock physically is.
 3. Click **Save material**. An "Opening stock" movement is posted to the ledger.
 
@@ -732,7 +741,7 @@ Rules and messages:
 - "Activate the material before posting opening stock." appears if **Active** is unticked.
 - For count units such as PCS, the quantity must be whole: "Opening stock must be a whole number."
 
-After saving, the field is read-only. Later corrections use **Inventory** → **Stock Check** or **Stock Adjustment** (`#/movement`). For opening stock of parts, products or variants, use **Stock Adjustment** or **Stock Check**.
+After saving, the field is read-only. Later corrections use **Inventory** → **Count stock** or **Correct a quantity**. For opening stock of parts, products or variants, use **Correct a quantity** or **Count stock**.
 
 ## Raw Materials list columns and stock status
 Keywords: on hand, safety stock, low stock, watch, on order, available after, material status, min stock, نقص المخزون
@@ -741,14 +750,13 @@ The **Raw Materials** table (`#/materials`) shows these columns:
 
 - **Opening**: the opening stock that was posted.
 - **On hand**: the physical balance across **all** custody locations.
-- **Safety**: the safety or minimum stock you set.
 - **Bundle**: the units per bundle.
 - **On order**: unreceived quantities on purchase requests in status Ordered.
 - **Avail. after**: On hand plus On order.
-- **Status**: **Low** (red) when on hand is below safety, **Watch** (amber) when it is within 125% of safety, otherwise **OK**. With safety 0 it is always OK.
+- Items below their **reordering rule's minimum** show on **Inventory › Replenishment** (red number on the menu).
 - **State**: Active or Archived.
 
-Click a card or row to open the material; **Edit** is at the top and **Delete** under **⚙ Actions**. **Stock report** (top right) opens **Reports**. Materials below safety stock also appear in **Stock alerts** on the Dashboard and in **Shortages and safety stock** on Reports.
+Click a card or row to open the material; **Edit** is at the top and **Delete** under **⚙ Actions**. **Stock report** (top right) opens **Reports**. Materials below their reorder minimum appear on **Replenishment** and under *What to do now* on the Dashboard.
 
 ## Units of measure
 Keywords: unit, UOM, PCS, KG, meter, M², unit error, وحدة
@@ -763,13 +771,13 @@ You cannot change a unit once the item is used in a BOM, variant, purchase, orde
 ## Add a part (manufactured, purchased or stocked)
 Keywords: add part, component, new part, manufactured, purchased, stocked, part source, قطعة, مكون
 
-1. Open **Parts** (`#/parts`) in **Master Data** and click **Add Part**.
+1. Open **Products → Parts** (`#/parts`) and click **New**.
 2. Fill **Code** and **Name** (required, unique). Optionally add **Category** (suggestions: Safety net, Aluminium, Steel / fabricated parts, Fasteners / accessories).
 3. Set **Stock unit**, optionally **Dimensions / specifications**, then **Part source**:
-   - **Manufactured**: made by AMBS from raw materials. It needs an approved Part BOM, and it is the only source allowed in production orders.
+   - **Manufactured**: made from a Part BOM, in house or by a subcontractor. It needs an approved Part BOM, and it is the only source allowed in production orders.
    - **Purchased**: bought from suppliers. It can be on purchase requests and needs no BOM.
    - **Stocked**: an item simply held in stock. It can also be purchased and needs no BOM.
-4. Optionally add **Image** and **Notes**, then click **Save**.
+4. Optionally add **Cost per unit** (bought parts), **Sales price**, tracking, putaway, removal, a reordering rule, **Image** and **Notes**; under **Attributes & variants** tick the values it comes in (see *Attributes*). Then click **Save**.
 
 The Parts list shows **Quantity on hand** (including variant stock) Click a part to open it: **Edit** at the top, the **Bill of Materials** tab, and **⚙ Actions → Variants / Archive / Delete**. You can't change the source while draft or released production orders use the part: "Close open production orders before changing this part’s source."
 
@@ -778,10 +786,9 @@ Keywords: variant, size, color, SKU, yellow, red, net size, مقاس, لون
 
 Use variants when one part comes in several sizes or colors that are stocked separately, for example nets 4.5 × 3.1 m in Yellow and Red.
 
-1. In **Parts** (`#/parts`), click **Variants** on the part.
-2. Click **Add Variant**.
-3. Enter **SKU** (a unique code) and **Name**, optionally **Size** (suggestions include 4.5 × 3.1 m, 6.5 × 3.1 m, 4 × 4.5 m, 6.5 × 4.5 m and 6.5 × 12 m), **Color** (Yellow or Red suggested) and **Image**.
-4. Click **Save**.
+1. The usual way (Dec 2026): tick the part's **Attributes & variants** values and save; AMBS makes one variant per combination (see *Attributes*).
+2. By hand: open the part → **⚙ Actions → Variants** → **Add Variant** and choose the values (for attributes set to *Dynamically*).
+3. Each variant can have its own **Sales price**, **Variant cost**, reordering rule, picture and **Own BOM**.
 
 Important rules:
 - Once a part has variants, stock is kept **per variant**. The generic part can no longer be moved: "Select an active stock SKU. Parts with variants use the specific variant SKU."
@@ -793,16 +800,16 @@ Important rules:
 ## Old packing-workbook parts (no longer added)
 Keywords: PK parts, workbook parts, NET-STD, automatic parts, packing list, why parts exist, deleted parts come back, أجزاء تلقائية
 
-Since December 2026 the app **no longer adds** the old packing-workbook parts (NET-STD-…, PK-001 …) by itself, and the **Product parts** list on a product shows **only the parts that exist under Master Data → Parts**. Parts you delete stay deleted. To use a part in a product, create it under **Parts** first.
+Since December 2026 the app **no longer adds** the old packing-workbook parts (NET-STD-…, PK-001 …) by itself, and the **Product parts** list on a product shows **only the parts that exist under Products → Parts**. Parts you delete stay deleted. To use a part in a product, create it under **Parts** first.
 
 ## Add a finished product 🧩
 Keywords: add product, finished product, safety net system, product setup, new product, منتج, إضافة منتج
 
-1. Open **Products** (`#/products`) in **Master Data** and click **Add Product**.
+1. Open **Products → Products** (`#/products`) and click **New**.
 2. Fill **Code** and **Name** (required, unique).
 3. Choose or type a **Category** (for example Safety net).
 4. Set **Stock unit** (usually PCS) and **Quantity**, a whole number used as the default quantity on new dispatch jobs.
-5. Optionally add an **Image** and **Notes**.
+5. Optionally add a **Sales price**, **Options** (attribute values it is sold in, with *Exclude For*), an **Image** and **Notes**.
 6. In **Product parts**, search parts by name or code and click **+ Add** next to the one you want, then type how many go **in one product**. Added parts move to the **top of the list**, in the order you added them, with the search results below (✕ removes one); the badge shows how many parts are added. **Total for quantity** shows in-one-product × Quantity.
 7. Click **Save**.
 
@@ -811,7 +818,7 @@ Saving with part quantities creates or updates the product's **Product BOM**, wh
 ## Add or change a picture (image) 🖼️
 Keywords: image, picture, photo, upload, logo, change image, remove image, صورة, رفع صورة
 
-Raw materials, parts, products, variants, customers, suppliers, processing companies (as a logo) and the company profile logo can have a picture. Locations cannot.
+Raw materials, parts, products, variants, customers and vendors (as a logo), drivers and the company profile logo can have a picture. Locations cannot.
 
 1. Open the record's **Edit** form (or **Add …**).
 2. In **Image**, choose a file. A preview appears.
@@ -854,7 +861,7 @@ Keywords: archive, deactivate, restore, delete, remove, inactive, أرشفة, ح
 
 **Archive** keeps history but hides the record from new selections. **Delete** removes it permanently.
 
-- **Archive** (on customers, suppliers, processors, materials, parts, products and variants) is blocked when:
+- **Archive** (on customers, vendors, materials, parts, products and variants) is blocked when:
   - the item still has stock: "Move, consume or reconcile remaining stock before archiving this SKU."
   - it is in an approved active BOM: "Remove this item from active BOMs before archiving it."
   - it is in an open plan, order, purchase or dispatch: "This record is used in an open operation."
@@ -891,11 +898,11 @@ Keywords: part BOM, consumption formula, wastage, material usage, recipe for par
    - enter the **Consumption formula** per **one** part, for example `1/10 + 1/30` or `0.25*4`.
    - enter **Wastage %** (0–100) and optional **Line notes**.
 3. Below each line, the app previews "Evaluated X · including wastage Y".
-4. Use **Add Line** for more materials and **Remove line** to drop one.
-5. Keep **Approve for operational use** ticked.
-6. Click **Create BOM** or **Save BOM**.
+4. A new line appears by itself when the current one is complete; **Remove line** drops one. A line can also be **another part** (e.g. the part *before finishing*), use **Apply on** for some variants only, and be **Consumed in operation**.
+5. Optional: **Reference**, **BoM quantity**, **Operations** (work center or own rate, minutes), **Made by** (in house or a subcontractor with its charge), **Days to prepare**, **Manufacturing lead time**, **Readiness** and **By-products** (see the Dec 2026 sections above).
+6. Keep **Approve for operational use** ticked and click **Create BOM** or **Save BOM**.
 
-Required quantity = formula result × (1 + wastage%/100) × quantity produced. If you see "Approve the Part BOM for … first.", open the BOM, tick **Approve for operational use** and save.
+Required quantity = formula result × (1 + wastage%/100) × quantity produced ÷ BoM quantity. If you see "Approve the Part BOM for … first.", open the BOM, tick **Approve for operational use** and save.
 
 ## BOM formula rules and errors
 Keywords: formula error, invalid formula, division by zero, parenthesis, wastage error, خطأ المعادلة
@@ -978,19 +985,22 @@ Keywords: production order, manufacture part, work order, MO, fabrication order,
 2. Pick the **Part to manufacture**. Only active parts with source **Manufactured** are listed.
 3. Enter **Quantity to manufacture** (whole number) and choose the **Fabrication location**. Materials are consumed there and the finished part is received there.
 4. If the part has variants, choose the **Part variant**.
-5. Optionally add **Customer (optional)**, **Customer site (optional)**, **Processing company (optional)**, **Processing site (optional)** and **Notes**.
+5. If the part has alternative BOMs, choose the **Bill of Materials**. Optionally add **Customer**, **Customer site** and **Notes**. A subcontracted part goes to the vendor named on its BOM by itself.
 6. Check the **Required raw materials** preview for shortages.
 7. Click **Save Draft**.
 
-The order needs an approved Part BOM ("Approve the Part BOM for … first."). "Choose a manufactured part." appears if the part's source isn't Manufactured. You can also start an order from the **Transfer Stock** form. When you try to transfer more of a manufactured part than is available, it offers **Create Production Order**.
+The order needs an approved Part BOM ("Approve the Part BOM for … first."). "Choose a manufactured part." appears if the part's source isn't Manufactured. Most orders are made for you as drafts when a sales order is confirmed or by Replenishment. You can also start one from the **Move stock** form: when you move more of a manufactured part than is available, it offers **Create Production Order**.
 
-## Production order statuses (Draft → Released → Completed)
-Keywords: release order, complete order, cancel order, order status, confirm completion, إكمال الإنتاج
+## Production order statuses (Draft → Released → In Progress → To Close → Completed)
+Keywords: release order, start, in progress, to close, complete order, receive pieces, cancel order, order status, إكمال الإنتاج
 
 - **Draft**: editable. On the order page: **Release**, **Edit**; **⚙ Actions → Cancel / PDF / Delete**.
-- **Released**: click **Release** → **Release** ("Reserve the raw materials for this order. Physical balances stay the same."). The materials count as reserved at the fabrication location.
-- **Completed**: click **Complete** → **Confirm completion**. The app posts a "Production completion" movement. It **deducts** the BOM raw materials and **adds** the manufactured part (or variant) at the fabrication location. If any material is short, completion is refused with "Insufficient stock for …". Completed orders can't be edited or deleted.
-- **Cancelled**: **Cancel** → **Cancel order** from Draft or Released. This releases the requirement without any stock change.
+- **Released**: click **Release** ("Reserve the raw materials for this order. Physical balances stay the same."). The materials count as reserved at the fabrication location (with manufacturing steps, a pick to Pre-production is made).
+- **In Progress**: press **Start** on the first work step (or on the order when it has no steps). Each step goes **To Do → In Progress → Done**; **Done** asks the actual minutes.
+- **To Close**: every step is Done; the pieces are still to receive.
+- **Completed**: click **Receive pieces** and type how many came out (choose component lots if tracked). The components are used by the BOM and the part (or variant) and any by-products come into stock. Receive part now and the order stays open, or close it short. If a component is short, it is refused with "Insufficient stock for …". Completed orders can't be edited or deleted.
+- **Cancelled**: **Cancel** from Draft or Released, before any piece is received. This releases the requirement without any stock change.
+- Subcontracted orders go Released → (Send materials) → Completed. **Replace component** (⚙ Actions) swaps a component before any piece is received.
 
 "The order already changed status." means someone else acted first. Click **Refresh**. The order page shows the requirements and the BOM trace; **PDF** is under **⚙ Actions**.
 
@@ -1005,18 +1015,18 @@ Plans and production orders show a table with one row per raw material **at the 
 - **Pending purchases**: unreceived quantities on **Ordered** purchase requests delivering to that location.
 - **Shortage**: Required − (Physical − Reserved elsewhere), shown in red. **Covered** (green) means enough is free.
 
-Pending purchases are shown for information but do not reduce the shortage. Stock at other locations doesn't count. Move it there first with **Transfer Stock**, or buy it with a purchase request.
+Pending purchases are shown for information but do not reduce the shortage. Stock at other locations doesn't count. Move it there first with **Move stock**, or buy it with a purchase request.
 
 ## Create a purchase request 🛒
 Keywords: purchase, buy, purchase request, PR, order material, supplier order, شراء, طلب شراء
 
 1. Open **Purchasing** (`#/purchase`) and click **New**.
-2. Choose the **Supplier** and optionally the **Supplier site (optional)**.
-3. Choose the **Receiving custody location** where the goods will arrive.
+2. Choose the **Vendor** and optionally the vendor site.
+3. Choose the **Receiving custody location** where the goods will arrive, or **Deliver to** a subcontractor's site for a dropship.
 4. Optionally add **Reference / notes**.
 5. In each **Purchase line**, pick a **Raw Material or purchased SKU** and enter the **Ordered quantity**. Only raw materials and parts or variants with source **Purchased** or **Stocked** are listed.
 6. Click **Add Line** for more items. Use one line per SKU.
-7. Click **Save**. The request is saved as **Draft** with a number starting **PR-**.
+7. Click **Save**. The request is saved as **Draft** with a number starting **PR-**. Most drafts are made for you by sales order confirm and Replenishment; they add their lines to the vendor's open Draft request for the same store.
 
 Errors:
 - "Add at least one line and use one line per SKU."
@@ -1044,10 +1054,11 @@ Keywords: receive, receipt, goods received, GRN, delivery note, supplier deliver
 4. For each line, enter the received quantity. The label shows the outstanding quantity. Leave 0 for items not delivered.
 5. **Transport → Delivered by**:
    - **Vendor's own driver delivered it** (the usual case): optionally type the vendor driver's name / phone and vehicle.
-   - **Our company driver collected it** (the vendor has no driver): choose **Our driver** (the vehicle fills in from the driver), check **Collected from (vendor address)** — the vendor site on the request is chosen first, other vendor factories / the company address can be picked — and the **Distance (km)** from that Google Maps address to the receiving location is calculated automatically (you can type over it). Set the **Pickup date**. Drivers with missing papers cannot be chosen.
-6. Click **Confirm Receipt**.
+   - **Our company driver collected it** (the vendor has no driver): choose **Our driver** (the vehicle fills in from the driver), check **Collected from (vendor address)** — the vendor site on the request is chosen first, other vendor factories / the company address can be picked — and the **Distance (km)** from that Google Maps address to the receiving location is calculated automatically (you can type over it). Set the **Pickup date**. A driver with an expired document cannot be chosen.
+6. For tracked items type the **lot** or **serial numbers** (and **expiry date** with FEFO); empty = AMBS names them.
+7. Click **Confirm Receipt**.
 
-A "Supplier receipt" movement adds the stock at the receiving location. When everything is received, the status becomes **Received**. Partial receipts can be repeated with new references.
+A "Supplier receipt" movement adds the stock at the receiving location (or the item's putaway shelf; with receipt steps it lands in Input and a Ready transfer is made). When everything is received, the status becomes **Received**. Partial receipts can be repeated with new references.
 
 When our driver collected the goods, a pickup trip (PL-number, status **Delivered**) is saved for that driver: it shows in **Deliveries**, on the driver's page (trips and km) and in the trip details (**Vendor**, route vendor → our store, distance, and a **Purchase request** button). The purchase page has a **Transport · who brought the goods** table (date, delivery note, vendor's driver or our driver with phone, vehicle, route and distance).
 
@@ -1061,25 +1072,24 @@ Errors:
 - "This purchase already has a receipt with that reference."
 - "Received component quantity must be a whole number."
 
-## Inventory page: Stock on hand and Movements tabs
+## Inventory page: stock on hand, Movements, Transfers and Scrap
 Keywords: inventory, stock, balance, stock movements, ledger, where is stock, مخزون, رصيد, حركة المخزون
 
-They are two pages (Dec 2026):
+- **Inventory** (`#/inventory`) lists every item with its **Code**, picture, **Type**, **Custody location** and **Physical balance** (only non-zero balances, sorted by code, searchable). Click a row for the item's **Track** page (where it is, balance over time, every movement, and **Transfer**, **Adjust**, **Count** buttons).
+- Tabs: **Movements** (every stock event; also **Tracking → Stock Movements**, `#/movement`), **Transfers** (typed by hand and store steps) and **Scrap**.
 
-- **Inventory** (`#/inventory`) lists every item with its **Code**, picture, **Type**, **Custody location** and **Physical balance** (only non-zero balances, sorted by code, searchable). Click a row for the item's details.
-- **Inventory → Movements** tab (`#/movement` opens it) lists every stock event with Date, Event, Items / SKUs, Location (A → B for transfers), Change, Related company / site and Reference. Click a row to open the movement.
-
-Buttons at the top right:
-- **Transfer Stock**: move stock between custody locations.
-- **Stock Adjustment**: add or remove stock with a reason.
-- **Stock Check**: enter a physical count and the system corrects the balance.
+The cards at the top (older help calls them Transfer Stock, Stock Adjustment and Stock Check):
+- **Move stock**: move stock between custody locations, optionally with a driver.
+- **Correct a quantity**: add or remove stock with a reason.
+- **Count stock**: the count sheet — type what you counted for many items, then **Apply all**.
+- **Scrap**: write off a quantity with a reason (SP/00001).
 
 Each form shows a live note such as "Available X at [location] · after: Y". The note turns amber when the result would be negative.
 
 ## Transfers typed by hand (Receipt, Delivery, Internal)
 Keywords: transfer, new transfer, receipt, delivery, internal, IN, OUT, INT, draft, validate, typed by hand, manual transfer
 
-**Inventory → Transfers** tab lists transfers typed by hand. The red number on the tab counts the open ones (Draft and Ready).
+**Inventory → Transfers** tab lists transfers typed by hand and the step transfers of stores with 2 or 3 steps. The red number on the tab counts the open ones (Draft and Ready).
 
 1. Click **New transfer**. Choose the kind:
    - **Receipt**: stock comes in. Numbers look like IN-00001.
@@ -1094,12 +1104,12 @@ A Draft or Ready transfer can be edited or **Cancelled**. Only a Draft or Cancel
 ## Transfer stock between locations
 Keywords: transfer, move stock, relocate, send to site, نقل مخزون, تحويل
 
-1. On **Inventory** (`#/inventory`), click **Transfer Stock**.
+1. On **Inventory** (`#/inventory`), click **Move stock**.
 2. Pick the **Item / SKU**. Parts with variants must use the variant SKU.
 3. Choose the **From location** and **To location**. Both must be custody locations and must differ.
 4. Optionally choose **Related company (optional)** and **Related company site (optional)**. A site owned by one company is linked automatically.
 5. Enter **Quantity to transfer** (whole numbers for parts, variants and products) and optional **Reference / notes**.
-6. Optional — **Driver**: tick **Assign a driver to this transfer**, pick the **Driver** (drivers with missing papers are refused), check **Plate no.**, **Distance (km)** (filled automatically), **Trip date** and **Priority**.
+6. Optional — **Driver**: tick **Assign a driver to this transfer**, pick the **Driver** (a driver with an expired document is refused), check **Plate no.**, **Distance (km)** (filled automatically), **Trip date** and **Priority**.
 7. Click **Confirm Transfer**.
 
 **Exact address**: when the chosen location's company has several Google Maps addresses (company address, factories, sites — e.g. METAL SOLUTION INDUSTRIES with a Sharjah and a Dubai factory), an **Exact address (from / to)** list appears. Pick where the stock really goes; the distance and the driver's map link use that address. A stock location is matched to its company by owner, or by the same name.
@@ -1119,9 +1129,9 @@ If a manufactured part is short at the source, the form offers **Create Producti
 ## Record a stock adjustment
 Keywords: adjustment, write off, damage, scrap, add stock, remove stock, correct stock, تسوية, تعديل المخزون
 
-Use an adjustment for damage, losses, found stock, or to load opening stock of parts or products.
+Use an adjustment for damage, losses, found stock, or to load opening stock of parts or products. (To write off waste with its own SP number, use **Scrap**.)
 
-1. On **Inventory** (`#/inventory`), click **Stock Adjustment**.
+1. On **Inventory** (`#/inventory`), click **Correct a quantity**.
 2. Pick the **Item / SKU** and **Custody location**.
 3. Enter **Adjustment (+ or −)**: a positive number adds stock, a negative number removes it.
 4. Enter **Reason for adjustment** (required).
@@ -1134,13 +1144,16 @@ Errors:
 - "Use a whole quantity for parts, variants and products."
 - "Insufficient stock for …" (a balance can never go below zero)
 
-The adjustment is recorded with the operator name from the Company profile and can't be edited afterwards. To correct a mistake, record an opposite adjustment.
+The adjustment is recorded with the signed-in person's name and can't be edited afterwards. To correct a mistake, record an opposite adjustment.
 
 ## Physical stock check (stock count)
 Keywords: stock count, stock take, physical count, cycle count, reconcile, inventory count, جرد
 
-1. On **Inventory** (`#/inventory`), click **Stock Check**.
-2. Pick the **Item / SKU** and **Custody location**. The note shows the current system balance.
+**Many items at once (usual)**: **Inventory → Count stock** opens the count sheet for one location: type the counted quantity on each line you counted, then **Apply all** (empty lines are not touched).
+
+**One item**: open the item's Track page → **Count**, then:
+1. The item and location are filled in.
+2. Check the **Item / SKU** and **Custody location**. The note shows the current system balance.
 3. Enter the counted quantity in **Physical count** (0 or more).
 4. Enter **Reason / count reference**, for example "Monthly count Nov".
 5. Click **Confirm Count**.
@@ -1149,25 +1162,26 @@ The app posts the difference (physical − system) as a "Physical Stock Check" e
 
 Errors:
 - "Enter a stock count reference."
-- "Stock changed while this count was open. Reopen Stock Check and verify the physical quantity." Another movement happened during your count. Reopen the form and count again.
+- "Stock changed while this count was open. Reopen it and verify the physical quantity." (on the count sheet: Apply all refuses and asks you to reopen the sheet) Another movement happened during your count. Reopen the form and count again.
 
 ## Stock movement ledger (history cannot be edited)
 Keywords: ledger, history, audit, movement log, undo movement, delete movement, سجل
 
-Every stock change is an **event** in the ledger: Opening stock, Supplier receipt, Production completion, Transfer Stock, Record Stock Adjustment, Physical Stock Check, Customer delivery and Verified legacy opening.
+Every stock change is an **event** in the ledger: Opening stock, Supplier receipt, Production completion, Transfer Stock, Record Stock Adjustment, Physical Stock Check, Scrap, Sent to subcontractor, Customer delivery and Verified legacy opening.
 
 - View the ledger on **Inventory → Movements** tab or **Reports** → **Movement ledger** (`#/reports`).
-- Opening a movement shows when and by whom it was recorded (the **Operator name** from the Company profile), the reference, related company, site and document, and each line's change and current balance. It has links such as **Open purchase**, **Open order** or **Open dispatch**; **PDF** is under **⚙ Actions**.
-- Events **cannot be edited or deleted**. Correct mistakes with a new **Stock Adjustment** or **Stock Check**. Operations with posted stock (completed orders, purchases with receipts, jobs with deliveries) can't be deleted either.
+- Opening a movement shows when and by whom it was recorded (the signed-in person), the reference, related company, site and document, and each line's change and current balance. It has links such as **Open purchase**, **Open order** or **Open dispatch**; **PDF** is under **⚙ Actions**.
+- Events **cannot be edited or deleted**. Correct mistakes with a new **Correct a quantity** or **Count stock**. Operations with posted stock (completed orders, purchases with receipts, jobs with deliveries) can't be deleted either.
 
 ## Sales Orders page 🧾
 Keywords: sales order, sales orders, customer order, sell, selling, order from customer, SO, مبيعات, طلبية, طلب زبون, بيع
 
-**Sales Orders** (`#/sales`) is in the sidebar under **Operations**. It records what a customer ordered and delivers it in one or more shipments.
+**Sales Orders** (`#/sales`) is in the sidebar under **Sales**. It records what a customer ordered and delivers it in one or more shipments.
 
 - The cards at the top show **Open orders**, **Awaiting delivery**, **Past requested date** and **Open order value** (from unit prices).
 - The list shows each order with its customer, order date, requested delivery date (red when it has passed), number of items, a **Delivered** progress bar, value and status.
-- Click an order to open it. The next step (**Confirm**, **Assign driver**) and **Edit** are at the top; **PDF**, **Packing list**, **Partial delivery**, **Cancel order** and **Delete** are under **⚙ Actions** (only the ones allowed for its status).
+- Tabs include **To invoice** (confirmed orders with quantities not invoiced yet).
+- Click an order to open it. The next step (**Confirm**, **Assign driver**, **Create invoice**) and **Edit** are at the top; **PDF**, **Packing list**, **Delivery note**, **Partial delivery**, **Duplicate**, **Remove / replace parts**, **Close the rest (no backorder)**, **Cancel order** and **Delete** are under **⚙ Actions** (only the ones allowed for its status).
 - **Sales deliveries** at the bottom lists every delivery posted from sales orders.
 
 A sales order can contain **any stock item**: products, parts (for example loose safety nets), variants or raw materials, with several lines per order.
@@ -1176,24 +1190,25 @@ A sales order can contain **any stock item**: products, parts (for example loose
 Keywords: new sales order, add sales order, record customer order, create order for customer, quotation, PO from customer, طلبية جديدة, اضافة طلب
 
 1. Open **Sales Orders** (`#/sales`) and click **New**.
-2. Choose the **Customer**. Optionally choose a **Customer delivery site (optional)** from that customer's locations.
-3. Optionally enter **Customer PO / reference (optional)**, change the **Order date**, and set a **Requested delivery date (optional)**.
-4. In **Order line**, pick the **Item / SKU**, enter the **Ordered quantity** and optionally a **Unit price (AED, optional)**. Click **Add Line** for more items (one line per item).
-5. The **Order total** appears when unit prices are entered.
-6. Click **Save Order**. The order gets a number starting **SO-** and status **Draft**.
+2. Choose the **Customer** and the **Project** (where it is delivered).
+3. Enter the **Customer PO / reference** (LPO) and **Customer PO date**, change the **Order date**, set a **Requested delivery date**, and optionally an **Invoice address**.
+4. For each line pick the item, choose each **option** (Colour, Finish, Support…), and the **Ordered quantity**; the **Unit price** fills itself (sales price + option extras). Click **Add Line** for another configuration.
+5. The **Order total** appears.
+6. Click **Save**. The order is a **Draft** (quotation).
 
-Then click **Confirm** when the customer's order is final. A confirmed order appears automatically in **Deliveries → To deliver**, ready for **Assign driver**.
+Then click **Confirm** when the customer's order is final: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
 
 ## Deliver a sales order (full or partial)
 Keywords: deliver sales order, ship order, send to customer, partial delivery, give customer, deduct stock, delivery note, تسليم طلبية, تسليم جزئي, شحن للزبون
 
-**Normal way — with a driver:** confirm the order → **Deliveries → To deliver → Assign driver** → on the trip **Start trip** → **Delivered**. Delivered takes the outstanding quantities out of the chosen store and the order becomes **Delivered**. See "Assign a driver to an order" and "Start a trip and mark it delivered".
+**Normal way — with a driver:** confirm the order → **Deliveries → Waiting for a driver → Assign driver** → on the trip **Start trip** → **Delivered**. Delivered takes the outstanding quantities out of the chosen store and the order becomes **Delivered**. See "Assign a driver to an order" and "Start a trip and mark it delivered".
 
 **Without a driver / part of the order now:** open the order → **⚙ Actions → Partial delivery**:
 1. Choose **Ship from (custody location)**: the store the goods leave from. **Available at source** shows the stock there for each line.
 2. Enter **Delivery note / reference** (required and new for this order).
 3. For each line, enter the quantity delivered now (up to the outstanding quantity). Leave 0 for lines not shipped yet.
-4. Click **Confirm Delivery**.
+4. Delivering less than is open shows **No backorder**: tick it to close the rest instead of keeping it to deliver later.
+5. Click **Confirm Delivery**.
 
 The stock is deducted from that location immediately and a **Sales delivery** movement appears in **Inventory**. The order becomes **Partially delivered** or **Delivered**.
 
@@ -1206,11 +1221,11 @@ Errors:
 ## Sales order statuses
 Keywords: sales order status, draft, confirmed, partially delivered, delivered, cancelled, cancel sales order, حالة الطلبية
 
-- **Draft**: just saved. **Confirm**, **Edit**; ⚙ Actions → **Cancel order**, **Delete**.
-- **Confirmed**: ready to ship — it is in **Deliveries → To deliver**. **Assign driver**, **Edit** (until the first delivery); ⚙ Actions → **Partial delivery**, **Packing list**, **Cancel order**, **Delete** (no deliveries yet).
-- **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or **Cancel order** for the remaining balance. It can no longer be edited or deleted.
-- **Delivered**: everything shipped.
-- **Cancelled**: the undelivered balance is closed. Deliveries already made stay in the stock history.
+- **Draft**: just saved. **Confirm**, **Edit**; ⚙ Actions → **Duplicate**, **Cancel order**, **Delete**.
+- **Confirmed**: ready to ship — it is in **Deliveries → Waiting for a driver**. **Assign driver**, **Create invoice**, **Edit** (until the first delivery, and while no invoice is confirmed); ⚙ Actions → **Partial delivery**, **Packing list**, **Delivery note**, **Remove / replace parts**, **Cancel order**, **Delete** (no deliveries yet).
+- **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or ⚙ Actions → **Close the rest (no backorder)**. It can no longer be edited, cancelled or deleted.
+- **Delivered**: everything shipped (or the rest closed with no backorder).
+- **Cancelled**: only possible while nothing is delivered and no invoice is confirmed. **Set to Quotation** brings it back to Draft.
 
 The order page shows each line's ordered, delivered and outstanding quantities, total stock on hand, prices and the delivery history; **PDF** is under **⚙ Actions**. The sales order PDF has the customer, delivery site, dates and status at the top, every line with its **Code** and **Description**, ordered / delivered / outstanding quantities and prices, the order total, a **Deliveries** section (date, trip, store, driver and the items delivered) and signature lines.
 
@@ -1233,10 +1248,10 @@ Keywords: dispatch, delivery, packing, ship, send to customer, DSP, job, شحن,
 5. Optionally tick **Keep delivered stock tracked at customer site**.
 6. In **Item to dispatch**, choose a **product, part (or variant) or raw material**. For a product, **Requested quantity** fills with the product's Quantity; a single **Parts to pack** table appears under it with one row per part: **Standard** (from the Product BOM), an editable **Adjusted** quantity (zero is allowed; a changed row turns light yellow), the size / colour pick when the part has variants, and **Available at source** (a red *Short* tag when the store doesn't have enough). A part or raw material ships as it is, straight from stock — the **Fulfilment** field is hidden for it.
 7. Review the panel: road distance from the source location, destination with its 📍 map link, plus **From stock** availability for *Finished stock* (for *Pack from parts* the parts table above already shows availability).
-8. Click **Save Job**. The job is **Open**, with a number starting **DSP-**, and appears in **Deliveries → To deliver**.
+8. Click **Save Job**. The job is **Open**, with a number starting **DSP-**, and appears in **Deliveries → Waiting for a driver**.
 9. Open it → **Print packing list** for the store team, then **Assign driver**.
 
-Each job holds one item. Errors include "Enter a dispatch reference.", "Select a delivery site belonging to this customer." and "Save the Product BOM for … first."
+Each job holds one item, and appears in **Deliveries → Waiting for a driver**. Errors include "Enter a dispatch reference.", "Select a delivery site belonging to this customer." and "Save the Product BOM for … first."
 
 ## The Packing & Dispatch page
 Keywords: dispatch list, jobs list, dispatch timeline, packing page
@@ -1251,7 +1266,7 @@ The **Fulfilment** choice on a dispatch job decides which stock is deducted when
 - **Pack from parts** (default): deducts the exact part and variant SKUs from the product's BOM (with your adjusted quantities) at the source location. Partial deliveries take a proportional share of each part. Use this when products are packed as kits of nets, aluminium rounds and accessories.
 - **Finished stock**: deducts complete product units from the product's own stock at the source. You can use it only if the standard BOM quantities are kept and no variants are chosen. Otherwise: "Pack from component stock when variants or job-specific quantities are selected."
 
-Finished product stock exists only if you added it through **Stock Adjustment**, **Stock Check** or **Transfer Stock**. See "How do I get finished product stock?".
+Finished product stock exists only if you added it through **Correct a quantity**, **Count stock** or **Move stock**. See "How do I get finished product stock?".
 
 ## Track delivered stock at the customer site
 Keywords: track at customer site, consignment, customer custody, delivered stock tracking, مخزون الموقع
@@ -1288,7 +1303,7 @@ Keywords: packing list, print packing list, PL number, loading list, delivery no
 
 A packing list shows exactly what goes on the truck for one delivery.
 1. Create the dispatch job (**Packing & Dispatch → New**): customer, delivery site, product and quantity. AMBS fills the parts from the product's BOM; adjust quantities if this job needs more or less.
-2. **Deliveries → To deliver → Assign driver**. The trip gets a packing-list number **PL<year>-<month>-<nnn>**.
+2. **Deliveries → Waiting for a driver → Assign driver**. The trip gets a packing-list number **PL<year>-<month>-<nnn>**.
 3. Open the dispatch job or the trip and click **Print packing list**. (On a sales order it is under **⚙ Actions → Packing list**.)
 
 The PDF header has two columns. Left: **From** (always *AM Building Solutions*), **Location** (only an *Open in Google Maps* link to the store it leaves from — its name and address are not printed), **Customer**, **Contact number** (the project's contact person and phone; older customers without projects: their *Store Keeper* contact, first contact or phone) and **To Location** (the customer's project: its name and delivery address, with an *Open in Google Maps* link; an old delivery site from before projects is replaced by the customer's project when they have exactly one). Right: **Packing No**, **Reference**, **Date** and **Driver** (the driver's name only). Below the header: the product (with its photo) and quantity, then every part sorted by code with its **very large picture** (the code is a small line inside the picture box), item, quantity and unit, and signature lines for **Packed by**, **Driver** and **Received by (customer)**. Before a driver is assigned it still prints, with "Not assigned yet". After delivery it prints exactly what was delivered on that trip.
@@ -1306,33 +1321,34 @@ The list shows Requested, Delivered and Outstanding. The job page shows the deli
 ## How do I get finished product stock?
 Keywords: product stock, finished goods, produce product, assemble product, make product stock, مخزون المنتج النهائي
 
-Production orders manufacture **parts** only, and production plans never post stock. There is no "assemble product" transaction. You have two options:
+Production orders manufacture **parts** only, and production plans never post stock. There is no "assemble product" transaction: an AMBS product is a kit. Sales orders deliver sets **as their parts** by themselves. For dispatch jobs you have two options:
 
 1. **Usual way: dispatch from parts.** Keep the parts in stock (purchased, received or manufactured) and use **Pack from parts** on the dispatch job. The parts are deducted on delivery, and no product stock is needed.
-2. **Hold finished products as stock.** Record them with **Inventory** → **Stock Adjustment** (a positive quantity with a reason) or **Stock Check** (`#/movement`). Then use **Finished stock** fulfilment on dispatch.
+2. **Hold finished products as stock.** Record them with **Inventory** → **Correct a quantity** (a positive quantity with a reason) or **Count stock**. Then use **Finished stock** fulfilment on dispatch.
 
 Note that option 2 doesn't consume the parts automatically. If you assemble kits physically, also record negative adjustments for the parts used, so the part balances stay correct.
 
-## End-to-end workflow: buy → receive → produce → dispatch → deliver
+## End-to-end workflow: sell → plan → buy → make → deliver → invoice → get paid
 Keywords: workflow, process, step by step, full cycle, how to start, دورة العمل
 
-1. **Setup**: add a custody location (**Settings & Data** → **Add Custody Location**). Then add vendors, customers with their sites, raw materials, parts and products.
-2. **BOMs**: create Part BOMs for manufactured parts and Product BOMs for products (`#/bom`).
-3. **Plan** (optional): on **Production**, use **New Production Plan** to see the raw material shortages for the products you need. Click **Reserve** to hold the demand.
-4. **Buy**: on **Purchasing**, **New** → open it → **Mark ordered**.
-5. **Receive**: **Receive** with the vendor's delivery note. Stock increases at the receiving location.
-6. **Produce**: on **Production**, **New** → open it → **Release** → **Receive pieces**. Raw materials are consumed and the part is added. Use **Transfer Stock** if materials are at another location.
-7. **Sell / dispatch**: record the customer order on **Sales Orders** and **Confirm** it (any item), or use **Packing & Dispatch → New** with **Pack from parts** for packed product kits. **Print packing list**.
-8. **Deliver**: **Deliveries → Assign driver** → trip **Start trip** → **Delivered**. Parts are deducted, or moved to the customer site if tracked.
-9. **Close the plan**: **Close reservation**.
-10. **Control**: run **Stock Check** periodically and review **Reports**.
+1. **Setup** (once): company profile, store (**Settings & Data → Add Custody Location**), attributes, raw materials, work centers, vendors and subcontractors, customers with projects, drivers, parts and products with their BOMs. See *Get started*.
+2. **Sell**: **Sales Orders → New** with the customer's LPO, project and the sets in each configuration → **Confirm**.
+3. **Plan**: confirming makes draft production orders and draft purchase requests for what is missing (open the order → **Created by this order**). Replenishment adds drafts for items below their minimum.
+4. **Buy**: check the purchase drafts → **Mark ordered** → **Receive** with the vendor's delivery note.
+5. **Make**: **Release** the production orders → **Send materials** to subcontractors → **Start** / **Done** on the work steps → **Receive pieces**.
+6. **Deliver**: **Deliveries → Assign driver** → send the trip request → print the packing list and delivery note → **Start trip** → **Mark as delivered** → attach the signed copy. Sets go out as their parts.
+7. **Invoice**: on the order **Create invoice** → check → **Confirm** (INV/2026/00001).
+8. **Get paid**: **Register payment**; bank and cheque show **In Payment** until you **Reconcile** → **Paid**.
+9. **Control**: count with the count sheet, scrap losses, and review **Reports** (stock value, planned vs actual, cost, transport).
 
 ## Reports page and exports 📈
 Keywords: reports, stock report, export, CSV, Excel, PDF, ledger export, تقرير, تصدير
 
 **Reports** (`#/reports`) shows:
 - **Stock status**: every item, custody location and physical balance.
-- **Shortages and safety stock**: materials below safety stock and reserved demand shortages.
+- **Stock value**: on hand × unit cost per item and place, and the total.
+- **Production: planned vs actual**, **Production cost: BOM vs real** and **Work center efficiency** (see the Reports section above).
+- **Shortages**: reserved demand that stock does not cover.
 - **Movement ledger**: all stock events.
 
 Buttons at the top right:
@@ -1340,7 +1356,7 @@ Buttons at the top right:
 - **Stock CSV** downloads "AMBS_stock.csv", which opens in Excel.
 - **Ledger CSV** downloads "AMBS_ledger.csv" with one row per event line: Date, Event, SKU, Location, Quantity change, Unit, Related company, Related site, Processor, Processing site, Document, Reference, By.
 
-There are no date-range filters or valuation reports. Filter the CSV in Excel if needed.
+Reports for chosen dates: the **Transport report** (Deliveries), a driver's trips (driver page), and the item and company reports by dates (their pages). Filter the CSV in Excel for anything else.
 
 ## Download PDF of a plan, order, purchase, delivery or movement
 Keywords: pdf, download pdf, print, print order, print purchase, export record, طباعة, تحميل
@@ -1350,12 +1366,12 @@ Open the record and click **⚙ Actions → PDF** (plans: **Download PDF**). **P
 ## Stock alerts and warnings ⚠️
 Keywords: alerts, warnings, low stock, reorder, shortage alert, safety stock alert, تنبيه
 
-The app raises two kinds of alerts. They appear on the **Dashboard** (**Stock alerts**, plus the **Stock Warnings** card) and on **Reports** → **Shortages and safety stock**:
+The app raises two kinds of alerts. They appear on the **Dashboard** (*What to do now*), in the **bell**, and as red numbers on the menu:
 
-1. **Safety stock**: an active raw material whose total on-hand quantity across **all custody locations** is below its **Safety / minimum stock**. The shortfall is the amount below safety.
-2. **Reserved demand shortage**: at a given location, the material reserved by **Released** production orders and **Reserved** plans exceeds the physical balance there.
+1. **Below the reorder minimum**: an item whose **forecast** (on hand + being made or bought − what open orders need) is below the **Reorder at (min)** of its reordering rule. It is listed on **Inventory → Replenishment** with the quantity **To order**; **Create drafts** makes the draft production orders and purchase requests (Auto rules do it by themselves once a day). Nothing is ordered until a person confirms the drafts.
+2. **Reserved demand shortage**: at a given location, the material reserved by **Released** production orders and **Reserved** plans exceeds the physical balance there (Reports → **Shortages**).
 
-To clear them, buy and receive stock, transfer it to the right location, or adjust the safety level in the material's **Edit** form. The app does not create purchase requests automatically. The only exception is the **Purchase N × code** button in Product Nesting results.
+To clear them, confirm the drafts, receive stock, move it to the right location, or change the rule on the item's **Edit** form.
 
 ## Company profile settings (name, logo, operator)
 Keywords: company profile, logo, company name, TRN, tax, operator name, user name, address, الشركة, الشعار
@@ -1365,7 +1381,7 @@ Keywords: company profile, logo, company name, TRN, tax, operator name, user nam
 3. Edit **Company** (required), **Operator name** (required), **Address**, **Phone**, **Email**, **Tax registration** and **Image** (the logo).
 4. Click **Save**.
 
-The company name appears in the sidebar footer and PDF headers. Address, phone, email and TRN appear on PDFs, and the logo is printed in the PDF header. **Operator name** (default "Store Keeper") is written as **By** on every stock movement. It is one shared name, not the signed-in user, so update it when the person operating the app changes.
+The company name appears in the sidebar footer and PDF headers. Address, phone, email and TRN appear on PDFs and the tax invoice, and the logo is printed in the PDF header. On the website every save and movement records the **signed-in person**; **Operator name** (default "Store Keeper") is used only in the browser demo.
 
 "Company and operator name are required." In the cloud workspace only an admin can save this form.
 
@@ -1514,10 +1530,10 @@ Full message: "Insufficient stock for [item] at [location]. Available [qty] [uni
 The app never allows a balance below zero at any location. It appears on transfers, negative adjustments, production order completion (raw materials) and delivery confirmation (parts or products).
 
 How to fix it:
-1. Check the balance per location on **Inventory** (`#/inventory`). The stock may be at a **different location**. Use **Transfer Stock**.
+1. Check the balance per location on **Inventory** (`#/inventory`). The stock may be at a **different location**. Use **Move stock**.
 2. Make sure you picked the right **SKU**. For parts with variants, stock is per variant (size or color).
 3. Receive pending purchases (**Purchasing** → open the purchase → **Receive**) or complete production orders.
-4. If the physical stock really exists, record a **Stock Check** with the counted quantity.
+4. If the physical stock really exists, record a count (**Count stock**) with the counted quantity.
 5. For dispatch, lower the quantity or the adjusted part quantities, or use the other **Fulfilment** option.
 
 ## Error: "Select an active stock custody location." and other selection errors
@@ -1535,7 +1551,7 @@ Keywords: duplicate code, code in use, SKU exists, code and name required, كو�
 - **"Code and name are required."** Fill both **Code** and **Name**.
 - **"Enter a stock unit using letters, numbers, spaces, / or -."** See "Units of measure".
 - **"Quantity must be a whole number."** / **"… must be zero or greater."** A product's Quantity can be 0 or any whole number.
-- **"safety must be zero or greater."** (also bundle, stockLen, rateKg, ratePc). The message uses the internal field name. **Safety / minimum stock**, **Bundle quantity**, **Stock length (m)** and the **Rate** fields can't be negative or empty.
+- **"bundle must be zero or greater."** (also stockLen, rateKg, ratePc). The message uses the internal field name. **Bundle quantity**, **Stock length (m)** and the **Rate** fields can't be negative or empty.
 
 ## Error: "This record changed. Reopen it before saving." (conflicts)
 Keywords: record changed, reopen, another tab, another employee, conflict, refresh, تعارض
@@ -1603,7 +1619,7 @@ Keywords: dispatch error, delivery error, delivery site empty, customer site mis
 ## Errors with variants and part sources
 Keywords: variant error, generic part stock, reconcile generic, source change error
 
-- "Reconcile generic stock for this part before enabling variant stock." The part has a balance as a generic SKU. Use **Stock Adjustment** to bring it to zero, then add variants and re-enter the stock on the right variants.
+- "Reconcile generic stock for this part before enabling variant stock." The part has a balance as a generic SKU. Use **Correct a quantity** to bring it to zero, then add variants and re-enter the stock on the right variants.
 - "Close open operations using the generic part SKU before adding variants." Finish or cancel draft or released orders, reserved plans or open dispatch jobs that use the generic part.
 - "Reconcile the generic part balance first." This appears when restoring a variant while the generic part holds stock.
 - "Archive this part’s variants first." Archive each variant (**Variants** → **Archive**) before archiving the part.
@@ -1615,22 +1631,21 @@ Keywords: variant error, generic part stock, reconcile generic, source change er
 Keywords: limitation, not possible, missing feature, can't, unsupported, غير ممكن
 
 The current version does **not** support:
-- Assembling finished products from parts as a stock transaction. Production orders make parts only. See "How do I get finished product stock?".
-- Editing or deleting posted stock movements. Correct them with adjustments or counts.
-- Invoices, payments or stock valuation. Sales orders can hold optional unit prices and show an order total, but no invoice or payment is created.
-- Reserving stock for a sales order. Confirmed sales orders do not hold stock; it is only deducted when you confirm a delivery.
-- Automatic purchase suggestions or reorder requests from safety stock. You create purchase requests yourself, apart from the nesting **Purchase N × code** button.
-- More than one product per dispatch job.
+- Assembling finished products from parts as a stock transaction. A product is a kit: sales orders deliver it as its parts. See "How do I get finished product stock?".
+- Editing or deleting posted stock movements. Correct them with **Correct a quantity** or **Count stock**.
+- Sending WhatsApp messages by itself. **Send to driver** opens WhatsApp with the text ready; you press send.
+- Accounting beyond customer invoices and payments (no vendor bills, journals or general ledger).
+- More than one product per dispatch job (a sales order can have many lines).
 - Managing users, roles or invitations inside the app. Members are set up by the administrator.
-- Per-user names on movements. **By** is the shared **Operator name** from the Company profile.
-- Date-range filters on reports. Export the CSV and filter it in Excel.
 - Pictures on locations. (Companies can have a logo.)
-- Syncing a browser workspace between computers. Use **Export Backup (JSON)** and **Import Backup**.
+- Syncing a browser demo workspace between computers. Use the website, or **Export Backup (JSON)** and **Import Backup**.
+
+It **does** (since Dec 2026): invoices with VAT and payments, stock value and cost reports, automatic draft purchases and production from reordering rules and confirmed sales orders, the signed-in person's name on every movement, and reports by dates.
 
 ## Notifications, reminders and voice 🔔
 Keywords: notification, bell, reminder, alert, voice, sound, unsaved draft, continue draft, mute, تنبيه, اشعار
 
-- The **bell** at the top right shows a number: your **unsaved drafts** plus the things that **need attention** (orders waiting for a driver, trips ready to leave, purchases to receive, production orders, driver papers, low stock).
+- The **bell** at the top right shows a number: your **unsaved drafts** plus the things that **need attention** (orders waiting for a driver, trips ready to leave, purchases to receive, production orders, delivery notes to approve, expired driver papers, items below their minimum).
 - Click the bell to see the list. Click a **draft** to go straight back into that form, with everything you typed. Click any other line to open that page.
 - **Every 10 minutes**, while anything is still open, ONE reminder card appears at the bottom right with a chime and a spoken sentence. It is replaced each time, so reminders never pile up. **Later** closes it until the next reminder; **See all** opens the bell list.
 - When a colleague adds something important (for example a new order waiting for a driver), a **New in AMBS** card and voice come up right away. AMBS checks for new work every few minutes.
@@ -1644,7 +1659,7 @@ Keywords: notification, bell, reminder, alert, voice, sound, unsaved draft, cont
 Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewer, view pdf, download pdf, whatsapp, driver route sheet, copy text, quick add address, add contact, stock adjustment part, بحث, واتساب
 
 - **Home** (`#/home`): after signing in you land on the **apps screen** — a search box at the top and every menu (Dashboard, Customers, Vendors, Drivers, Inventory …) as a tile. Just start typing (no need to click the box): a **suggestion list** of the matching apps drops down under the box and the tiles filter too; **Enter** opens the first one, arrow keys move between them, or click a suggestion. The **AM** logo (top left of the menu) and the **⊞ apps** button in the top bar bring you back to Home.
-- **Top search bar**: searches **menus only** (Customers, Vendors, Dashboard …), not records. Press **/** or **Ctrl+K** to jump to it.
+- **Top search bar**: press **/** or **Ctrl+K** to jump to it; type a page name to open it (see *Search bar*).
 - **Type anywhere to search**: on any list page, when you are not typing in a box, just start typing — the letters go into the page's search box.
 - **Search like Odoo**: the list **filters while you type**. Type in a list's search box → a menu shows **Search All for: …**, **Search Name for: …**, **Search Phone for: …** (one line per column), and under them **Suggestions** — the first matching records (name with code / phone). Click a suggestion (or ↓ to it and Enter) to open that record straight away. **Enter** on a *Search … for* line makes a filter (the first line is chosen by default). The choice becomes a **filter chip** (e.g. `Name  aroma ×`). Add more chips to narrow down: two values of the same field = either one (OR), different fields = both (AND). **Backspace** in the empty box removes the last chip; **×** removes one chip. Every table in the website has a search box (driver trips, movements, panels on record pages …).
 - **PDFs**: every PDF is **A4 vertical** and has two buttons: **View PDF** opens it in the **PDF viewer** (then **Download PDF**, **Open in new tab**, or close with Esc), and **Download PDF** (or the PDF button) saves it straight to Downloads. Only the packing list has pictures; it **fits on at most 2 pages** (pictures shrink when there are many lines).
