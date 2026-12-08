@@ -299,10 +299,10 @@ The owner cannot add, edit, delete, change status or upload photos: those button
 
 Every save and stock movement records the signed-in person (their name, or their email). Records saved before this was added show as "Someone".
 
-## Guide button: learn the whole job from A to Z 🎓
+## Guide button: learn the whole job from start to end 🎓
 Keywords: guide, tutorial, lessons, training, learn, teach me, walkthrough, academy, how do I start, new user, onboarding, شرح, تعليم
 
-Click **Guide** in the top bar (on a phone, the **?** icon in the red header). It opens a short course in 6 chapters: find your way around, set up your company (profile, store, raw materials, vendors, customers, drivers), buy materials, make parts and products, sell and deliver, and check and report.
+Click **Guide** in the top bar (on a phone, the **?** icon in the red header). It opens a course of 52 short lessons in 10 chapters, in the order of the work from start to end: 1 find your way around, 2 set up your company (profile, stores and store steps, attributes, raw materials, work centers, vendors and subcontractors, customers and projects, drivers), 3 products and recipes (parts, variants, Part BOM with operations, alternative BOMs, products with options and prices, BoM overview), 4 sell (sales order, confirm, duplicate, worked example), 5 buy (purchase, receive, dropship), 6 make (production orders, Start / steps / To Close, receive pieces, replace component, subcontracting, plans), 7 stock (inventory, count sheet, scrap, transfers, lots, replenishment, stock by location), 8 deliver (deliveries, assign driver, packing list and delivery note, start and deliver, partial delivery, dispatch jobs, transport report), 9 invoice and get paid, 10 check and control (dashboard, reports, owner view, backups, tools). A printable PDF of the same guide exists too (AMBS-Complete-Guide.pdf).
 
 Open a lesson to read why it matters, then click **Start lesson**. A small guide card walks you through the real system: it highlights the exact menu item or button to click and ticks each step off by itself when you have really done it (for example, when the record is saved). **Take me there** opens the right page for you, **Skip** moves on, **–** makes the card small and **×** closes it. Your progress is kept in this browser, so you can stop and continue later.
 
