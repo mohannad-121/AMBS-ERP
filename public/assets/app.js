@@ -3516,14 +3516,14 @@ Theme.init();
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
-  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',
+  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',
   sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.08-1245';
+const AMBS_VERSION='2026.12.08-1257';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 const OWNER_GROUPS=[
@@ -3541,7 +3541,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard'],['tracking','route'],['customers','users'],['suppliers','warehouse'],['drivers','driver']]],
   ['Master Data',[['materials','stack'],['parts','nut'],['attributes','list'],['products','box'],['bom','tree']]],
-  ['Operations',[['sales','invoice'],['purchase','cart'],['replenish','refresh'],['production','wrench'],['inventory','layers'],['stockloc','pin'],['lots','tag'],['dispatch','truck'],['deliveries','route']]],
+  ['Operations',[['sales','invoice'],['invoices','invoice'],['purchase','cart'],['replenish','refresh'],['production','wrench'],['inventory','layers'],['stockloc','pin'],['lots','tag'],['dispatch','truck'],['deliveries','route']]],
   ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
 ];
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
@@ -5342,6 +5342,7 @@ function masterEdit(type,id){
       (product?number('Quantity','orderQty',row.orderQty??1,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`):
         select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+reorderFields(row)+
         input('Dimensions / specifications','dimensions',row.dimensions))+
+      number('Sales price (AED, optional)','salesPrice',row.salesPrice??'',0,'any',false)+
       imageField(row.image,product?'Product photo':'Part photo'))+
     (product?packingParts(packing.rows,packing.quantities,true,row.orderQty??1):'')+
     (type==='parts'||product?partAttrFields(row,product):'')+
@@ -5359,6 +5360,7 @@ function masterEdit(type,id){
       for(const name of ['contact','email','phone','details'])data[name]=valOf(f,name);
     }else{
       for(const name of (product?['category','unit']:['category','unit','dimensions','source','profileKey']))data[name]=valOf(f,name);
+      {const sp=valOf(f,'salesPrice');if(sp==='')delete data.salesPrice;else data.salesPrice=round2(qty(sp,'Sales price',true));}
       if(product){
         if(!data.category&&!packingCategory(row.category))data.category=row.category||'';
         data.orderQty=whole(valOf(f,'orderQty')||1,'Quantity');
@@ -5516,6 +5518,7 @@ function deleteOperation(type,id){
     need(sameCloudRecord(row,old),'This record changed. Reopen it before deleting.');
     if(['jobs','sales'].includes(type))s.trips=s.trips.filter(t=>!((t.jobId===id||t.salesId===id)&&t.status!=='Delivered'));
     if(type==='sales'){
+      need(!(row.invoices||[]).some(i=>i.status!=='Draft'),'This order has confirmed or cancelled invoices and cannot be deleted.');
       s.orders=s.orders.filter(o=>!(o.salesId===id&&o.status==='Draft'&&!o.received));
       s.purchases=s.purchases.filter(p=>!(p.salesId===id&&p.status==='Draft'&&p.lines.every(l=>!l.received)));
       for(const r of [...s.orders,...s.purchases])if(r.salesId===id)delete r.salesId;
@@ -6432,16 +6435,18 @@ function variantEdit(partId,id){
   });
   const partRule=Number.isFinite(part?.reorderMin)?`The part's rule (${nfmt(part.reorderMin,2)} / ${nfmt(part.reorderMax,2)}) is used when these are empty.`:'';
   formModal(id?'Edit Variant':'Add Variant',`<div class="form-grid">${input('SKU','code',v.code,{required:true})}
-    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${imageField(v.image)}
+    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${number('Sales price (AED, optional)','salesPrice',v.salesPrice??'',0,'any',false)}${imageField(v.image)}
     ${reorderFields(v)}${partRule?`<div class="field full material-help">${esc(partRule)}</div>`:''}</div>`,async f=>{
     const image=await imageValue(f,v.image);
     const rule={};readReorder(f,rule);
+    const sp=valOf(f,'salesPrice'), salesPrice=sp===''?null:round2(qty(sp,'Sales price',true));
     await commit(s=>{
       const part=live(s,'parts',partId);
       variantReady(s,partId);
       const row={...v,id:id||key(),partId,image,unit:part.unit,active:v.active!==false,...rule};
       if(!('reorderMin' in rule)){delete row.reorderMin;delete row.reorderMax;}
       if(!rule.reorderAuto)delete row.reorderAuto;
+      if(salesPrice==null)delete row.salesPrice;else row.salesPrice=salesPrice;
       for(const n of ['code','name','size','color'])row[n]=valOf(f,n);
       codeCheck(s,'variants',row);add(s.variants,row);
     });
@@ -6633,7 +6638,7 @@ function attributeEdit(id){
       `<div class="field full material-help">How the choice looks on sales orders, plans and dispatch: <b>Radio</b> buttons, <b>Pills</b>, a <b>Select</b> list, <b>Color</b> swatches, <b>Multi-checkbox</b> (pick several) or <b>Image</b> tiles (a picture per value). It does not change BOMs or cost.</div>`+
       field('Variant creation',radios('create',ATTR_CREATE,attrCreate(row),usedBy>0),true)+
       `<div class="field full material-help"><b>Instantly</b>: every combination is a variant (stock item) now. <b>Dynamically</b>: a variant is made only when a confirmed sales order needs it, or when you add it. <b>Never</b>: information only, no variants (needed for Multi-checkbox).${usedBy?` <b>Locked</b>: ${usedBy} part${usedBy===1?'':'s'} / product${usedBy===1?'':'s'} use this attribute.`:''}</div>`)}
-    ${formSection('stack','Values','One line per value. Swatch color is optional: write a color word like red, blue or dark green (not a code). A value named like a color (Red, Yellow…) gets its swatch by itself.','<div data-values class="full"></div>')}
+    ${formSection('stack','Values','One line per value. Extra price (optional, can be minus) is added to the sales price when this value is chosen on a sales order. Swatch color is optional: write a color word like red, blue or dark green (not a code). A value named like a color (Red, Yellow…) gets its swatch by itself.','<div data-values class="full"></div>')}
     <datalist id="attr-color-words">${COLOR_WORDS.map(c=>`<option value="${esc(c)}"></option>`).join('')}</datalist></div>`,async f=>{
     const name=valOf(f,'name'), display=f.querySelector('[name=display]:checked')?.value||'Pills';
     const create=usedBy?attrCreate(old):f.querySelector('[name=create]:checked')?.value||'instant';
@@ -6641,7 +6646,8 @@ function attributeEdit(id){
     const values=[];
     for(const l of lines()){
       const vid=l.querySelector('[data-id]').value, pre=l.querySelector('[name$="_value"]').name.replace(/_value$/,''), was=row.values.find(v=>v.id===vid);
-      const v={id:vid||key(),name:fieldValue(l,'value'),color:colorWord(fieldValue(l,'swatch'))};
+      const v={id:vid||key(),name:fieldValue(l,'value'),color:colorWord(fieldValue(l,'swatch'))}, ex=fieldValue(l,'extra');
+      if(ex!==''){const x=Number(ex);need(Number.isFinite(x),'Extra price of “'+v.name+'” must be a number.');if(x)v.extra=round2(x);}
       const image=await imageValue(f,was?.image||'',pre+'_photo',pre+'_rmimg');if(image)v.image=image;
       if(v.name)values.push(v);
     }
@@ -6663,6 +6669,7 @@ function attributeEdit(id){
   },{text:old?'Save changes':'Save attribute',page:true});
   const lines=repeat(form,'[data-values]',(v,n)=>`<div class="form-grid"><input type="hidden" data-id value="${esc(v.id||'')}">
     ${input('Value','v'+n+'_value',v.name,{extra:'placeholder="e.g. 3 t"'})}${input('Swatch color','v'+n+'_swatch',/^#/.test(v.color||'')?'':v.color||'',{extra:'list="attr-color-words" autocomplete="off" placeholder="optional, e.g. red" data-color-word'})}
+    ${input('Extra price (AED)','v'+n+'_extra',v.extra??'',{type:'number',extra:'step="0.01" placeholder="0"'})}
     <div class="field attr-sw-preview" data-sw-preview>${swatch({color:v.color,name:v.name})}</div>
     <div class="field full attr-val-img" data-img-field${(row.display||'Pills')==='Image'?'':' hidden'}><span class="image-label">Picture (Image display)</span>
       <div class="image-row">${v.image&&validImage(v.image)?`<img class="attr-img" src="${esc(v.image)}" alt="">`:''}<input class="inp" name="v${n}_photo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></div>
@@ -8430,7 +8437,8 @@ function salesEdit(id){
           return {sku:l.sku,qty:componentQty(l.qty,row.unit,'Ordered quantity'),
             price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{})};
         });
-        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),date,due,
+        need(!(prev?.invoices||[]).some(i=>i.status!=='Cancelled'),'This order has an invoice. Delete or cancel the invoice before changing the order.');
+        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),date,due,
           notes:valOf(f,'notes'),lines:orderLines,status:prev?.status||'Draft',at:prev?.at||now()});
       });
       return old?'Sales order updated.':'Sales order saved.';
@@ -8442,6 +8450,12 @@ function salesEdit(id){
     ${input('Unit price (AED, optional)',n+'_price',l.price||'',{type:'number',extra:'min="0" step="0.01"'})}</div><div data-sopts>${salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})})}</div>`,
     old?.lines||[{}],'Add Line');
   form.addEventListener('change',e=>{if(e.target.name?.endsWith('_sku')){const box=$('[data-sopts]',e.target.closest('fieldset'));if(box)box.innerHTML=salesOptionPickers(e.target.value);}});
+  // unit price fills itself from the Sales Price + Extra Prices until someone types a price
+  form.addEventListener('input',e=>{if(e.target.name?.endsWith('_price'))e.target.dataset.auto=e.target.value===''?'':'0';});
+  form.addEventListener('change',e=>{const line=e.target.closest('fieldset'), box=line?.querySelector('[name$="_price"]');
+    if(!box||e.target===box||box.dataset.auto==='0'||box.value!==''&&box.dataset.auto!=='1')return;
+    const sku=fieldValue(line,'sku'), o=readOptionControls(line,'sopt'), p=sku?salesPriceOf(state,sku,o.options,o.multi):null;
+    if(p!=null){box.value=p;box.dataset.auto='1';}});
   const total=()=>{
     const sum=lines().reduce((n,l)=>n+(Number(fieldValue(l,'qty'))||0)*(Number(fieldValue(l,'price'))||0),0);
     $('[data-sales-total]',form).innerHTML=sum>0?note('Order total · '+nfmt(sum,2)+' AED'):'';
@@ -8730,6 +8744,14 @@ function forecastView(sku){
   infoModal('Forecast · '+label(it),table(['What','Document / place','Quantity'],rows.map(r=>[esc(r[0]),esc(r[1])+(r[4]?openBtn(r[4]):''),`<b>${esc(r[2])}</b>`]),'Nothing on hand, coming in or needed.')+
     note('Forecast = '+q(total)+(x?' · rule '+nfmt(x.min,2)+' / '+nfmt(x.max,2)+(x.auto?' · Auto':'')+(x.toOrder>0?' · to order '+q(x.toOrder):' · enough'):'')));
 }
+/* Odoo "Set to Quotation": a cancelled order with nothing delivered goes back to Draft, to be edited and confirmed again */
+function salesRequote(id){
+  approval('Set to Quotation','The order goes back to Draft. Edit it if needed and confirm it again.',s=>{
+    const o=get(s,'sales',id);
+    need(o&&o.status==='Cancelled'&&o.lines.every(l=>l.delivered===0),'Only a cancelled order with nothing delivered can go back to Draft.');
+    o.status='Draft';
+  },'Set to Quotation');
+}
 function salesStatus(id,status){
   const copy={Confirmed:['Confirm Sales Order','Confirm this order so it can be delivered. It then appears in Operations → Deliveries, ready to assign a driver. Lines can still be edited until the first delivery.','Confirm Order'],
     Cancelled:['Cancel Sales Order','Close the undelivered balance. Delivered quantities and posted stock stay recorded.','Cancel Order']}[status];
@@ -8737,7 +8759,11 @@ function salesStatus(id,status){
     const o=get(s,'sales',id);
     need(o&&(status==='Confirmed'?o.status==='Draft':SALES_OPEN.includes(o.status)),'This order status has changed.');
     if(status==='Confirmed'){live(s,'customers',o.customerId);o.lines.forEach(l=>stockItem(s,l.sku));}
-    if(status==='Cancelled')for(const t of s.trips)if(t.salesId===id&&['Next','On the way'].includes(t.status))t.status='Cancelled';
+    if(status==='Cancelled'){
+      need(!(o.invoices||[]).some(i=>i.status==='Posted'),'This order has a confirmed invoice. Cancel the invoice first (possible only before any payment).');
+      if(o.invoices)o.invoices=o.invoices.filter(i=>i.status!=='Draft');
+      for(const t of s.trips)if(t.salesId===id&&['Next','On the way'].includes(t.status))t.status='Cancelled';
+    }
     o.status=status;
     return status==='Confirmed'?replenishSale(s,o):null;
   };
@@ -8885,24 +8911,231 @@ function salesView(id){
       open&&!trip?button('Assign driver',`assignDelivery('sale',${args})`,'btn-sm btn-primary'):'',
       trip?button('Trip '+trip.no+' · '+trip.status,`tripView(${escapeArg(trip.id)})`,'btn-sm'):'',
       open?small('Partial delivery',`salesDeliver(${args})`):'',
-      ['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>l.delivered===0)?small('Edit',`salesEdit(${args})`):'',
+      salesInvoiceStatus(o)==='To invoice'?button('Create invoice',`invoiceCreate(${args})`,'btn-sm'):'',
+      ['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>l.delivered===0)&&!(o.invoices||[]).some(i=>i.status!=='Cancelled')?small('Edit',`salesEdit(${args})`):'',
+      o.status==='Cancelled'&&o.lines.every(l=>l.delivered===0)?small('Set to Quotation',`salesRequote(${args})`):'',
       SALES_OPEN.includes(o.status)?small('Cancel order',`salesStatus(${args},'Cancelled')`):'',
       open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?small('Remove / replace parts',`salesChanges(${args})`):''],
       ['Draft','Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),o.status)+
     kv([['Status',o.status],['Customer',label(get(state,'customers',o.customerId))],
     ['Project',get(state,'locations',o.siteId)?.name],['Customer PO / reference',o.reference],['Customer PO date',o.referenceDate?fmtDate(o.referenceDate):''],['Order date',fmtDate(o.date)],
-    ['Requested delivery',o.due?fmtDate(o.due):''],['Delivered',salesProgress(o)+'%'],['Order total',total?nfmt(total,2)+' AED':''],['Notes',o.notes]])+
+    ['Requested delivery',o.due?fmtDate(o.due):''],['Delivered',salesProgress(o)+'%'],['Order total',total?nfmt(total,2)+' AED':''],['Invoice status',salesInvoiceStatus(o)],['Notes',o.notes]])+
     textTable(['Item / SKU','Ordered','Delivered','Outstanding','In stock (all locations)','Unit price','Line total'],o.lines.map(l=>{
       const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
-    }))+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
+    }))+invoicesPanel(o)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
     (o.changeLog?.length?panel('Parts removed or replaced',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):''),
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Delivery note',`deliveryNotePDF('sale',${escapeArg(id)})`),
-      o.lines.every(l=>l.delivered===0)?dangerSmall('Delete',`deleteOperation('sales',${escapeArg(id)})`):''));
+      o.lines.every(l=>l.delivered===0)&&!(o.invoices||[]).some(i=>i.status!=='Draft')?dangerSmall('Delete',`deleteOperation('sales',${escapeArg(id)})`):''));
   studioAttach('sales',o);
+}
+/* Sales price (Odoo): the item's Sales Price plus the Extra Price of every chosen attribute value. A variant with its own
+   Sales Price uses it as it is; otherwise its part's price plus the extras of the variant's values. null = no price set. */
+const round2=x=>Math.round((+x||0)*100)/100;
+function salesPriceOf(s,sku,options={},multi={}){
+  const it=item(s,sku);if(!it)return null;
+  const own=Number.isFinite(it.salesPrice), part=it.partId?get(s,'parts',it.partId):null;
+  const base=own?it.salesPrice:Number.isFinite(part?.salesPrice)?part.salesPrice:null;
+  const ids=new Set([...Object.values(options||{}),...Object.values(multi||{}).flat(),...(own?[]:Object.values(it.combo||{}))]);
+  let extra=0;for(const a of s.attributes)for(const v of a.values||[])if(ids.has(v.id)&&Number.isFinite(v.extra))extra+=v.extra;
+  return base==null&&!extra?null:Math.max(0,round2((base||0)+extra));
+}
+/* Customer invoices (Odoo Invoicing, policy: ordered quantities). Kept on the sales order (o.invoices).
+   Draft → Posted (Confirm gives INV/yyyy/00001) → Paid when payments reach the total. A draft can be deleted; a posted
+   invoice can be cancelled only before any payment. VAT is a percent on the invoice (5% by default). */
+const aed=x=>(Math.abs(x)<0.005?0:+x||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const VAT_DEFAULT=5;
+const invSub=inv=>round2(inv.lines.reduce((n,l)=>n+l.qty*l.price,0));
+const invVat=inv=>round2(invSub(inv)*(inv.vat||0)/100);
+const invTotal=inv=>round2(invSub(inv)+invVat(inv));
+const invPaid=inv=>round2((inv.payments||[]).reduce((n,p)=>n+p.amount,0));
+const invDue=inv=>round2(invTotal(inv)-invPaid(inv));
+const invState=inv=>inv.status!=='Posted'?inv.status:invDue(inv)<=0.005?'Paid':invPaid(inv)>0?'Partially paid':'Not paid';
+const invoicedQty=(o,sku)=>(o.invoices||[]).filter(i=>i.status!=='Cancelled').reduce((n,i)=>n+i.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+l.qty,0),0);
+const toInvoice=o=>o.lines.map(l=>({sku:l.sku,qty:roundMeasured(l.qty-invoicedQty(o,l.sku)),price:l.price||0})).filter(l=>l.qty>EPS);
+const salesInvoiceStatus=o=>['Draft','Cancelled'].includes(o.status)?'':toInvoice(o).length?'To invoice':'Fully invoiced';
+const invoicesOf=s=>s.sales.flatMap(o=>(o.invoices||[]).map(inv=>({o,inv})));
+function nextInvoiceNo(s,date){
+  const y=String(date||todayISO()).slice(0,4), pre='INV/'+y+'/';
+  const top=invoicesOf(s).map(x=>x.inv.no||'').filter(n=>n.startsWith(pre)).reduce((m,n)=>Math.max(m,+n.slice(pre.length)||0),0);
+  return pre+String(top+1).padStart(5,'0');
+}
+const findInvoice=(s,salesId,invId)=>{const o=get(s,'sales',salesId), inv=o?.invoices?.find(i=>i.id===invId);need(inv,'This invoice no longer exists.');return {o,inv};};
+const invName=inv=>inv.no||'Draft invoice';
+/* after an invoice action: close the stale windows and show the fresh one */
+const invReopen=(open)=>setTimeout(()=>{document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));open();});
+function invoiceCreate(salesId){
+  const o=get(state,'sales',salesId);if(!o)return;
+  const lines=toInvoice(o);
+  if(!lines.length)return toast('Everything on this order is already invoiced.','warn');
+  if(lines.some(l=>!l.price))return toast('Some lines have no unit price. You can type it on the draft invoice.');
+  let made;
+  commit(s=>{
+    const r=get(s,'sales',salesId);
+    need(r&&['Confirmed','Partially delivered','Delivered'].includes(r.status),'Confirm the order before invoicing it.');
+    const left=toInvoice(r);need(left.length,'Everything on this order is already invoiced.');
+    made={id:key(),no:'',status:'Draft',date:todayISO(),due:'',vat:VAT_DEFAULT,lines:left,payments:[],at:now(),by:whoami()};
+    r.invoices=[...(r.invoices||[]),made];
+  }).then(()=>{if(made)invReopen(()=>invoiceView(salesId,made.id));});
+}
+function invoiceEdit(salesId,invId){
+  const {o,inv}=findInvoice(state,salesId,invId);
+  if(inv.status!=='Draft')return toast('Only a draft invoice can be edited.','warn');
+  const left=sku=>roundMeasured(o.lines.find(l=>l.sku===sku).qty-invoicedQty(o,sku)+inv.lines.filter(l=>l.sku===sku).reduce((n,l)=>n+l.qty,0));
+  const rows=o.lines.filter(l=>left(l.sku)>EPS);
+  formModal('Edit '+invName(inv)+' · '+o.no,`<div class="form-grid">${input('Invoice date','date',inv.date,{type:'date',required:true})}
+    ${input('Due date (optional)','due',inv.due,{type:'date'})}${number('VAT %','vat',inv.vat,0,'any')}</div>`+
+    textTable(['Item / SKU','Left to invoice'],rows.map(l=>[labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''),qfmt(left(l.sku),item(state,l.sku)?.unit)]))+
+    `<div class="form-grid">${rows.map((l,i)=>{const x=inv.lines.find(y=>y.sku===l.sku);
+      return number(item(state,l.sku)?.code+' · quantity','q'+i,x?.qty??0,0,'any')+number(item(state,l.sku)?.code+' · unit price (AED)','p'+i,x?.price??l.price??0,0,'0.01');}).join('')}</div>`+
+    note('Quantity 0 leaves the line off this invoice.'),async f=>{
+    const date=valOf(f,'date'), due=valOf(f,'due'), vat=qty(valOf(f,'vat')||0,'VAT %',true);
+    need(isoDate(date),'Enter the invoice date.');
+    need(!due||isoDate(due)&&due>=date,'The due date cannot be before the invoice date.');
+    need(vat<=100,'VAT cannot be more than 100%.');
+    const lines=rows.map((l,i)=>({sku:l.sku,qty:componentQty(valOf(f,'q'+i)||0,item(state,l.sku).unit,'Quantity',true),price:round2(qty(valOf(f,'p'+i)||0,'Unit price',true))})).filter(l=>l.qty>EPS);
+    need(lines.length,'Put a quantity on at least one line.');
+    await commit(s=>{
+      const x=findInvoice(s,salesId,invId);
+      need(x.inv.status==='Draft','This invoice is no longer a draft.');
+      for(const l of lines){const max=roundMeasured(x.o.lines.find(y=>y.sku===l.sku).qty-invoicedQty(x.o,l.sku)+x.inv.lines.filter(y=>y.sku===l.sku).reduce((n,y)=>n+y.qty,0));
+        need(l.qty<=max+EPS,labelOf(s,l.sku)+': only '+qfmt(max)+' is left to invoice.');}
+      Object.assign(x.inv,{date,due,vat,lines});
+    });
+    invReopen(()=>invoiceView(salesId,invId));
+    return 'Invoice saved.';
+  },{text:'Save invoice'});
+}
+function invoicePost(salesId,invId){
+  formModal('Confirm invoice',note('The invoice gets its number (INV/year/00001) and can no longer be edited. Payments can then be registered.'),async()=>{
+    let no;
+    await commit(s=>{
+      const {inv}=findInvoice(s,salesId,invId);
+      need(inv.status==='Draft','This invoice is no longer a draft.');
+      need(inv.lines.length&&invTotal(inv)>0,'An invoice needs at least one line with a price.');
+      no=inv.no=nextInvoiceNo(s,inv.date);inv.status='Posted';inv.postedAt=now();inv.postedBy=whoami();
+    });
+    invReopen(()=>invoiceView(salesId,invId));
+    return 'Invoice '+no+' confirmed.';
+  },{text:'Confirm'});
+}
+function invoicePay(salesId,invId){
+  const {o,inv}=findInvoice(state,salesId,invId);
+  if(inv.status!=='Posted'||invDue(inv)<=0.005)return toast('Nothing is due on this invoice.','warn');
+  formModal('Register payment · '+inv.no,`<div class="form-grid">${number('Amount (AED)','amount',invDue(inv),0,'0.01')}
+    ${input('Payment date','date',todayISO(),{type:'date',required:true})}
+    ${select('Method','method',same(['Bank','Cash','Cheque']),'Bank')}${input('Reference (optional)','ref','')}</div>`+
+    note('Amount due · '+aed(invDue(inv))+' AED. A smaller amount is a partial payment.'),async f=>{
+    const amount=round2(qty(valOf(f,'amount'),'Amount')), date=valOf(f,'date');
+    need(amount>0,'Enter the amount paid.');need(isoDate(date),'Enter the payment date.');
+    await commit(s=>{
+      const x=findInvoice(s,salesId,invId);
+      need(x.inv.status==='Posted','This invoice is not confirmed.');
+      need(amount<=invDue(x.inv)+0.005,'The amount is more than what is due ('+aed(invDue(x.inv))+' AED).');
+      x.inv.payments=[...(x.inv.payments||[]),{id:key(),date,amount,method:valOf(f,'method'),ref:valOf(f,'ref'),at:now(),by:whoami()}];
+    });
+    invReopen(()=>invoiceView(salesId,invId));
+    return 'Payment registered.';
+  },{text:'Register Payment'});
+}
+function invoiceCancel(salesId,invId){
+  const {inv}=findInvoice(state,salesId,invId), draft=inv.status==='Draft';
+  formModal(draft?'Delete draft invoice':'Cancel invoice '+inv.no,note(draft?'The draft is removed; its quantities go back to “to invoice”.':
+    'The invoice stays on record as cancelled (its number is not reused) and its quantities go back to “to invoice”.'),async()=>{
+    await commit(s=>{
+      const x=findInvoice(s,salesId,invId);
+      need(x.inv.status===inv.status&&!(x.inv.payments||[]).length,'An invoice with payments cannot be cancelled.');
+      if(draft)x.o.invoices=x.o.invoices.filter(i=>i.id!==invId);else{x.inv.status='Cancelled';x.inv.cancelledAt=now();x.inv.cancelledBy=whoami();}
+    });
+    invReopen(()=>draft?salesView(salesId):invoiceView(salesId,invId));
+    return draft?'Draft deleted.':'Invoice cancelled.';
+  },{text:draft?'Delete':'Cancel Invoice',danger:true});
+}
+function invoiceView(salesId,invId){
+  const o=get(state,'sales',salesId), inv=o?.invoices?.find(i=>i.id===invId);
+  if(!inv)return toast('This invoice no longer exists.','warn');
+  const a=escapeArg(salesId)+','+escapeArg(invId), st=invState(inv);
+  infoModal(invName(inv)+' · '+(get(state,'customers',o.customerId)?.name||''),formHeader([
+      inv.status==='Draft'?button('Confirm',`invoicePost(${a})`,'btn-sm btn-primary'):'',
+      inv.status==='Posted'&&invDue(inv)>0.005?button('Register payment',`invoicePay(${a})`,'btn-sm btn-primary'):'',
+      inv.status==='Draft'?small('Edit',`invoiceEdit(${a})`):'',
+      inv.status!=='Cancelled'&&!(inv.payments||[]).length?small(inv.status==='Draft'?'Delete':'Cancel invoice',`invoiceCancel(${a})`):''],
+      ['Draft','Posted','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
+    kv([['Status',st],['Customer',label(get(state,'customers',o.customerId))],['Sales order',o.no],['Customer PO / reference',o.reference],
+      ['Invoice date',fmtDate(inv.date)],['Due date',inv.due?fmtDate(inv.due):''],['Untaxed',aed(invSub(inv))+' AED'],['VAT '+nfmt(inv.vat,2)+'%',aed(invVat(inv))+' AED'],
+      ['Total',aed(invTotal(inv))+' AED'],['Paid',invPaid(inv)?aed(invPaid(inv))+' AED':''],['Amount due',inv.status==='Posted'?aed(invDue(inv))+' AED':'']])+
+    textTable(['Item / SKU','Quantity','Unit price','Amount'],inv.lines.map(l=>{const sl=o.lines.find(x=>x.sku===l.sku)||{};
+      return [labelOf(state,l.sku)+(sl.options||sl.multi?' · '+optText(state,sl):''),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)];}))+
+    ((inv.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By'],inv.payments.map(p=>[fmtDate(p.date),p.method,p.ref||'',aed(p.amount),p.by||'']))):''),
+    actionGroup(button('PDF',`invoicePDF(${a})`,'btn-sm','pdf'),small('Sales order',`closeModal();salesView(${escapeArg(salesId)})`)));
+}
+async function invoicePDF(salesId,invId){
+  if(!PDFR._ok())return;
+  await PDFR._prepare();
+  const o=get(state,'sales',salesId), inv=o?.invoices?.find(i=>i.id===invId);if(!inv)return;
+  const customer=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
+  const doc=PDFR._doc(), header=PDFR._hf(doc,inv.status==='Draft'?'Draft invoice':'Tax invoice');header();
+  const W=doc.internal.pageSize.getWidth();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(inv.status==='Draft'?'DRAFT INVOICE':inv.status==='Cancelled'?'CANCELLED INVOICE':'TAX INVOICE',40,84);
+  doc.setFontSize(12);doc.text(inv.no||'',W-40,84,{align:'right'});
+  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],['Address',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
+    ['Due date',inv.due?fmtDate(inv.due):'—'],['Sales order',o.no],['Customer PO',o.reference||'—']];
+  let y=106;const colW=(W-80)/2;doc.setFontSize(9);
+  for(let i=0;i<meta.length;i+=2){let h=1;
+    for(const j of [0,1]){const m=meta[i+j];if(!m)continue;const x=40+j*colW;
+      doc.setFont('helvetica','bold');doc.setTextColor(100);doc.text(m[0],x,y);
+      doc.setFont('helvetica','normal');doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]),colW-96);doc.text(t,x+84,y);h=Math.max(h,t.length);}
+    y+=h*11+5;}
+  const R={halign:'right'};
+  const rows=inv.lines.map((l,i)=>{const it=item(state,l.sku), sl=o.lines.find(x=>x.sku===l.sku)||{};
+    return [String(i+1),{content:it?.code||'',styles:{fontStyle:'bold'}},(it?.name||labelOf(state,l.sku))+(sl.options||sl.multi?'\n'+optText(state,sl):''),
+      {content:qfmt(l.qty)+' '+(it?.unit||''),styles:R},{content:aed(l.price),styles:R},{content:aed(l.qty*l.price),styles:R}];});
+  const tot=(t,v,bold)=>['','',{content:t,styles:{halign:'right',fontStyle:bold?'bold':'normal'}},'','',{content:v,styles:{halign:'right',fontStyle:bold?'bold':'normal'}}];
+  rows.push(tot('Untaxed amount',aed(invSub(inv))),tot('VAT '+nfmt(inv.vat,2)+'%',aed(invVat(inv))),tot('Total (AED)',aed(invTotal(inv)),true));
+  if(invPaid(inv))rows.push(tot('Paid',aed(invPaid(inv))),tot('Amount due (AED)',aed(invDue(inv)),true));
+  doc.autoTable({head:[['#','Code','Description','Quantity','Unit price','Amount']],body:rows,startY:y+4,widths:[.05,.14,.45,.12,.12,.12],
+    margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},
+    didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  PDFR._sig(doc,doc.lastAutoTable.finalY+20,['Issued by','Received by (customer)']);
+  doc.save('AMBS_Invoice_'+String(inv.no||o.no+'_draft').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
+}
+function invoicesPanel(o){
+  const list=o.invoices||[];
+  if(!list.length)return '';
+  return panel('Invoices',table(['Invoice','Date','Total (AED)','Amount due','Status'],list.map(inv=>[`<b>${esc(invName(inv))}</b>`+openBtn(`closeModal();invoiceView(${escapeArg(o.id)},${escapeArg(inv.id)})`),
+    esc(fmtDate(inv.date)),esc(aed(invTotal(inv))),inv.status==='Posted'?esc(aed(invDue(inv))):'—',invChip(invState(inv))])));
+}
+const invChip=st=>statusChip(st==='Paid'?'ok':st==='Cancelled'?'bad':st==='Partially paid'?'warn':st==='Not paid'?'info':'neutral',st);
+/* Invoices page: every customer invoice, newest first, with what is still to be paid */
+const INVC_TABS=[['','All'],['Draft','Draft'],['Not paid','Not paid'],['Partially paid','Partly paid'],['Paid','Paid'],['Cancelled','Cancelled']];
+const Invc={tab:'',set(t){this.tab=t;const box=$('#invc-list');if(box)box.outerHTML=invcList();}};
+function invcList(){
+  const all=invoicesOf(state).sort((a,b)=>String(b.inv.date).localeCompare(String(a.inv.date))||String(b.inv.no).localeCompare(String(a.inv.no)));
+  const count=t=>t?all.filter(x=>invState(x.inv)===t).length:all.length;
+  const tabs=INVC_TABS.filter(([t])=>!t||count(t)||t===Invc.tab)
+    .map(([t,l])=>`<button type="button" class="mv-tab${Invc.tab===t?' on':''}" onclick="Invc.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const rows=all.filter(x=>!Invc.tab||invState(x.inv)===Invc.tab);
+  return `<section class="card erp-table" id="invc-list"><div class="card-head"><div class="card-title">Customer invoices</div></div><div class="mv-tabs">${tabs}</div>
+    ${table(['Date','Invoice','Customer','Sales order','Due date','Total (AED)','Amount due','Status'],rows.map(({o,inv})=>{
+      const c=get(state,'customers',o.customerId), late=inv.status==='Posted'&&inv.due&&inv.due<todayISO()&&invDue(inv)>0.005;
+      return [`<span class="mv-date">${esc(fmtDate(inv.date))}</span>`,`<b>${esc(invName(inv))}</b>`+openBtn(`invoiceView(${escapeArg(o.id)},${escapeArg(inv.id)})`),
+        esc(c?.name||'—'),esc(o.no),inv.due?(late?`<span class="sales-late">${esc(fmtDate(inv.due))}<small> late</small></span>`:esc(fmtDate(inv.due))):'<span class="sub">—</span>',
+        `<b class="num">${esc(aed(invTotal(inv)))}</b>`,inv.status==='Posted'?esc(aed(invDue(inv))):'<span class="sub">—</span>',invChip(invState(inv))];
+    }),Invc.tab?'No invoices here.':'No invoices yet. Open a confirmed sales order and click “Create invoice”.',
+    rows.map(({o,inv})=>[inv.no,o.no,o.reference,get(state,'customers',o.customerId)?.name].join(' ')))}</section>`;
+}
+function invoicesPage(){
+  const posted=invoicesOf(state).filter(x=>x.inv.status==='Posted'), due=round2(posted.reduce((n,x)=>n+invDue(x.inv),0));
+  const late=posted.filter(x=>x.inv.due&&x.inv.due<todayISO()&&invDue(x.inv)>0.005).length;
+  const waiting=state.sales.filter(o=>salesInvoiceStatus(o)==='To invoice').length;
+  return head('Operations',TITLES.invoices)+
+    `<div class="mv-acts"><button type="button" class="mv-act" onclick="App.go('sales');Sal.set('inv')"><span class="mv-act-ic">${ic('invoice')}</span>
+      <span><b>Orders to invoice</b><small>${waiting?waiting+' sales order'+(waiting===1?' has':'s have')+' quantities not invoiced yet.':'Every confirmed order is invoiced.'}</small></span></button>
+      <div class="mv-act"><span class="mv-act-ic">${ic('chart')}</span><span><b>${esc(aed(due))} AED to collect</b><small>${posted.filter(x=>invDue(x.inv)>0.005).length} unpaid invoice(s)${late?' — '+late+' past due':''}.</small></span></div></div>`+
+    invcList();
 }
 /* Sales orders: explained actions, status tabs, one plain row per order with items, delivery progress, value and the next step */
 const SAL_TABS=[['','All'],['Draft','Draft'],['Confirmed','To deliver'],['Partially delivered','Partly delivered'],['Delivered','Delivered'],['Cancelled','Cancelled']];
@@ -8910,10 +9143,11 @@ const Sal={tab:'',set(t){this.tab=t;const box=$('#sal-list');if(box)box.outerHTM
 const salLate=o=>SALES_OPEN.includes(o.status)&&o.due&&o.due<todayISO();
 function salList(){
   const all=state.sales.slice().sort(dateSort);
-  const count=t=>t==='late'?all.filter(salLate).length:t?all.filter(o=>o.status===t).length:all.length;
-  const tabs=[...SAL_TABS,['late','Late']].filter(([t])=>!t||count(t)||t===Sal.tab)
+  const pick=(o,t)=>t==='late'?salLate(o):t==='inv'?salesInvoiceStatus(o)==='To invoice':o.status===t;
+  const count=t=>t?all.filter(o=>pick(o,t)).length:all.length;
+  const tabs=[...SAL_TABS,['inv','To invoice'],['late','Late']].filter(([t])=>!t||count(t)||t===Sal.tab)
     .map(([t,l])=>`<button type="button" class="mv-tab${t==='late'?' mv-tab-bad':''}${Sal.tab===t?' on':''}" onclick="Sal.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
-  const rows=all.filter(o=>!Sal.tab||(Sal.tab==='late'?salLate(o):o.status===Sal.tab));
+  const rows=all.filter(o=>!Sal.tab||pick(o,Sal.tab));
   return `<section class="card erp-table" id="sal-list" data-studio="sales:list"><div class="card-head"><div class="card-title">Sales orders</div></div>
     <div class="mv-tabs">${tabs}</div>
     ${table(['Date','Order','Customer','Items','Delivered','Deliver by','Value (AED)','Status',''],rows.map(o=>{
@@ -8927,7 +9161,7 @@ function salList(){
         itemLinesCell(o.lines.map(l=>({sku:l.sku,qty:l.qty})),`salesView(${args})`),
         o.status==='Draft'||o.status==='Cancelled'&&!pct?'<span class="sub">—</span>':`<div class="dsp-qty"><b>${pct}%</b><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
         o.due?(salLate(o)?`<span class="sales-late">${esc(fmtDate(o.due))}<small> late</small></span>`:esc(fmtDate(o.due))):'<span class="sub">—</span>',
-        total?`<b class="num">${esc(nfmt(total,2))}</b>`:'<span class="sub">—</span>',chip(o.status),`<div class="inv-acts">${next}</div>`];
+        total?`<b class="num">${esc(nfmt(total,2))}</b>`:'<span class="sub">—</span>',chip(o.status)+(salesInvoiceStatus(o)==='To invoice'?'<br><small class="sub">To invoice</small>':''),`<div class="inv-acts">${next}</div>`];
     }),Sal.tab?'No sales orders here.':'No sales orders yet. Click “New sales order” to record a customer order.',
     rows.map(o=>[o.no,o.reference,get(state,'customers',o.customerId)?.name,...o.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
 }
@@ -9679,6 +9913,25 @@ function validateState(s){
     o.lines.every(l=>sku(l.sku)&&component(l.qty,sku(l.sku).unit)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
+  // customer invoices on a sales order: lines from the order, no more invoiced than ordered, payments only on confirmed ones
+  const invNos=new Set();
+  for(const o of s.sales){
+    if(o.invoices==null)continue;
+    need(Array.isArray(o.invoices),'Invalid customer invoice.');
+    const billed=new Map();
+    for(const i of o.invoices){
+      const pays=i?.payments??[];
+      need(i&&typeof i.id==='string'&&['Draft','Posted','Cancelled'].includes(i.status)&&typeof i.date==='string'&&Number.isFinite(i.vat)&&i.vat>=0&&i.vat<=100&&
+        (i.status==='Draft'?!i.no:typeof i.no==='string'&&/^INV\/\d{4}\/\d{5,}$/.test(i.no)&&!invNos.has(i.no))&&
+        Array.isArray(i.lines)&&i.lines.every(l=>o.lines.some(x=>x.sku===l?.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
+        Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
+      if(i.no)invNos.add(i.no);
+      const sub=i.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*i.vat)/100;
+      need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
+      if(i.status!=='Cancelled')for(const l of i.lines)billed.set(l.sku,(billed.get(l.sku)||0)+l.qty);
+    }
+    for(const [k,q] of billed)need(q<=o.lines.find(l=>l.sku===k).qty+EPS*10,'An invoice bills more than the order quantity.');
+  }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
@@ -12478,7 +12731,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';

@@ -198,6 +198,25 @@ function validateState(s){
     o.lines.every(l=>sku(l.sku)&&component(l.qty,sku(l.sku).unit)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
+  // customer invoices on a sales order: lines from the order, no more invoiced than ordered, payments only on confirmed ones
+  const invNos=new Set();
+  for(const o of s.sales){
+    if(o.invoices==null)continue;
+    need(Array.isArray(o.invoices),'Invalid customer invoice.');
+    const billed=new Map();
+    for(const i of o.invoices){
+      const pays=i?.payments??[];
+      need(i&&typeof i.id==='string'&&['Draft','Posted','Cancelled'].includes(i.status)&&typeof i.date==='string'&&Number.isFinite(i.vat)&&i.vat>=0&&i.vat<=100&&
+        (i.status==='Draft'?!i.no:typeof i.no==='string'&&/^INV\/\d{4}\/\d{5,}$/.test(i.no)&&!invNos.has(i.no))&&
+        Array.isArray(i.lines)&&i.lines.every(l=>o.lines.some(x=>x.sku===l?.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
+        Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
+      if(i.no)invNos.add(i.no);
+      const sub=i.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*i.vat)/100;
+      need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
+      if(i.status!=='Cancelled')for(const l of i.lines)billed.set(l.sku,(billed.get(l.sku)||0)+l.qty);
+    }
+    for(const [k,q] of billed)need(q<=o.lines.find(l=>l.sku===k).qty+EPS*10,'An invoice bills more than the order quantity.');
+  }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
