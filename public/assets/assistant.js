@@ -27,13 +27,20 @@
     bom:['Create a Part BOM (raw material consumption)','Create a Product BOM (parts per product)','BOM formula rules and errors'],
     sales:['Create a sales order','Deliver a sales order (full or partial)','Sales order statuses'],
     purchase:['Create a purchase request','Receive goods from a supplier (record receipt)','Purchase request statuses'],
-    production:['Create a production order (manufacture a part)','Production order statuses (Draft → Released → Completed)','Create a production plan'],
+    production:['Create a production order (manufacture a part)','Production order statuses (Draft → Released → In Progress → To Close → Completed)','Create a production plan'],
     movement:['Transfer stock between locations','Record a stock adjustment','Physical stock check (stock count)'],
     dispatch:['Create a dispatch job','Packing list (print for the truck)','Fulfilment: Pack from parts vs Finished stock'],
     deliveries:['Assign a driver to an order (create the trip)','Start a trip and mark it delivered','Packing list (print for the truck)'],
     reports:['Reports page and exports','Delivery and driver reports (PDF / Excel)'],
     settings:['Add an AMBS custody location (warehouse / store)','Export a backup (JSON)','Company profile settings (name, logo, operator)'],
-    tools:['Steel Weight Calculator','Product Calculator (take-offs and costing)']
+    tools:['Steel Weight Calculator','Product Calculator (take-offs and costing)'],
+    inventory:['Inventory page: stock on hand, Movements, Transfers and Scrap','Physical stock check (stock count)','Transfer stock between locations'],
+    invoices:['Sales prices and customer invoices (Dec 2026)','Sales order statuses'],
+    replenish:['Reordering rules and the Replenishment page (Dec 2026)','Stock alerts and warnings'],
+    lots:['Lots and serial numbers (Dec 2026)'],
+    stockloc:['Subcontracting: parts made by another company (Dec 2026)','Warehouses: sub-locations, steps, putaway, removal, rules per store (Dec 2026)'],
+    attributes:['Attributes: sizes, colors and capacities that make variants (Dec 2026)','One BOM for every variant: options and "Apply on" (Dec 2026)'],
+    workcenters:['Work centers and operations: labour time and cost (Dec 2026)']
   };
   function suggestions(){
     const route=typeof App!=='undefined'?App.route:'';
