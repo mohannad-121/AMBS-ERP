@@ -3560,14 +3560,14 @@ Theme.init();
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
-  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',
+  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',
   sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1525';
+const AMBS_VERSION='2026.12.09-1530';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3604,7 +3604,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
   ['Sales',[['sales','invoice'],['customers','users'],['invoices','invoice']]],
-  ['Purchase',[['purchase','cart'],['suppliers','warehouse']]],
+  ['Purchase',[['purchase','cart'],['suppliers','warehouse'],['bills','invoice']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
   ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['lots','tag']]],
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
@@ -8450,7 +8450,7 @@ function purchaseEdit(id,initial){
         const advance=valOf(f,'advance').slice(0,120), lc=valOf(f,'lc').slice(0,120);
         add(s.purchases,{id:id||key(),x:studioX,no:prev?.no||operationNo('PR'),supplierId,supplierSiteId,location,notes:valOf(f,'notes'),lines:items,
           ...(advance?{advance}:{}),...(lc?{lc}:{}),
-          ...(prev?.salesId?{salesId:prev.salesId}:{}),...(prev?.orderId?{orderId:prev.orderId}:{}),
+          ...(prev?.salesId?{salesId:prev.salesId}:{}),...(prev?.orderId?{orderId:prev.orderId}:{}),...(prev?.landed?{landed:prev.landed}:{}),
           status:prev?.status||'Draft',at:prev?.at||now()});
         // An edit above the limit by a non-manager sends an ordered or waiting purchase back for approval
         if(prev&&prev.status!=='Draft'){const row=get(s,'purchases',id);
@@ -8656,6 +8656,8 @@ function purchaseView(id){
       p.status==='To approve'&&canApprove()?button('Approve',`purchaseApprove(${args})`,'btn-sm btn-primary','check'):'',
       p.status==='To approve'&&canApprove()?small('Send back',`purchaseApprove(${args},false)`):'',
       p.status==='Ordered'?button('Receive',`receiptEdit(${args})`,'btn-sm btn-primary'):'',
+      toBill(p).length?button('Create bill',`billCreate(${args})`,p.status==='Ordered'?'btn-sm':'btn-sm btn-primary','invoice'):'',
+      ['Ordered','Received'].includes(p.status)?small('Add landed cost',`landedAdd(${args})`):'',
       untouched&&OPEN_PUR.includes(p.status)?small('Edit',`purchaseEdit(${args})`):'',
       (b=>b&&untouched&&p.status==='Draft'?small('Switch to '+b.name,`purchaseSwitch(${args},${escapeArg(b.id)})`):'')(backupVendor(state,p)),
       OPEN_PUR.includes(p.status)?small('Cancel',`purchaseStatus(${args},'Cancelled')`):''],p.status==='To approve'||p.approvedBy||p.requestedBy?['Draft','To approve','Ordered','Received']:['Draft','Ordered','Received'],p.status)+
@@ -8669,7 +8671,7 @@ function purchaseView(id){
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
-      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED']]):'')+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+billsPanel(p)+landedPanel(p)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
@@ -8713,6 +8715,183 @@ function purchasingPage(){
     purList()+
     (receipts.length?`<details class="mv-legacy"><summary>Goods received from vendors (${receipts.length})</summary>${panel('Vendor receipts',eventsTable(receipts))}</details>`:'')+
     (oldRecs?`<details class="mv-legacy"><summary>Old records from the previous system (${oldRecs})</summary>${legacySection('purchaseRequests','Legacy purchase requests')+legacySection('receipts','Legacy vendor receipts')}</details>`:'');
+}
+
+/* Vendor bills (Odoo Purchase, bill control "received quantities"): kept on the purchase (p.bills), same shape as a customer
+   invoice. Only what has been received can be billed. Draft → Posted (BILL/yyyy/00001) → Paid. VAT 5%, 0 for an import vendor
+   (reverse charge). The vendor's own invoice number goes in "Vendor reference". */
+const billedQty=(p,ln)=>(p.bills||[]).filter(b=>b.status!=='Cancelled').reduce((n,b)=>n+b.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
+const toBill=p=>p.lines.map((l,ln)=>({sku:l.sku,ln,qty:roundMeasured((l.received||0)-billedQty(p,ln)),price:+l.price||0})).filter(l=>l.qty>EPS);
+const billsOf=s=>s.purchases.flatMap(p=>(p.bills||[]).map(b=>({p,b})));
+const billName=b=>b.no||'Draft bill';
+const purBillStatus=p=>!(p.bills||[]).some(b=>b.status!=='Cancelled')&&!p.lines.some(l=>l.received>0)?'':toBill(p).length?'To bill':'Fully billed';
+function nextBillNo(s,date){
+  const pre='BILL/'+String(date||todayISO()).slice(0,4)+'/';
+  const top=billsOf(s).map(x=>x.b.no||'').filter(n=>n.startsWith(pre)).reduce((m,n)=>Math.max(m,+n.slice(pre.length)||0),0);
+  return pre+String(top+1).padStart(5,'0');
+}
+const findBill=(s,pid,bid)=>{const p=get(s,'purchases',pid), b=p?.bills?.find(x=>x.id===bid);need(b,'This bill no longer exists.');return {p,b};};
+function billCreate(pid){
+  const p=get(state,'purchases',pid);if(!p)return;
+  if(!toBill(p).length)return toast('Nothing received is waiting to be billed. Receive the goods first.','warn');
+  let made;
+  commit(s=>{const r=get(s,'purchases',pid), left=toBill(r);need(left.length,'Everything received is already billed.');
+    made={id:key(),no:'',ref:'',status:'Draft',date:todayISO(),due:'',vat:isImport(s,r.supplierId)?0:VAT_DEFAULT,lines:left,payments:[],at:now(),by:whoami()};
+    r.bills=[...(r.bills||[]),made];
+  }).then(()=>{if(made)invReopen(()=>billView(pid,made.id));});
+}
+function billEdit(pid,bid){
+  const {p,b}=findBill(state,pid,bid);
+  if(b.status!=='Draft')return toast('Only a draft bill can be edited.','warn');
+  const mine=ln=>b.lines.filter(l=>l.ln===ln).reduce((n,l)=>n+l.qty,0);
+  const left=ln=>roundMeasured((p.lines[ln].received||0)-billedQty(p,ln)+mine(ln));
+  const rows=p.lines.map((l,ln)=>({...l,ln})).filter(l=>left(l.ln)>EPS);
+  formModal('Edit '+billName(b)+' · '+p.no,`<div class="form-grid">${input('Vendor reference (their invoice no.)','ref',b.ref||'',{extra:'maxlength="60"'})}
+    ${input('Bill date','date',b.date,{type:'date',required:true})}${input('Due date (optional)','due',b.due,{type:'date'})}${number('VAT %','vat',b.vat,0,'any')}</div>`+
+    textTable(['Item / SKU','Received, not billed'],rows.map(l=>[labelOf(state,l.sku),qfmt(left(l.ln),item(state,l.sku)?.unit)]))+
+    `<div class="form-grid">${rows.map((l,i)=>{const x=b.lines.find(y=>y.ln===l.ln), name=item(state,l.sku)?.code||'';
+      return number(name+' · quantity','q'+i,x?.qty??0,0,'any')+number(name+' · unit price (AED)','p'+i,x?.price??l.price??0,0,'0.01');}).join('')}</div>`+
+    note('Quantity 0 leaves the line off this bill. Only received quantities can be billed.'),async f=>{
+    const date=valOf(f,'date'), due=valOf(f,'due'), vat=qty(valOf(f,'vat')||0,'VAT %',true);
+    need(isoDate(date),'Enter the bill date.');need(!due||isoDate(due)&&due>=date,'The due date cannot be before the bill date.');need(vat<=100,'VAT cannot be more than 100%.');
+    const lines=rows.map((l,i)=>({sku:l.sku,ln:l.ln,qty:componentQty(valOf(f,'q'+i)||0,item(state,l.sku).unit,'Quantity',true),price:round2(qty(valOf(f,'p'+i)||0,'Unit price',true))})).filter(l=>l.qty>EPS);
+    need(lines.length,'Put a quantity on at least one line.');
+    await commit(s=>{const x=findBill(s,pid,bid);need(x.b.status==='Draft','This bill is no longer a draft.');
+      for(const l of lines){need(x.p.lines[l.ln]?.sku===l.sku,'This purchase changed. Reopen the bill.');
+        const max=roundMeasured((x.p.lines[l.ln].received||0)-billedQty(x.p,l.ln)+x.b.lines.filter(y=>y.ln===l.ln).reduce((n,y)=>n+y.qty,0));
+        need(l.qty<=max+EPS,labelOf(s,l.sku)+': only '+qfmt(max)+' received is left to bill.');}
+      Object.assign(x.b,{ref:valOf(f,'ref').slice(0,60),date,due,vat,lines});});
+    invReopen(()=>billView(pid,bid));return 'Bill saved.';
+  },{text:'Save bill'});
+}
+function billPost(pid,bid){
+  formModal('Confirm bill',note('The bill gets its number (BILL/year/00001) and can no longer be edited. Payments to the vendor can then be registered.'),async()=>{
+    let no;
+    await commit(s=>{const {b}=findBill(s,pid,bid);need(b.status==='Draft','This bill is no longer a draft.');
+      need(b.lines.length&&invTotal(b)>0,'A bill needs at least one line with a price.');
+      no=b.no=nextBillNo(s,b.date);b.status='Posted';b.postedAt=now();b.postedBy=whoami();});
+    invReopen(()=>billView(pid,bid));return 'Bill '+no+' confirmed.';
+  },{text:'Confirm'});
+}
+function billPay(pid,bid){
+  const {b}=findBill(state,pid,bid);
+  if(b.status!=='Posted'||invDue(b)<=0.005)return toast('Nothing is due on this bill.','warn');
+  formModal('Pay vendor · '+b.no,`<div class="form-grid">${number('Amount (AED)','amount',invDue(b),0,'0.01')}
+    ${input('Payment date','date',todayISO(),{type:'date',required:true})}${select('Method','method',same(['Bank','Cash','Cheque','Letter of credit']),'Bank')}${input('Reference (optional)','ref','')}</div>`+
+    note('Amount due · '+aed(invDue(b))+' AED. A smaller amount is a partial payment.'),async f=>{
+    const amount=round2(qty(valOf(f,'amount'),'Amount')), date=valOf(f,'date');
+    need(amount>0,'Enter the amount paid.');need(isoDate(date),'Enter the payment date.');
+    await commit(s=>{const x=findBill(s,pid,bid);need(x.b.status==='Posted','This bill is not confirmed.');
+      need(amount<=invDue(x.b)+0.005,'The amount is more than what is due ('+aed(invDue(x.b))+' AED).');
+      x.b.payments=[...(x.b.payments||[]),{id:key(),date,amount,method:valOf(f,'method'),ref:valOf(f,'ref').slice(0,120),at:now(),by:whoami()}];});
+    invReopen(()=>billView(pid,bid));return 'Payment registered.';
+  },{text:'Register Payment'});
+}
+function billCancel(pid,bid){
+  const {b}=findBill(state,pid,bid), draft=b.status==='Draft';
+  formModal(draft?'Delete draft bill':'Cancel bill '+b.no,note(draft?'The draft is removed; its quantities go back to “to bill”.':'The bill stays on record as cancelled and its quantities go back to “to bill”.'),async()=>{
+    await commit(s=>{const x=findBill(s,pid,bid);need(x.b.status===b.status&&!(x.b.payments||[]).length,'A bill with payments cannot be cancelled.');
+      if(draft)x.p.bills=x.p.bills.filter(y=>y.id!==bid);else{x.b.status='Cancelled';x.b.cancelledAt=now();x.b.cancelledBy=whoami();}});
+    invReopen(()=>draft?purchaseView(pid):billView(pid,bid));return draft?'Draft deleted.':'Bill cancelled.';
+  },{text:draft?'Delete':'Cancel Bill',danger:true});
+}
+function billView(pid,bid){
+  const p=get(state,'purchases',pid), b=p?.bills?.find(x=>x.id===bid);
+  if(!b)return toast('This bill no longer exists.','warn');
+  const a=escapeArg(pid)+','+escapeArg(bid), st=invState(b);
+  infoModal(billName(b)+' · '+(get(state,'suppliers',p.supplierId)?.name||''),formHeader([
+      b.status==='Draft'?button('Confirm',`billPost(${a})`,'btn-sm btn-primary'):'',
+      b.status==='Posted'&&invDue(b)>0.005?button('Register payment',`billPay(${a})`,'btn-sm btn-primary'):'',
+      b.status==='Draft'?small('Edit',`billEdit(${a})`):'',
+      b.status!=='Cancelled'&&!(b.payments||[]).length?small(b.status==='Draft'?'Delete':'Cancel bill',`billCancel(${a})`):''],
+      ['Draft','Posted','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
+    kv([['Status',st],['Vendor',label(get(state,'suppliers',p.supplierId))],['Purchase',p.no],['Vendor reference',b.ref],
+      ['Bill date',fmtDate(b.date)],['Due date',b.due?fmtDate(b.due):''],['Untaxed',aed(invSub(b))+' AED'],
+      [b.vat?'VAT '+nfmt(b.vat,2)+'%':'VAT (import: reverse charge)',aed(invVat(b))+' AED'],['Total',aed(invTotal(b))+' AED'],
+      ['Paid',invPaid(b)?aed(invPaid(b))+' AED':''],['Amount due',b.status==='Posted'?aed(invDue(b))+' AED':'']])+
+    textTable(['Item / SKU','Quantity','Unit price','Amount'],b.lines.map(l=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)]))+
+    ((b.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By'],b.payments.map(x=>[fmtDate(x.date),x.method,x.ref||'',aed(x.amount),x.by||'']))):''),
+    actionGroup(small('Purchase',`closeModal();purchaseView(${escapeArg(pid)})`)));
+}
+function billsPanel(p){
+  const list=p.bills||[];if(!list.length)return '';
+  return panel('Vendor bills',table(['Bill','Vendor ref.','Date','Total (AED)','Amount due','Status'],list.map(b=>[`<b>${esc(billName(b))}</b>`+openBtn(`closeModal();billView(${escapeArg(p.id)},${escapeArg(b.id)})`),
+    esc(b.ref||'—'),esc(fmtDate(b.date)),esc(aed(invTotal(b))),b.status==='Posted'?esc(aed(invDue(b))):'—',invChip(invState(b))])));
+}
+const BILL_TABS=[['','All'],['Draft','Draft'],['Not paid','Not paid'],['Partially paid','Partly paid'],['Paid','Paid'],['Cancelled','Cancelled']];
+const Bill={tab:'',set(t){this.tab=t;const box=$('#bill-list');if(box)box.outerHTML=billList();}};
+function billList(){
+  const all=billsOf(state).sort((a,b)=>String(b.b.date).localeCompare(String(a.b.date))||String(b.b.no).localeCompare(String(a.b.no)));
+  const count=t=>t?all.filter(x=>invState(x.b)===t).length:all.length;
+  const tabs=BILL_TABS.filter(([t])=>!t||count(t)||t===Bill.tab).map(([t,l])=>`<button type="button" class="mv-tab${Bill.tab===t?' on':''}" onclick="Bill.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const rows=all.filter(x=>!Bill.tab||invState(x.b)===Bill.tab);
+  return `<section class="card erp-table" id="bill-list"><div class="card-head"><div class="card-title">Vendor bills</div></div><div class="mv-tabs">${tabs}</div>
+    ${table(['Date','Bill','Vendor','Vendor ref.','Purchase','Due date','Total (AED)','Amount due','Status'],rows.map(({p,b})=>{
+      const late=b.status==='Posted'&&b.due&&b.due<todayISO()&&invDue(b)>0.005;
+      return [`<span class="mv-date">${esc(fmtDate(b.date))}</span>`,`<b>${esc(billName(b))}</b>`+openBtn(`billView(${escapeArg(p.id)},${escapeArg(b.id)})`),
+        esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(b.ref||'—'),esc(p.no),
+        b.due?(late?`<span class="sales-late">${esc(fmtDate(b.due))}<small> late</small></span>`:esc(fmtDate(b.due))):'<span class="sub">—</span>',
+        `<b class="num">${esc(aed(invTotal(b)))}</b>`,b.status==='Posted'?esc(aed(invDue(b))):'<span class="sub">—</span>',invChip(invState(b))];
+    }),Bill.tab?'No bills here.':'No vendor bills yet. Open a purchase with received goods and click “Create bill”.',
+    rows.map(({p,b})=>[b.no,b.ref,p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`;
+}
+function billsPage(){
+  const posted=billsOf(state).filter(x=>x.b.status==='Posted'), due=round2(posted.reduce((n,x)=>n+invDue(x.b),0));
+  const late=posted.filter(x=>x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length;
+  const waiting=state.purchases.filter(p=>purBillStatus(p)==='To bill');
+  return head('Operations',TITLES.bills)+
+    `<div class="mv-acts"><div class="mv-act"><span class="mv-act-ic">${ic('cart')}</span><span><b>Purchases to bill</b><small>${waiting.length?waiting.length+' purchase'+(waiting.length===1?' has':'s have')+' received goods not billed yet: '+waiting.slice(0,4).map(p=>p.no).join(', ')+(waiting.length>4?'…':''):'Everything received is billed.'}</small></span></div>
+      <div class="mv-act"><span class="mv-act-ic">${ic('chart')}</span><span><b>${esc(aed(due))} AED to pay</b><small>${posted.filter(x=>invDue(x.b)>0.005).length} unpaid bill(s)${late?' — '+late+' past due':''}.</small></span></div></div>`+
+    billList();
+}
+/* Landed costs (Odoo Inventory → Landed Costs): freight, customs duty, clearing, insurance … added to a purchase and split over
+   its lines by value or by quantity. The landed unit cost = price + share ÷ quantity; "Use as item cost" copies it to the item. */
+const LANDED_KINDS=['Freight','Customs duty','Clearing & port','Insurance','Local transport','Other'];
+function landedShares(p){
+  const total=(p.landed||[]).reduce((n,x)=>n+x.amount,0), out=p.lines.map(()=>0);
+  if(!total)return out;
+  for(const x of p.landed||[]){
+    const w=p.lines.map(l=>x.split==='qty'?l.qty:l.qty*(+l.price||0)), sum=w.reduce((a,b)=>a+b,0)||p.lines.length;
+    p.lines.forEach((l,i)=>{out[i]+=x.amount*(sum===p.lines.length&&!w.some(Boolean)?1:w[i])/sum;});
+  }
+  return out.map(round2);
+}
+const landedUnit=(p,i)=>{const l=p.lines[i];return l.qty?round2((+l.price||0)+landedShares(p)[i]/l.qty):0;};
+function landedAdd(pid){
+  const p=get(state,'purchases',pid);if(!p)return;
+  formModal('Add landed cost · '+p.no,`<div class="form-grid">${select('Cost type','kind',same(LANDED_KINDS),'Freight')}
+    ${number('Amount (AED, before VAT)','amount','',0,'0.01')}${input('Date','date',todayISO(),{type:'date',required:true})}
+    ${input('Paid to (forwarder, customs …)','vendor','',{extra:'maxlength="120"'})}${input('Reference (bill / declaration no.)','ref','',{extra:'maxlength="120"'})}
+    ${select('Split over the lines','split',[['value','By value (qty × price)'],['qty','By quantity']],'value')}</div>`+
+    note('The amount is shared over the purchase lines. The purchase then shows each line’s landed unit cost.'),async f=>{
+    const amount=round2(qty(valOf(f,'amount'),'Amount')), date=valOf(f,'date');
+    need(amount>0,'Enter the amount.');need(isoDate(date),'Enter the date.');
+    await commit(s=>{const r=get(s,'purchases',pid);need(r,'This purchase no longer exists.');
+      r.landed=[...(r.landed||[]),{id:key(),kind:valOf(f,'kind'),amount,date,vendor:valOf(f,'vendor').slice(0,120),ref:valOf(f,'ref').slice(0,120),split:valOf(f,'split'),at:now(),by:whoami()}];});
+    invReopen(()=>purchaseView(pid));return 'Landed cost added.';
+  },{text:'Add'});
+}
+function landedRemove(pid,lid){
+  approval('Remove landed cost','The amount is taken off this purchase. Item costs already updated stay as they are.',s=>{
+    const r=get(s,'purchases',pid);r.landed=(r.landed||[]).filter(x=>x.id!==lid);});
+}
+function landedApply(pid){
+  const p=get(state,'purchases',pid);
+  approval('Use landed cost as item cost','Each item on '+p.no+' gets its landed unit cost as its cost (raw materials: rate per unit; parts: cost).',s=>{
+    const r=get(s,'purchases',pid);
+    r.lines.forEach((l,i)=>{const c=landedUnit(r,i);if(!(c>0))return;
+      const m=get(s,'materials',l.sku);if(m){if(m.unit==='KG')m.rateKg=c;else m.ratePc=c;return;}
+      const v=get(s,'variants',l.sku)||get(s,'parts',l.sku);if(v)v.cost=c;});
+    r.landedApplied=now();
+  });
+}
+function landedPanel(p){
+  const list=p.landed||[], args=escapeArg(p.id), shares=landedShares(p);
+  if(!list.length)return '';
+  return panel('Landed costs',table(['Type','Paid to','Reference','Date','Split','Amount (AED)',''],list.map(x=>[...[x.kind,x.vendor||'',x.ref||'',fmtDate(x.date),x.split==='qty'?'By quantity':'By value',aed(x.amount)].map(esc),
+      dangerSmall('Remove',`landedRemove(${args},${escapeArg(x.id)})`)]))+
+    textTable(['Item / SKU','Quantity','Unit price','Landed share','Landed unit cost'],p.lines.map((l,i)=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(+l.price||0),aed(shares[i]),aed(landedUnit(p,i))]))+
+    `<div class="inv-acts">${small('Use as item cost',`landedApply(${args})`)}${p.landedApplied?`<span class="sub">Last applied ${esc(fmtDate(p.landedApplied))}</span>`:''}</div>`);
 }
 
 /* Packing and dispatch */
@@ -10848,6 +11027,28 @@ function validateState(s){
       if(i.status!=='Cancelled')for(const l of i.lines){const ix=l.ln??o.lines.findIndex(x=>x.sku===l.sku);billed.set(ix,(billed.get(ix)||0)+l.qty);}
     }
     for(const [k,q] of billed)need(q<=o.lines[k].qty+EPS*10,'An invoice bills more than the order quantity.');
+  }
+  // vendor bills on a purchase: received quantities only; landed costs
+  const billNos=new Set();
+  for(const p of s.purchases){
+    need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&x.amount>0&&typeof x.kind==='string'&&x.kind.length<=60&&
+      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid landed cost on '+p.no+'.');
+    if(p.bills==null)continue;
+    need(Array.isArray(p.bills),'Invalid vendor bill.');
+    const billed=new Map();
+    for(const b of p.bills){
+      const pays=b?.payments??[];
+      need(b&&typeof b.id==='string'&&['Draft','Posted','Cancelled'].includes(b.status)&&typeof b.date==='string'&&Number.isFinite(b.vat)&&b.vat>=0&&b.vat<=100&&
+        (b.ref==null||typeof b.ref==='string'&&b.ref.length<=60)&&
+        (b.status==='Draft'?!b.no:typeof b.no==='string'&&/^BILL\/\d{4}\/\d{5,}$/.test(b.no)&&!billNos.has(b.no))&&
+        Array.isArray(b.lines)&&b.lines.every(l=>Number.isInteger(l?.ln)&&p.lines[l.ln]?.sku===l.sku&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
+        Array.isArray(pays)&&pays.every(x=>Number.isFinite(x?.amount)&&x.amount>0&&typeof x.date==='string')&&(b.status==='Posted'||!pays.length),'Invalid vendor bill.');
+      if(b.no)billNos.add(b.no);
+      const sub=b.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*b.vat)/100;
+      need(pays.reduce((n,x)=>n+x.amount,0)<=total+0.02,'A vendor bill is paid more than its total.');
+      if(b.status!=='Cancelled')for(const l of b.lines)billed.set(l.ln,(billed.get(l.ln)||0)+l.qty);
+    }
+    for(const [k,q] of billed)need(q<=(p.lines[k].received||0)+EPS*10,'A vendor bill bills more than was received on '+p.no+'.');
   }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   for(const e of s.events){
@@ -13023,6 +13224,7 @@ function attentionItems(){
     [n('sales',o=>o.status==='Draft'),`🧾 ${plural(n('sales',o=>o.status==='Draft'),'sales order is','sales orders are')} still a draft`,'sales','Confirm'],
     [n('purchases',x=>x.status==='Draft'),`🛒 ${plural(n('purchases',x=>x.status==='Draft'),'purchase is','purchases are')} not ordered yet`,'purchase','Mark ordered'],
     [canApprove()?n('purchases',x=>x.status==='To approve'):0,`✅ ${plural(n('purchases',x=>x.status==='To approve'),'purchase is','purchases are')} waiting for your approval`,'purchase','Approve'],
+    [billsOf(state).filter(x=>x.b.status==='Posted'&&x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length,`💸 ${plural(billsOf(state).filter(x=>x.b.status==='Posted'&&x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length,'vendor bill is','vendor bills are')} past due`,'bills','Pay'],
     [n('purchases',x=>x.status==='Ordered'),`📥 ${plural(n('purchases',x=>x.status==='Ordered'),'purchase is','purchases are')} waiting to be received`,'purchase','Receive'],
     [n('orders',o=>o.status==='Draft'),`🏭 ${plural(n('orders',o=>o.status==='Draft'),'production order is','production orders are')} waiting to start`,'production','Release'],
     [n('orders',o=>o.status==='Released'),`⚙️ ${plural(n('orders',o=>o.status==='Released'),'production order is','production orders are')} being made`,'production','Receive pieces'],
@@ -13791,7 +13993,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
