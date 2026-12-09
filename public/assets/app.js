@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1719';
+const AMBS_VERSION='2026.12.09-1727';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -4089,14 +4089,14 @@ function approval(title,description,work,text='Confirm'){
    new empty line appears only once the last line is complete (auto.complete, or auto.filled when not given).
    auto.filled decides which lines are saved. */
 function repeat(form,container,draw,rows,addLabel,auto=null){
-  const box=form.querySelector(container), list=document.createElement('div');
-  box.append(list);
+  const box=form.querySelector(container), list=document.createElement('div'), tbl=box.hasAttribute('data-tbl');
+  box.append(list);if(tbl)box.classList.add('rp-tbl');
   const b=document.createElement('button');
-  b.type='button';b.className='btn btn-sm';b.textContent=addLabel;if(!auto)box.append(b);
+  b.type='button';b.className=tbl?'po-add':'btn btn-sm';b.textContent=addLabel;if(!auto)box.append(b);
   const create=(value={})=>{
     const line=document.createElement('fieldset');line.className='erp-line';
     const n=key().replace(/[^a-z0-9]/gi,'');
-    line.innerHTML=draw(value,n)+'<button type="button" class="btn btn-sm btn-danger erp-remove">Remove line</button>';
+    line.innerHTML=draw(value,n)+(tbl?`<button type="button" class="po-del erp-remove" aria-label="Remove line" title="Remove line">${ic('trash')}</button>`:'<button type="button" class="btn btn-sm btn-danger erp-remove">Remove line</button>');
     list.append(line);
     $('.erp-remove',line).onclick=()=>{line.remove();box.dispatchEvent(new Event('change',{bubbles:true}));};
     wirePicks(line);
@@ -5052,8 +5052,8 @@ function vendorEdit(id){
       </div>
     </div>
     ${studioSlot(type,row,'more')}
-  </div>${formSection('stack','What this vendor supplies','Raw materials and bought parts you buy from this vendor. When one runs short, a confirmed sales order or Replenishment puts it on a draft purchase request for this vendor.','<div data-supplies class="full"></div>')}
-  ${formSection('truck','Transport rates (hired transporter)','Only for a transport company you hire: its price per trip for each vehicle category. A trip with one of its drivers gets this price by itself.','<div data-rates class="full"></div>')}`,async f=>{
+  </div>${formSection('stack','What this vendor supplies','Raw materials and bought parts you buy from this vendor. When one runs short, a confirmed sales order or Replenishment puts it on a draft purchase request for this vendor.','<div data-supplies data-tbl class="full"></div>')}
+  ${formSection('truck','Transport rates (hired transporter)','Only for a transport company you hire: its price per trip for each vehicle category. A trip with one of its drivers gets this price by itself.','<div data-rates data-tbl class="full"></div>')}`,async f=>{
     const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),
       address:valOf(f,'address'),mapUrl:readMapUrl(f,'mapUrl'),active:old?.active!==false};
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
@@ -7256,8 +7256,8 @@ function recipeEdit(type,id,alt=''){
       (choices.length?(isPart?' Tick “Apply on” values when a line is used only for some variants (like yellow paint only for the yellow variant).':
         ' Tick “Apply on” values when a line is used only for some options. A line without a fixed variant packs the part variant matching the chosen options.'):''))+
     '<div data-recipe></div>'+(isPart?formSection('box','By-products (optional)','What else comes out when this BOM is made, like usable offcuts. It comes into stock with the pieces received.',
-      '<div data-byp class="full"></div>'):'')+(isPart?formSection('factory','Operations (optional)','The work steps to make one part: cutting, welding, painting… Each runs at a work center for a number of minutes, or at its own rate per hour when no work center is chosen. Production orders list them as steps, and their time adds labour cost.',
-      '<div data-ops class="full"></div>'):'')+
+      '<div data-byp data-tbl class="full"></div>'):'')+(isPart?formSection('factory','Operations (optional)','The work steps to make one part: cutting, welding, painting… Each runs at a work center for a number of minutes, or at its own rate per hour when no work center is chosen. Production orders list them as steps, and their time adds labour cost.',
+      '<div data-ops data-tbl class="full"></div>'):'')+
     '<div style="margin-top:12px">'+tick('Approve for operational use','approve',old?.approved??!old)+'</div>',async f=>{
     const raw=lines().map(l=>({...(isPart?{sku:fieldValue(l,'sku'),unit:unit(fieldValue(l,'unit')),formula:fieldValue(l,'formula'),
       wastage:fieldValue(l,'wastage')||0,notes:fieldValue(l,'notes'),opName:fieldValue(l,'op')}:{partId:fieldValue(l,'part'),variantId:fieldValue(l,'variant'),count:fieldValue(l,'count')}),apply:readApply(l)}));
@@ -8356,7 +8356,7 @@ function transferEdit(id){
     <div data-to>${select('To location','to',locOptions(),old?.to||'',false,'Choose…')}</div>
     ${input('Scheduled date','date',old?.date||todayISO(),{type:'date',required:true})}
     ${input('Reference (optional)','reference',old?.reference||'',{extra:'placeholder="e.g. vendor delivery note, customer return note"'})}
-    ${area('Notes','notes',old?.notes||'')}</div><div data-lines></div>`,async f=>{
+    ${area('Notes','notes',old?.notes||'')}</div><div data-lines data-tbl></div>`,async f=>{
     const kind=valOf(f,'kind'), raw=valOf(f,'party'), party=raw?JSON.parse(raw):null, date=valOf(f,'date');
     need(TRF_KINDS[kind],'Choose the type.');need(isoDate(date),'Enter the scheduled date.');
     const lines=rows().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty')})).filter(l=>l.sku||l.qty);
@@ -9874,7 +9874,7 @@ function salesEdit(id){
     ${input('Salesperson (optional)','salesperson',old?.salesperson||(state.employees||[]).find(e=>e.active!==false&&e.department==='Sales'&&(e.email===meKey()||e.name.toLowerCase()===meKey()))?.name||'',{extra:'maxlength="80" list="sales-people" autocomplete="off"'})}
     ${input('Expected month (quotation)','expMonth',old?.expMonth||'',{type:'month'})}<datalist id="sales-people">${(state.employees||[]).filter(e=>e.active!==false&&e.department==='Sales').map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>
     ${area('Invoice address (optional)','invoiceAddress',old?.invoiceAddress)}
-    ${area('Notes','notes',old?.notes)}</div><div data-sales></div><div data-sales-total></div>${studioSlot('sales',old||{},'more','grid')}`,async f=>{
+    ${area('Notes','notes',old?.notes)}</div><div data-sales data-tbl></div><div data-sales-total></div>${studioSlot('sales',old||{},'more','grid')}`,async f=>{
       const studioX=studioRead(f,'sales',old);
       const items=lines().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty'),price:fieldValue(l,'price'),
         ...readOptionControls(l,'sopt'),custom:Object.fromEntries([...l.querySelectorAll('[data-custom-for]:not([hidden]) [data-scustom]')].map(x=>[x.dataset.scustom,x.value.trim()]))}));
