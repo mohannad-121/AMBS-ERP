@@ -116,6 +116,14 @@ Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, day
 - **Sales › Invoices** lists every invoice with total, amount due and status, the money still to collect, and late due dates. On **Sales orders** the **To invoice** tab shows orders with quantities not invoiced yet. Invoice **PDF** (Tax invoice) from the invoice's ⚙ Actions.
 - A sales order with a confirmed invoice cannot be edited, cancelled or deleted: cancel the invoice first. **Set to Quotation** brings a cancelled order with nothing delivered back to Draft.
 
+## Prices on purchases, VAT 5% and margin (Dec 2026) 💰
+- **Vendor prices**: edit a vendor → **What this vendor supplies** → **Price per unit, AED** on each item (Odoo: the vendor's price on the product's Purchase tab). The vendor page shows the price next to each item.
+- **Purchase requests have prices**: every line gets a **Unit price**. Leave it empty and AMBS uses the vendor's price, else the item's cost. Drafts made by a sales order, Replenishment, dropship or the backup-vendor switch take the vendor's price by themselves. The request page, the list (**Total (AED)**) and the purchase order PDF show **Untaxed amount, VAT 5%, Total**.
+- **Import supplier** (tick on the vendor form): a vendor outside the UAE. Its purchases show **no VAT (reverse charge)**: VAT is paid at customs and recovered on the VAT return (Odoo: the *Import* fiscal position).
+- **Advance payment** and **Letter of credit** (number and bank) are fields on the purchase request; they print on the purchase order PDF.
+- **Sales orders and quotations** show **Untaxed amount, VAT 5%, Total (VAT incl.)** and the **Margin** = untaxed amount − the cost of what is sold (from the BOM costs, raw material rates and part costs; it says which lines still have no cost). The sales order PDF prints the VAT and the total.
+- **Customer TRN**: edit a customer → **TRN (tax number)**. The tax invoice PDF prints the customer's TRN and yours (Settings › Tax registration).
+
 ## Subcontracting: parts made by another company (Dec 2026) 🤝
 Keywords: subcontracting, subcontractor, made by, send materials, Metal Solutions, Creative Color, Super Galvanizing, cutting, welding, powder coating, galvanizing, before finishing, stock by location, resupply, مقاول باطن, تصنيع خارجي, ارسال المواد
 
