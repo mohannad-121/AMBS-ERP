@@ -473,7 +473,7 @@ const CH=[
    steps:[go('tools','Tools','System')],
    recap:'That is the whole job, from the first setup to the last report. 🎉'},
   {id:'sheets',min:2,t:'Planning sheets and dashboard cards',
-   why:['<b>Planning Sheets</b> shows every open order as a coloured sheet: what is delivered, waiting for stock, in production or on order. A second sheet lists what is waiting. Export to CSV.',
+   why:['<b>Planning Sheets</b> shows every open order as a column filled with its status colour, items grouped by category: what is delivered, waiting for stock, in production or on order. A second sheet lists what is waiting. Export to CSV.',
         'The Dashboard’s <b>Needs your attention</b> list counts planned deliveries ready or short, purchases to approve, containers arriving or late, receipts waiting for QC, purchases to bill and more. Click a row to open the list.'],
    steps:[go('sheets','Planning Sheets','Purchase'),go('dashboard','Dashboard','Overview')],
    recap:'One look tells you where every order stands.'}
