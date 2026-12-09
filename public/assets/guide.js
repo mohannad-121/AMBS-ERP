@@ -186,7 +186,7 @@ const CH=[
     {t:'Open the overview',at:['btn:^BoM overview$'],say:'Open a product → <b>Bill of Materials</b> → <b>BoM overview</b>. Change the options and the quantity to see the cost change. Press Next.',tip:'Full cost'}],
    recap:'You know what one set really costs before you sell it.'},
   {id:'addattr',min:3,t:'Add an attribute to a part in use',
-   why:['Sometimes a part that already has stock needs a new attribute (say, a finish). <b>Add attribute</b> on the part’s Variants view does it safely: existing variants get the value you choose, and stock of the plain part is moved into the new variant with a <b>Variant conversion</b> stock move.'],
+   why:['Sometimes a part that already has stock needs a new attribute (say, a finish). <b>Add attribute</b> on the part’s Variants view does it safely: existing variants get the value you choose, and stock of the plain part is moved into the new variant with a <b>Variant conversion</b> stock move. Its BOM lines, open purchases and min / max follow that variant too; the new values start at 0 with no rule.'],
    steps:[go('parts','Parts','Products'),
     {t:'Add attribute',at:'btn:^Add attribute$',say:'Open a part → <b>Variants</b> → <b>Add attribute</b>. Choose the attribute, its values and the value for what you already have.',tip:'On the Variants view'}],
    recap:'The part gained an attribute without losing its stock history.'}
