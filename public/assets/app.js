@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1544';
+const AMBS_VERSION='2026.12.09-1546';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -8942,6 +8942,7 @@ function statementRows(s,type,id){
   if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status==='Posted')){
     out.push({date:inv.date,doc:inv.no,text:'Invoice · '+o.no+(o.reference?' · '+o.reference:''),debit:invTotal(inv),credit:0,due:inv.due});
     for(const p of inv.payments||[])out.push({date:p.date,doc:inv.no,text:'Payment · '+p.method+(p.ref?' '+p.ref:''),debit:0,credit:p.amount});}
+  if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const c of o.credits||[])out.push({date:c.date,doc:c.no,text:'Credit note · '+o.no,debit:0,credit:invTotal(c)});
   else for(const p of s.purchases.filter(p=>p.supplierId===id))for(const b of (p.bills||[]).filter(x=>x.status==='Posted')){
     out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
     for(const x of b.payments||[])out.push({date:x.date,doc:b.no,text:'Payment · '+x.method+(x.ref?' '+x.ref:''),debit:x.amount,credit:0});}
@@ -10276,6 +10277,98 @@ function dplanSchedule(){
         rest?small('Change plan',`dplanEdit(${escapeArg(o.id)})`):small('Print',`dplanPrint(${escapeArg(o.id)},${escapeArg(d.id)})`)];}),'',
       rows.map(({o})=>[o.no,o.reference,get(state,'customers',o.customerId)?.name].join(' ')))}</section></details>`;
 }
+/* Customer returns (round 17): goods a customer sends back from a delivered order (o.returns: {id, no RET-00001, date, reason,
+   location, lines [{ln, sku, qty, condition Good|Repair|Damaged, done}], eventId}). Good goes back to stock, Repair to the
+   store's "Repair" location until it is repaired (to stock) or scrapped, Damaged to "Damaged". A credit note (o.credits,
+   RINV/yyyy/00001) refunds what was invoiced, at the order's own price (free extras credit nothing). */
+const RET_CONDITIONS=[['Good','Good — back to stock'],['Repair','Needs repair'],['Damaged','Damaged — cannot be sold']];
+const returnedQty=(o,ln)=>(o.returns||[]).reduce((n,r)=>n+r.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
+const creditedQty=(o,ln)=>(o.credits||[]).reduce((n,c)=>n+c.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
+const creditsOf=s=>s.sales.flatMap(o=>(o.credits||[]).map(c=>({o,c})));
+function nextDocNo(list,pre,width=5){const top=list.filter(n=>String(n||'').startsWith(pre)).reduce((m,n)=>Math.max(m,+String(n).slice(pre.length)||0),0);return pre+String(top+1).padStart(width,'0');}
+function sideLoc(s,storeId,flag,name,why){
+  const store=get(s,'locations',rootStore(s,storeId).id);
+  let l=s.locations.find(x=>x.parentId===store.id&&x[flag]&&x.active!==false);
+  if(!l){l={id:key(),name,city:store.city||'',address:store.address||'',url:'',notes:why+' ('+store.name+')',lat:null,lng:null,stock:true,active:true,delivery:false,parentId:store.id,[flag]:true};add(s.locations,l);}
+  return l;
+}
+const retLoc=(s,store,cond)=>cond==='Good'?store:cond==='Repair'?sideLoc(s,store,'repairLoc','Repair','Returned goods waiting for repair').id:sideLoc(s,store,'damagedLoc','Damaged','Returned goods that cannot be sold').id;
+function returnEdit(id){
+  const o=get(state,'sales',id), rows=o.lines.map((l,ln)=>({l,ln,max:roundMeasured(l.delivered-returnedQty(o,ln))})).filter(x=>x.max>EPS);
+  if(!rows.length)return toast('Nothing delivered on this order can be returned.','warn');
+  const stores=custody().filter(l=>!l.ownerId&&!l.parentId);
+  formModal('Customer return · '+o.no,`<div class="form-grid">${input('Return date','date',todayISO(),{type:'date',required:true})}
+    ${select('Receive into (store)','location',stores.map(l=>[l.id,l.name]),homeLocation(state)?.id||stores[0]?.id||'')}
+    ${input('Reason / customer return note','reason','',{required:true,full:true,extra:'maxlength="200" placeholder="e.g. Wrong size delivered, RMA 4471"'})}</div>`+
+    `<div class="form-grid">${rows.map(x=>{const u=item(state,x.l.sku)?.unit, name=labelOf(state,x.l.sku)+(x.l.options||x.l.multi?' · '+optText(state,x.l):'');
+      return number(name+' · returned (max '+qfmt(x.max,u)+')','q'+x.ln,0,0,'any',false)+select('Condition','c'+x.ln,RET_CONDITIONS,'Good');}).join('')}</div>`+
+    note('Good goes back into the store. Needs repair goes to the store’s “Repair” location; damaged goes to “Damaged”. A credit note can then refund what was invoiced.'),async f=>{
+    const date=valOf(f,'date'), reason=valOf(f,'reason').slice(0,200);
+    need(isoDate(date),'Enter the return date.');need(reason,'Enter the reason.');
+    const lines=rows.map(x=>({ln:x.ln,sku:x.l.sku,qty:componentQty(valOf(f,'q'+x.ln)||0,item(state,x.l.sku).unit,'Returned quantity',true),condition:valOf(f,'c'+x.ln)})).filter(l=>l.qty>EPS);
+    need(lines.length,'Enter a returned quantity.');
+    let no;
+    await commit(s=>{const r=get(s,'sales',id);need(r,'This order no longer exists.');
+      for(const l of lines)need(l.qty<=r.lines[l.ln].delivered-returnedQty(r,l.ln)+EPS,labelOf(s,l.sku)+': more than was delivered.');
+      const store=loc(s,valOf(f,'location')).id, eid=key();
+      no=nextDocNo(s.sales.flatMap(x=>(x.returns||[]).map(y=>y.no)),'RET-');
+      event(s,eid,'Customer return',lines.map(l=>({sku:l.sku,location:retLoc(s,store,l.condition),delta:l.qty})),r.no+' · '+no+' · '+reason);
+      Object.assign(get(s,'events',eid),{returnOf:id,reference:no,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+      r.returns=[...(r.returns||[]),{id:key(),no,date,reason,location:store,lines,eventId:eid,at:now(),by:whoami()}];
+      (r.changeLog||(r.changeLog=[])).push({at:now(),by:whoami(),text:'Return '+no+': '+lines.map(l=>labelOf(s,l.sku)+' × '+qfmt(l.qty)+' ('+l.condition+')').join(', ')});});
+    invReopen(()=>salesView(id));return 'Return '+no+' received.';
+  },{text:'Receive return'});
+}
+function returnRepair(id,rid,i,ok){
+  const o=get(state,'sales',id), rt=(o.returns||[]).find(x=>x.id===rid), l=rt?.lines[i];if(!l)return;
+  approval(ok?'Repaired':'Scrap',(ok?'The repaired ':'The ')+labelOf(state,l.sku)+' × '+qfmt(l.qty)+(ok?' goes back into stock.':' goes to “Damaged”.'),s=>{
+    const r=get(s,'sales',id), x=r.returns.find(y=>y.id===rid).lines[i];need(x.condition==='Repair'&&!x.done,'This line is already handled.');
+    const from=retLoc(s,rt.location,'Repair'), to=ok?rt.location:retLoc(s,rt.location,'Damaged');
+    need(availability(s,x.sku,from)+EPS>=x.qty,'Only '+qfmt(availability(s,x.sku,from))+' is in the Repair location.');
+    const eid=key();event(s,eid,'Transfer Stock',[{sku:x.sku,location:from,delta:-x.qty},{sku:x.sku,location:to,delta:x.qty}],rt.no+' · '+(ok?'repaired, back to stock':'scrapped after return'));
+    Object.assign(get(s,'events',eid),{reference:rt.no});
+    x.done=ok?'Repaired':'Scrapped';x.doneAt=now();x.doneBy=whoami();
+  });
+}
+function creditCreate(id,rid){
+  const o=get(state,'sales',id), rt=(o.returns||[]).find(x=>x.id===rid);if(!rt)return;
+  const inv=(o.invoices||[]).filter(i=>i.status==='Posted'), vat=inv[0]?.vat??VAT_DEFAULT;
+  const lines=rt.lines.map(l=>{const can=Math.max(0,Math.min(l.qty,roundMeasured(invoicedQty(o,l.ln)-creditedQty(o,l.ln))));return {ln:l.ln,sku:l.sku,qty:can,price:+o.lines[l.ln].price||0};}).filter(l=>l.qty>EPS&&l.price>0);
+  if(!lines.length)return toast('Nothing on this return was invoiced at a price, so there is nothing to credit.','warn');
+  const sub=round2(lines.reduce((n,l)=>n+l.qty*l.price,0));
+  approval('Credit note for '+rt.no,'Refund '+lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)+' at '+aed(l.price)).join(', ')+' = '+aed(sub)+' AED + VAT '+nfmt(vat,2)+'% = '+aed(round2(sub+sub*vat/100))+' AED, at the order’s own prices.',s=>{
+    const r=get(s,'sales',id);need(!(r.credits||[]).some(c=>c.returnId===rid),'This return already has a credit note.');
+    r.credits=[...(r.credits||[]),{id:key(),no:nextDocNo(creditsOf(s).map(x=>x.c.no),'RINV/'+todayISO().slice(0,4)+'/'),date:todayISO(),returnId:rid,vat,lines,status:'Posted',at:now(),by:whoami()}];
+  },'Create credit note');
+}
+async function creditPDF(id,cid){
+  if(!PDFR._ok())return;await PDFR._prepare();
+  const o=get(state,'sales',id), c=(o?.credits||[]).find(x=>x.id===cid);if(!c)return;
+  const cu=get(state,'customers',o.customerId), rt=(o.returns||[]).find(x=>x.id===c.returnId);
+  const doc=PDFR._doc(), header=PDFR._hf(doc,'Credit note');header();const W=doc.internal.pageSize.getWidth();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('TAX CREDIT NOTE',40,84);doc.setFontSize(12);doc.text(c.no,W-40,84,{align:'right'});
+  doc.setFontSize(10);doc.setFont('helvetica','normal');
+  doc.text(['Customer: '+(cu?.name||'')+(cu?.trn?' · TRN '+cu.trn:''),'Our TRN: '+(SET.trn||'—'),'Date: '+fmtDate(c.date)+' · Sales order '+o.no+(rt?' · return '+rt.no+' ('+rt.reason+')':''),
+    'Invoices: '+(o.invoices||[]).filter(i=>i.status==='Posted').map(i=>i.no).join(', ')],40,104);
+  const R={halign:'right'}, sub=invSub(c);
+  const body=[...c.lines.map((l,i)=>{const it=item(state,l.sku);return [String(i+1),it?.code||'',it?.name||'',{content:qfmt(l.qty)+' '+(it?.unit||''),styles:R},{content:aed(l.price),styles:R},{content:aed(l.qty*l.price),styles:R}];}),
+    ['','',{content:'Untaxed',styles:R},'','',{content:aed(sub),styles:R}],['','',{content:'VAT '+nfmt(c.vat,2)+'%',styles:R},'','',{content:aed(invVat(c)),styles:R}],
+    ['','',{content:'Total credited (AED)',styles:{...R,fontStyle:'bold'}},'','',{content:aed(invTotal(c)),styles:{...R,fontStyle:'bold'}}]];
+  doc.autoTable({head:[['#','Code','Description','Quantity','Unit price','Amount']],body,startY:160,widths:[.05,.14,.45,.12,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]}});
+  PDFR._sig(doc,doc.lastAutoTable.finalY+20,['Issued by','Received by (customer)']);
+  doc.save('AMBS_Credit_'+c.no.replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
+}
+function returnsPanel(o){
+  const list=o.returns||[];if(!list.length)return '';
+  const args=escapeArg(o.id);
+  return panel('Returns & credit notes',table(['Return','Date','Reason','Items','Credit note'],list.map(rt=>{const cr=(o.credits||[]).find(c=>c.returnId===rt.id), ra=escapeArg(rt.id);
+    return [`<b>${esc(rt.no)}</b>`,esc(fmtDate(rt.date)),esc(rt.reason),
+      rt.lines.map((l,i)=>`<div>${esc(labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit))} ${chip(l.condition==='Good'?'Received':l.condition==='Damaged'?'Rejected':l.done?(l.done==='Repaired'?'Completed':'Rejected'):'Review required')}
+        <span class="sub">${esc(l.condition==='Repair'?(l.done||'In repair'):l.condition)}</span>
+        ${l.condition==='Repair'&&!l.done?small('Repaired',`returnRepair(${args},${ra},${i},true)`)+small('Scrap',`returnRepair(${args},${ra},${i},false)`):''}</div>`).join(''),
+      cr?`<b>${esc(cr.no)}</b> · ${esc(aed(invTotal(cr)))} AED `+small('PDF',`creditPDF(${args},${escapeArg(cr.id)})`):
+        (o.invoices||[]).some(i=>i.status==='Posted')?small('Create credit note',`creditCreate(${args},${ra})`):'<span class="sub">Not invoiced</span>'];})));
+}
 function salesView(id){
   const o=get(state,'sales',id), total=salesTotal(o);
   const trip=activeTrip('salesId',id), open=['Confirmed','Partially delivered'].includes(o.status), args=escapeArg(id);
@@ -10285,6 +10378,7 @@ function salesView(id){
       trip?button('Trip '+trip.no+' · '+trip.status,`tripView(${escapeArg(trip.id)})`,'btn-sm'):'',
       open?small('Partial delivery',`salesDeliver(${args})`):'',
       open?small('Change plan',`dplanEdit(${args})`):'',
+      o.lines.some((l,ln)=>l.delivered-returnedQty(o,ln)>EPS)?small('Return',`returnEdit(${args})`):'',
       salesInvoiceStatus(o)==='To invoice'?button('Create invoice',`invoiceCreate(${args})`,'btn-sm'):'',
       ['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>l.delivered===0)&&!(o.invoices||[]).some(i=>i.status!=='Cancelled')?small('Edit',`salesEdit(${args})`):'',
       o.status==='Cancelled'&&o.lines.every(l=>l.delivered===0)?small('Set to Quotation',`salesRequote(${args})`):'',
@@ -10301,7 +10395,7 @@ function salesView(id){
       const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):'')+(l.dropped?' · No backorder: '+qfmt(l.dropped,u)+' not delivered':''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
-    }))+dplanPanel(o)+invoicesPanel(o)+sentPanel(o.no)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
+    }))+dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+sentPanel(o.no)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
     (o.changeLog?.length?panel('Changes',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):''),
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('sales',${escapeArg(id)})`),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
@@ -11497,6 +11591,14 @@ function validateState(s){
   for(const r of s.customers)need(r.short==null||typeof r.short==='string'&&r.short.length<=30,'Invalid short name on '+r.code+'.');
   for(const o of s.sales)need(o.plan==null||Array.isArray(o.plan)&&o.plan.every(d=>d&&typeof d.id==='string'&&typeof d.date==='string'&&(d.note==null||typeof d.note==='string'&&d.note.length<=120)&&
     Array.isArray(d.lines)&&d.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid delivery plan on '+o.no+'.');
+  for(const o of s.sales){
+    need(o.returns==null||Array.isArray(o.returns)&&o.returns.every(r=>r&&typeof r.id==='string'&&typeof r.no==='string'&&typeof r.date==='string'&&Array.isArray(r.lines)&&
+      r.lines.every(l=>Number.isInteger(l?.ln)&&o.lines[l.ln]?.sku===l.sku&&Number.isFinite(l.qty)&&l.qty>0&&['Good','Repair','Damaged'].includes(l.condition))),'Invalid customer return on '+o.no+'.');
+    need(o.credits==null||Array.isArray(o.credits)&&o.credits.every(c=>c&&typeof c.id==='string'&&/^RINV\/\d{4}\/\d{5,}$/.test(c.no)&&Number.isFinite(c.vat)&&c.vat>=0&&c.vat<=100&&
+      Array.isArray(c.lines)&&c.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)),'Invalid credit note on '+o.no+'.');
+    o.lines.forEach((l,ln)=>{const back=(o.returns||[]).reduce((n,r)=>n+r.lines.filter(x=>x.ln===ln).reduce((a,x)=>a+x.qty,0),0);
+      need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
+  }
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){
