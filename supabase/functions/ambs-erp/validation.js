@@ -1,7 +1,7 @@
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
 const UNITS=['PCS','TUBE','SHEET','SET','M','M²','M³','MM','KG','G','T','L','ROLL','BOX','PACK','PAIR','BUNDLE'];
 const validUnit=value=>typeof value==='string'&&/^[A-Z][A-Z0-9²³ _/-]{0,23}$/.test(value);
@@ -265,6 +265,8 @@ function validateState(s){
     }
     for(const [k,q] of billed)need(q<=o.lines[k].qty+EPS*10,'An invoice bills more than the order quantity.');
   }
+  need((s.certs||[]).every(c=>c&&typeof c.sku==='string'&&typeof c.lot==='string'&&typeof c.certNo==='string'&&c.certNo&&c.certNo.length<=80&&
+    ['Pass','Fail'].includes(c.result)&&typeof c.date==='string'&&['standard','issuer','notes','expiry'].every(k=>c[k]==null||typeof c[k]==='string'&&c[k].length<=500)),'Invalid lot certificate.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){

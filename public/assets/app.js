@@ -110,7 +110,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs'];
 /* Workspaces saved before a collection existed simply get an empty list. */
 const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1534';
+const AMBS_VERSION='2026.12.09-1536';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -8328,11 +8328,15 @@ function transferView(id){
   const a=escapeArg(id), open=['Draft','Ready'].includes(t.status);
   infoModal(t.no+' · '+TRF_KINDS[t.kind][1],formHeader([
       t.status==='Draft'?button('Mark as To Do',`transferStep(${a},'Ready')`,'btn-sm btn-primary'):'',
-      t.status==='Ready'?button('Validate',`transferValidate(${a})`,'btn-sm btn-primary','ok'):'',
+      t.status==='Ready'&&isQcTransfer(state,t)?button('Pass',`qcDecide(${a},'Pass')`,'btn-sm btn-primary','ok'):'',
+      t.status==='Ready'&&isQcTransfer(state,t)?small('Fail',`qcDecide(${a},'Fail')`):'',
+      t.status==='Ready'&&isQcTransfer(state,t)?small('Receive anyway',`qcDecide(${a},'Anyway')`):'',
+      t.status==='Ready'&&!isQcTransfer(state,t)?button('Validate',`transferValidate(${a})`,'btn-sm btn-primary','ok'):'',
       open?small('Edit',`transferEdit(${a})`):'',
       open?small('Cancel',`transferStep(${a},'Cancelled')`):''],['Draft','Ready','Done'],t.status==='Cancelled'?'':t.status)+
     kv([['Status',t.status==='Ready'?'Ready (to do)':t.status],['Type',TRF_KINDS[t.kind][1]],['Route',trfRoute(state,t)],['Partner',trfParty(state,t)],
-      ['Scheduled date',fmtDate(t.date)],['Reference',t.reference],['Validated',t.doneAt?stamp(t.doneAt)+(t.doneBy?' · '+t.doneBy:''):''],['Notes',t.notes]])+
+      ['Scheduled date',fmtDate(t.date)],['Reference',t.reference],['Validated',t.doneAt?stamp(t.doneAt)+(t.doneBy?' · '+t.doneBy:''):''],
+      ['Quality check',t.qc?t.qc.result+(t.qc.note?' · '+t.qc.note:'')+(t.qc.failed?' · failed: '+t.qc.failed.map(x=>labelOf(state,x.sku)+' × '+qfmt(x.qty)).join(', '):''):''],['Notes',t.notes]])+
     textTable(['Item / SKU','Quantity',t.kind==='Receipt'?'In '+locName(state,t.location)+' now':'Available at '+locName(state,t.location)],t.lines.map(l=>{const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,u),qfmt(availability(state,l.sku,t.location),u)];}))+
     (t.eventId&&get(state,'events',t.eventId)?panel('Stock move',eventsTable([get(state,'events',t.eventId)])):''),
@@ -8357,6 +8361,91 @@ function transferValidate(id){
     Object.assign(r,{status:'Done',eventId:eid,doneAt:now(),doneBy:whoami(),updated:now()});
     if(r.then)flowTransfer(s,r.to,r.then,r.lines,r.reference.replace(/ · to quality control$/,'')+' · to stock');           // quality control passed: on to stock
   },'Validate');
+}
+/* Lot certificates (round 18): a test or conformity certificate for a lot, e.g. EN 1263-1 for safety nets, a mill test
+   certificate for steel. Kept in state.certs: {sku, lot, standard, certNo, issuer, date, expiry, result Pass|Fail, notes}. */
+const CERT_STANDARDS=['EN 1263-1 (safety nets)','EN 1263-2 (safety net installation)','EN 10204 3.1 (mill test certificate)','ISO 1461 (galvanizing)','Other'];
+const certsOf=(sku,lot,s=state)=>(s.certs||[]).filter(c=>c.sku===sku&&c.lot===lot);
+function certChip(sku,lot){
+  const list=certsOf(sku,lot);if(!list.length)return '<span class="sub">—</span>';
+  const bad=list.some(c=>c.result==='Fail'), old=list.every(c=>c.expiry&&c.expiry<todayISO());
+  return statusChip(bad?'bad':old?'warn':'ok',bad?'Failed':old?'Expired':'Certified');
+}
+function certsPanel(sku,lot){
+  const list=certsOf(sku,lot);if(!list.length)return '';
+  return panel('Certificates',table(['Standard','Certificate no.','Issued by','Date','Valid until','Result','Notes',''],list.map(c=>[esc(c.standard),`<b>${esc(c.certNo)}</b>`,esc(c.issuer||'—'),
+    esc(fmtDate(c.date)),esc(c.expiry?fmtDate(c.expiry):'—'),chip(c.result==='Fail'?'Rejected':'Approved'),esc(c.notes||''),
+    `<div class="inv-acts">${small('Edit',`certEdit(${escapeArg(sku)},${escapeArg(lot)},${escapeArg(c.id)})`)}${dangerSmall('Delete',`certDelete(${escapeArg(c.id)})`)}</div>`])));
+}
+function certEdit(sku,lot,id=''){
+  const old=id?(state.certs||[]).find(c=>c.id===id):null, std=old?.standard||CERT_STANDARDS[/net/i.test(item(state,sku)?.name||'')?0:2];
+  formModal((old?'Edit':'Add')+' certificate · '+lot,`<div class="form-grid">
+    ${select('Standard','standard',same(CERT_STANDARDS.includes(std)?CERT_STANDARDS:[std,...CERT_STANDARDS]),std)}
+    ${input('Certificate no.','certNo',old?.certNo||'',{required:true,extra:'maxlength="80"'})}${input('Issued by (lab / mill / maker)','issuer',old?.issuer||'',{extra:'maxlength="120"'})}
+    ${input('Certificate date','date',old?.date||todayISO(),{type:'date',required:true})}${input('Valid until (optional)','expiry',old?.expiry||'',{type:'date'})}
+    ${select('Result','result',[['Pass','Pass — meets the standard'],['Fail','Fail — does not meet it']],old?.result||'Pass')}
+    ${area('Notes (test values, mesh size, energy …)','notes',old?.notes||'')}</div>`,async f=>{
+    const date=valOf(f,'date'), expiry=valOf(f,'expiry'), certNo=valOf(f,'certNo').slice(0,80);
+    need(certNo,'Enter the certificate number.');need(isoDate(date),'Enter the certificate date.');need(!expiry||isoDate(expiry)&&expiry>=date,'The validity cannot end before the certificate date.');
+    await commit(s=>{s.certs=s.certs||[];const row={id:id||key(),sku,lot,standard:valOf(f,'standard').slice(0,80),certNo,issuer:valOf(f,'issuer').slice(0,120),date,
+        ...(expiry?{expiry}:{}),result:valOf(f,'result')==='Fail'?'Fail':'Pass',notes:valOf(f,'notes').slice(0,500),at:old?.at||now(),by:old?.by||whoami()};
+      if(id){const i=s.certs.findIndex(c=>c.id===id);need(i>=0,'This certificate no longer exists.');s.certs[i]=row;}else s.certs.push(row);});
+    invReopen(()=>lotView(sku,lot));return 'Certificate saved.';
+  },{text:'Save'});
+}
+function certDelete(id){
+  const c=(state.certs||[]).find(x=>x.id===id);
+  approval('Delete certificate','Certificate '+(c?.certNo||'')+' is removed from lot '+(c?.lot||'')+'.',s=>{s.certs=(s.certs||[]).filter(x=>x.id!==id);},'Delete');
+}
+/* Quality check (round 18): with 3-step receipts the goods wait in the store's Quality Control location. The check is the
+   transfer from there to stock: Pass (to stock), Fail (the failed quantity goes to the store's "Rejected (QC)" location, the rest to
+   stock) or Receive anyway (to stock, with the reason recorded). */
+const isQcTransfer=(s,t)=>t?.kind==='Internal'&&get(s,'locations',t.location)?.role==='qc';
+const qcWaiting=(s=state)=>s.transfers.filter(t=>t.status==='Ready'&&isQcTransfer(s,t));
+function rejectLoc(s,qcId){
+  const store=get(s,'locations',get(s,'locations',qcId).parentId);
+  let l=s.locations.find(x=>x.parentId===store.id&&x.qcReject&&x.active!==false);
+  if(!l){l={id:key(),name:'Rejected (QC)',city:store.city||'',address:store.address||'',url:'',notes:'Goods that failed the quality check at '+store.name+'. Return them to the vendor or scrap them.',
+    lat:null,lng:null,stock:true,active:true,delivery:false,parentId:store.id,qcReject:true};add(s.locations,l);}
+  return l;
+}
+function qcDecide(id,result){
+  const t=get(state,'transfers',id);if(!t||t.status!=='Ready')return toast('This check is no longer waiting.','warn');
+  const a=escapeArg(id), lines=t.lines;
+  const body=result==='Pass'?note('The goods passed the check and move to '+locName(state,t.to)+'.'):
+    result==='Anyway'?`<div class="form-grid">${input('Why are they received anyway?','why','',{required:true,full:true,extra:'maxlength="200" placeholder="e.g. Small paint marks, accepted by the site engineer"'})}</div>`:
+    `<div class="form-grid">${lines.map((l,i)=>number(labelOf(state,l.sku)+' · failed quantity (of '+qfmt(l.qty,item(state,l.sku)?.unit)+')','f'+i,l.qty,0,'any')).join('')}
+      ${input('What is wrong?','why','',{required:true,full:true,extra:'maxlength="200" placeholder="e.g. Mesh size 120 mm, outside EN 1263-1"'})}</div>`+
+      note('The failed quantity goes to “Rejected (QC)” in this store; the rest goes to stock.','warn');
+  formModal({Pass:'Quality check passed',Anyway:'Receive anyway',Fail:'Quality check failed'}[result]+' · '+t.no,body,async f=>{
+    const why=f.elements.why?valOf(f,'why').slice(0,200):'';
+    if(result!=='Pass')need(why,'Write the reason.');
+    const failed=result==='Fail'?lines.map((l,i)=>componentQty(valOf(f,'f'+i)||0,item(state,l.sku).unit,'Failed quantity',true)):lines.map(()=>0);
+    lines.forEach((l,i)=>need(failed[i]<=l.qty+EPS,labelOf(state,l.sku)+': the failed quantity is more than was checked.'));
+    if(result==='Fail')need(failed.some(q=>q>EPS),'Enter the failed quantity.');
+    await commit(s=>{
+      const r=get(s,'transfers',id);need(r?.status==='Ready'&&isQcTransfer(s,r),'This check is no longer waiting.');
+      const rej=result==='Fail'?rejectLoc(s,r.location).id:'', mv=[];
+      r.lines.forEach((l,i)=>{const bad=failed[i], good=roundMeasured(l.qty-bad);
+        need(availability(s,l.sku,r.location)+EPS>=l.qty,labelOf(s,l.sku)+': only '+qfmt(availability(s,l.sku,r.location),item(s,l.sku)?.unit)+' at '+locName(s,r.location)+'.');
+        if(good>EPS)mv.push({sku:l.sku,location:r.location,delta:-good},{sku:l.sku,location:r.to,delta:good});
+        if(bad>EPS)mv.push({sku:l.sku,location:r.location,delta:-bad},{sku:l.sku,location:rej,delta:bad});});
+      const eid=key();
+      event(s,eid,'Transfer Stock',mv,r.no+' · quality check '+(result==='Fail'?'failed':result==='Anyway'?'— received anyway':'passed')+(why?' · '+why:''));
+      Object.assign(get(s,'events',eid),{transferId:r.id,reference:r.no});
+      Object.assign(r,{status:'Done',eventId:eid,doneAt:now(),doneBy:whoami(),updated:now(),
+        qc:{result:result==='Fail'?(failed.every((q,i)=>q>=r.lines[i].qty-EPS)?'Failed':'Partly failed'):result==='Anyway'?'Received anyway':'Passed',
+          ...(why?{note:why}:{}),...(result==='Fail'?{failed:r.lines.map((l,i)=>({sku:l.sku,qty:failed[i]})).filter(x=>x.qty>EPS)}:{}),by:whoami(),at:now()}});
+    });
+    return 'Quality check recorded.';
+  },{text:result==='Fail'?'Record failure':result==='Anyway'?'Receive anyway':'Pass'});
+}
+function qcPanel(){
+  const rows=qcWaiting();if(!rows.length)return '';
+  return `<section class="card erp-table"><div class="card-head"><div class="card-title">Waiting for quality check (${rows.length})</div></div>
+    ${table(['Transfer','Received as','Items','At','Decide'],rows.map(t=>{const a=escapeArg(t.id);return [`<b>${esc(t.no)}</b>`+openBtn(`transferView(${a})`),esc(t.reference||''),
+      esc(t.lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')),esc(locName(state,t.location)),
+      `<div class="inv-acts">${button('Pass',`qcDecide(${a},'Pass')`,'btn-sm btn-primary','ok')}${small('Fail',`qcDecide(${a},'Fail')`)}${small('Receive anyway',`qcDecide(${a},'Anyway')`)}</div>`];}))}</section>`;
 }
 function transferDelete(id){
   approval('Delete transfer','The transfer is removed. Nothing moves in stock.',s=>{
@@ -8811,7 +8900,7 @@ function purchasingPage(){
     `<div class="mv-acts">${act('plus','New purchase request','Choose a vendor and the items you want to order.','purchaseEdit()')}
       ${act('download','Receive goods',waiting?waiting+' request'+(waiting===1?' is':'s are')+' waiting for goods — click to see them.':'Nothing is waiting for goods right now.',"Pur.set('Ordered');document.getElementById('pur-list')?.scrollIntoView({behavior:'smooth'})")}
       ${act('warehouse','Vendors','Open the vendor list to add or edit a vendor.',"App.go('suppliers')")}</div>`+
-    upcomingPanel()+purList()+
+    qcPanel()+upcomingPanel()+purList()+
     (receipts.length?`<details class="mv-legacy"><summary>Goods received from vendors (${receipts.length})</summary>${panel('Vendor receipts',eventsTable(receipts))}</details>`:'')+
     (oldRecs?`<details class="mv-legacy"><summary>Old records from the previous system (${oldRecs})</summary>${legacySection('purchaseRequests','Legacy purchase requests')+legacySection('receipts','Legacy vendor receipts')}</details>`:'');
 }
@@ -9476,14 +9565,14 @@ function lotRows(s,skus){
 function lotsPanel(skus){
   const rows=lotRows(state,skus).filter(r=>r.qty>EPS);
   if(!rows.length&&!skus.some(x=>trackingOf(state,x)))return '';
-  return panel('Lots & serial numbers',table(['Lot / serial','Item','On hand','Where','Received'],rows.map(r=>lotCells(r)),'No lots in stock yet. Stock received from now on gets a lot or serial number.'));
+  return panel('Lots & serial numbers',table(['Lot / serial','Item','On hand','Where','Received','Certificate'],rows.map(r=>lotCells(r)),'No lots in stock yet. Stock received from now on gets a lot or serial number.'));
 }
 function lotCells(r){
   const it=item(state,r.sku);
   return [`<b>${esc(r.lot)}</b> <small class="sub">${esc(trackingOf(state,r.sku)==='serial'?'Serial':'Lot')}</small>`+openBtn(`lotView(${escapeArg(r.sku)},${escapeArg(r.lot)})`),
     esc(label(it)),r.qty>EPS?esc(qfmt(r.qty,it?.unit)):'<span class="sub">Used / delivered</span>',
     esc((w=>w.map(([loc,q])=>locName(state,loc)+(w.length>1?' · '+qfmt(q,it?.unit):'')).join(', '))([...r.where].filter(([,q])=>q>EPS))||'—'),
-    esc(stamp(r.first.at)+' · '+evType(r.first.type))];
+    esc(stamp(r.first.at)+' · '+evType(r.first.type)),certChip(r.sku,r.lot)];
 }
 let Lots={q:'',all:false};
 function lotsPage(){
@@ -9494,7 +9583,7 @@ function lotsPage(){
       <label class="sub"><input type="checkbox" ${Lots.all?'checked':''} onchange="Lots.all=this.checked;App.render()"> Show used and delivered lots</label></div>
     <p class="sub card-body">Turn on <b>Tracking</b> (by lot or by serial number) on a raw material, part or product. Stock received from then on gets a lot or serial number: type it on the receipt, or leave it empty and AMBS names it. Stock going out uses the oldest lots first unless you choose one. Click a lot to see where it came from and where it went.
       ${tracked.length?'<br>Tracked now: '+esc(tracked.map(r=>r.name+' ('+(r.tracking==='serial'?'serial':'lot')+')').join(', ')):'<br>No item is tracked yet.'}</p>
-    ${table(['Lot / serial','Item','On hand','Where','Received'],all.map(lotCells),'No lots yet.',all.map(r=>[r.lot,label(item(state,r.sku))].join(' ')))}</section>`;
+    ${table(['Lot / serial','Item','On hand','Where','Received','Certificate'],all.map(lotCells),'No lots yet.',all.map(r=>[r.lot,label(item(state,r.sku))].join(' ')))}</section>`;
 }
 /* Traceability: every movement of one lot or serial, with the related vendor / customer and document. */
 function lotView(sku,lot){
@@ -9507,7 +9596,8 @@ function lotView(sku,lot){
       return [esc(stamp(e.at))+openBtn(`closeModal();eventView(${escapeArg(e.id)})`),esc(evType(e.type)),
         esc(mine.map(l=>locName(state,l.location)).join(' → ')),
         esc(mine.map(l=>(l.delta>0?'+':'')+qfmt(l.delta,it?.unit)).join(' / ')),esc(linked.company||'—'),esc(e.note||'—')];}),'No movements.')+
-    lotGenealogy(state,sku,lot));
+    certsPanel(sku,lot)+lotGenealogy(state,sku,lot),
+    actionGroup(button('Add certificate',`certEdit(${escapeArg(sku)},${escapeArg(lot)})`,'btn-sm','plus')));
 }
 /* Production traceability (Odoo: a finished serial points back to the component lots and vendor receipts). A production
    receipt holds the component lots it used (stock out) and the lot / serial it made (stock in), so:
@@ -11127,6 +11217,8 @@ function validateState(s){
     }
     for(const [k,q] of billed)need(q<=o.lines[k].qty+EPS*10,'An invoice bills more than the order quantity.');
   }
+  need((s.certs||[]).every(c=>c&&typeof c.sku==='string'&&typeof c.lot==='string'&&typeof c.certNo==='string'&&c.certNo&&c.certNo.length<=80&&
+    ['Pass','Fail'].includes(c.result)&&typeof c.date==='string'&&['standard','issuer','notes','expiry'].every(k=>c[k]==null||typeof c[k]==='string'&&c[k].length<=500)),'Invalid lot certificate.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){
@@ -13328,6 +13420,7 @@ function attentionItems(){
     [n('purchases',x=>x.status==='Draft'),`🛒 ${plural(n('purchases',x=>x.status==='Draft'),'purchase is','purchases are')} not ordered yet`,'purchase','Mark ordered'],
     [canApprove()?n('purchases',x=>x.status==='To approve'):0,`✅ ${plural(n('purchases',x=>x.status==='To approve'),'purchase is','purchases are')} waiting for your approval`,'purchase','Approve'],
     [billsOf(state).filter(x=>x.b.status==='Posted'&&x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length,`💸 ${plural(billsOf(state).filter(x=>x.b.status==='Posted'&&x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length,'vendor bill is','vendor bills are')} past due`,'bills','Pay'],
+    [qcWaiting().length,`🔍 ${plural(qcWaiting().length,'receipt is','receipts are')} waiting for a quality check`,'purchase','Check'],
     [n('purchases',x=>x.status==='Ordered'),`📥 ${plural(n('purchases',x=>x.status==='Ordered'),'purchase is','purchases are')} waiting to be received`,'purchase','Receive'],
     [n('orders',o=>o.status==='Draft'),`🏭 ${plural(n('orders',o=>o.status==='Draft'),'production order is','production orders are')} waiting to start`,'production','Release'],
     [n('orders',o=>o.status==='Released'),`⚙️ ${plural(n('orders',o=>o.status==='Released'),'production order is','production orders are')} being made`,'production','Receive pieces'],
