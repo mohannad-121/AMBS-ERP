@@ -2920,3 +2920,12 @@ label.attr-chip-img{border-radius:10px;padding:4px 10px 4px 4px}
 @media(max-width:760px){
   .rp-tbl .erp-line>.form-grid:first-of-type>.field{flex-basis:100%}
 }
+/* Odoo look: name + code sit in the form's two columns like every other pair; photo picker gets its title on the left */
+body:not(.fl-notch):not(.fl-wave) .erp-modal-body .name-code{display:contents}
+.field.fo-img.fo-lr{display:grid;grid-template-columns:var(--fo-w,128px) minmax(0,1fr);column-gap:14px;align-items:start}
+.field.fo-img.fo-lr>*{grid-column:2}
+.field.fo-img.fo-lr>.image-label{grid-column:1;margin:0;padding-top:9px}
+.field.fo-img .image-label{font-size:13px;font-weight:650;color:var(--o-text)}
+.field.fo-img .inp[type="file"]::file-selector-button{background:var(--o-hover);color:var(--o-text);border:1px solid var(--o-border);border-radius:4px;padding:6px 12px}
+.field.fo-img .inp[type="file"]::file-selector-button:hover{background:var(--o-border);color:var(--o-text)}
+.field.fo.code-field .code-hint{margin-top:3px;margin-bottom:6px}

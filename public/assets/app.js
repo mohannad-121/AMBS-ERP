@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1727';
+const AMBS_VERSION='2026.12.09-1954';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -15652,6 +15652,7 @@ function odooLabels(root){
   const fields=root.matches?.('.field')?[root]:[...root.querySelectorAll?.('.field')||[]];
   for(const field of fields){
     if(field.classList.contains('fo')||field.classList.contains('fo-top')||!field.closest('.erp-modal-body')||field.closest('.auth-card,.search,.tbl'))continue;
+    if(field.matches('.image-picker')){if(!field.classList.contains('fo-img')&&!field.closest('.erp-line,.plus-row')){field.classList.add('fo-img');FO_RO?.observe(field);}continue;}
     const lab=field.querySelector(':scope > label'), first=lab?.firstChild;
     if(!first||first.nodeType!==3||!first.textContent.trim())continue;   // ticks (checkbox first) and custom rows stay as they are
     const t=document.createElement('span');t.className='fo-l';lab.insertBefore(t,first);t.append(first);
