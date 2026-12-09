@@ -217,7 +217,7 @@ const CH=[
     {t:'Load or remove it',at:['btn:^Load the worked example$','btn:^Remove example$'],say:'Click <b>Load the worked example</b> to practise, or <b>Remove example</b> when you are done. Press Next.',tip:'Practice data'}],
    recap:'You can practise on a full order without touching real ones.'},
   {id:'dplan',min:3,t:'Delivery plan',
-   why:['A big order is often delivered in parts. On a confirmed sales order, <b>Change plan</b> splits it into dated deliveries. Each row shows if stock is ready (<b>Ready</b> / <b>Short</b>).',
+   why:['A big order is often delivered in parts. On a confirmed sales order, <b>Change plan</b> splits it into dated deliveries. Each row shows if stock is ready (<b>Ready</b> / <b>Waiting · Short</b>). Inventory › Deliveries lists them with Waiting / Ready filters.',
         '<b>Print</b> gives the customer a signed plan with a revision number; when the plan changes after printing, it is marked to print again. <b>Deliver</b> fills in from the next planned delivery. The Sales page lists all upcoming planned deliveries.'],
    steps:[go('sales','Sales Orders','Sales'),
     {t:'Plan deliveries',at:'btn:^Change plan$',say:'Open a confirmed order and click <b>Change plan</b>. Add a row per date with the quantities, then Save.',tip:'On the order'}],
