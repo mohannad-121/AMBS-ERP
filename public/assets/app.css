@@ -2887,3 +2887,14 @@ label.attr-chip-img{border-radius:10px;padding:4px 10px 4px 4px}
   .po-totals{max-width:none}
   .po-table td.po-sub{text-align:left}
 }
+
+/* Odoo look for every form: title on the left of its box when the field is wide enough (class fo-lr, set by a
+   ResizeObserver), on top when narrow; lines keep a small title on top */
+.field.fo>label,.field.fo-top>label{display:contents}
+.field.fo .fo-l,.field.fo-top .fo-l{display:block;font-size:13px;font-weight:650;color:var(--o-text);line-height:1.3;margin-bottom:6px}
+.field.fo-top .fo-l{font-size:12px;margin-bottom:5px}
+.field:is(.fo,.fo-top) :is(.inp,.sel){margin-top:0!important;width:100%}
+.field:is(.fo,.fo-top)>label>:is(.inp,.sel,textarea){display:block}
+.field.fo.fo-lr{display:grid;grid-template-columns:var(--fo-w,128px) minmax(0,1fr);column-gap:14px;align-items:start}
+.field.fo.fo-lr>:not(label),.field.fo.fo-lr>label>:not(.fo-l){grid-column:2}
+.field.fo.fo-lr .fo-l{grid-column:1;margin:0;padding-top:9px}
