@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-2135';
+const AMBS_VERSION='2026.12.09-2147';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -10538,8 +10538,11 @@ function salesDeliver(id){
   const open=o.lines.map((l,i)=>({...l,i,left:l.qty-l.delivered})).filter(l=>l.left>EPS);
   const first=(o.plan||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];
   if(first)open.forEach(l=>{l.pre=first.lines.filter(x=>x.ln===l.i).reduce((n,x)=>n+x.qty,0);});
+  const firstShort=first?(dplanAllocation().get(o.id+'|'+first.id)||[]):[];
   const form=formModal('Deliver · '+o.no,
-    note('Choose where the goods leave from and how much of each line is delivered now. Leave 0 for lines that are not shipped yet.'+(first?' The quantities of the first scheduled delivery ('+fmtDate(first.date)+') are filled in.':''))+
+    note('Choose where the goods leave from and how much of each line is delivered now. Leave 0 for lines that are not shipped yet.'+(first?' The quantities of the first scheduled delivery ('+fmtDate(first.date)+') are filled in, up to what is in the store.':''))+
+    (firstShort.length?note('This delivery is still waiting for stock — short: '+shortText(state,firstShort)+'. Only what is in the store can leave; the rest stays to deliver (backorder).','warn'):'')+
+    `<p style="margin:0 0 8px"><button type="button" class="link-btn" data-fill>Fill what can leave now</button></p>`+
     `<div class="form-grid">${select('Ship from (custody location)','location',locOptions(),(()=>{const h=homeLocation(state), out=h&&flowSteps(state,h.id,'outSteps')>1&&state.locations.find(x=>x.parentId===h.id&&x.role==='output');return out?out.id:sources.length===1?sources[0].id:'';})())}
     ${input('Delivery note / reference','ref','',{required:true})}</div><div data-backorder hidden>${tick('No backorder: close what is not delivered now (it stays in the store and is not invoiced)','nobackorder',false)}</div><div class="form-grid">`+
     open.map(l=>{const u=item(state,l.sku)?.unit;
@@ -10586,7 +10589,16 @@ function salesDeliver(id){
           (x.applied.length?note(x.applied.map(c=>changeText(state,c)).join(' · ')):''):'';
       }catch(e){cellEl.textContent='—';kitBox.innerHTML=note(e.message,'bad');}});
   };
-  form.addEventListener('change',update);form.addEventListener('input',update);update();
+  // the most of each line that the chosen location can send now (sets: every part must be there)
+  const fits=(l,n,source)=>{try{const x=lineShip(state,l,n,source);return aggregate(x.lines.map(y=>({sku:y.sku,qty:-y.delta}))).every(y=>availability(state,y.sku,source)+EPS>=y.qty);}catch{return false;}};
+  const most=(l,cap,source)=>{if(!source||!(cap>EPS))return 0;
+    if(!isKit(state,l.sku))return Math.max(0,Math.min(cap,availability(state,l.sku,source)));
+    let lo=0,hi=Math.floor(cap+EPS);while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(fits(l,mid,source))lo=mid;else hi=mid-1;}return lo;};
+  const fill=cap=>{const source=valOf(form,'location');open.forEach(l=>{const el=form.elements['qty'+l.i];if(el)el.value=String(roundMeasured(most(l,cap(l),source)));});update();};
+  $('[data-fill]',form).onclick=()=>fill(l=>l.left);
+  fill(l=>l.pre??l.left);
+  form.elements.location?.addEventListener('change',()=>fill(l=>l.pre??l.left));
+  form.addEventListener('change',update);form.addEventListener('input',update);
 }
 /* Duplicate a sales order (Odoo ⚙ Actions › Duplicate): a new draft with the same customer, customer PO, invoice address
    and lines (nothing delivered or invoiced). The project is left empty: the form opens to pick the other delivery site. */
@@ -10644,21 +10656,23 @@ function dplanStock(s){
 function dplanAllocation(s=state){
   const all=s.sales.filter(dplanOpen).flatMap(dplanRows)
     .sort((a,b)=>(a.d.date||'9999').localeCompare(b.d.date||'9999')||String(a.o.date).localeCompare(String(b.o.date))||(a.rest?1:0)-(b.rest?1:0));
-  const pool=dplanStock(s), out=new Map();
-  const take=(sku,q)=>{const h=Math.max(0,pool.get(sku)||0), t=Math.min(h,q);pool.set(sku,h-t);return q-t;};
-  for(const {d,o} of all){const short=[];
+  const pool=dplanStock(s), init=new Map(pool), out=new Map();
+  // held = how much of a shortage is in the store but already given to an earlier delivery
+  const take=(sku,q)=>{const h=Math.max(0,pool.get(sku)||0), t=Math.min(h,q);pool.set(sku,h-t);const miss=q-t;
+    return {miss,held:miss>EPS?Math.min(miss,Math.max(0,(init.get(sku)||0)-h)):0};};
+  for(const {d,o} of all){const short=new Map(), add=(sku,m)=>{const x=short.get(sku)||{sku,qty:0,held:0};x.qty+=m.miss;x.held+=m.held;short.set(sku,x);};
     for(const x of d.lines){const l=o.lines[x.ln];if(!l)continue;
-      const miss=take(l.sku,x.qty);if(!(miss>EPS))continue;
-      if(isKit(s,l.sku)){let parts=[];try{parts=aggregate(productParts(s,l.sku,miss,l.options||{}).map(p=>({sku:p.variantId||p.partId,qty:p.qty})));}catch{}
-        for(const p of parts){const m=take(p.sku,p.qty);if(m>EPS)short.push({sku:p.sku,qty:m});}}
-      else short.push({sku:l.sku,qty:miss});}
-    out.set(o.id+'|'+(d.id||'rest'),aggregate(short));}
+      const m=take(l.sku,x.qty);if(!(m.miss>EPS))continue;
+      if(isKit(s,l.sku)){let parts=[];try{parts=aggregate(productParts(s,l.sku,m.miss,l.options||{}).map(p=>({sku:p.variantId||p.partId,qty:p.qty})));}catch{}
+        for(const p of parts){const r=take(p.sku,p.qty);if(r.miss>EPS)add(p.sku,r);}}
+      else add(l.sku,m);}
+    out.set(o.id+'|'+(d.id||'rest'),[...short.values()]);}
   return out;
 }
-const shortText=(s,list)=>list.map(x=>labelOf(s,x.sku)+' × '+qfmt(x.qty,item(s,x.sku)?.unit)).join(', ');
+const shortText=(s,list)=>list.map(x=>labelOf(s,x.sku)+' × '+qfmt(x.qty,item(s,x.sku)?.unit)+(x.held>EPS?' ('+qfmt(x.held)+' for earlier deliveries)':'')).join(', ');
 function dplanChip(alloc,o,d){
   const short=alloc.get(o.id+'|'+(d.id||'rest'))||[];
-  return short.length?statusChip('bad','Short: '+shortText(state,short)):statusChip('ok','Ready');
+  return short.length?statusChip('bad','Waiting · Short: '+shortText(state,short)):statusChip('ok','Ready');
 }
 function dplanEdit(id){
   const o=get(state,'sales',id);if(!o||!dplanOpen(o))return toast('Only a confirmed order that is not fully delivered has a delivery plan.','warn');
@@ -10715,17 +10729,20 @@ async function dplanPrint(oid,did){
   doc.save('AMBS_Scheduled_'+o.no.replace(/[^a-z0-9_-]+/gi,'_')+'_'+d.date+'_Rev'+rev+'.pdf');
 }
 /* Delivery schedule on the Sales page: every scheduled (and not scheduled) delivery of open orders by date, with Ready / Short */
+const DSched={f:'all',set(v){this.f=v;App.render();}};
 function dplanSchedule(){
-  const rows=state.sales.filter(o=>dplanOpen(o)&&(o.plan||[]).length).flatMap(dplanRows).sort((a,b)=>(a.d.date||'9999').localeCompare(b.d.date||'9999'));
-  if(!rows.length)return '';
-  const alloc=dplanAllocation(), short=rows.filter(({o,d})=>(alloc.get(o.id+'|'+(d.id||'rest'))||[]).length).length;
-  return `<details class="mv-legacy" open><summary>Delivery schedule (${rows.length})${short?' — '+short+' short':''}</summary>
-    <section class="card erp-table">${table(['Date','Order','Customer','Items','Stock','Printed',''],rows.map(({o,d,rest})=>{const c=get(state,'customers',o.customerId);
+  const all=state.sales.filter(o=>dplanOpen(o)&&(o.plan||[]).length).flatMap(dplanRows).sort((a,b)=>(a.d.date||'9999').localeCompare(b.d.date||'9999'));
+  if(!all.length)return '';
+  const alloc=dplanAllocation(), isShort=({o,d})=>(alloc.get(o.id+'|'+(d.id||'rest'))||[]).length>0, short=all.filter(isShort).length;
+  const rows=DSched.f==='wait'?all.filter(isShort):DSched.f==='ready'?all.filter(x=>!isShort(x)):all;
+  const chip=(v,l,n)=>`<button type="button" class="mv-tab${DSched.f===v?' on':''}" onclick="DSched.set('${v}')">${esc(l)} <b>${n}</b></button>`;
+  return `<details class="mv-legacy" open><summary>Delivery schedule (${all.length})${short?' — '+short+' waiting for stock':''}</summary>
+    <section class="card erp-table"><div class="mv-tabs">${chip('all','All',all.length)}${chip('wait','Waiting',short)}${chip('ready','Ready',all.length-short)}</div>${table(['Date','Order','Customer','Items','Stock','Printed',''],rows.map(({o,d,rest})=>{const c=get(state,'customers',o.customerId);
       return [rest?`<span class="sub">Not scheduled${d.date?' · '+esc(fmtDate(d.date)):''}</span>`:(d.date<todayISO()?`<span class="sales-late">${esc(fmtDate(d.date))}<small> late</small></span>`:`<b>${esc(fmtDate(d.date))}</b>`),
         esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),esc(c?.short||c?.name||'—'),
         esc(d.lines.map(l=>(item(state,o.lines[l.ln]?.sku)?.code||'')+' × '+qfmt(l.qty)).join(', ')),dplanChip(alloc,o,d),
         rest?'':d.printed?(dplanChanged(d)?statusChip('warn','Changed after printing'):esc('Rev '+d.printed.rev)):'<span class="sub">—</span>',
-        rest?small('Change plan',`dplanEdit(${escapeArg(o.id)})`):small('Print',`dplanPrint(${escapeArg(o.id)},${escapeArg(d.id)})`)];}),'',
+        rest?small('Change plan',`dplanEdit(${escapeArg(o.id)})`):small('Print',`dplanPrint(${escapeArg(o.id)},${escapeArg(d.id)})`)];}),'No scheduled deliveries in this filter.',
       rows.map(({o})=>[o.no,o.reference,get(state,'customers',o.customerId)?.name].join(' ')))}</section></details>`;
 }
 /* Customer returns (round 17): goods a customer sends back from a delivered order (o.returns: {id, no RET-00001, date, reason,
@@ -13547,7 +13564,7 @@ const transportExport=()=>transportRows().map(r=>[r.t.no,r.t.date,r.t.status,r.d
 function deliveriesPage(){
   Live.start();
   return head('Operations',TITLES.deliveries,button('Other trip','tripEdit()','btn-sm','plus'),button('Transport report','transportReport()','btn-sm','chart'),
-      button('PDF',"exportDeliveries('pdf')",'btn-sm','pdf'),button('Excel',"exportDeliveries('xlsx')",'btn-sm','xls'))+dlvWrap();
+      button('PDF',"exportDeliveries('pdf')",'btn-sm','pdf'),button('Excel',"exportDeliveries('xlsx')",'btn-sm','xls'))+dplanSchedule()+dlvWrap();
 }
 
 
