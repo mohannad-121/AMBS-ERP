@@ -610,7 +610,7 @@ Keywords: search, filter, find record, picker, dropdown, typo, بحث
 - **"No matching records"** means nothing active matches. Archived records don't appear in pickers.
 
 ## Add a customer or vendor (supplier, subcontractor, transporter) 🏢
-Keywords: add customer, add vendor, new vendor, new supplier, import supplier, foreign supplier, overseas vendor, processor, processing company, vendor, subcontractor, transporter, client, company, contact, TRN, VAT, tags, payment terms, credit limit, logo, عميل, مورد, شركة, زبون
+Keywords: add customer, add vendor, new vendor, new supplier, import supplier, add import supplier, import vendor, foreign supplier, overseas vendor, processor, processing company, vendor, subcontractor, transporter, client, company, contact, TRN, VAT, tags, payment terms, credit limit, logo, عميل, مورد, شركة, زبون
 
 1. Open **Sales → Customers** (`#/customers`) or **Purchase → Vendors** (`#/suppliers`). Processing companies (galvanizing, painting) and transport companies are vendors.
 2. Click **New** (top right). Every company type uses one short form:
@@ -1780,7 +1780,7 @@ Keywords: advance, advance payment, down payment, deposit, pay advance, refund a
 - The old free-text fields are now **Advance terms** (e.g. "30% before shipping") on the purchase form, and **LC note** (only on older purchases that have one).
 
 ## Reverse-charge VAT and the VAT return (Dec 2026) 🧾
-Keywords: reverse charge, vat return, vat 201, fta, tax return, import vat, customs value, box 6, box 10, net vat, payable, refundable, الإقرار الضريبي
+Keywords: reverse charge, vat return, make the vat return, file the vat return, how to make the vat return, vat 201, fta, tax return, import vat, customs value, box 6, box 10, net vat, payable, refundable, الإقرار الضريبي
 - A vendor ticked **Import supplier** (outside the UAE) charges no VAT. Its purchases and bills show **VAT (import: reverse charge)** = 0, plus a line **Reverse-charge VAT 5% (on your VAT return)**: 5% that you declare as tax due (box 6) and recover as input tax (box 10) on the same return, so it nets to 0 — but it must be declared.
 - A bill for an import vendor is made with **Reverse charge** ticked. On a draft bill, **Edit** lets you tick or untick it (ticked = VAT 0%) and type the **Customs value for VAT** (CIF + duty, from the customs declaration); empty = the bill's untaxed amount.
 - **System → Reports → VAT return**: choose the period (this quarter is suggested). It adds up confirmed documents dated in the period into the FTA VAT 201 boxes: **1** standard-rated sales (invoices at 5%, minus credit notes), **4** zero-rated sales (invoices at 0%), **6** imports under reverse charge, **8** totals, **9** standard-rated expenses (local vendor bills at 5%), **10** reverse charge recoverable, **11** totals, then **12** due tax, **13** recoverable tax and **14** net VAT payable or refundable. The documents behind each box are listed; **PDF** and **CSV** export it.
