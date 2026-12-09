@@ -189,7 +189,7 @@ Keywords: stock value, valuation, planned vs actual, moves analysis, production 
   - **Production cost: BOM vs real**: the planned cost against the real cost (material really used + the actual minutes of the steps done + the subcontractor charge).
   - **Work center efficiency**: steps done, planned time, actual time and efficiency (planned ÷ actual) per work center.
 - **Done** on a work step now asks the **Actual minutes** (the planned time is filled in). The step shows *actual …* under the planned time.
-- **★ Favorites** next to a list's search box: **Save current search…** keeps the search chips, status filter, group by and sort under a name (on this computer). Pick it later to get the same view back; **Delete a favorite…** removes one.
+- **★ Favorites** next to a list's search box: **Save current search…** keeps the search chips, status filter, group by and sort under a name (on this computer). Pick it later to get the same view back; **Delete a favorite…** removes one. Search first: with an empty search box there is nothing to save, and the app says so.
 
 ## Six Odoo additions: costs, own rate, In Progress / To Close, Duplicate, open purchase drafts, count sheet (Dec 2026) ✨
 Keywords: cost, variant cost, own rate, in progress, to close, start, duplicate, copy, open draft purchase, RFQ, count sheet, apply all, physical inventory
