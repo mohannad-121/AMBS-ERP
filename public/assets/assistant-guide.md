@@ -1723,3 +1723,8 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
   - **Damaged** → the store's **Damaged** location (cannot be sold).
   The return gets a number RET-00001, is listed under **Returns & credit notes** on the order, and is logged in its Changes. You cannot return more than was delivered.
 - **Create credit note** (on an invoiced return): refunds what was invoiced of the returned quantity at the **order's own price** (free extras credit nothing), with the invoice's VAT. Number RINV/year/00001, **PDF** as a tax credit note. Credit notes reduce the customer's balance on the **statement of account**.
+
+## Adding an attribute to a part already in use (Dec 2026) 🧩
+- Open the part → **Variants** → **Add attribute**. Choose the attribute (e.g. Finish), tick the values the part comes in, and say **what you have now is** (e.g. Galvanised).
+- Existing variants keep their SKU, stock and history and simply get that value (their name gets it too). A part that had stock **without variants** gets one variant for that value and its stock is moved into it (shown in Stock Movements as *Variant conversion*). The other ticked values become new variants (or are made when an order needs them, if the attribute is Dynamically).
+- The form lists the BOMs that use the part, so you can check their lines afterwards. The attribute itself is created in Products → Attributes.
