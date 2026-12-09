@@ -270,6 +270,10 @@ function validateState(s){
   for(const p of s.purchases){
     need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&x.amount>0&&typeof x.kind==='string'&&x.kind.length<=60&&
       ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid landed cost on '+p.no+'.');
+    need(p.shipments==null||Array.isArray(p.shipments)&&p.shipments.every(x=>x&&typeof x.id==='string'&&['On the way','Arrived','Cancelled'].includes(x.status)&&
+      ['container','bl','booking','vessel'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&
+      Array.isArray(x.lines)&&x.lines.every(l=>Number.isInteger(l?.ln)&&!!p.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid container on '+p.no+'.');
+    need(p.balanceCancelled==null||Array.isArray(p.balanceCancelled),'Invalid cancelled balance on '+p.no+'.');
     if(p.bills==null)continue;
     need(Array.isArray(p.bills),'Invalid vendor bill.');
     const billed=new Map();

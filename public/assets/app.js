@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1530';
+const AMBS_VERSION='2026.12.09-1534';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -8544,16 +8544,18 @@ const RECEIPT_TRANSPORT=[['vendor','Vendor’s own driver delivered it'],['compa
 /* Vendor receipt. Usually the vendor's driver brings the goods; when the vendor has no driver, one of our drivers
    collects them: the trip (driver, vehicle, vendor address -> our store, distance) is saved and shows in Deliveries,
    the driver's trips and the purchase order PDF. */
-function receiptEdit(id){
-  const p=get(state,'purchases',id), eventId=key();
+function receiptEdit(id,shipId=''){
+  const p=get(state,'purchases',id), eventId=key(), ship=shipId?(p.shipments||[]).find(x=>x.id===shipId):null;
+  const shipQty=i=>ship?Math.min(ship.lines.filter(l=>l.ln===i).reduce((n,l)=>n+l.qty,0),roundMeasured(p.lines[i].qty-p.lines[i].received)):0;
   const drivers=state.drivers.filter(d=>d.active!==false);
   const toPlace=()=>pickedAddress(state,p.location,'')?.place||get(state,'locations',p.location);
   const form=formModal('Vendor Receipt · '+p.no,`<div class="inv-form">${note(isDrop(state,p)?'Dropship: the vendor delivered straight to '+locName(state,p.location)+'. Enter what they confirm they received (ask them for the signed delivery note or a photo).':'Receiving into '+locName(state,p.location))}
     ${formSection('box','Delivery & quantities','',
-      input('Delivery note / reference','ref','',{required:true,full:true})+p.lines.map((l,i)=>{
+      (ship?note('Container '+(ship.container||ship.bl||'')+' arrived: its quantities are filled in. Change them if the count differs; anything short stays outstanding on the purchase.'):'')+
+      input('Delivery note / reference','ref',ship?[ship.container,ship.bl&&'BL '+ship.bl].filter(Boolean).join(' · '):'',{required:true,full:true})+p.lines.map((l,i)=>{
         const m=item(state,l.sku);
         const tr=trackingOf(state,l.sku);
-        return number(label(m)+' · Outstanding '+qfmt(l.qty-l.received,m.unit),'qty'+i,0)+(tr?lotInput('lot'+i,tr):'')+
+        return number(label(m)+' · Outstanding '+qfmt(l.qty-l.received,m.unit),'qty'+i,shipQty(i))+(tr?lotInput('lot'+i,tr):'')+
           (tr&&removalOf(state,l.sku)==='fefo'?input('Expiry date · '+label(m),'exp'+i,'',{type:'date'}):'');
       }).join(''))}
     ${formSection('truck','Transport','Who brought the goods to us',
@@ -8613,7 +8615,9 @@ function receiptEdit(id){
         e.tripNo=tripNo;
       }
       r.lines.forEach((l,i)=>l.received+=deltas[i]);
-      if(r.lines.every(l=>l.qty-l.received<=EPS))r.status='Received';
+      if(shipId){const sh=(r.shipments||[]).find(x=>x.id===shipId);need(sh?.status==='On the way','This container is no longer on the way.');
+        sh.status='Arrived';sh.arrivedAt=now();sh.eventId=eventId;}
+      if(r.lines.every(l=>l.qty-l.received<=EPS)){r.status='Received';for(const sh of r.shipments||[])if(sh.status==='On the way'){sh.status='Arrived';sh.arrivedAt=now();}}
     });
     return company?'Vendor receipt confirmed — pickup trip '+tripNo+' saved for the driver.':'Vendor receipt confirmed.';
   },{text:'Confirm Receipt'});
@@ -8657,8 +8661,9 @@ function purchaseView(id){
       p.status==='To approve'&&canApprove()?small('Send back',`purchaseApprove(${args},false)`):'',
       p.status==='Ordered'?button('Receive',`receiptEdit(${args})`,'btn-sm btn-primary'):'',
       toBill(p).length?button('Create bill',`billCreate(${args})`,p.status==='Ordered'?'btn-sm':'btn-sm btn-primary','invoice'):'',
+      p.status==='Ordered'&&p.lines.some((l,ln)=>notShipped(p,ln)>EPS)?small('Dispatch container',`shipmentEdit(${args})`):'',
       ['Ordered','Received'].includes(p.status)?small('Add landed cost',`landedAdd(${args})`):'',
-      untouched&&OPEN_PUR.includes(p.status)?small('Edit',`purchaseEdit(${args})`):'',
+      untouched&&!(p.shipments||[]).some(x=>x.status!=='Cancelled')&&OPEN_PUR.includes(p.status)?small('Edit',`purchaseEdit(${args})`):'',
       (b=>b&&untouched&&p.status==='Draft'?small('Switch to '+b.name,`purchaseSwitch(${args},${escapeArg(b.id)})`):'')(backupVendor(state,p)),
       OPEN_PUR.includes(p.status)?small('Cancel',`purchaseStatus(${args},'Cancelled')`):''],p.status==='To approve'||p.approvedBy||p.requestedBy?['Draft','To approve','Ordered','Received']:['Draft','Ordered','Received'],p.status)+
     (p.status==='To approve'?note(`Waiting for a Manager to approve: ${nfmt(purSub(p),2)} AED before VAT is at or above the limit of ${nfmt(poLimit(),2)} AED.`+(p.requestedBy?' Sent by '+p.requestedBy+'.':''),'warn'):'')+
@@ -8671,7 +8676,7 @@ function purchaseView(id){
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
-      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+billsPanel(p)+landedPanel(p)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
@@ -8702,6 +8707,100 @@ function purList(){
     }),Pur.tab?'No purchase requests here.':'No purchases yet. Click “New purchase request” to order from a vendor.',
     rows.map(p=>[p.no,p.notes,get(state,'suppliers',p.supplierId)?.name,...p.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
 }
+/* Containers (round 18): when the vendor ships part of a purchase, "Dispatch container" records the container, BL, booking,
+   vessel, ETD and ETA with the quantities inside. Receiving the container fills the receipt with them. What is not shipped yet
+   is the balance; "Cancel balance" closes it (Odoo: no backorder) and the ordered quantities become what was received or shipped. */
+const shipOpen=p=>(p.shipments||[]).filter(x=>x.status==='On the way');
+const inTransit=(p,ln)=>shipOpen(p).reduce((n,x)=>n+x.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
+const notShipped=(p,ln)=>Math.max(0,roundMeasured(p.lines[ln].qty-p.lines[ln].received-inTransit(p,ln)));
+const shipLate=x=>x.status==='On the way'&&x.eta&&x.eta<todayISO();
+function shipmentEdit(pid,sid=''){
+  const p=get(state,'purchases',pid), old=sid?(p.shipments||[]).find(x=>x.id===sid):null;
+  if(!p||p.status!=='Ordered')return toast('Only an ordered purchase can have containers.','warn');
+  const mine=ln=>old?old.lines.filter(l=>l.ln===ln).reduce((n,l)=>n+l.qty,0):0;
+  const left=ln=>roundMeasured(notShipped(p,ln)+mine(ln));
+  const rows=p.lines.map((l,ln)=>({...l,ln})).filter(l=>left(l.ln)>EPS);
+  if(!rows.length)return toast('Everything on this purchase is already received or in a container.','warn');
+  formModal((old?'Edit container':'Dispatch container')+' · '+p.no,`<div class="form-grid">
+    ${input('Container no.','container',old?.container||'',{extra:'maxlength="40" placeholder="e.g. MSCU 123456-7"'})}${input('Bill of lading (BL) no.','bl',old?.bl||'',{extra:'maxlength="60"'})}
+    ${input('Booking no.','booking',old?.booking||'',{extra:'maxlength="60"'})}${input('Vessel / shipping line','vessel',old?.vessel||'',{extra:'maxlength="80"'})}
+    ${input('ETD (leaves the port)','etd',old?.etd||'',{type:'date'})}${input('ETA (arrives)','eta',old?.eta||'',{type:'date',required:true})}</div>`+
+    textTable(['Item / SKU','Not shipped yet'],rows.map(l=>[labelOf(state,l.sku),qfmt(left(l.ln),item(state,l.sku)?.unit)]))+
+    `<div class="form-grid">${rows.map((l,i)=>number((item(state,l.sku)?.code||'')+' · quantity in this container','q'+i,old?mine(l.ln):left(l.ln),0,'any',false)).join('')}</div>`+
+    note('Quantity 0 leaves the item out of this container. What is not shipped stays as the balance on the purchase.'),async f=>{
+    const eta=valOf(f,'eta'), etd=valOf(f,'etd');
+    need(isoDate(eta),'Enter the ETA.');need(!etd||isoDate(etd)&&etd<=eta,'The ETD cannot be after the ETA.');
+    need(valOf(f,'container')||valOf(f,'bl')||valOf(f,'booking'),'Enter the container, BL or booking number.');
+    const lines=rows.map((l,i)=>({ln:l.ln,qty:componentQty(valOf(f,'q'+i)||0,item(state,l.sku).unit,'Quantity',true)})).filter(l=>l.qty>EPS);
+    need(lines.length,'Put a quantity on at least one item.');
+    await commit(s=>{const r=get(s,'purchases',pid);need(r?.status==='Ordered','This purchase is no longer ordered.');
+      const prev=sid?(r.shipments||[]).find(x=>x.id===sid):null;need(!sid||prev?.status==='On the way','This container is no longer on the way.');
+      for(const l of lines){const max=roundMeasured(notShipped(r,l.ln)+(prev?prev.lines.filter(y=>y.ln===l.ln).reduce((n,y)=>n+y.qty,0):0));
+        need(l.qty<=max+EPS,labelOf(s,r.lines[l.ln].sku)+': only '+qfmt(max)+' is not shipped yet.');}
+      const row={id:sid||key(),container:valOf(f,'container').slice(0,40),bl:valOf(f,'bl').slice(0,60),booking:valOf(f,'booking').slice(0,60),
+        vessel:valOf(f,'vessel').slice(0,80),etd,eta,lines,status:'On the way',at:prev?.at||now(),by:prev?.by||whoami()};
+      r.shipments=prev?r.shipments.map(x=>x.id===sid?row:x):[...(r.shipments||[]),row];});
+    invReopen(()=>purchaseView(pid));return old?'Container saved.':'Container dispatched.';
+  },{text:old?'Save':'Dispatch'});
+}
+function shipmentCancel(pid,sid){
+  approval('Cancel container','The container is removed from the way; its quantities go back to the balance not shipped yet.',s=>{
+    const x=(get(s,'purchases',pid).shipments||[]).find(y=>y.id===sid);need(x?.status==='On the way','This container is no longer on the way.');
+    x.status='Cancelled';x.cancelledAt=now();x.cancelledBy=whoami();});
+}
+function balanceCancel(pid){
+  const p=get(state,'purchases',pid), bal=p.lines.map((l,ln)=>({sku:l.sku,ln,qty:notShipped(p,ln)})).filter(l=>l.qty>EPS);
+  if(!bal.length)return toast('There is no balance left to cancel.','warn');
+  approval('Cancel balance · '+p.no,'The vendor will not send the rest: '+bal.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')+
+    '. The ordered quantities become what was received or is in a container; the purchase closes when everything has arrived.',s=>{
+    const r=get(s,'purchases',pid);need(r?.status==='Ordered','This purchase is no longer ordered.');
+    const gone=[];
+    r.lines.forEach((l,ln)=>{const q=notShipped(r,ln);if(q>EPS){gone.push({ln,qty:q});l.qty=roundMeasured(l.qty-q);}});
+    r.balanceCancelled=[...(r.balanceCancelled||[]),{at:now(),by:whoami(),lines:gone.map(g=>({sku:r.lines[g.ln].sku,qty:g.qty}))}];
+    if(r.lines.every(l=>l.qty<=EPS)){r.lines.forEach((l,ln)=>{l.qty=gone.find(g=>g.ln===ln)?.qty||l.qty;});r.status='Cancelled';return;}
+    // lines left with nothing are dropped; containers and bills point at lines by place, so their places are renumbered
+    const keep=r.lines.map((l,ln)=>l.qty>EPS?ln:-1).filter(ln=>ln>=0), to=new Map(keep.map((ln,i)=>[ln,i]));
+    r.lines=keep.map(ln=>r.lines[ln]);
+    for(const x of [...(r.shipments||[]),...(r.bills||[])])x.lines=x.lines.filter(l=>to.has(l.ln)).map(l=>({...l,ln:to.get(l.ln)}));
+    r.shipments=(r.shipments||[]).filter(x=>x.lines.length||x.status==='Cancelled');
+    if(r.lines.every(l=>l.qty-l.received<=EPS))r.status='Received';
+  });
+}
+function shipmentsPanel(p){
+  const list=(p.shipments||[]).filter(x=>x.status!=='Cancelled'), args=escapeArg(p.id);
+  const bal=p.status==='Ordered'?p.lines.map((l,ln)=>[l,notShipped(p,ln)]).filter(([,q])=>q>EPS):[];
+  // shown once containers exist, or once part of the purchase has arrived (the rest is then a balance that can be cancelled)
+  if(!(p.shipments||[]).length&&!p.balanceCancelled&&!(bal.length&&p.lines.some(l=>l.received>EPS)))return '';
+  return panel(list.length?'Containers':'Balance',table(['Container','BL / booking','Vessel','ETD','ETA','Items','Status',''],list.map(x=>[
+      `<b>${esc(x.container||'—')}</b>`,esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),esc(x.vessel||'—'),esc(x.etd?fmtDate(x.etd):'—'),
+      shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:esc(fmtDate(x.eta)),
+      esc(x.lines.map(l=>(item(state,p.lines[l.ln]?.sku)?.code||'')+' × '+qfmt(l.qty)).join(', ')),chip(x.status==='Arrived'?'Received':x.status),
+      x.status==='On the way'?`<div class="inv-acts">${button('Receive',`receiptEdit(${args},${escapeArg(x.id)})`,'btn-sm btn-primary','download')}${small('Edit',`shipmentEdit(${args},${escapeArg(x.id)})`)}${small('Cancel',`shipmentCancel(${args},${escapeArg(x.id)})`)}</div>`:'']))+
+    (bal.length?`<div class="inv-acts" style="padding:10px 16px"><span class="sub">Balance not shipped yet: ${esc(bal.map(([l,q])=>(item(state,l.sku)?.code||'')+' × '+qfmt(q,item(state,l.sku)?.unit)).join(', '))}</span>${small('Cancel balance',`balanceCancel(${args})`)}</div>`:'')+
+    ((p.balanceCancelled||[]).length?`<div class="sub" style="padding:0 16px 10px">Balance cancelled ${esc(p.balanceCancelled.map(b=>fmtDate(b.at)+' by '+b.by).join('; '))}.</div>`:''));
+}
+/* Upcoming shipments: every container on the way, by ETA, with a sheet to download */
+function upcomingRows(s=state){
+  return s.purchases.flatMap(p=>shipOpen(p).map(x=>({p,x}))).sort((a,b)=>String(a.x.eta).localeCompare(String(b.x.eta)));
+}
+function upcomingPanel(){
+  const rows=upcomingRows();
+  if(!rows.length)return '';
+  return `<section class="card erp-table" id="ship-list"><div class="card-head"><div class="card-title">Upcoming shipments (${rows.length})</div>${button('Download sheet','upcomingCSV()','btn-sm','download')}</div>
+    ${table(['ETA','Container','Vendor','Purchase','BL / booking','Vessel','Items',''],rows.map(({p,x})=>[
+      shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:`<span class="mv-date">${esc(fmtDate(x.eta))}</span>`,
+      `<b>${esc(x.container||'—')}</b>`,esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(p.no)+openBtn(`purchaseView(${escapeArg(p.id)})`),
+      esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),esc(x.vessel||'—'),
+      esc(x.lines.map(l=>labelOf(state,p.lines[l.ln]?.sku)+' × '+qfmt(l.qty,item(state,p.lines[l.ln]?.sku)?.unit)).join(', ')),
+      button('Receive',`receiptEdit(${escapeArg(p.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','download')]),'',
+      rows.map(({p,x})=>[x.container,x.bl,x.booking,p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`;
+}
+function upcomingCSV(){
+  csv(['ETA','ETD','Container','BL','Booking','Vessel','Vendor','Purchase','Receive at','Item code','Item','Quantity','Unit','Late'],
+    upcomingRows().flatMap(({p,x})=>x.lines.map(l=>{const it=item(state,p.lines[l.ln]?.sku);
+      return [x.eta,x.etd||'',x.container,x.bl,x.booking,x.vessel,get(state,'suppliers',p.supplierId)?.name||'',p.no,locName(state,p.location),it?.code||'',it?.name||'',l.qty,it?.unit||'',shipLate(x)?'yes':''];})),
+    'Upcoming_shipments_'+todayISO());
+}
 function purchasingPage(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
@@ -8712,7 +8811,7 @@ function purchasingPage(){
     `<div class="mv-acts">${act('plus','New purchase request','Choose a vendor and the items you want to order.','purchaseEdit()')}
       ${act('download','Receive goods',waiting?waiting+' request'+(waiting===1?' is':'s are')+' waiting for goods — click to see them.':'Nothing is waiting for goods right now.',"Pur.set('Ordered');document.getElementById('pur-list')?.scrollIntoView({behavior:'smooth'})")}
       ${act('warehouse','Vendors','Open the vendor list to add or edit a vendor.',"App.go('suppliers')")}</div>`+
-    purList()+
+    upcomingPanel()+purList()+
     (receipts.length?`<details class="mv-legacy"><summary>Goods received from vendors (${receipts.length})</summary>${panel('Vendor receipts',eventsTable(receipts))}</details>`:'')+
     (oldRecs?`<details class="mv-legacy"><summary>Old records from the previous system (${oldRecs})</summary>${legacySection('purchaseRequests','Legacy purchase requests')+legacySection('receipts','Legacy vendor receipts')}</details>`:'');
 }
@@ -11033,6 +11132,10 @@ function validateState(s){
   for(const p of s.purchases){
     need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&x.amount>0&&typeof x.kind==='string'&&x.kind.length<=60&&
       ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid landed cost on '+p.no+'.');
+    need(p.shipments==null||Array.isArray(p.shipments)&&p.shipments.every(x=>x&&typeof x.id==='string'&&['On the way','Arrived','Cancelled'].includes(x.status)&&
+      ['container','bl','booking','vessel'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&
+      Array.isArray(x.lines)&&x.lines.every(l=>Number.isInteger(l?.ln)&&!!p.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid container on '+p.no+'.');
+    need(p.balanceCancelled==null||Array.isArray(p.balanceCancelled),'Invalid cancelled balance on '+p.no+'.');
     if(p.bills==null)continue;
     need(Array.isArray(p.bills),'Invalid vendor bill.');
     const billed=new Map();
