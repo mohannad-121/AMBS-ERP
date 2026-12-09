@@ -168,6 +168,9 @@ function validateState(s){
     (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
     (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
+  need(s.settings.roles==null||s.settings.roles&&typeof s.settings.roles==='object'&&!Array.isArray(s.settings.roles)&&Object.keys(s.settings.roles).length<=300&&
+    Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
+  need(s.settings.poLimit==null||Number.isFinite(s.settings.poLimit)&&s.settings.poLimit>=0,'Invalid purchase approval limit.');
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
@@ -207,7 +210,8 @@ function validateState(s){
   for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.supplierId,p.supplierSiteId)&&get(s,'suppliers',p.supplierId)&&stockLines(p.lines)&&p.lines.length&&
      p.lines.every(l=>Number.isFinite(l.received)&&l.received>=0&&l.received<=l.qty+EPS&&(l.price==null||Number.isFinite(l.price)&&l.price>=0))&&
      [p.advance,p.lc].every(x=>x==null||typeof x==='string'&&x.length<=120)&&
-     ['Draft','Ordered','Received','Cancelled'].includes(p.status),'Invalid purchase request.');
+     ['Draft','To approve','Ordered','Received','Cancelled'].includes(p.status)&&
+     ['approvedBy','approvedAt','requestedBy','requestedAt','rejectedNote'].every(k=>p[k]==null||typeof p[k]==='string'&&p[k].length<=300),'Invalid purchase request.');
   for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.ownerId===j.customerId&&
     site(j.destination)?.ownerType==='customers'&&get(s,'customers',j.customerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
     parts(j.parts,j.qty===0)&&(j.finished||j.parts.length)&&Number.isSafeInteger(j.qty)&&j.qty>=0&&Number.isSafeInteger(j.delivered)&&j.delivered>=0&&j.delivered<=j.qty&&

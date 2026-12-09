@@ -406,6 +406,22 @@ Deno.serve(async request => {
           priorReal.some((event, index) => canonical(event) !== canonical(nextReal[index])))) {
           return answer({ message: 'Existing stock movements cannot be changed or removed.' }, 422);
         }
+        // Purchase approval: with roles set, only a Manager (or an administrator) may approve a purchase at or above the
+        // limit, or move one straight from Draft / To approve to Ordered.
+        const roles = candidate.settings?.roles || {};
+        if (!boss && Object.keys(roles).length && roles[email] !== 'Manager') {
+          const limit = Number.isFinite(candidate.settings?.poLimit) ? candidate.settings.poLimit : 5000;
+          const sub = p => (p.lines || []).reduce((n, l) => n + (+l.qty || 0) * (+l.price || 0), 0);
+          const old = new Map((prior.purchases || []).map(p => [p.id, p]));
+          for (const p of candidate.purchases || []) {
+            const was = old.get(p.id);
+            const approved = (p.approvedBy || '') !== (was?.approvedBy || '') && p.approvedBy;
+            const skipped = ['Ordered', 'Received'].includes(p.status) && !p.approvedBy && limit > 0 && sub(p) >= limit - 1e-9 &&
+              (!was || ['Draft', 'To approve'].includes(was.status) || sub(p) > sub(was) + 1e-9);
+            const raised = p.approvedBy && was && p.approvedBy === was.approvedBy && limit > 0 && sub(p) >= limit - 1e-9 && sub(p) > sub(was) + 1e-9;
+            if (approved || skipped || raised) return answer({ message: 'Only a Manager can approve purchase ' + (p.no || '') + '.' }, 403);
+          }
+        }
       }
     } catch (error) {
       return answer({ message: error.message || 'Invalid AMBS workspace.' }, 422);
