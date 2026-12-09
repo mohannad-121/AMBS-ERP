@@ -1728,3 +1728,9 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - Open the part → **Variants** → **Add attribute**. Choose the attribute (e.g. Finish), tick the values the part comes in, and say **what you have now is** (e.g. Galvanised).
 - Existing variants keep their SKU, stock and history and simply get that value (their name gets it too). A part that had stock **without variants** gets one variant for that value and its stock is moved into it (shown in Stock Movements as *Variant conversion*). The other ticked values become new variants (or are made when an order needs them, if the attribute is Dynamically).
 - The form lists the BOMs that use the part, so you can check their lines afterwards. The attribute itself is created in Products → Attributes.
+
+## Quotations as expected orders and Purchase Planning (Dec 2026) 📊
+- A **draft sales order is a quotation**. On the sales order form you can set the **Salesperson** (suggested from Employees in the Sales department) and the **Expected month** (when the customer is expected to confirm). Both show on the order.
+- **Purchase → Purchase Planning**: one row per item that open orders need (a set is counted as its parts), with columns **by customer** (short names) or **by month** (requested delivery, or the expected month for quotations), then **Total need, On hand, On order, Short** and the vendor. Choose **With quotations** (expected orders count) or **Confirmed only**.
+- **Ordered → RFQ** puts every short *bought* item on a draft purchase request (RFQ) for its 1st vendor (merged into that vendor's open draft). Review quantities and prices there, then Mark ordered. Items we make show "Make".
+- **Freeze** keeps a copy of the grid (with a note, e.g. "Monthly meeting") to compare later — the frozen copies are linked on the page; **Download sheet** gives a CSV for Excel.
