@@ -164,7 +164,7 @@ const CH=[
    recap:'Every colour or size can be priced, costed and restocked on its own.'},
   {id:'partbom',min:6,t:'Part recipe (Part BOM)',
    why:['A Part BOM is the recipe of one part: which components (raw materials or other parts) and how much of each, with a <b>formula</b> (e.g. <i>3</i> m of tube, <i>1/5</i> of a bar) and <b>wastage %</b>. Production then uses exactly that.',
-        '<b>Apply on</b> limits a line to some variants (red paint only for Red). <b>BoM quantity</b> says how many the BOM makes. <b>Made by</b> can be a subcontractor with its charge per part.',
+        '<b>Apply on</b> limits a line to some variants (red paint only for Red). <b>BoM quantity</b> says how many the BOM makes. <b>Made by</b> can be a subcontractor with its charge per part: each Receive pieces adds the pieces to a service purchase to them, ready to bill.',
         '<b>Operations</b> list the work steps (Cutting, Welding, Drilling) with minutes, at a work center or at their own rate per hour. A component can be <b>Consumed in operation</b>. <b>Readiness</b>, <b>Days to prepare</b> and <b>Lead time</b> plan the dates. <b>By-products</b> (usable offcuts) come back into stock.'],
    steps:[go('bom','Bills of Materials','Manufacturing'),tapNew('BOM',null,'New'),
     save('Write the recipe','Pick the part, then each component and its formula. A new line appears when the current one is complete. Add operations if you track labour. Keep <b>Approve for operational use</b> ticked.','partBom','Create BOM')],

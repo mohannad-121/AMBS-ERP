@@ -465,6 +465,24 @@ const backQty=(s,id,sku,type)=>s.events.filter(e=>e.orderId===id&&(type?e.type==
 /* an order's material at the subcontractor now: sent minus used by the pieces received, returned and scrapped */
 const atSub=(s,o,sku)=>Math.max(0,roundMeasured(sentQty(s,o.id,sku)-backQty(s,o.id,sku)-materialUsed(s,o.id,sku)));
 /* still to send: the part of the requirement not yet sent (material returned or scrapped has to be sent again) */
+/* Subcontracting service (Odoo: the subcontracting purchase order): each Receive pieces of a subcontracted order adds the pieces to
+   one service purchase to the subcontractor (serviceFor = order id) at the charge per part on the Part BOM. Its line (service:true)
+   is received as the pieces come, with no stock move of its own, so vendor bill, statement and VAT return work as for any purchase. */
+const subCharge=(s,o)=>+partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId)?.subPrice||0;
+const servicePO=(s,id)=>s.purchases.find(p=>p.serviceFor===id&&p.status!=='Cancelled');
+function serviceBuy(s,r,n){
+  const price=subCharge(s,r);if(!(price>0&&n>0)||!get(s,'suppliers',r.processorId))return;
+  if(!servicePO(s,r.id))add(s.purchases,{id:key(),no:operationNo('PR'),supplierId:r.processorId,supplierSiteId:'',location:r.location,
+    notes:'Subcontracting service for '+r.no,lines:[],serviceFor:r.id,status:'Received',at:now(),createdBy:whoami(),createdAt:now()});
+  const p=servicePO(s,r.id), l=p.lines[0];
+  if(l){l.qty+=n;l.received+=n;}else p.lines.push({sku:r.sku,qty:n,received:n,price,service:true});
+}
+/* what is missing on a subcontractor for the paperwork: an address (for the delivery note) and the charge per part (for the service purchase) */
+function subMissing(s,o){
+  const v=get(s,'suppliers',o.processorId);if(!v)return '';
+  const miss=[!(v.address||get(s,'locations',o.processorSiteId)?.address)?'an address (it goes on the delivery note)':'',!(subCharge(s,o)>0)?'a charge per part on the Part BOM (no service purchase is made to bill)':''].filter(Boolean);
+  return miss.length?v.name+' has no '+miss.join(' and no ')+'.':'';
+}
 const toSend=(s,o)=>o.materials.map(l=>({sku:l.sku,qty:roundMeasured(Math.max(0,l.qty-sentQty(s,o.id,l.sku)+backQty(s,o.id,l.sku)-dropPending(s,o.id,l.sku)))})).filter(l=>l.qty>EPS);
 const nextScrapNo=s=>'SP/'+String(s.events.filter(e=>e.type===SCRAP).length+1).padStart(5,'0');
 function productParts(s,productId,count,options={}){
@@ -3568,7 +3586,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-2330';
+const AMBS_VERSION='2026.12.10-0254';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -7643,9 +7661,10 @@ function orderView(id){
     ['Components',['Draft','Released'].includes(o.status)&&!o.received?(x=>x.short.length?'Waiting: '+x.short.map(m=>labelOf(state,m.sku)).join(', ')+(x.first?' (first operation)':''):'Ready'+(x.first?' for the first operation':''))(orderShort(state,o)):''],
     ['By-products',(o.byproducts||[]).map(b=>labelOf(state,b.sku)+' × '+qfmt(b.qty,item(state,b.sku)?.unit)).join(', ')],
     ['Customer',get(state,'customers',o.customerId)?.name],['Customer site',get(state,'locations',o.customerSiteId)?.name],
-    [sub?'Subcontractor':'Processing vendor',procOf(state,o.processorId)?.name],[sub?'Material goes to':'Processing site',sub?locName(state,o.processorSiteId):get(state,'locations',o.processorSiteId)?.name],
+    [sub?'Subcontractor':'Processing vendor',procOf(state,o.processorId)?.name],
+    ...(sub?[['Service purchase',servicePO(state,o.id)?servicePO(state,o.id).no+' · '+(purBillStatus(servicePO(state,o.id))||'')+' · '+aed(subCharge(state,o))+' AED per piece':subCharge(state,o)>0?'Made at the first Receive pieces ('+aed(subCharge(state,o))+' AED per piece)':'']]:[]),[sub?'Material goes to':'Processing site',sub?locName(state,o.processorSiteId):get(state,'locations',o.processorSiteId)?.name],
     ['Notes',o.notes]])+
-    (sub?subPanel(o):'')+
+    (sub&&o.status!=='Completed'&&o.status!=='Cancelled'&&subMissing(state,o)?note(subMissing(state,o),'warn'):'')+(sub?subPanel(o):'')+
     stepsPanel(o)+
     (sub&&(orderSends(state,id).length||dropBuys(state,id).length)?'':panel('Component requirements',requireTable(state,o.materials,o.location,o.id)))+
     (sub&&dropBuys(state,id).length?panel('Dropship purchase requests',table(['Request','Vendor','Items','Status'],dropBuys(state,id).map(p=>[
@@ -7735,6 +7754,7 @@ function orderReceive(id){
           ...(r.customerId?{partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''}:{})});
       }
       r.received=before+n;
+      if(r.subcontract)serviceBuy(s,r,n);
       if(r.received===r.qty||close){r.status='Completed';r.completedAt=now();}
     });
     return n?pcs(n)+' received.'+(close||done+n===o.qty?' Order completed.':' The rest stays open on the order.'):'Order closed.';
@@ -7925,9 +7945,9 @@ function subBalancePanel(){
         return [cell(it?.name||'—',it?.code||''),f(r.sent),f(r.used),f(r.back),f(r.scrap),`<b>${f(r.there)}</b>`];}));}).join('')}</section>`;
 }
 function orderTransition(id,status){
-  const word={Released:'Release',Completed:'Confirm completion',Cancelled:'Cancel order'}[status];
-  approval(word,status==='Completed'?'Consume the saved raw material requirements and receive the manufactured SKU at the fabrication location.':
-    status==='Released'?'Reserve the raw materials for this order. Physical balances stay the same.':'Cancel this order and release its requirements.',s=>{
+  const word={Released:'Release',Completed:'Confirm completion',Cancelled:'Cancel order'}[status], so=get(state,'orders',id), warn=status==='Released'&&so?.subcontract?subMissing(state,so):'';
+  approval(word,(warn?'⚠ '+warn+' ':'')+(status==='Completed'?'Consume the saved raw material requirements and receive the manufactured SKU at the fabrication location.':
+    status==='Released'?'Reserve the raw materials for this order. Physical balances stay the same.':'Cancel this order and release its requirements.'),s=>{
     const o=get(s,'orders',id);
     need(o&&(
       status==='Released'?o.status==='Draft':status==='Completed'?o.status==='Released'&&!o.received:['Draft','Released'].includes(o.status)
@@ -9314,6 +9334,8 @@ function glanceItems(){
   push(s.purchases.filter(p=>purBillStatus(p)==='To bill').length,'purchases are waiting for the vendor bill','bills','Bill');
   push(s.sales.flatMap(o=>(o.returns||[]).flatMap(r=>r.lines.filter(l=>l.condition==='Repair'&&!l.done))).length,'returned items are in repair','sales','Open');
   push(creditsOf(s).filter(x=>x.c.status==='Draft').length,'draft credit notes wait to be posted','invoices','Open');
+  push(s.orders.filter(o=>o.subcontract&&o.status==='Released'&&toSend(s,o).length).length,'subcontracted orders wait for materials to be sent','production','Open');
+  push(s.orders.filter(o=>o.subcontract&&o.status==='Released'&&!toSend(s,o).length).length,'subcontracted orders have pieces to receive','production','Open');
   try{push(replenishRows(s).filter(x=>x.toOrder>0&&!snoozed(x)).length,'items are below their minimum','replenish','Reorder',true);}catch{}
   return c;
 }
@@ -12239,7 +12261,7 @@ function validateState(s){
     }
   }
   for(const j of s.jobs)need((delivered.get(j.id)||0)===j.delivered,'Delivery totals do not match the ledger.');
-  for(const p of s.purchases)for(const l of p.lines)need(Math.abs((received.get(JSON.stringify([p.id,l.sku]))||0)-l.received)<EPS*10,'Receipt totals do not match the ledger.');
+  for(const p of s.purchases)for(const l of p.lines.filter(l=>!l.service))need(Math.abs((received.get(JSON.stringify([p.id,l.sku]))||0)-l.received)<EPS*10,'Receipt totals do not match the ledger.');
   for(const o of s.orders){
     // pieces received: old orders post one event when completed; newer ones keep o.received in step with their receipts
     const posted=s.events.filter(e=>e.orderId===o.id||e.id==='production:'+o.id);
