@@ -43,6 +43,7 @@ const IP = {
   tree:'M4 4h6v5H4V4zm0 11h6v5H4v-5zm10-5h6v5h-6v-5zM7 9v6m3-3h4',
   wrench:'M14.7 6.3a4 4 0 00-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 005.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5z',
   invoice:'M6 2h9l5 5v15H6V2zm8 0v6h6M9 12h8M9 16h8M9 8h2',
+  money:'M2 6h20v12H2V6zm10 3a3 3 0 100 6 3 3 0 000-6zM6 9h.01M18 15h.01',
   route:'M6 19a2 2 0 100-4 2 2 0 000 4zm12-10a2 2 0 100-4 2 2 0 000 4zM6 15V9a4 4 0 014-4h2m0 14h2a4 4 0 004-4V9',
   driver:'M12 12a4 4 0 100-8 4 4 0 000 8zm-7 9v-1a5 5 0 015-5h4a5 5 0 015 5v1M9 4.5h6',
   pulse:'M3 12h4l3-8 4 16 3-8h4',
@@ -3560,14 +3561,14 @@ Theme.init();
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
-  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',employees:'Employees',planning:'Purchase Planning',sheets:'Planning Sheets',
+  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',lcs:'Advances & LCs',employees:'Employees',planning:'Purchase Planning',sheets:'Planning Sheets',
   sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1558';
+const AMBS_VERSION='2026.12.09-1606';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3604,7 +3605,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
   ['Sales',[['sales','invoice'],['customers','users'],['invoices','invoice']]],
-  ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice']]],
+  ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
   ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['lots','tag']]],
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
@@ -8575,8 +8576,8 @@ function purchaseEdit(id,initial){
     ${select('Vendor site (optional)','supplierSite',[],'',false,'No linked site')}
     ${select('Deliver to','location',locOptions(),old?.location||'')}
     <div class="field full"><div class="hint">Your store, or a subcontractor's site to dropship: the vendor delivers straight to the subcontractor.</div></div>
-    ${input('Advance payment (optional)','advance',old?.advance||'',{extra:'maxlength="120" placeholder="e.g. 30% paid on 2 Dec"'})}
-    ${input('Letter of credit (optional)','lc',old?.lc||'',{extra:'maxlength="120" placeholder="LC number and bank"'})}
+    ${input('Advance terms (optional)','advance',old?.advance||'',{extra:'maxlength="120" placeholder="e.g. 30% before shipping"'})}
+    ${old?.lc?input('LC note (optional)','lc',old.lc,{extra:'maxlength="120"'}):''}
     ${area('Reference / notes','notes',old?.notes)}</div><div data-purchase></div>
     <div class="field full"><div class="hint">Leave Unit price empty to use the vendor's price (What this vendor supplies), else the item's cost. VAT 5% is added; an import vendor has no VAT (reverse charge).</div></div>${studioSlot('purchases',old||{},'more','grid')}`,async f=>{
       const studioX=studioRead(f,'purchases',old);
@@ -8594,8 +8595,10 @@ function purchaseEdit(id,initial){
         const advance=valOf(f,'advance').slice(0,120), lc=valOf(f,'lc').slice(0,120);
         add(s.purchases,{id:id||key(),x:studioX,no:prev?.no||operationNo('PR'),supplierId,supplierSiteId,location,notes:valOf(f,'notes'),lines:items,
           ...(advance?{advance}:{}),...(lc?{lc}:{}),
-          ...(prev?.salesId?{salesId:prev.salesId}:{}),...(prev?.orderId?{orderId:prev.orderId}:{}),...(prev?.landed?{landed:prev.landed}:{}),
+          ...(prev?.salesId?{salesId:prev.salesId}:{}),...(prev?.orderId?{orderId:prev.orderId}:{}),...(prev?.landed?{landed:prev.landed}:{}),...(prev?.advances?{advances:prev.advances}:{}),...(prev?.lcDoc?{lcDoc:prev.lcDoc}:{}),
           status:prev?.status||'Draft',at:prev?.at||now()});
+        {const row=get(s,'purchases',id||'')||s.purchases[s.purchases.length-1], t=purTotal(s,row);
+          need(!row.advances||!t||advPaid(row)<=t+0.005,'The advance paid ('+aed(advPaid(row))+' AED) is more than the new total.');}
         // An edit above the limit by a non-manager sends an ordered or waiting purchase back for approval
         if(prev&&prev.status!=='Draft'){const row=get(s,'purchases',id);
           if(needsApproval(s,row)&&!canApprove(s)&&(!prev.approvedBy||purSub(row)>purSub(prev))){row.status='To approve';row.requestedBy=whoami();row.requestedAt=now();}
@@ -8807,6 +8810,8 @@ function purchaseView(id){
       toBill(p).length?button('Create bill',`billCreate(${args})`,p.status==='Ordered'?'btn-sm':'btn-sm btn-primary','invoice'):'',
       p.status==='Ordered'&&p.lines.some((l,ln)=>notShipped(p,ln)>EPS)?small('Dispatch container',`shipmentEdit(${args})`):'',
       ['Ordered','Received'].includes(p.status)?small('Add landed cost',`landedAdd(${args})`):'',
+      p.status!=='Cancelled'&&(!purTotal(state,p)||advPaid(p)<purTotal(state,p)-0.005)?small('Pay advance',`advancePay(${args})`):'',
+      !p.lcDoc&&!['Cancelled','Received'].includes(p.status)?small('Open LC',`lcEdit(${args})`):'',
       untouched&&!(p.shipments||[]).some(x=>x.status!=='Cancelled')&&OPEN_PUR.includes(p.status)?small('Edit',`purchaseEdit(${args})`):'',
       (b=>b&&untouched&&p.status==='Draft'?small('Switch to '+b.name,`purchaseSwitch(${args},${escapeArg(b.id)})`):'')(backupVendor(state,p)),
       OPEN_PUR.includes(p.status)?small('Cancel',`purchaseStatus(${args},'Cancelled')`):''],p.status==='To approve'||p.approvedBy||p.requestedBy?['Draft','To approve','Ordered','Received']:['Draft','Ordered','Received'],p.status)+
@@ -8815,12 +8820,12 @@ function purchaseView(id){
     kv([['Status',p.status],['Vendor',label(get(state,'suppliers',p.supplierId))],
     ['Vendor site',get(state,'locations',p.supplierSiteId)?.name],
     [isDrop(state,p)?'Deliver to (dropship)':'Receiving location',locName(state,p.location)],
-    ['For production order',get(state,'orders',p.orderId)?.no],['Approved by',p.approvedBy?p.approvedBy+' · '+fmtDate(p.approvedAt):''],['Advance payment',p.advance],['Letter of credit',p.lc],['Notes',p.notes]])+
+    ['For production order',get(state,'orders',p.orderId)?.no],['Approved by',p.approvedBy?p.approvedBy+' · '+fmtDate(p.approvedAt):''],['Advance terms',p.advance],['LC note',p.lc],['Notes',p.notes]])+
     textTable(['Material / SKU','Ordered','Received','Outstanding','Unit price','Amount'],p.lines.map(l=>{
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
-      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('purchases',${escapeArg(id)})`),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
@@ -8993,7 +8998,9 @@ function statementRows(s,type,id){
   if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const c of o.credits||[])out.push({date:c.date,doc:c.no,text:'Credit note · '+o.no,debit:0,credit:invTotal(c)});
   else for(const p of s.purchases.filter(p=>p.supplierId===id))for(const b of (p.bills||[]).filter(x=>x.status==='Posted')){
     out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
-    for(const x of b.payments||[])out.push({date:x.date,doc:b.no,text:'Payment · '+x.method+(x.ref?' '+x.ref:''),debit:x.amount,credit:0});}
+    for(const x of b.payments||[])if(x.method!=='Advance')out.push({date:x.date,doc:b.no,text:'Payment · '+x.method+(x.ref?' '+x.ref:''),debit:x.amount,credit:0});}
+  if(type!=='customers')for(const p of s.purchases.filter(p=>p.supplierId===id))for(const x of p.advances||[])
+    out.push({date:x.date,doc:p.no,text:(x.type==='Refund'?'Advance refunded · ':'Advance payment · ')+(x.method||'')+(x.ref?' '+x.ref:''),debit:x.type==='Refund'?0:x.amount,credit:x.type==='Refund'?x.amount:0});
   return out.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 }
 function statementAsk(type,id){
@@ -9231,6 +9238,8 @@ function glanceCards(){
   const soon=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
   push(upcomingRows(s).filter(({x})=>!shipLate(x)&&x.eta<=soon).length,'containers arriving in 30 days','purchase');
   push(qcWaiting(s).length,'receipts waiting for QC','purchase',true);
+  push(s.purchases.filter(lcExpiring).length,'letters of credit expiring in 14 days','lcs',true);
+  push(s.purchases.filter(p=>p.status==='Cancelled'&&advLeft(p)>0.005).length,'advances to get refunded','lcs',true);
   push(s.purchases.filter(p=>purBillStatus(p)==='To bill').length,'purchases to bill','bills');
   push(s.sales.flatMap(o=>(o.returns||[]).flatMap(r=>r.lines.filter(l=>l.condition==='Repair'&&!l.done))).length,'returned items in repair','sales',true);
   try{push(replenishRows(s).filter(x=>x.toOrder>0&&!snoozed(x)).length,'items below minimum','replenish',true);}catch{}
@@ -9308,15 +9317,21 @@ function billPost(pid,bid){
   },{text:'Confirm'});
 }
 function billPay(pid,bid){
-  const {b}=findBill(state,pid,bid);
+  const {p,b}=findBill(state,pid,bid);
   if(b.status!=='Posted'||invDue(b)<=0.005)return toast('Nothing is due on this bill.','warn');
-  formModal('Pay vendor · '+b.no,`<div class="form-grid">${number('Amount (AED)','amount',invDue(b),0,'0.01')}
-    ${input('Payment date','date',todayISO(),{type:'date',required:true})}${select('Method','method',same(['Bank','Cash','Cheque','Letter of credit']),'Bank')}${input('Reference (optional)','ref','')}</div>`+
-    note('Amount due · '+aed(invDue(b))+' AED. A smaller amount is a partial payment.'),async f=>{
+  const left=advLeft(p), useAdv=left>0.005, lc=lcOpen(p);
+  formModal('Pay vendor · '+b.no,`<div class="form-grid">${number('Amount (AED)','amount',useAdv?Math.min(invDue(b),left):invDue(b),0,'0.01')}
+    ${input('Payment date','date',todayISO(),{type:'date',required:true})}${select('Method','method',same([...(useAdv?['Advance']:[]),'Bank','Cash','Cheque','Letter of credit']),useAdv?'Advance':lc?'Letter of credit':'Bank')}${input('Reference (optional)','ref',lc?p.lcDoc.no:'')}</div>`+
+    note('Amount due · '+aed(invDue(b))+' AED. A smaller amount is a partial payment.'+(useAdv?' Advance left on this purchase · '+aed(left)+' AED: the method “Advance” uses it (no new money is paid).':'')+
+      (lc&&p.lcDoc.amount?' Left on LC '+p.lcDoc.no+' · '+aed(round2(p.lcDoc.amount-lcDrawn(p)))+' AED.':'')),async f=>{
     const amount=round2(qty(valOf(f,'amount'),'Amount')), date=valOf(f,'date');
     need(amount>0,'Enter the amount paid.');need(isoDate(date),'Enter the payment date.');
     await commit(s=>{const x=findBill(s,pid,bid);need(x.b.status==='Posted','This bill is not confirmed.');
       need(amount<=invDue(x.b)+0.005,'The amount is more than what is due ('+aed(invDue(x.b))+' AED).');
+      const m=valOf(f,'method');
+      if(m==='Advance')need(amount<=advLeft(x.p)+0.005,'Only '+aed(advLeft(x.p))+' AED of advance is left on this purchase.');
+      if(m==='Letter of credit'&&x.p.lcDoc){need(lcOpen(x.p),'LC '+x.p.lcDoc.no+' is '+x.p.lcDoc.status.toLowerCase()+'.');
+        need(!x.p.lcDoc.amount||lcDrawn(x.p)+amount<=x.p.lcDoc.amount+0.005,'Only '+aed(round2(x.p.lcDoc.amount-lcDrawn(x.p)))+' AED is left on LC '+x.p.lcDoc.no+'.');}
       x.b.payments=[...(x.b.payments||[]),{id:key(),date,amount,method:valOf(f,'method'),ref:valOf(f,'ref').slice(0,120),at:now(),by:whoami()}];});
     invReopen(()=>billView(pid,bid));return 'Payment registered.';
   },{text:'Register Payment'});
@@ -9426,6 +9441,109 @@ function landedPanel(p){
       dangerSmall('Remove',`landedRemove(${args},${escapeArg(x.id)})`)]))+
     textTable(['Item / SKU','Quantity','Unit price','Landed share','Landed unit cost'],p.lines.map((l,i)=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(+l.price||0),aed(shares[i]),aed(landedUnit(p,i))]))+
     `<div class="inv-acts">${small('Use as item cost',`landedApply(${args})`)}${p.landedApplied?`<span class="sub">Last applied ${esc(fmtDate(p.landedApplied))}</span>`:''}</div>`);
+}
+
+/* Advance payments and letters of credit (round 18: "Advance payment / LC on the order"; Odoo: a down-payment bill and an LC
+   field). An advance is money paid to the vendor before the bill: "Pay advance" records it on the purchase, and paying a bill
+   with the method "Advance" uses it up. What is not used can be refunded. A letter of credit (LC) opened at the bank for the
+   purchase: number, bank, amount, expiry and latest shipment date. Bill payments "by letter of credit" are drawn from it. */
+const advPaid=p=>round2((p.advances||[]).reduce((n,x)=>n+(x.type==='Refund'?-x.amount:x.amount),0));
+const payBy=(p,m)=>round2((p.bills||[]).filter(b=>b.status!=='Cancelled').reduce((n,b)=>n+(b.payments||[]).filter(x=>x.method===m).reduce((a,x)=>a+x.amount,0),0));
+const advUsed=p=>payBy(p,'Advance');
+const advLeft=p=>round2(advPaid(p)-advUsed(p));
+const lcDrawn=p=>payBy(p,'Letter of credit');
+const lcOpen=p=>p.lcDoc?.status==='Open';
+const dayPlus=n=>new Date(Date.now()+n*864e5).toISOString().slice(0,10);
+const lcExpiring=p=>lcOpen(p)&&!!p.lcDoc.expiry&&p.lcDoc.expiry<=dayPlus(14);
+const lcShipLate=p=>lcOpen(p)&&!!p.lcDoc.lastShip&&p.lcDoc.lastShip<todayISO()&&p.status==='Ordered'&&p.lines.some((l,ln)=>notShipped(p,ln)>EPS);
+function advanceAmount(v,total){
+  const t=String(v||'').trim(), pct=/%$/.test(t), n=qty(t.replace(/%$/,'').trim(),'Amount');
+  if(pct){need(total>0,'This purchase has no prices, so type the amount in AED.');need(n<=100,'A percentage cannot be more than 100.');return round2(total*n/100);}
+  return round2(n);
+}
+function advancePay(pid,refund){
+  const p=get(state,'purchases',pid);if(!p)return;
+  const total=purTotal(state,p), left=advLeft(p);
+  if(refund&&left<=0.005)return toast('No advance is left to refund.','warn');
+  formModal((refund?'Refund advance · ':'Pay advance · ')+p.no,`<div class="form-grid">
+    ${input(refund?'Amount refunded (AED)':'Amount (AED, or a percentage such as 30%)','amount',refund?String(left):'',{required:true,extra:'maxlength="20" inputmode="decimal"'})}
+    ${input('Date','date',todayISO(),{type:'date',required:true})}${select('Method','method',same(['Bank','Cash','Cheque']),'Bank')}
+    ${input('Reference (optional)','ref','',{extra:'maxlength="120" placeholder="Bank transfer no., cheque no."'})}</div>`+
+    note(refund?'Money the vendor gives back. Advance left on this purchase · '+aed(left)+' AED.':
+      (total?'Purchase total · '+aed(total)+' AED. Advance paid so far · '+aed(advPaid(p))+' AED. ':'')+'When you pay the bill, choose the method “Advance” to use it.'),async f=>{
+    const amount=advanceAmount(valOf(f,'amount'),total), date=valOf(f,'date');
+    need(amount>0,'Enter the amount.');need(isoDate(date),'Enter the date.');
+    await commit(s=>{const r=get(s,'purchases',pid);need(r&&(refund||r.status!=='Cancelled'),'This purchase is cancelled.');
+      if(refund)need(amount<=advLeft(r)+0.005,'Only '+aed(advLeft(r))+' AED of advance is left.');
+      else{const t=purTotal(s,r);need(!t||advPaid(r)+amount<=t+0.005,'The advances would be more than the purchase total ('+aed(t)+' AED).');}
+      r.advances=[...(r.advances||[]),{id:key(),type:refund?'Refund':'Advance',date,amount,method:valOf(f,'method'),ref:valOf(f,'ref').slice(0,120),at:now(),by:whoami()}];});
+    invReopen(()=>purchaseView(pid));return refund?'Refund recorded.':'Advance recorded.';
+  },{text:refund?'Record refund':'Record advance'});
+}
+function advanceRemove(pid,aid){
+  const p=get(state,'purchases',pid), x=(p?.advances||[]).find(a=>a.id===aid);if(!x)return;
+  formModal('Remove '+(x.type==='Refund'?'refund':'advance'),note(aed(x.amount)+' AED on '+fmtDate(x.date)+' is removed. Use this only to correct a mistake.'),async()=>{
+    await commit(s=>{const r=get(s,'purchases',pid);r.advances=(r.advances||[]).filter(a=>a.id!==aid);
+      need(advPaid(r)>=-0.005&&advUsed(r)<=advPaid(r)+0.005,'This advance is already used on a bill. Remove that payment first.');
+      if(!r.advances.length)delete r.advances;});
+    invReopen(()=>purchaseView(pid));return 'Removed.';
+  },{text:'Remove',danger:true});
+}
+function advancePanel(p){
+  const list=p.advances||[];if(!list.length)return '';
+  const a=escapeArg(p.id), left=advLeft(p);
+  return panel('Advance payments',table(['Date','Type','Method','Reference','Amount (AED)','By',''],list.map(x=>[esc(fmtDate(x.date)),chip(x.type==='Refund'?'Refund':'Advance'),esc(x.method||''),esc(x.ref||''),
+      `<b class="num">${esc((x.type==='Refund'?'−':'')+aed(x.amount))}</b>`,esc(x.by||''),dangerSmall('Remove',`advanceRemove(${a},${escapeArg(x.id)})`)]))+
+    kv([['Advance paid',aed(advPaid(p))+' AED'],['Used on bills',aed(advUsed(p))+' AED'],['Advance left',aed(left)+' AED']])+
+    (left>0.005?`<div class="inv-acts">${small('Refund advance',`advancePay(${a},true)`)}${p.status==='Cancelled'?'<span class="sub">The purchase is cancelled: ask the vendor to refund it.</span>':''}</div>`:''));
+}
+function lcEdit(pid){
+  const p=get(state,'purchases',pid);if(!p)return;
+  const old=p.lcDoc, total=purTotal(state,p);
+  formModal((old?'Edit letter of credit · ':'Open letter of credit · ')+p.no,`<div class="form-grid">
+    ${input('LC number','no',old?.no||'',{required:true,extra:'maxlength="60"'})}${input('Issuing bank','bank',old?.bank||'',{extra:'maxlength="120"'})}
+    ${number('LC amount (AED)','amount',old?old.amount:(total||''),0,'0.01')}${input('Opened on','opened',old?.opened||todayISO(),{type:'date'})}
+    ${input('Expiry date','expiry',old?.expiry||'',{type:'date'})}${input('Latest shipment date','lastShip',old?.lastShip||'',{type:'date'})}
+    ${old?select('Status','status',same(['Open','Closed','Cancelled']),old.status):''}${area('Notes (documents needed, terms)','note',old?.note||'')}</div>`+
+    note('Pay the vendor’s bills with the method “Letter of credit”: they are drawn from this LC. Close it when it is used up.'),async f=>{
+    const no=valOf(f,'no').trim(), amount=round2(qty(valOf(f,'amount')||0,'LC amount',true)), opened=valOf(f,'opened'), expiry=valOf(f,'expiry'), lastShip=valOf(f,'lastShip');
+    need(no,'Enter the LC number.');for(const d of [opened,expiry,lastShip])need(!d||isoDate(d),'Check the dates.');
+    need(!opened||!expiry||expiry>=opened,'The expiry date cannot be before the opening date.');
+    need(!lastShip||!expiry||lastShip<=expiry,'The latest shipment date must be on or before the expiry date.');
+    await commit(s=>{const r=get(s,'purchases',pid);need(r&&(old||r.status!=='Cancelled'),'This purchase is cancelled.');
+      need(!amount||lcDrawn(r)<=amount+0.005,'More than this ('+aed(lcDrawn(r))+' AED) is already paid by this LC.');
+      r.lcDoc={no:no.slice(0,60),bank:valOf(f,'bank').slice(0,120),amount,opened,expiry,lastShip,status:old?valOf(f,'status'):'Open',note:valOf(f,'note').slice(0,300),
+        at:old?.at||now(),by:old?.by||whoami()};});
+    invReopen(()=>purchaseView(pid));return old?'Letter of credit saved.':'Letter of credit opened.';
+  },{text:old?'Save':'Open LC'});
+}
+function lcPanel(p){
+  const x=p.lcDoc;if(!x)return '';
+  const drawn=lcDrawn(p), warn=lcOpen(p)&&x.expiry&&x.expiry<todayISO()?note('This LC expired on '+fmtDate(x.expiry)+'. Ask the bank to extend it, or close it.','warn'):
+    lcExpiring(p)?note('This LC expires on '+fmtDate(x.expiry)+'.','warn'):lcShipLate(p)?note('The latest shipment date ('+fmtDate(x.lastShip)+') has passed and goods are not shipped yet.','warn'):'';
+  return panel('Letter of credit',warn+kv([['LC number',x.no],['Bank',x.bank],['Status',x.status],['LC amount',x.amount?aed(x.amount)+' AED':''],['Paid by this LC',aed(drawn)+' AED'],
+    ['Left on the LC',x.amount?aed(round2(x.amount-drawn))+' AED':''],['Opened on',x.opened?fmtDate(x.opened):''],['Expiry date',x.expiry?fmtDate(x.expiry):''],
+    ['Latest shipment',x.lastShip?fmtDate(x.lastShip):''],['Notes',x.note]])+`<div class="inv-acts">${small('Edit LC',`lcEdit(${escapeArg(p.id)})`)}</div>`);
+}
+function lcsPage(){
+  const lcs=state.purchases.filter(p=>p.lcDoc).sort((a,b)=>String(a.lcDoc.expiry||'9').localeCompare(String(b.lcDoc.expiry||'9')));
+  const adv=state.purchases.filter(p=>(p.advances||[]).length).sort(dateSort);
+  const open=lcs.filter(lcOpen), openAmt=round2(open.reduce((n,p)=>n+Math.max(0,(p.lcDoc.amount||0)-lcDrawn(p)),0));
+  const left=round2(adv.reduce((n,p)=>n+advLeft(p),0)), soon=open.filter(lcExpiring).length;
+  const vend=p=>esc(get(state,'suppliers',p.supplierId)?.name||'—'), po=p=>`<b>${esc(p.no)}</b>`+openBtn(`purchaseView(${escapeArg(p.id)})`);
+  const dt=(d,late)=>d?(late?`<span class="sales-late">${esc(fmtDate(d))}<small> ${d<todayISO()?'passed':'soon'}</small></span>`:esc(fmtDate(d))):'<span class="sub">—</span>';
+  return head('Operations',TITLES.lcs)+
+    `<div class="mv-acts"><div class="mv-act"><span class="mv-act-ic">${ic('money')}</span><span><b>${esc(aed(left))} AED advance not used yet</b><small>${adv.filter(p=>advLeft(p)>0.005).length} purchase(s) with advance left; it is used when their bills are paid with the method “Advance”.</small></span></div>
+      <div class="mv-act"><span class="mv-act-ic">${ic('invoice')}</span><span><b>${open.length} open letter${open.length===1?'':'s'} of credit</b><small>${esc(aed(openAmt))} AED still available${soon?' — '+soon+' expiring within 14 days':''}. Open one from a purchase: “Open LC”.</small></span></div></div>`+
+    `<section class="card erp-table"><div class="card-head"><div class="card-title">Letters of credit</div></div>
+    ${table(['LC number','Bank','Purchase','Vendor','Amount (AED)','Paid by LC','Left','Expiry','Latest shipment','Status'],lcs.map(p=>{const x=p.lcDoc, d=lcDrawn(p);
+      return [`<b>${esc(x.no)}</b>`,esc(x.bank||'—'),po(p),vend(p),esc(x.amount?aed(x.amount):'—'),esc(aed(d)),esc(x.amount?aed(round2(x.amount-d)):'—'),
+        dt(x.expiry,lcExpiring(p)),dt(x.lastShip,lcShipLate(p)),chip(x.status)];}),'No letters of credit yet. Open a purchase and click “Open LC”.',
+      lcs.map(p=>[p.lcDoc.no,p.lcDoc.bank,p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`+
+    `<section class="card erp-table"><div class="card-head"><div class="card-title">Advance payments</div></div>
+    ${table(['Purchase','Vendor','Purchase total','Advance paid','Used on bills','Left','Purchase status'],adv.map(p=>[po(p),vend(p),esc(purTotal(state,p)?aed(purTotal(state,p)):'—'),
+      esc(aed(advPaid(p))),esc(aed(advUsed(p))),advLeft(p)>0.005?`<b class="num">${esc(aed(advLeft(p)))}</b>`+(p.status==='Cancelled'?'<small class="sales-late"> to refund</small>':''):'<span class="sub">0.00</span>',chip(p.status)]),
+      'No advances yet. Open a purchase and click “Pay advance”.',adv.map(p=>[p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`;
 }
 
 /* Packing and dispatch */
@@ -11812,6 +11930,15 @@ function validateState(s){
       ['container','bl','booking','vessel'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&
       Array.isArray(x.lines)&&x.lines.every(l=>Number.isInteger(l?.ln)&&!!p.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid container on '+p.no+'.');
     need(p.balanceCancelled==null||Array.isArray(p.balanceCancelled),'Invalid cancelled balance on '+p.no+'.');
+    need(p.advances==null||Array.isArray(p.advances)&&p.advances.every(x=>x&&typeof x.id==='string'&&['Advance','Refund'].includes(x.type)&&Number.isFinite(x.amount)&&x.amount>0&&
+      typeof x.date==='string'&&['method','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid advance payment on '+p.no+'.');
+    need(p.lcDoc==null||!!p.lcDoc&&typeof p.lcDoc.no==='string'&&!!p.lcDoc.no.trim()&&p.lcDoc.no.length<=60&&['Open','Closed','Cancelled'].includes(p.lcDoc.status)&&
+      Number.isFinite(p.lcDoc.amount)&&p.lcDoc.amount>=0&&['bank','opened','expiry','lastShip','note'].every(k=>p.lcDoc[k]==null||typeof p.lcDoc[k]==='string'&&p.lcDoc[k].length<=300),
+      'Invalid letter of credit on '+p.no+'.');
+    {const by=m=>(p.bills||[]).filter(b=>b&&b.status!=='Cancelled').reduce((n,b)=>n+(b.payments||[]).filter(x=>x?.method===m).reduce((a,x)=>a+(+x.amount||0),0),0);
+     const paid=(p.advances||[]).reduce((n,x)=>n+(x.type==='Refund'?-x.amount:x.amount),0);
+     need(paid>=-0.02&&by('Advance')<=paid+0.02,'More advance is used or refunded than was paid on '+p.no+'.');
+     need(!p.lcDoc||!p.lcDoc.amount||by('Letter of credit')<=p.lcDoc.amount+0.02,'More is paid by letter of credit than its amount on '+p.no+'.');}
     if(p.bills==null)continue;
     need(Array.isArray(p.bills),'Invalid vendor bill.');
     const billed=new Map();
@@ -14004,6 +14131,8 @@ function attentionItems(){
     [n('purchases',x=>x.status==='Draft'),`🛒 ${plural(n('purchases',x=>x.status==='Draft'),'purchase is','purchases are')} not ordered yet`,'purchase','Mark ordered'],
     [canApprove()?n('purchases',x=>x.status==='To approve'):0,`✅ ${plural(n('purchases',x=>x.status==='To approve'),'purchase is','purchases are')} waiting for your approval`,'purchase','Approve'],
     [billsOf(state).filter(x=>x.b.status==='Posted'&&x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length,`💸 ${plural(billsOf(state).filter(x=>x.b.status==='Posted'&&x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length,'vendor bill is','vendor bills are')} past due`,'bills','Pay'],
+    [state.purchases.filter(lcExpiring).length,`🏦 ${state.purchases.filter(lcExpiring).length===1?'letter of credit expires':state.purchases.filter(lcExpiring).length+' letters of credit expire'} within 14 days`,'lcs','Open'],
+    [state.purchases.filter(lcShipLate).length,`🏦 ${state.purchases.filter(lcShipLate).length===1?'purchase is':state.purchases.filter(lcShipLate).length+' purchases are'} past the LC's latest shipment date`,'lcs','Open'],
     [qcWaiting().length,`🔍 ${plural(qcWaiting().length,'receipt is','receipts are')} waiting for a quality check`,'purchase','Check'],
     [n('purchases',x=>x.status==='Ordered'),`📥 ${plural(n('purchases',x=>x.status==='Ordered'),'purchase is','purchases are')} waiting to be received`,'purchase','Receive'],
     [n('orders',o=>o.status==='Draft'),`🏭 ${plural(n('orders',o=>o.status==='Draft'),'production order is','production orders are')} waiting to start`,'production','Release'],
@@ -14774,7 +14903,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,employees:employeesPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,employees:employeesPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
