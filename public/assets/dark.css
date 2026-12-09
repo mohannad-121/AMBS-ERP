@@ -1284,6 +1284,18 @@ html[data-theme=dark] .rp-tbl .erp-line:first-child>.form-grid:first-of-type>.fi
 html[data-theme=dark] .field.fo-img .image-label{color:var(--o-text)}
 html[data-theme=dark] .field.fo-img .inp[type="file"]::file-selector-button{background:var(--o-hover);color:var(--o-text);border:1px solid var(--o-border)}
 html[data-theme=dark] .field.fo-img .inp[type="file"]::file-selector-button:hover{background:var(--o-border);color:var(--o-text)}
+html[data-theme=dark] .db-kpi{border:1px solid var(--o-border);background:#1a1c21}
+html[data-theme=dark] .db-kpi:hover{border-color:var(--o-link)}
+html[data-theme=dark] .db-kpi-ic{background:var(--o-hover);color:var(--o-muted)}
+html[data-theme=dark] .db-kpi b{color:var(--o-text)}
+html[data-theme=dark] .db-kpi>span:last-child{color:var(--o-muted)}
+html[data-theme=dark] .db-count{background:var(--o-hover);color:var(--o-muted)}
+html[data-theme=dark] .db-todo{border:0;border-top:1px solid var(--o-border-2);background:none;color:var(--o-text)}
+html[data-theme=dark] .db-todo:hover{background:var(--o-hover)}
+html[data-theme=dark] .db-todo-n{background:var(--o-hover);color:var(--o-text)}
+html[data-theme=dark] .db-todo.bad .db-todo-n{background:#3d1e1a;color:#ee8981}
+html[data-theme=dark] .db-todo-a{color:var(--o-link)}
+html[data-theme=dark] .db-more>summary{border-top:1px solid var(--o-border-2);color:var(--o-link)}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
