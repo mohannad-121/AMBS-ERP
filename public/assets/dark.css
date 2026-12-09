@@ -1243,6 +1243,9 @@ html[data-theme=dark] .dl-month svg{color:#94d898}
 html[data-theme=dark] .m-approw button{border:1px solid #393e48;background:#1a1c21;color:#caced6}
 html[data-theme=dark] .m-approw button.on{background:#9b1c1c;border-color:#9b1c1c;color:#fff}
 }
+html[data-theme=dark] .sheet-head{color:#d3d7dd}
+html[data-theme=dark] .sheet-head small{color:#babfc9}
+html[data-theme=dark] .sheet-legend i{border:1px solid #454b57}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;

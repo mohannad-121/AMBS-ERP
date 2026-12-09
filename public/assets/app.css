@@ -2824,3 +2824,10 @@ label.attr-chip-img{border-radius:10px;padding:4px 10px 4px 4px}
   .m-approw button.on{background:#9b1c1c;border-color:#9b1c1c;color:#fff}
   .m-approw .o-badge{margin-left:2px}
 }
+/* Today at a glance cards and planning sheets (round 18) */
+.db-stats.glance{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));margin:12px 16px 16px}
+.db-stats.glance .db-stat{min-height:0}
+.sheet-head{display:block;padding:4px 8px;border-radius:6px;color:#1f232b;line-height:1.25;white-space:nowrap}
+.sheet-head small{font-weight:400;color:#4a505c}
+.sheet-legend{display:flex;flex-wrap:wrap;gap:8px 16px;padding:0 16px 12px;font-size:12px}
+.sheet-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #c9ccd3;vertical-align:-2px;margin-right:6px}
