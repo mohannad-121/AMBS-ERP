@@ -116,7 +116,12 @@
     trip:'trip trips route assign assigned road journey رحله رحلات مشوار',
     tracking:'track tracking trace traced history timeline where تتبع وين',
     map:'map maps google pin coordinates خريطه خرايط',
-    menu:'button buttons menu gear actions disappeared gone زر ازرار قائمه اختفى'
+    menu:'button buttons menu gear actions disappeared gone زر ازرار قائمه اختفى',
+    vat:'vat tax trn reverse fta ضريبه',
+    finance:'advance advances deposit downpayment lc letter credit refund مقدم اعتماد',
+    quality:'qc quality inspection certificate certificates فحص شهاده',
+    container:'container containers vessel bl eta etd حاويه',
+    approval:'approve approval approved limit موافقه'
   };
   const CONCEPT_OF=new Map();
   for(const [name,list] of Object.entries(CONCEPTS))for(const w of list.split(' '))CONCEPT_OF.set(stem(normalize(w)),'§'+name);
@@ -259,6 +264,13 @@
     }
     if(has('dispatch')||has('trip')){try{const n=typeof deliveryQueue==='function'?deliveryQueue().length:0;
       if(n)notes.push(ar?`🚚 **${n}** طلب ينتظر سائق — [Deliveries](#/deliveries).`:`🚚 **${n}** order${n>1?'s are':' is'} waiting for a driver — [Deliveries](#/deliveries).`);}catch{}}
+    if(has('approval')||has('purchase')){try{const n=typeof canApprove==='function'&&canApprove()?live('purchases').filter(p=>p.status==='To approve').length:0;
+      if(n)notes.push(ar?`✅ **${n}** شراء ينتظر موافقتك — [Purchasing](#/purchase).`:`✅ **${n}** purchase${n>1?'s are':' is'} waiting for your approval — [Purchasing](#/purchase).`);}catch{}}
+    if(has('finance')){try{const ps=live('purchases'), lc=typeof lcExpiring==='function'?ps.filter(lcExpiring).length:0, rf=typeof advLeft==='function'?ps.filter(p=>p.status==='Cancelled'&&advLeft(p)>0.005).length:0;
+      if(lc)notes.push(ar?`🏦 **${lc}** اعتماد مستندي ينتهي خلال 14 يوم — [Advances & LCs](#/lcs).`:`🏦 **${lc}** letter${lc>1?'s':''} of credit expire${lc>1?'':'s'} within 14 days — [Advances & LCs](#/lcs).`);
+      if(rf)notes.push(ar?`💸 **${rf}** دفعة مقدمة يجب استردادها — [Advances & LCs](#/lcs).`:`💸 **${rf}** advance${rf>1?'s':''} to get refunded — [Advances & LCs](#/lcs).`);}catch{}}
+    if(has('vat')){try{if(typeof vatQuarter==='function'&&typeof vatRows==='function'){const [f,t]=vatQuarter(), v=vatBoxes(vatRows(state,f,t));
+      notes.push(ar?`🧾 هذا الربع حتى الآن: صافي الضريبة **${aed(Math.abs(v.net))} AED** ${v.net>=0?'مستحق':'مسترد'} — [Reports → VAT return](#/reports).`:`🧾 This quarter so far: net VAT **${aed(Math.abs(v.net))} AED** ${v.net>=0?'payable':'refundable'} — [Reports → VAT return](#/reports).`);}}catch{}}
     if(has('stock')){try{const w=typeof warningRows==='function'?warningRows().length:0;if(w)notes.push(ar?`🔔 عندك **${w}** تنبيه مخزون — شوفها في [Dashboard](#/dashboard).`:`🔔 You have **${w}** stock warning${w>1?'s':''} — see the [Dashboard](#/dashboard).`);}catch{}}
     return notes.length?'\n\n---\n'+(ar?'💡 **في مساحة عملك:**\n':'💡 **In your workspace:**\n')+notes.map(n=>'- '+n).join('\n'):'';
   }
@@ -274,6 +286,9 @@
     movement:'inventory stock movements مخزون حركات',dispatch:'dispatch packing delivery توصيل شحن تغليف',
     reports:'reports تقارير',tools:'tools ادوات',settings:'settings data backup اعدادات',
     drivers:'drivers driver سائقين سواقين',deliveries:'deliveries trips delivery trips توصيلات رحلات',tracking:'live tracking tracking track تتبع',
+    invoices:'invoices invoice tax invoice فواتير فاتوره',bills:'vendor bills bills supplier invoices فواتير الموردين',lcs:'advances letters of credit lc advance payments دفعات مقدمه اعتماد',
+    planning:'purchase planning planning grid تخطيط المشتريات',sheets:'planning sheets planning sheet شيت التخطيط',employees:'employees staff موظفين',
+    inventory:'inventory on hand جرد',lots:'lots serials lot serial certificates دفعات',replenish:'replenishment reorder reordering اعاده الطلب',
     steel:'steel weight calculator حاسبه الوزن',nesting:'nesting cutting قص',prodcalc:'product calculator take off',market:'market sections'
   };
   function findPage(text){

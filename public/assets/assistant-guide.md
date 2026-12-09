@@ -3,6 +3,7 @@
 The AMBS Production System is the production planning and stock control web app of AM Building Solutions DWC LLC. It keeps the master data (customers with their projects, vendors and subcontractors, drivers, attributes, raw materials, parts, products and their Bills of Materials, work centers). It also runs the daily work from start to end: sales orders that plan what is missing, purchasing and vendor receipts, production and subcontracting, stock transfers, counts, scrap and replenishment, deliveries with drivers and trips, and customer invoices and payments. Stock is held per **custody location**, and every stock change is a permanent entry in the movement ledger. The app also includes engineering tools: a steel weight calculator, a market sections catalogue, a product take-off calculator and bar/plate nesting. This guide explains every page, form, status and common error message.
 
 ## The menu, grouped by app (Dec 2026) 🗂️
+Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigation, القائمة
 - The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
   - **Overview**: Dashboard
   - **Sales**: Sales Orders, Customers, Invoices
@@ -29,6 +30,7 @@ On a phone AMBS works like a phone app:
 - **Install it like an app**: on iPhone open the site in Safari → **Share** → **Add to Home Screen**. On Android open it in Chrome → **⋮** → **Add to Home screen** / **Install app**. It then opens full screen with the red AM icon, like any other app.
 
 ## Sending a trip to a driver: the trip request (ticket) 🎫
+Keywords: trip request, ticket, send to driver, driver link, whatsapp driver, accept trip, طلب رحلة
 - Every time a driver is assigned (Assign driver, a new or edited trip, a stock transfer with a driver), the **Send to the driver** window opens by itself — there is no tick box any more.
 - **Send to driver** opens WhatsApp with a **trip request**: from where → to where (map links), the customer's phone, the distance, the **price** and the items, plus one link to **accept or decline**. The live-location link is *not* in it.
 - The driver opens the link: a small AMBS assistant shows the ticket and asks *Do you accept this trip?* — the driver taps **Accept** (or types **OK** / yes) or **Decline** (asked to confirm).
@@ -42,6 +44,7 @@ On a phone AMBS works like a phone app:
 - Trip requests work on the website only (they need the AMBS cloud).
 
 ## Attributes: sizes, colors and capacities that make variants (Dec 2026) 🎨
+Keywords: attributes, attribute values, size, colour, color, capacity, make variants, خصائص
 - **Products › Attributes** lists the choices a part comes in, like **Size**, **Color** or **Capacity**, each with its values (4.5 × 3.1 m, 6.5 × 3.1 m · Yellow, Green · 2 t, 3 t). Click **New**, type the attribute name and one value per line. Click an attribute in the list to edit it. **Swatch color** is optional: write the color as a word, like red, blue, yellow, black or dark green; capitals become small letters, a dot shows the color as you type, and codes such as #ff0000 are not accepted. A value named like a color (Red, Yellow…) gets its swatch by itself.
 - **Display type** (as in Odoo) is how the choice looks on sales orders, production plans and dispatch: **Radio** buttons, **Pills**, a **Select** list, **Color** swatches, **Multi-checkbox** (the customer can pick several, e.g. Extras: Lifting eye + Spare pin) or **Image** tiles (each value gets a **Picture** box in the form). It does not change BOMs or cost.
 - **Variant creation**: **Instantly** — every ticked combination is a variant (stock item) now. **Dynamically** — no variants up front; a variant is made when a confirmed sales order picks that combination (or click **Add Variant** on the part and choose the values). **Never** — information only: no variants and not used for BOM *Apply on*, but it can still be chosen on a sales order line. **Multi-checkbox** needs **Never** (AMBS switches it for you). Variant creation is **locked** once a part or product uses the attribute.
@@ -51,6 +54,7 @@ On a phone AMBS works like a phone app:
 - Older variants with a typed Size or Color: the Attributes page shows **Convert to attributes**. One click creates the Size and Color attributes, ticks them on each part and links every variant. Stock, codes and names do not change.
 
 ## One BOM for every variant: options and "Apply on" (Dec 2026) 🧩
+Keywords: variant bom, apply on, options, one bom for all variants, bom lines per variant
 - A **product** can have **Options** (on the product form), like Capacity 2 t / 3 t or Finish Galvanised / Safety yellow. They use the same attributes as parts.
 - On a **BOM line**, tick **Apply on** values when the line is used only for some variants or options: yellow paint only for *Safety yellow*, a 90 kg channel only for *3 t*. Values of the same attribute mean *any of them*; values of different attributes must *all* match. Leave it empty and the line is always used.
 - A product BOM line **without a fixed variant** packs the part variant that matches the chosen options. Example: the product is ordered in *Safety yellow*, so the Deck panel (Safety yellow) variant is packed. If the part has more attributes than the product, you still choose its variant when packing.
@@ -59,6 +63,7 @@ On a phone AMBS works like a phone app:
 - Kits: an AMBS product is already a kit. It is packed from its parts and delivered, not manufactured. Parts with a Part BOM are what gets manufactured.
 
 ## BoM quantity, variant BOMs and Exclude For (Dec 2026) 📐
+Keywords: bom quantity, produces, exclude for, variant bom, bom for many pieces
 - **Reference**: a short name for any BOM (e.g. *Heavy frame 3 t*). It shows in the BOM list and the BoM overview.
 - **BoM quantity (makes)** on a Part BOM: how many parts the BOM makes. Raw material lines and operation minutes are entered for that many (e.g. 20 kg of plate and 60 minutes make 10 frames). Production orders, sales-order planning and Replenishment divide by it automatically. Leave 1 to enter everything per part.
 - **Own BOM for one variant**: on a part's **Variants** list, click **Own BOM** on a variant. It starts as a copy of the part BOM lines that apply to that variant; change what is different and save. That variant then always uses its own BOM instead of the part BOM. Variant BOMs show in the BOM list as *Variant*. Delete the variant BOM first if you want to delete the variant.
@@ -76,6 +81,7 @@ Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, day
 - **Custom value** on an attribute value (Attributes → edit → tick *Custom value*): when that value is picked on a sales order line, a **Customer's request** box appears (e.g. *RAL 5015 sky blue*). It is required, and it prints with the options on the order, delivery note and invoice.
 
 ## Work centers and operations: labour time and cost (Dec 2026) 🏭
+Keywords: work center, workcenter, operations, labour, labor, minutes, hourly cost, routing
 - **Manufacturing › Work Centers** lists where parts are worked on, like the saw, the welding bay or the paint shop, each with a **rate in AED per hour**.
 - On a **Part BOM**, the **Operations** section lists the work steps for one part: the operation (Cutting, Welding, Painting…), its work center and the **minutes per part**. An operation can use **Apply on** too: painting only for the Safety yellow variant.
 - A **production order** copies the operations as **Work steps** (minutes × pieces). Open the order, click **Work steps**, press **Start** when a step begins and **Done** (with the actual minutes) when it is finished. AMBS records who did it and when. When every step is Done the order is **To Close**. Steps don't block receiving pieces.
@@ -84,6 +90,7 @@ Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, day
 - A work center used by an operation cannot be deleted; remove it from the BOM first.
 
 ## Confirm a sales order: AMBS plans what is missing (Dec 2026) 📋
+Keywords: confirm sales order, confirm order, what is missing, plan production, make purchase requests, تأكيد الطلب
 - On a **sales order**, the customer's **PO / LPO number** goes in *Customer PO / reference* and its date in **Customer PO date**. A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add Line** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
 - **Invoice address (optional)** on the sales order: where the invoice goes when it is not the project (e.g. the customer's accounts department, PO box). A new order for the same customer fills it from their last order. The tax invoice PDF prints it as **Invoice to**; empty = the project address.
 - **Confirm** now shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
@@ -107,6 +114,7 @@ Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, day
 - Deleting a sales order also removes its untouched draft production orders and purchase requests; anything already released or ordered stays, without the link.
 
 ## Sales prices and customer invoices (Dec 2026) 🧾
+Keywords: sales price, customer invoice, create invoice, tax invoice, payment, register payment, reconcile, invoice pdf, فاتورة
 - **Sales price**: on a product, part or part variant form, **Sales price (AED, optional)**. On an attribute, every value can have an **Extra price** (can be minus, e.g. BARE −200). On a sales order line the **Unit price** fills itself: sales price + the extra prices of the chosen options, and changes when you change the item or an option. Type your own price and it stays. A variant with its own sales price uses it as it is. Sample: K-003 safety net set 2,400 AED, HD +150, BARE −200, Knee brace +120, Both +260.
 - **Invoices** (Odoo Invoicing, policy *ordered quantities*): open a confirmed sales order → **Create invoice**. The draft copies every quantity not invoiced yet at the order's prices with **VAT 5%**. **Edit** a draft to change the date, due date, VAT %, or bill only part of the quantities (0 leaves a line off), then **Confirm**: it gets its number **INV/2026/00001** (one sequence per year) and can no longer be changed.
 - **In Payment → Reconcile → Paid** (Odoo bank reconciliation): a **Bank** or **Cheque** payment that settles the invoice shows **In Payment** until the money is seen in the bank; then open the invoice → **Reconcile** and it becomes **Paid**. **Cash** is settled at once. The Payments table shows *Waiting for the bank* / *Reconciled*. The Invoices page has an **In payment** tab.
@@ -117,6 +125,7 @@ Keywords: alternative BOM, second BOM, another BOM, compare BoMs, lead time, day
 - A sales order with a confirmed invoice cannot be edited, cancelled or deleted: cancel the invoice first. **Set to Quotation** brings a cancelled order with nothing delivered back to Draft.
 
 ## Prices on purchases, VAT 5% and margin (Dec 2026) 💰
+Keywords: purchase price, unit price, vendor price, vat, 5%, margin, profit, cost, import supplier, trn, سعر, ضريبة
 - **Vendor prices**: edit a vendor → **What this vendor supplies** → **Price per unit, AED** on each item (Odoo: the vendor's price on the product's Purchase tab). The vendor page shows the price next to each item.
 - **Purchase requests have prices**: every line gets a **Unit price**. Leave it empty and AMBS uses the vendor's price, else the item's cost. Drafts made by a sales order, Replenishment, dropship or the backup-vendor switch take the vendor's price by themselves. The request page, the list (**Total (AED)**) and the purchase order PDF show **Untaxed amount, VAT 5%, Total**.
 - **Import supplier** (tick on the vendor form): a vendor outside the UAE. Its purchases show **no VAT (reverse charge)**: you declare 5% as reverse charge and recover it on the same VAT return (see "Reverse-charge VAT and the VAT return") (Odoo: the *Import* fiscal position).
@@ -145,6 +154,7 @@ Like Odoo's BoM Type *Subcontracting*: another company (e.g. **Metal Solutions**
 - The **anchor bolt** is one part with a **Length** attribute (100, 110, 120 MM), 200 of each. The set uses the 110 MM; Paradis sells it, together with the adjustable and double couplers.
 
 ## Reordering rules and the Replenishment page (Dec 2026) 🔁
+Keywords: reordering rule, min max, minimum stock, replenishment, reorder, snooze, اعادة الطلب
 - On a **raw material** (Stock section) or a **part**, fill **Reorder at (min)** and **Order up to (max)**. Leave both empty for no rule.
 - **Inventory › Replenishment** lists every item with a rule: on hand, **forecast** (on hand + being made or bought − what open production and confirmed sales orders need), min / max and **To order**. When the forecast drops below the min, AMBS suggests ordering up to the max; raw materials round up to whole bundles.
 - **Create drafts** makes draft production orders for parts we make first, then draft purchase requests per vendor (the 1st choice vendor that lists the item, or else the vendor you last bought it from), using the new forecast. Nothing is ordered until you confirm each draft. Items with no vendor stay on the page as *Buy (no vendor lists it)*.
@@ -203,6 +213,7 @@ Keywords: sub-location, shelf, zone, parent location, putaway, input, quality co
 - **Reordering rule per store**: **Store** on the rule makes the forecast count only that store (and its sub-locations), and drafts are made for that store. **Route → Resupply from another store** makes a **Ready** transfer from the chosen store instead of a purchase (Odoo inter-warehouse resupply).
 
 ## Dark mode 🌙
+Keywords: dark mode, night mode, theme, light mode, الوضع الليلي
 - The **moon** icon in the top bar (on a phone: in the red header) switches to dark mode; the **sun** icon switches back.
 - Until you choose, AMBS follows your device: if the phone or computer is set to dark, AMBS is dark too.
 - Choosing your device's own setting again makes AMBS follow the device again.
@@ -608,6 +619,10 @@ Keywords: add customer, new supplier, processor, processing company, vendor, sub
    - A vendor that makes parts for you is used as a **subcontractor** on a Part BOM (*Made by*); its site holding your material is made by itself. A transport company gets **Transport rates** per vehicle category.
 
 3. Click **Save**.
+
+Other fields (Dec 2026):
+- Customers: **Short name** (e.g. *Emaar*, used in lists, planning sheets and messages) and **TRN** (printed on tax invoices).
+- Vendors: **Lead time (days)** from order to delivery; **Import supplier** for a vendor outside the UAE (charges no VAT; its bills are reverse charge — see *Reverse-charge VAT and the VAT return*); under **What this vendor supplies** each item's **unit price**, used on new purchases.
 
 The list shows cards with the logo (or initials), name, phone, address and open orders. Use the Kanban / List switch for a table.
 
@@ -1033,7 +1048,8 @@ Keywords: purchase, buy, purchase request, PR, order material, supplier order, �
 3. Choose the **Receiving custody location** where the goods will arrive, or **Deliver to** a subcontractor's site for a dropship.
 4. Optionally add **Reference / notes**.
 5. In each **Purchase line**, pick a **Raw Material or purchased SKU** and enter the **Ordered quantity**. Only raw materials and parts or variants with source **Purchased** or **Stocked** are listed.
-6. Click **Add Line** for more items. Use one line per SKU.
+   Each line also has a **Unit price**: leave it empty to use the vendor's price (*What this vendor supplies*), else the item's cost.
+6. Click **Add Line** for more items. Use one line per SKU. Optionally type **Advance terms** (e.g. "30% before shipping"); to record money actually paid use **Pay advance** on the purchase (see *Advance payments and letters of credit*).
 7. Click **Save**. The request is saved as **Draft** with a number starting **PR-**. Most drafts are made for you by sales order confirm and Replenishment; they add their lines to the vendor's open Draft request for the same store.
 
 Errors:
@@ -1045,6 +1061,8 @@ Errors:
 ## Purchase request statuses
 Keywords: purchase status, mark ordered, partially received, received, cancel purchase, حالة الشراء
 
+- The purchase shows the untaxed amount, **VAT 5%** (0 for an import supplier: reverse charge) and the total.
+- **To approve**: when roles are set and a non-manager's purchase is at or above the approval limit, **Send for approval** puts it here; a Manager clicks **Approve** or **Send back** (see *User roles and purchase approval*).
 - **Draft**: on the purchase page **Mark ordered**, **Edit**; **⚙ Actions → Cancel / PDF / Delete**.
 - **Ordered**: click **Mark ordered** → **Confirm**. Quantities now show as **On order** on Raw Materials and as **Pending purchases** in requirement tables. Next step: **Receive** (**Cancel** is under ⚙ Actions).
 - **Partially received**: shown while Ordered with some quantity received. **Edit** and **Delete** disappear after the first receipt.
@@ -1201,7 +1219,7 @@ Keywords: new sales order, add sales order, record customer order, create order 
 2. Choose the **Customer** and the **Project** (where it is delivered).
 3. Enter the **Customer PO / reference** (LPO) and **Customer PO date**, change the **Order date**, set a **Requested delivery date**, and optionally an **Invoice address**.
 4. For each line pick the item, choose each **option** (Colour, Finish, Support…), and the **Ordered quantity**; the **Unit price** fills itself (sales price + option extras). Click **Add Line** for another configuration.
-5. The **Order total** appears.
+5. The **Order total** appears; the saved order shows the untaxed amount, **VAT 5%**, the total with VAT and the **Margin** (price against cost). Optionally set the **Salesperson** and the **Expected month** (see *Quotations as expected orders and Purchase Planning*).
 6. Click **Save**. The order is a **Draft** (quotation).
 
 Then click **Confirm** when the customer's order is final: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
@@ -1359,7 +1377,7 @@ Keywords: reports, stock report, export, CSV, Excel, PDF, ledger export, تقر�
 - **Shortages**: reserved demand that stock does not cover.
 - **Movement ledger**: all stock events.
 
-Buttons at the top right:
+Buttons at the top right (also **VAT return**: the FTA VAT 201 boxes for a period — see *Reverse-charge VAT and the VAT return*):
 - **Stock PDF** downloads "AMBS_Stock_status.pdf" with the company header and logo.
 - **Stock CSV** downloads "AMBS_stock.csv", which opens in Excel.
 - **Ledger CSV** downloads "AMBS_ledger.csv" with one row per event line: Date, Event, SKU, Location, Quantity change, Unit, Related company, Related site, Processor, Processing site, Document, Reference, By.
@@ -1678,6 +1696,7 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - **Trip price**: each trip has **Price (AED)** (trip form, Assign driver form, or typed in the driver's trips table).
 
 ## User roles and purchase approval (Dec 2026) ✅
+Keywords: roles, user roles, manager, approve, approval, approval limit, send for approval, send back, to approve, purchase limit, permission, موافقة
 - **Settings → Users & approvals** (administrators only): give each person a role — **Manager, Purchase, Sales, Store, Driver, Accounts** — and set the **approval limit** (default **5,000 AED before VAT**; 0 switches approval off). On the website the person is their sign-in email; in this browser it is the operator name.
 - With no roles set, everybody works as a Manager, so nothing changes until an administrator sets roles. Administrators always count as Managers.
 - When someone who is not a Manager clicks **Mark ordered** on a purchase at or above the limit, the button says **Send for approval** and the purchase goes to **To approve** (new tab on the Purchasing page). It still counts as planned stock but cannot be received yet.
@@ -1685,17 +1704,20 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - If a non-manager later edits an approved purchase and raises its amount above the limit, it goes back to To approve. The server refuses approvals by anyone who is not a Manager.
 
 ## Vendor bills and landed costs (Dec 2026) 🧾
+Keywords: vendor bill, supplier invoice, bill, create bill, pay vendor, pay supplier, landed cost, freight, customs duty, clearing, to bill, فاتورة مورد
 - **Vendor bills** (Purchase → Vendor Bills, and on each purchase): once goods are received, open the purchase and click **Create bill**. Only **received** quantities can be billed (Odoo "received quantities" policy). The draft bill takes the received quantities and the purchase prices; VAT is 5%, or 0 for an import vendor (reverse charge).
 - On the draft: **Edit** to type the vendor's own invoice number (Vendor reference), dates, quantities and prices → **Confirm** gives it a number BILL/year/00001 → **Register payment** (Bank, Cash, Cheque or Letter of credit; partial payments allowed) → Paid. A bill without payments can be cancelled.
 - The purchase shows **Billing: To bill / Fully billed**. The Vendor Bills page shows the purchases still to bill and the total left to pay; past-due bills appear in the reminders.
 - **Landed costs**: on an ordered or received purchase click **Add landed cost** (Freight, Customs duty, Clearing & port, Insurance, Local transport, Other), with the amount, who it was paid to and the reference. It is split over the lines **by value** or **by quantity**; the purchase then shows each line's **landed unit cost** (price + share). **Use as item cost** copies the landed unit cost to the item's cost (raw material rate, or part cost).
 
 ## Containers, balance and upcoming shipments (Dec 2026) 🚢
+Keywords: container, shipment, bl, bill of lading, booking, vessel, eta, etd, dispatch container, receive container, cancel balance, upcoming shipments, حاوية
 - When the vendor ships part of an ordered purchase, open it and click **Dispatch container**: container no., bill of lading (BL), booking no., vessel / shipping line, **ETD** and **ETA**, and the quantity of each item inside. A purchase can have several containers.
 - **Purchasing → Upcoming shipments** lists every container on the way by ETA (late ones in red) with **Download sheet** (CSV for Excel). When a container arrives, click **Receive** on it: the receipt is filled with the container's quantities and reference; change them if the count differs.
 - What is neither received nor in a container is the **balance**. If the vendor will not send it, click **Cancel balance** (Odoo "no backorder"): the ordered quantities become what was received or shipped, and the purchase closes once everything has arrived. A container can be edited or cancelled while it is on the way.
 
 ## Quality check (QC) and lot certificates (Dec 2026) 🔍
+Keywords: quality check, qc, inspection, pass, fail, reject, receive anyway, certificate, mill certificate, en 1263, lot certificate, فحص
 - **Quality check**: set the store's receipts to **3 steps** (Input → Quality Control → Stock). After a vendor receipt is moved from Input to Quality Control, the check waits on the Purchasing page (**Waiting for quality check**) and in the reminders. Open it (or the INT transfer) and choose:
   - **Pass** — the goods move to stock.
   - **Fail** — type the failed quantity and what is wrong; the failed quantity goes to the store's **Rejected (QC)** location (return it to the vendor or scrap it), the rest goes to stock.
@@ -1704,6 +1726,7 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - **Lot certificates**: open a lot (Inventory → Lots & Serials → a lot) and click **Add certificate**: standard (EN 1263-1 for safety nets, EN 1263-2, EN 10204 3.1 mill test certificate, ISO 1461 galvanizing, other), certificate no., issued by, date, valid until, Pass/Fail and notes. The lot list shows **Certified / Expired / Failed**.
 
 ## Contacts and documents (Dec 2026) 📇
+Keywords: short name, lead time, employees, department, send, whatsapp, email, sent log, statement of account, soa, print movements, كشف حساب
 - **Customer short name** (customer form → Short name, e.g. "Emaar"): shown on the customer page and used to greet them in messages. **Vendor lead time** (vendor form → Lead time, days): used by Replenishment to plan when to order.
 - **Employees** (System → Employees): name, department (Management, Sales, Purchase, Store, Production, Transport, Accounts, Site / installation, Other), job title, phone, email and joining date; tabs by department; archive people who left. Their app role comes from Settings → Users & approvals (matched by email).
 - **Send** (on a sales order, purchase order or confirmed invoice): choose **WhatsApp** or **Email**, check the number/address and the message, click Send. AMBS downloads the PDF (attach it), opens WhatsApp (wa.me) or the mail program with the message ready, and keeps a **Sent** log on the document (who, when, channel, to). There is no automatic WhatsApp sending yet.
@@ -1711,12 +1734,14 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - **Print movements** (button on a raw material, part or product page): choose the period and the location → PDF of every stock movement of that item with In, Out and the running balance, and signature boxes for the store keeper.
 
 ## Delivery plan, reservation by date and print revisions (Dec 2026) 📅
+Keywords: delivery plan, change plan, scheduled delivery, schedule, split delivery, deliver in parts, ready, short, print plan, revision, changed after printing
 - On a confirmed sales order click **Change plan** to split what is still to deliver into **scheduled deliveries** (date, optional note like "Phase 2", quantity per item), or to move quantities to another date. What is not planned stays "Not scheduled" at the requested delivery date.
 - **Stock is reserved by scheduled date** across all orders: the earliest delivery gets the stock first (finished sets, then their parts). Each scheduled delivery shows **Ready** or **Short: item × qty**. The Sales page shows the **Delivery schedule** (late dates in red, how many are short).
 - **Print** a scheduled delivery → picking / delivery sheet with **Rev 0**. If the plan changes after printing, it shows **Changed after printing**; printing again makes **Rev 1**, Rev 2 … so the store knows which sheet is current.
 - **Partial delivery** fills in the first scheduled delivery's quantities, and what is delivered is taken off the earliest scheduled deliveries. Plan changes are logged in the order's Changes.
 
 ## Customer returns and credit notes (Dec 2026) ↩️
+Keywords: return, customer return, returned goods, good, repair, damaged, repaired, scrap, credit note, refund customer, rinv, مرتجع
 - On a sales order with delivered goods click **Return**: date, the store it comes back into, the reason (e.g. RMA no.), and per item the **returned quantity** and its **condition**:
   - **Good** → back into the store's stock.
   - **Needs repair** → the store's **Repair** location; later click **Repaired** (back to stock) or **Scrap** (to Damaged) on the return.
@@ -1725,23 +1750,27 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - **Create credit note** (on an invoiced return): refunds what was invoiced of the returned quantity at the **order's own price** (free extras credit nothing), with the invoice's VAT. Number RINV/year/00001, **PDF** as a tax credit note. Credit notes reduce the customer's balance on the **statement of account**.
 
 ## Adding an attribute to a part already in use (Dec 2026) 🧩
+Keywords: add attribute, new attribute, part in use, variant conversion, existing stock, generic part
 - Open the part → **Variants** → **Add attribute**. Choose the attribute (e.g. Finish), tick the values the part comes in, and say **what you have now is** (e.g. Galvanised).
 - Existing variants keep their SKU, stock and history and simply get that value (their name gets it too). A part that had stock **without variants** gets one variant for that value and its stock is moved into it (shown in Stock Movements as *Variant conversion*). The other ticked values become new variants (or are made when an order needs them, if the attribute is Dynamically).
 - The form lists the BOMs that use the part, so you can check their lines afterwards. The attribute itself is created in Products → Attributes.
 
 ## Quotations as expected orders and Purchase Planning (Dec 2026) 📊
+Keywords: quotation, expected month, salesperson, purchase planning, planning grid, rfq, ordered to rfq, freeze, forecast
 - A **draft sales order is a quotation**. On the sales order form you can set the **Salesperson** (suggested from Employees in the Sales department) and the **Expected month** (when the customer is expected to confirm). Both show on the order.
 - **Purchase → Purchase Planning**: one row per item that open orders need (a set is counted as its parts), with columns **by customer** (short names) or **by month** (requested delivery, or the expected month for quotations), then **Total need, On hand, On order, Short** and the vendor. Choose **With quotations** (expected orders count) or **Confirmed only**.
 - **Ordered → RFQ** puts every short *bought* item on a draft purchase request (RFQ) for its 1st vendor (merged into that vendor's open draft). Review quantities and prices there, then Mark ordered. Items we make show "Make".
 - **Freeze** keeps a copy of the grid (with a note, e.g. "Monthly meeting") to compare later — the frozen copies are linked on the page; **Download sheet** gives a CSV for Excel.
 
 ## Planning sheets and Today at a glance (Dec 2026) 🟨🟦🟩
+Keywords: planning sheet, order status, waiting deliveries, what is missing, today at a glance, dashboard cards, excel colours
 - **Purchase → Planning Sheets** has two sheets in the Excel layout (both with **Download sheet**):
   - **Planning sheet**: one column per open quotation or order (customer short name · order no.), a first **Order status** row with the Excel colours — grey *Quotation (expected)*, white *Waiting*, blue *All material included* (every delivery of it is Ready), purple *Part of one LPO* (several scheduled deliveries), yellow *Balance for delivery* (part delivered), red *Still at the galvanizer / subcontractor* (a subcontract production order of it is running), green *Delivered*. Rows are parts (or **Sets as sold**) with Promised (confirmed), Expected (quotations), On hand, On order, Min and **To order = Promised + Expected + Min − On hand − On order**.
   - **What waiting deliveries need**: per item what confirmed orders still need, and where it is — In store, Being made (open production orders), At subcontractors, On the way (open purchases) — and what is **Missing**.
 - **Dashboard → Today at a glance**: cards for scheduled deliveries ready / short, changed after printing, orders to invoice, quotations past their expected month, RFQs to confirm, purchases to approve, containers late / arriving in 30 days, receipts waiting for QC, purchases to bill, returned items in repair and items below minimum. Click a card to open its page; cards with nothing to do are hidden.
 
 ## Advance payments and letters of credit (Dec 2026) 🏦
+Keywords: advance, advance payment, down payment, deposit, pay advance, refund advance, lc, letter of credit, open lc, bank, expiry, latest shipment, اعتماد مستندي, دفعة مقدمة
 - **Pay advance** on a purchase records money paid to the vendor before the bill: amount in AED or a percentage of the purchase total (e.g. *30%*), date, method (Bank, Cash, Cheque) and reference. All advances together cannot be more than the purchase total.
 - When you **Register payment** on a vendor bill of that purchase, the method **Advance** is offered first (with the amount still left). It uses the advance — no new money is paid. Advance left after the purchase is cancelled or fully billed can be returned with **Refund advance** (in the *Advance payments* section of the purchase). An advance already used on a bill cannot be removed.
 - **Open LC** on a purchase records the letter of credit: LC number, issuing bank, amount, opened on, expiry date, latest shipment date and notes. Bill payments with the method **Letter of credit** are drawn from it and cannot go above its amount. **Edit LC** changes it or sets the status to Closed or Cancelled.
@@ -1751,6 +1780,7 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - The old free-text fields are now **Advance terms** (e.g. "30% before shipping") on the purchase form, and **LC note** (only on older purchases that have one).
 
 ## Reverse-charge VAT and the VAT return (Dec 2026) 🧾
+Keywords: reverse charge, vat return, vat 201, fta, tax return, import vat, customs value, box 6, box 10, net vat, payable, refundable, الإقرار الضريبي
 - A vendor ticked **Import supplier** (outside the UAE) charges no VAT. Its purchases and bills show **VAT (import: reverse charge)** = 0, plus a line **Reverse-charge VAT 5% (on your VAT return)**: 5% that you declare as tax due (box 6) and recover as input tax (box 10) on the same return, so it nets to 0 — but it must be declared.
 - A bill for an import vendor is made with **Reverse charge** ticked. On a draft bill, **Edit** lets you tick or untick it (ticked = VAT 0%) and type the **Customs value for VAT** (CIF + duty, from the customs declaration); empty = the bill's untaxed amount.
 - **System → Reports → VAT return**: choose the period (this quarter is suggested). It adds up confirmed documents dated in the period into the FTA VAT 201 boxes: **1** standard-rated sales (invoices at 5%, minus credit notes), **4** zero-rated sales (invoices at 0%), **6** imports under reverse charge, **8** totals, **9** standard-rated expenses (local vendor bills at 5%), **10** reverse charge recoverable, **11** totals, then **12** due tax, **13** recoverable tax and **14** net VAT payable or refundable. The documents behind each box are listed; **PDF** and **CSV** export it.
