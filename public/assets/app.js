@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1710';
+const AMBS_VERSION='2026.12.09-1719';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -15644,8 +15644,23 @@ function floatTitle(field){
   copy.querySelectorAll('input,select,textarea,div,datalist,button,.fl-text').forEach(x=>x.remove());
   return copy.textContent.replace(/\s+/g,' ').trim();
 }
+/* Odoo look (default): the title sits on the left of its box when the form is wide enough, on top when narrow; no
+   floating titles. Lines (repeated rows) keep a small title on top. body.fl-notch / body.fl-wave bring back the floating titles. */
+const FO_RO=typeof ResizeObserver==='function'?new ResizeObserver(es=>{for(const e of es)e.target.classList.toggle('fo-lr',e.contentRect.width>=380);}):null;
+const ODOO_LABELS=()=>!document.body.classList.contains('fl-notch')&&!document.body.classList.contains('fl-wave');
+function odooLabels(root){
+  const fields=root.matches?.('.field')?[root]:[...root.querySelectorAll?.('.field')||[]];
+  for(const field of fields){
+    if(field.classList.contains('fo')||field.classList.contains('fo-top')||!field.closest('.erp-modal-body')||field.closest('.auth-card,.search,.tbl'))continue;
+    const lab=field.querySelector(':scope > label'), first=lab?.firstChild;
+    if(!first||first.nodeType!==3||!first.textContent.trim())continue;   // ticks (checkbox first) and custom rows stay as they are
+    const t=document.createElement('span');t.className='fo-l';lab.insertBefore(t,first);t.append(first);
+    const line=!!field.closest('.erp-line,.plus-row');field.classList.add(line?'fo-top':'fo');if(!line)FO_RO?.observe(field);
+  }
+}
 function floatLabels(root){
   if(!root?.querySelectorAll)return;
+  const odoo=ODOO_LABELS();if(odoo)odooLabels(root);
   // dropdowns, dates and notes get the same notched title, always sitting on the border (they always show something)
   const CTRLS='input.inp,select.sel,textarea.inp';
   const inputs=root.matches?.(CTRLS)?[root]:root.querySelectorAll('.field input.inp,.field select.sel,.field textarea.inp');
@@ -15654,6 +15669,7 @@ function floatLabels(root){
     if(!fixed&&FLOAT_SKIP.test(input.type))continue;
     const field=input.closest('.field');
     if(!field||!input.closest('.erp-modal-body,.auth-card')||input.closest('.search,.o-gsearch,.o-search-hero,.pp-search,.tbl'))continue;
+    if(odoo&&!input.closest('.auth-card'))continue;
     if(field.querySelectorAll('input.inp:not([type=hidden]),select,textarea').length>1)continue;
     const title=floatTitle(field);
     if(!title)continue;
