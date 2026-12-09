@@ -1044,12 +1044,12 @@ Pending purchases are shown for information but do not reduce the shortage. Stoc
 Keywords: purchase, buy, purchase request, PR, order material, supplier order, شراء, طلب شراء
 
 1. Open **Purchasing** (`#/purchase`) and click **New**.
-2. Choose the **Vendor** and optionally the vendor site.
-3. Choose the **Receiving custody location** where the goods will arrive, or **Deliver to** a subcontractor's site for a dropship.
-4. Optionally add **Reference / notes**.
-5. In each **Purchase line**, pick a **Raw Material or purchased SKU** and enter the **Ordered quantity**. Only raw materials and parts or variants with source **Purchased** or **Stocked** are listed.
-   Each line also has a **Unit price**: leave it empty to use the vendor's price (*What this vendor supplies*), else the item's cost.
-6. Click **Add Line** for more items. Use one line per SKU. Optionally type **Advance terms** (e.g. "30% before shipping"); to record money actually paid use **Pay advance** on the purchase (see *Advance payments and letters of credit*).
+The form looks like Odoo: the main fields at the top with their labels on the left, then two tabs.
+2. Top left: choose the **Vendor** (type to search) and optionally the **Vendor site**.
+3. Top right: **Deliver to** — the store where the goods arrive, or a subcontractor's site for a dropship — and an optional **Reference** (notes).
+4. **Products** tab: a table with one row per item — **Product** (raw materials and parts or variants with source **Purchased** or **Stocked**), **Quantity**, the **Unit** (shown by itself), **Unit price** and **Subtotal**. An empty unit price uses the vendor's price (*What this vendor supplies*), else the item's cost; the grey number in the box shows that price.
+5. Click **+ Add a line** for more items (one line per SKU); the bin icon removes a line, and an empty row is ignored. **Untaxed amount**, **VAT 5%** (or *VAT (import: reverse charge)* for an import supplier) and **Total** update as you type.
+6. **Other information** tab: **Advance terms** (e.g. "30% before shipping"; to record money actually paid use **Pay advance** on the saved purchase — see *Advance payments and letters of credit*) and any custom fields.
 7. Click **Save**. The request is saved as **Draft** with a number starting **PR-**. Most drafts are made for you by sales order confirm and Replenishment; they add their lines to the vendor's open Draft request for the same store.
 
 Errors:

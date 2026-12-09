@@ -240,7 +240,7 @@ const CH=[
         'On a Draft, <b>Switch to …</b> moves it to the backup vendor when the first one is out of stock. <b>Deliver to</b> can be a subcontractor’s site (dropship).',
         'Each line has a <b>unit price</b> (empty = the vendor’s price, else the item’s cost). The purchase shows the untaxed amount, <b>VAT 5%</b> (none for an import supplier: reverse charge) and the total. Above the approval limit, a non-manager’s purchase waits for a Manager (<b>To approve</b>).'],
    steps:[go('purchase','Purchasing','Purchase'),tapNew('purchase','purchases'),
-    save('Write the purchase','Choose the vendor and the receiving store, then add lines: which item, how many and the unit price (or leave it for the vendor’s price).','purchases'),
+    save('Write the purchase','Choose the vendor and <b>Deliver to</b> at the top. In the <b>Products</b> table pick each item, type the quantity and the unit price (or leave it for the vendor’s price); <b>+ Add a line</b> adds a row. The total with VAT updates as you type.','purchases'),
     {t:'Mark it ordered',at:'btn:^Mark ordered$',say:'Open the purchase and click <b>Mark ordered</b> once it is sent to the vendor.',tip:'Click when sent',done:more('ordered')}],
    recap:'The vendor has the order. The quantities show as On order.'},
   {id:'receive',min:4,t:'Receive the goods',
