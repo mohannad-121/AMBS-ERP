@@ -292,6 +292,15 @@ function validateState(s){
       ['container','bl','booking','vessel'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&
       Array.isArray(x.lines)&&x.lines.every(l=>Number.isInteger(l?.ln)&&!!p.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid container on '+p.no+'.');
     need(p.balanceCancelled==null||Array.isArray(p.balanceCancelled),'Invalid cancelled balance on '+p.no+'.');
+    need(p.advances==null||Array.isArray(p.advances)&&p.advances.every(x=>x&&typeof x.id==='string'&&['Advance','Refund'].includes(x.type)&&Number.isFinite(x.amount)&&x.amount>0&&
+      typeof x.date==='string'&&['method','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid advance payment on '+p.no+'.');
+    need(p.lcDoc==null||!!p.lcDoc&&typeof p.lcDoc.no==='string'&&!!p.lcDoc.no.trim()&&p.lcDoc.no.length<=60&&['Open','Closed','Cancelled'].includes(p.lcDoc.status)&&
+      Number.isFinite(p.lcDoc.amount)&&p.lcDoc.amount>=0&&['bank','opened','expiry','lastShip','note'].every(k=>p.lcDoc[k]==null||typeof p.lcDoc[k]==='string'&&p.lcDoc[k].length<=300),
+      'Invalid letter of credit on '+p.no+'.');
+    {const by=m=>(p.bills||[]).filter(b=>b&&b.status!=='Cancelled').reduce((n,b)=>n+(b.payments||[]).filter(x=>x?.method===m).reduce((a,x)=>a+(+x.amount||0),0),0);
+     const paid=(p.advances||[]).reduce((n,x)=>n+(x.type==='Refund'?-x.amount:x.amount),0);
+     need(paid>=-0.02&&by('Advance')<=paid+0.02,'More advance is used or refunded than was paid on '+p.no+'.');
+     need(!p.lcDoc||!p.lcDoc.amount||by('Letter of credit')<=p.lcDoc.amount+0.02,'More is paid by letter of credit than its amount on '+p.no+'.');}
     if(p.bills==null)continue;
     need(Array.isArray(p.bills),'Invalid vendor bill.');
     const billed=new Map();
