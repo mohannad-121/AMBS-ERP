@@ -1986,6 +1986,7 @@ body.o-home-on .o-gsearch{visibility:hidden}
 .o-app.on{background:rgba(155,28,28,.07)}
 .o-app-name{font-size:12px;font-weight:500;text-align:center;line-height:1.25}
 .o-home-foot{text-align:center;color:#8a929a;font-size:10px;margin-top:48px}
+@media(max-width:780px){.o-home{margin-left:-12px;margin-right:-12px}}
 @media(max-width:760px){.o-home{padding-top:24px}.o-apps{grid-template-columns:repeat(3,1fr);gap:18px 6px}.o-app-ic{width:56px;height:56px}}
 .pdfv{position:fixed;inset:0;z-index:3000;background:rgba(17,20,26,.6);display:flex;padding:20px}
 .pdfv-card{margin:auto;width:min(1040px,100%);height:100%;background:#fff;border-radius:6px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35)}
@@ -2699,6 +2700,7 @@ body.studio-on{padding-right:360px}
   .o-nav-right>.o-guide-btn{color:#fff!important}
   .g-coach{left:8px;right:8px;width:auto;bottom:calc(72px + env(safe-area-inset-bottom));max-height:55vh}
   .g-coach.g-left{left:8px}
+  .g-coach.g-top{top:calc(8px + env(safe-area-inset-top));bottom:auto}
   .g-coach.min{left:auto}
   .g-head,.g-prog,.g-body,.g-foot{padding-left:16px;padding-right:16px}
 }
