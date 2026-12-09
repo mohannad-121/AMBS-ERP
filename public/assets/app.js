@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1954';
+const AMBS_VERSION='2026.12.09-2038';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -9266,27 +9266,23 @@ function sheetCSV(){
   else csv(['Code','Item','Unit','Needed','In store','Being made','At subcontractors','On the way','Missing'],waitingData().map(r=>[r.code,r.name,r.unit,r.need,r.have,r.mk,r.at,r.ow,r.missing]),'Waiting_deliveries_'+todayISO());
 }
 /* Today at a glance (round 17/18 dashboard cards): each card counts something to act on and opens its page */
-function glanceCards(){
+function glanceItems(){
   const s=state, c=[];
-  const push=(n,text,go,bad)=>{if(n)c.push(`<button type="button" class="db-stat${bad?' bad':''}" onclick="App.go('${go}')"><b>${esc(n)}</b><span>${esc(text)}</span></button>`);};
+  const push=(n,text,go,action,bad)=>{if(n)c.push([n,n+' '+text,go,action,'g:'+text,bad]);};
   try{const alloc=dplanAllocation(s), rows=s.sales.filter(dplanOpen).flatMap(dplanRows).filter(x=>!x.rest);
-    push(rows.filter(({o,d})=>!(alloc.get(o.id+'|'+d.id)||[]).length).length,'scheduled deliveries ready','sales');
-    push(rows.filter(({o,d})=>(alloc.get(o.id+'|'+d.id)||[]).length).length,'scheduled deliveries short','sales',true);
-    push(rows.filter(({d})=>dplanChanged(d)).length,'changed after printing','sales',true);}catch{}
-  push(s.sales.filter(o=>salesInvoiceStatus(o)==='To invoice').length,'orders to invoice','invoices');
-  push(s.sales.filter(o=>o.status==='Draft'&&o.expMonth&&o.expMonth<todayISO().slice(0,7)).length,'quotations past their expected month','sales',true);
-  push(s.purchases.filter(p=>p.status==='Draft').length,'RFQs to confirm','purchase');
-  push(s.purchases.filter(p=>p.status==='To approve').length,'purchases to approve','purchase',true);
-  push(upcomingRows(s).filter(({x})=>shipLate(x)).length,'containers late','purchase',true);
+    push(rows.filter(({o,d})=>!(alloc.get(o.id+'|'+d.id)||[]).length).length,'scheduled deliveries are ready to send','sales','Open');
+    push(rows.filter(({o,d})=>(alloc.get(o.id+'|'+d.id)||[]).length).length,'scheduled deliveries are short of stock','sales','Open',true);
+    push(rows.filter(({d})=>dplanChanged(d)).length,'scheduled deliveries changed after printing','sales','Open',true);}catch{}
+  push(s.sales.filter(o=>salesInvoiceStatus(o)==='To invoice').length,'orders are ready to invoice','invoices','Invoice');
+  push(s.sales.filter(o=>o.status==='Draft'&&o.expMonth&&o.expMonth<todayISO().slice(0,7)).length,'quotations are past their expected month','sales','Open',true);
+  push(upcomingRows(s).filter(({x})=>shipLate(x)).length,'containers are late','purchase','Open',true);
   const soon=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
-  push(upcomingRows(s).filter(({x})=>!shipLate(x)&&x.eta<=soon).length,'containers arriving in 30 days','purchase');
-  push(qcWaiting(s).length,'receipts waiting for QC','purchase',true);
-  push(s.purchases.filter(lcExpiring).length,'letters of credit expiring in 14 days','lcs',true);
-  push(s.purchases.filter(p=>p.status==='Cancelled'&&advLeft(p)>0.005).length,'advances to get refunded','lcs',true);
-  push(s.purchases.filter(p=>purBillStatus(p)==='To bill').length,'purchases to bill','bills');
-  push(s.sales.flatMap(o=>(o.returns||[]).flatMap(r=>r.lines.filter(l=>l.condition==='Repair'&&!l.done))).length,'returned items in repair','sales',true);
-  try{push(replenishRows(s).filter(x=>x.toOrder>0&&!snoozed(x)).length,'items below minimum','replenish',true);}catch{}
-  return c.length?`<section class="card"><div class="card-head"><div class="card-title">Today at a glance</div></div><div class="db-stats glance">${c.join('')}</div></section>`:'';
+  push(upcomingRows(s).filter(({x})=>!shipLate(x)&&x.eta<=soon).length,'containers arrive within 30 days','purchase','Open');
+  push(s.purchases.filter(p=>p.status==='Cancelled'&&advLeft(p)>0.005).length,'advances are waiting for a refund','lcs','Open',true);
+  push(s.purchases.filter(p=>purBillStatus(p)==='To bill').length,'purchases are waiting for the vendor bill','bills','Bill');
+  push(s.sales.flatMap(o=>(o.returns||[]).flatMap(r=>r.lines.filter(l=>l.condition==='Repair'&&!l.done))).length,'returned items are in repair','sales','Open');
+  try{push(replenishRows(s).filter(x=>x.toOrder>0&&!snoozed(x)).length,'items are below their minimum','replenish','Reorder',true);}catch{}
+  return c;
 }
 function purchasingPage(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
@@ -14246,7 +14242,7 @@ function attentionItems(){
   return [
     [queue,`🚚 ${plural(queue,'order is','orders are')} waiting for a driver`,'deliveries','Assign driver'],
     [ready.length,`🛻 ${plural(ready.length,'trip is','trips are')} ready to leave`,'deliveries','Start trip'],
-    [moving.length,`🛣️ ${plural(moving.length,'delivery is','deliveries are')} on the road — click Mark as delivered when it arrives`,'deliveries','Open'],
+    [moving.length,`🛣️ ${plural(moving.length,'delivery is','deliveries are')} on the road`,'deliveries','Open'],
     [n('sales',o=>o.status==='Draft'),`🧾 ${plural(n('sales',o=>o.status==='Draft'),'sales order is','sales orders are')} still a draft`,'sales','Confirm'],
     [n('purchases',x=>x.status==='Draft'),`🛒 ${plural(n('purchases',x=>x.status==='Draft'),'purchase is','purchases are')} not ordered yet`,'purchase','Mark ordered'],
     [canApprove()?n('purchases',x=>x.status==='To approve'):0,`✅ ${plural(n('purchases',x=>x.status==='To approve'),'purchase is','purchases are')} waiting for your approval`,'purchase','Approve'],
@@ -14266,40 +14262,39 @@ function dashboard(){
   const moving=state.trips.filter(t=>t.status==='On the way'), ready=state.trips.filter(t=>t.status==='Next');
   const month=state.trips.filter(t=>t.status==='Delivered'&&monthKey(t.deliveredAt||t.date)===thisMonth());
   let queue=0;try{queue=deliveryQueue().length;}catch{}
-  let warn=0;try{warn=warningRows().length;}catch{}
-  const used=new Set(state.recipes.flatMap(r=>r.lines.map(l=>l.sku||l.variantId||l.partId)));
-  const out=current(state,'materials').filter(m=>used.has(m.id)&&physical(state,m.id)<=EPS).length;
-  const n=(t,f)=>(state[t]||[]).filter(f).length, plural=(c,one,many)=>c+' '+(c===1?one:many);
-  const badPapers=state.drivers.filter(d=>d.active!==false&&!papersOk(d)).length;
-  const todo=attentionItems();
+  const URGENT=/driver|past due|approval|quality|papers|out of stock|expire|past the LC/;
+  const todo=[...attentionItems().map(x=>[...x,URGENT.test(x[1])]),...glanceItems()];
   const hour=new Date().getHours(), hello=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
   const who=typeof CLOUD!=='undefined'&&CLOUD.name?', '+CLOUD.name.split(' ')[0]:'';
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
-  const stat=(icon,value,label,go,bad)=>`<button type="button" class="db-stat${bad&&value?' bad':''}" onclick="App.go('${go}')">${ic(icon)}<b>${esc(value)}</b><span>${esc(label)}</span></button>`;
-  const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,8);
+  const kpi=(icon,value,label,go)=>`<button type="button" class="db-kpi" onclick="App.go('${go}')"><span class="db-kpi-ic">${ic(icon)}</span><b>${esc(value)}</b><span>${esc(label)}</span></button>`;
+  const todoRow=([n,text,go,actText,,,bad])=>{const t=Notify.plain(text).replace(/^\d+\s+/,'').replace(/^./,c=>c.toUpperCase());
+    return `<button type="button" class="db-todo${bad?' bad':''}" onclick="App.go('${go}')"><b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(actText)} →</span></button>`;};
+  const urgent=todo.filter(x=>x[6]), rest=todo.filter(x=>!x[6]), sorted=[...urgent,...rest], SHOW=7;
+  const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,6);
   return head('Overview','Dashboard',liveChip())+
     `<h2 class="ow-hello">${hello}${esc(who)}.</h2>`+
     (state.reviews.some(r=>!r.resolved)?note('Legacy data is available under Settings & Data for review.','warn'):'')+
-    // 1. what you usually start from here
+    // 1. start something new
     `<div class="mv-acts">${act('invoice','New sales order','A customer ordered something.','salesEdit()')}
       ${act('cart','New purchase','Order materials from a vendor.','purchaseEdit()')}
       ${act('swap','Move stock','Send items to another location.',"inventoryForm('transfer')")}
       ${act('wrench','Make parts','Start a production order.','orderEdit()')}</div>`+
-    // 2. the numbers that matter today — click to open the page
-    `<div class="db-stats">${stat('truck',queue,'waiting for a driver','deliveries',true)}${stat('route',moving.length,'on the road now','deliveries')}
-      ${stat('alert',out,'materials out of stock','materials',true)}${stat('ok',month.length,'delivered this month','deliveries')}${stat('layers',held,'items in stock','inventory')}</div>`+
-    glanceCards()+
-    // 3. to-do and trucks side by side
-    `<div class="ow-grid"><section class="card erp-table"><div class="card-head"><div class="card-title">What to do now</div></div>
-      ${todo.length?table(['Task',''],todo.map(([,text,go,actText])=>[`<span class="one" title="${esc(text)}">${esc(text)}</span>`,
-        button(actText,`App.go('${go}')`,'btn-sm')])):'<div class="ow-ok">✅ All done — nothing is waiting.</div>'}</section>
-    <section class="card erp-table"><div class="card-head"><div class="card-title">Trucks out and waiting</div><button type="button" class="link-btn" onclick="App.go('deliveries')">All deliveries →</button></div>
+    // 2. four plain numbers about today
+    `<div class="db-kpis">${kpi('route',moving.length,'Trucks on the road','deliveries')}${kpi('truck',queue,'Orders waiting for a driver','deliveries')}
+      ${kpi('ok',month.length,'Delivered this month','deliveries')}${kpi('layers',held,'Items in stock','inventory')}</div>`+
+    // 3. one list of what needs you (urgent first), next to the trucks
+    `<div class="ow-grid"><section class="card db-todos no-sbox"><div class="card-head"><div class="card-title">Needs your attention${todo.length?` <span class="db-count">${todo.length}</span>`:''}</div></div>
+      ${todo.length?`<div class="db-todo-list">${sorted.slice(0,SHOW).map(todoRow).join('')}</div>`+
+        (sorted.length>SHOW?`<details class="db-more"><summary>Show ${sorted.length-SHOW} more</summary><div class="db-todo-list">${sorted.slice(SHOW).map(todoRow).join('')}</div></details>`:''):
+        '<div class="ow-ok">All done. Nothing is waiting for you.</div>'}</section>
+    <section class="card erp-table no-sbox"><div class="card-head"><div class="card-title">Trucks out and waiting</div><button type="button" class="link-btn" onclick="App.go('deliveries')">All deliveries →</button></div>
       ${road.length?table(['Trip','Driver','Customer','Status'],road.map(t=>{const d=get(state,'drivers',t.driverId);
         return [one(t.no)+openBtn(`tripView(${escapeArg(t.id)})`),d?`<div class="dsp-item">${companyAvatar(d,'')}<span class="one">${esc(d.name)}</span></div>`:'<span class="sub">No driver</span>',
-          one(t.customerName||'—'),tripChip(t)];})):'<div class="ow-ok">No trips out or waiting.</div>'}</section></div>`+
-    // 4. latest stock movements, same compact rows as the Stock Movements page
-    `<section class="card erp-table mv-card db-moves"><div class="card-head"><div class="card-title">Latest stock movements</div><button type="button" class="link-btn" onclick="App.go('movement')">All movements →</button></div>
+          one(t.customerName||'—'),tripChip(t)];})):'<div class="ow-ok">No trucks are out or waiting.</div>'}</section></div>`+
+    // 4. latest stock movements
+    `<section class="card erp-table mv-card db-moves no-sbox"><div class="card-head"><div class="card-title">Latest stock movements</div><button type="button" class="link-btn" onclick="App.go('movement')">All movements →</button></div>
       ${events.length?table(['Date','What happened','Items & quantities','Where'],events.map(e=>{
         const [kind,icon,title]=FEED_KIND[e.type]||['fix','pulse',evType(e.type)], time=stamp(e.at).slice(fmtDate(e.at).length).trim();
         return [one(fmtDate(e.at)+(time?' · '+time:''))+openBtn(`eventView(${escapeArg(e.id)})`),
@@ -14879,7 +14874,7 @@ const OSearch={
   addBoxes(root){
     const tables=root.matches?.('.tbl')?[root]:[...(root.querySelectorAll?.('.tbl')||[])];
     for(const tbl of tables){
-      if(!tbl.closest('#view')||tbl.closest('form,.o-listview,.pp-table')||tbl.dataset.sbox)continue;
+      if(!tbl.closest('#view')||tbl.closest('form,.o-listview,.pp-table,.no-sbox')||tbl.dataset.sbox)continue;
       tbl.dataset.sbox='1';
       const card=tbl.closest('.card');
       if(!card||card.querySelector('.search')||card.querySelectorAll('.tbl').length!==1)continue;

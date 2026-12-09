@@ -594,10 +594,10 @@ Both roles see the same pages and buttons. The server enforces these rules when 
 Keywords: dashboard, home, overview, kpi, summary, what to do, to do, main page, الرئيسية, لوحة
 
 The **Dashboard** (`#/dashboard`) is written in plain words:
-- **4 big numbers**: Items in stock, Waiting for a driver, On the road, Delivered this month. Click one to open its page.
-- **What to do now**: only the things that need someone, each with the next step — orders waiting for a driver (**Assign driver**), trips ready to leave (**Start trip**), deliveries on the road, draft sales orders (**Confirm**), purchases to order or receive, production to release or receive, drivers with expired papers, items below their reorder minimum, items out of stock or running low. When nothing is waiting: "✅ All done".
+- **4 numbers**: Trucks on the road, Orders waiting for a driver, Delivered this month, Items in stock. Click one to open its page.
+- **Needs your attention**: one list of only the things that need someone, urgent ones first with a red number, each with the next step (click the row). The first 7 show; **Show more** opens the rest — orders waiting for a driver (**Assign driver**), trips ready to leave (**Start trip**), deliveries on the road, draft sales orders (**Confirm**), purchases to order or receive, production to release or receive, drivers with expired papers, items below their reorder minimum, items out of stock or running low. When nothing is waiting: "All done. Nothing is waiting for you."
 - **Trucks out and waiting**: every trip on the road or ready to leave — packing no., driver → customer, address. Click to open the trip.
-- **Latest stock movements**: the last 10 movements as sentences ("Utrkash recorded a transfer stock — DN-2001"). Click to open it; **Live Tracking →** shows everything.
+- **Latest stock movements**: the last 6 movements (hidden on phones) as sentences ("Utrkash recorded a transfer stock — DN-2001"). Click to open it; **Live Tracking →** shows everything.
 
 The page refreshes itself every 30 seconds.
 
@@ -779,7 +779,7 @@ The **Raw Materials** table (`#/materials`) shows these columns:
 - Items below their **reordering rule's minimum** show on **Inventory › Replenishment** (red number on the menu).
 - **State**: Active or Archived.
 
-Click a card or row to open the material; **Edit** is at the top and **Delete** under **⚙ Actions**. **Stock report** (top right) opens **Reports**. Materials below their reorder minimum appear on **Replenishment** and under *What to do now* on the Dashboard.
+Click a card or row to open the material; **Edit** is at the top and **Delete** under **⚙ Actions**. **Stock report** (top right) opens **Reports**. Materials below their reorder minimum appear on **Replenishment** and under *Needs your attention* on the Dashboard.
 
 ## Units of measure
 Keywords: unit, UOM, PCS, KG, meter, M², unit error, وحدة
@@ -1392,7 +1392,7 @@ Open the record and click **⚙ Actions → PDF** (plans: **Download PDF**). **P
 ## Stock alerts and warnings ⚠️
 Keywords: alerts, warnings, low stock, reorder, shortage alert, safety stock alert, تنبيه
 
-The app raises two kinds of alerts. They appear on the **Dashboard** (*What to do now*), in the **bell**, and as red numbers on the menu:
+The app raises two kinds of alerts. They appear on the **Dashboard** (*Needs your attention*), in the **bell**, and as red numbers on the menu:
 
 1. **Below the reorder minimum**: an item whose **forecast** (on hand + being made or bought − what open orders need) is below the **Reorder at (min)** of its reordering rule. It is listed on **Inventory → Replenishment** with the quantity **To order**; **Create drafts** makes the draft production orders and purchase requests (Auto rules do it by themselves once a day). Nothing is ordered until a person confirms the drafts.
 2. **Reserved demand shortage**: at a given location, the material reserved by **Released** production orders and **Reserved** plans exceeds the physical balance there (Reports → **Shortages**).
@@ -1763,11 +1763,11 @@ Keywords: quotation, expected month, salesperson, purchase planning, planning gr
 - **Freeze** keeps a copy of the grid (with a note, e.g. "Monthly meeting") to compare later — the frozen copies are linked on the page; **Download sheet** gives a CSV for Excel.
 
 ## Planning sheets and Today at a glance (Dec 2026) 🟨🟦🟩
-Keywords: planning sheet, order status, waiting deliveries, what is missing, today at a glance, dashboard cards, excel colours
+Keywords: planning sheet, order status, waiting deliveries, what is missing, today at a glance, needs your attention, dashboard cards, excel colours
 - **Purchase → Planning Sheets** has two sheets in the Excel layout (both with **Download sheet**):
   - **Planning sheet**: one column per open quotation or order (customer short name · order no.), a first **Order status** row with the Excel colours — grey *Quotation (expected)*, white *Waiting*, blue *All material included* (every delivery of it is Ready), purple *Part of one LPO* (several scheduled deliveries), yellow *Balance for delivery* (part delivered), red *Still at the galvanizer / subcontractor* (a subcontract production order of it is running), green *Delivered*. Rows are parts (or **Sets as sold**) with Promised (confirmed), Expected (quotations), On hand, On order, Min and **To order = Promised + Expected + Min − On hand − On order**.
   - **What waiting deliveries need**: per item what confirmed orders still need, and where it is — In store, Being made (open production orders), At subcontractors, On the way (open purchases) — and what is **Missing**.
-- **Dashboard → Today at a glance**: cards for scheduled deliveries ready / short, changed after printing, orders to invoice, quotations past their expected month, RFQs to confirm, purchases to approve, containers late / arriving in 30 days, receipts waiting for QC, purchases to bill, returned items in repair and items below minimum. Click a card to open its page; cards with nothing to do are hidden.
+- **Dashboard → Needs your attention**: the same list also counts scheduled deliveries ready / short, changed after printing, orders to invoice, quotations past their expected month, RFQs to confirm, purchases to approve, containers late / arriving in 30 days, receipts waiting for QC, purchases to bill, returned items in repair and items below minimum. Click a card to open its page; cards with nothing to do are hidden.
 
 ## Advance payments and letters of credit (Dec 2026) 🏦
 Keywords: advance, advance payment, down payment, deposit, pay advance, refund advance, lc, letter of credit, open lc, bank, expiry, latest shipment, اعتماد مستندي, دفعة مقدمة

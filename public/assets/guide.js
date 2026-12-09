@@ -450,7 +450,7 @@ const CH=[
  {id:'check',icon:'📈',t:'Check and control',d:'Dashboard, tracking, reports, owner view, backups and tools.',lessons:[
   {id:'tracking',min:2,t:'Dashboard and Live Tracking',
    why:['The <b>Dashboard</b> says in plain words what to do now. <b>Live Tracking</b> shows trucks on the road on a map, what is waiting to be delivered and every movement from → to with the trip and driver.',
-        'At the top of the Dashboard, <b>Today at a glance</b> cards count what needs you: planned deliveries ready or short, orders to invoice, purchases to approve, containers late, receipts waiting for QC, purchases to bill, letters of credit expiring, advances to refund and more. Click a card to open the list.'],
+        'On the Dashboard, <b>Needs your attention</b> is one list of everything waiting for you, urgent items first with a red number: orders waiting for a driver, purchases to approve, containers late, receipts waiting for QC, orders to invoice, purchases to bill, letters of credit expiring and more. Click a row to open it; <b>Show more</b> shows the rest.'],
    steps:[go('dashboard','Dashboard','Overview'),go('tracking','Live Tracking','Transport')],
    recap:'You can follow any item from the vendor to the customer.'},
   {id:'reports',min:3,t:'Reports',
@@ -474,7 +474,7 @@ const CH=[
    recap:'That is the whole job, from the first setup to the last report. 🎉'},
   {id:'sheets',min:2,t:'Planning sheets and dashboard cards',
    why:['<b>Planning Sheets</b> shows every open order as a coloured sheet: what is delivered, waiting for stock, in production or on order. A second sheet lists what is waiting. Export to CSV.',
-        'The Dashboard has <b>at-a-glance cards</b>: planned deliveries ready or short, purchases to approve, containers arriving or late, receipts waiting for QC, purchases to bill and more. Click one to open the list.'],
+        'The Dashboard’s <b>Needs your attention</b> list counts planned deliveries ready or short, purchases to approve, containers arriving or late, receipts waiting for QC, purchases to bill and more. Click a row to open the list.'],
    steps:[go('sheets','Planning Sheets','Purchase'),go('dashboard','Dashboard','Overview')],
    recap:'One look tells you where every order stands.'}
  ]}
