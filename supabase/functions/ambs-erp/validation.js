@@ -101,6 +101,8 @@ function validateState(s){
         need(r.tags==null||Array.isArray(r.tags)&&r.tags.every(x=>typeof x==='string'),'Invalid tags on '+r.code+'.');
         need(r.creditLimit==null||Number.isFinite(r.creditLimit)&&r.creditLimit>=0,'Invalid credit limit on '+r.code+'.');
         need(r.leadTime==null||Number.isSafeInteger(r.leadTime)&&r.leadTime>=0,'Invalid lead time on '+r.code+'.');
+        need(r.import==null||typeof r.import==='boolean','Invalid import flag on '+r.code+'.');
+        need(r.supplies==null||Array.isArray(r.supplies)&&r.supplies.every(x=>x&&(x.price==null||Number.isFinite(x.price)&&x.price>=0)),'Invalid vendor price on '+r.code+'.');
       }
     }
   }
@@ -203,7 +205,8 @@ function validateState(s){
     (o.sku===o.partId||get(s,'variants',o.sku)?.partId===o.partId)&&integral(o.qty)&&stockLines(o.materials)&&trace(o.source)&&
     ['Draft','Released','Completed','Cancelled'].includes(o.status)&&(o.subcontract==null||o.subcontract===true&&!!get(s,'suppliers',o.processorId)&&site(o.processorSiteId)?.stock===true),'Invalid production order.');
   for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.supplierId,p.supplierSiteId)&&get(s,'suppliers',p.supplierId)&&stockLines(p.lines)&&p.lines.length&&
-     p.lines.every(l=>Number.isFinite(l.received)&&l.received>=0&&l.received<=l.qty+EPS)&&
+     p.lines.every(l=>Number.isFinite(l.received)&&l.received>=0&&l.received<=l.qty+EPS&&(l.price==null||Number.isFinite(l.price)&&l.price>=0))&&
+     [p.advance,p.lc].every(x=>x==null||typeof x==='string'&&x.length<=120)&&
      ['Draft','Ordered','Received','Cancelled'].includes(p.status),'Invalid purchase request.');
   for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.ownerId===j.customerId&&
     site(j.destination)?.ownerType==='customers'&&get(s,'customers',j.customerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
