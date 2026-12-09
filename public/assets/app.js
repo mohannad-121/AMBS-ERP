@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-2058';
+const AMBS_VERSION='2026.12.09-2102';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -15579,10 +15579,12 @@ const favList=card=>{try{return JSON.parse(localStorage.getItem(favKey(card))||'
 function favMenu(card){
   const s=document.createElement('select');s.className='sel o-fav';s.setAttribute('aria-label','Favorites');
   const draw=()=>{const list=favList(card);
-    s.innerHTML='<option value="">★ Favorites</option>'+list.map((f,i)=>`<option value="${i}">${esc(f.name)}</option>`).join('')+
+    s.title='Favorites: save the search you typed (and its filters) under a name, then pick it later to show the same list again';s.innerHTML='<option value="">★ Favorites</option>'+list.map((f,i)=>`<option value="${i}">${esc(f.name)}</option>`).join('')+
       '<option value="save">Save current search…</option>'+(list.length?'<option value="del">Delete a favorite…</option>':'');};
   draw();
   s.onchange=()=>{const v=s.value, ls=listState(card), list=favList(card);s.value='';
+    const empty=!(ls.facets||[]).length&&!ls.status&&!ls.group&&!ls.sort;
+    if(v==='save'&&empty)return toast('Nothing to save yet: type in the search box (or pick a filter, group or sort) first, then save it as a favorite.','warn');
     if(v==='save')return formModal('Save current search',`<div class="form-grid">${input('Name','name','',{required:true,extra:'placeholder="e.g. Open orders of Skyline"'})}</div>`,async f=>{
       const name=valOf(f,'name').slice(0,60);need(name,'Enter a name.');
       const next=[...list.filter(x=>x.name!==name),{name,facets:ls.facets||[],status:ls.status||'',group:ls.group||'',sort:ls.sort||null}];
@@ -15594,6 +15596,7 @@ function favMenu(card){
     card.querySelectorAll('.o-facet').forEach(b=>b.classList.toggle('on',b.dataset.v===ls.status));
     const g=card.querySelector('.o-groupby');if(g)g.value=ls.group;
     if(card._osApply)card._osApply();applyList(card);
+    toast((f.facets||[]).length||f.status||f.group||f.sort?'Showing favorite: '+f.name:'The favorite "'+f.name+'" has no search saved in it, so it shows everything. Delete it and save one after searching.');
   };
   return s;
 }
