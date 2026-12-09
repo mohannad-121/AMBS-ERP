@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-2131';
+const AMBS_VERSION='2026.12.09-2135';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -9201,8 +9201,8 @@ function planCSV(){
    head), one row per item (parts, or sets as sold), then Promised (confirmed), Expected (quotations), On hand, On order, Min and
    To order = Promised + Expected + Min − on hand − on order. Waiting deliveries: per item what open orders still need and where
    it is (store, being made, at subcontractors, on the way) and what is Missing. */
-const SHEET_COLORS={exp:['Expected (quotation)','#e9eaee'],wait:['Waiting for material','#ffffff'],blue:['All material included','#d6e6ff'],pur:['Part of one LPO (several deliveries)','#eadcff'],
-  yel:['Balance for delivery (part delivered)','#fff2b3'],red:['Still at the galvanizer / subcontractor','#ffd6d6'],green:['Delivered','#d8f5dc']};
+const SHEET_COLORS={exp:['Expected (quotation)','#e9eaee'],wait:['Waiting for material','#ffffff'],blue:['All material included (ready)','#d6e6ff'],pur:['Part of one LPO (split deliveries)','#eadcff'],
+  yel:['Balance for delivery','#fff2b3'],red:['Still at the galvanizer','#ffd6d6'],green:['Delivered','#d8f5dc']};
 const Sheet={tab:'plan',sets:false,set(k,v){this[k]=v;App.render();}};
 function soStat(s,o,alloc){
   if(o.status==='Draft')return 'exp';
@@ -9243,22 +9243,27 @@ function sheetsPage(){
   const n=x=>x>EPS?esc(qfmt(x)):'<span class="sub">·</span>';
   let body;
   if(Sheet.tab==='plan'){const d=sheetData();
-    // Moath's Excel: the whole column of an order is filled with its status colour (head and every cell)
+    // the BoM Builder planning sheet: parts down the left, one column per order filled with its status colour
     const th=({o,st})=>{const c=get(state,'customers',o.customerId), when=o.status==='Draft'?o.expMonth||'':(o.due||o.date||'').slice(0,7);
       return `<th class="n sh-col sc-${st}" title="${esc(SHEET_COLORS[st][0])}"><button type="button" class="sh-hb" onclick="salesView(${escapeArg(o.id)})">
-        ${o.salesperson?`<small>${esc(o.salesperson)}</small>`:''}<small>${esc(o.no)}${o.reference?' · '+esc(o.reference):''}</small><b>${esc(c?.short||c?.name||'—')}</b>${when?`<small>${esc(when)}</small>`:''}</button></th>`;};
+        <small>${esc(o.salesperson||'–')}</small><small>${esc(o.no)}${o.reference?' · '+esc(o.reference):''}</small><span>${esc(c?.short||c?.name||'—')}</span><small>${esc(when)}</small></button></th>`;};
     const num=x=>x>EPS?esc(qfmt(x)):'';
-    const row=r=>`<tr data-search="${esc([r.code,r.name].join(' '))}"><td class="sh-item"><b>${esc(r.code)}</b> <span>${esc(r.name)}</span></td>${d.orders.map(({o,st})=>`<td class="n sh-oc sc-${st}">${num(r.by.get(o.id))}</td>`).join('')}
-      <td class="n sh-tot">${num(r.promised)}</td><td class="n sh-tot">${num(r.expected)}</td><td class="n">${num(r.have)}</td><td class="n">${num(r.ord)}</td><td class="n">${num(r.min)}</td>
-      <td class="n sh-to${r.toOrder>EPS?' short':''}">${r.toOrder>EPS?`<b>${esc(qfmt(r.toOrder))}</b> <small>${esc(r.unit)}</small>`:'0'}</td></tr>`;
+    const pic=r=>{const it=item(state,r.sku), src=it?.image||get(state,'parts',it?.partId)?.image||get(state,'materials',r.sku)?.image;
+      return validImage(src)?`<img class="sh-pic" src="${esc(src)}" alt="" loading="lazy">`:`<span class="sh-pic">${ic('box')}</span>`;};
+    const row=r=>`<tr data-search="${esc([r.code,r.name].join(' '))}"><td class="sh-item"><span class="sh-pn" title="${esc(r.code)}">${pic(r)}<span>${esc(r.name||r.code)}</span></span></td>${d.orders.map(({o,st})=>`<td class="n sh-oc sc-${st}">${num(r.by.get(o.id))}</td>`).join('')}
+      <td class="n"><b>${num(r.expected)||(r.expected>EPS?'':'')}</b></td><td class="n">${num(r.have)}</td><td class="n">${r.promised>EPS?'−'+esc(qfmt(r.promised)):'–'}</td><td class="n">${r.ord>EPS?esc(qfmt(r.ord)):'–'}</td><td class="n">${num(r.min)}</td>
+      <td class="n sh-to">${r.toOrder>EPS?`<b>${esc(qfmt(r.toOrder))}</b> <span class="z">${esc(r.unit)}</span>`:'0'}</td></tr>`;
     const cat=r=>item(state,r.sku)?.category||get(state,'parts',item(state,r.sku)?.partId)?.category||'Other', groups=new Map();
     d.rows.forEach(r=>{const k=cat(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);});
-    const span=d.orders.length+7, grouped=groups.size>1;
-    const used=[...new Set(d.orders.map(x=>x.st))];
-    body=`<div class="sheet-legend">${Object.entries(SHEET_COLORS).map(([k,[t]])=>`<span class="${used.includes(k)?'':'off'}"><i class="sc-${k}"></i>${esc(t)}</span>`).join('')}</div>`+
-      (d.rows.length?`<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl" data-enhanced="1"><thead><tr><th class="sh-item">Item${grouped?' · by category':''}</th>${d.orders.map(th).join('')}
-        <th class="n">Promised</th><th class="n">Expected</th><th class="n">On hand</th><th class="n">On order</th><th class="n">Min</th><th class="n sh-to">To order</th></tr></thead>
-        <tbody>${[...groups].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,rs])=>(grouped?`<tr class="sh-grp"><td class="sh-item"><b>${esc(k)}</b> <span>(${rs.length})</span></td><td colspan="${span-1}"></td></tr>`:'')+rs.map(row).join('')).join('')}</tbody></table></div>`:
+    const span=d.orders.length+7;
+    const nExp=d.orders.filter(x=>x.o.status==='Draft').length, nShort=d.rows.filter(r=>r.toOrder>EPS).length;
+    body=`<div class="sh-figs"><div class="sh-fig"><span>Expected orders (quotations)</span><b>${nExp}</b></div><div class="sh-fig"><span>Confirmed, not delivered</span><b>${d.orders.length-nExp}</b></div>
+        <div class="sh-fig${nShort?' alarm':''}"><span>Parts to order</span><b>${nShort}</b></div></div>`+
+      `<div class="sheet-legend">${['exp','wait','blue','pur','yel','red'].map(k=>`<span><i class="sc-${k}"></i>${esc(SHEET_COLORS[k][0])}</span>`).join('')}</div>`+
+      (d.rows.length?`<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl" data-enhanced="1"><thead><tr><th class="sh-item">Part · by category</th>${d.orders.map(th).join('')}
+        <th class="n">Expected</th><th class="n">On hand</th><th class="n">Promised</th><th class="n">On the way</th><th class="n">Min</th><th class="n sh-to">To order</th></tr></thead>
+        <tbody>${[...groups].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,rs])=>`<tr class="sh-grp"><td class="sh-item"><b>${esc(k)}</b> <span>(${rs.length})</span></td><td colspan="${span-1}"></td></tr>`+
+          rs.sort((x,y)=>String(x.name).localeCompare(String(y.name))).map(row).join('')).join('')}</tbody></table></div>`:
         '<div class="ow-ok">No open quotations or orders.</div>');}
   else{const rows=waitingData();
     body=table(['Item','Needed','In store','Being made','At subcontractors','On the way','Missing'],rows.map(r=>[`<b>${esc(r.code)}</b><div class="sub">${esc(r.name)}</div>`,
@@ -9267,7 +9272,7 @@ function sheetsPage(){
   return head('Operations',TITLES.sheets,small('Download sheet','sheetCSV()'))+
     `<section class="card erp-table"><div class="mv-tabs">${tab('tab','plan','Planning sheet')}${tab('tab','wait','What waiting deliveries need')}
       ${Sheet.tab==='plan'?`<span style="display:inline-block;width:18px"></span>${tab('sets',false,'Parts')}${tab('sets',true,'Sets as sold')}`:''}</div>
-    <p class="sub card-body">${Sheet.tab==='plan'?'Each column is an open quotation or order, filled with its status colour. Click a column head to open the order. To order = Promised + Expected + Min − On hand − On order.':
+    <p class="sub card-body">${Sheet.tab==='plan'?'Every open order as a column, the way you plan in Excel: quotations show the salesperson, customer short name and expected month; confirmed orders show their delivery status colour. Click a column head to open the order. To order = Expected + Min − (On hand − Promised + On the way).':
       'What confirmed orders still need (sets as their parts) and where it is now. Missing = Needed − In store − Being made − At subcontractors − On the way.'}</p>${body}</section>`;
 }
 function sheetCSV(){
