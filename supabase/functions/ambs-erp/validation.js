@@ -265,6 +265,28 @@ function validateState(s){
     }
     for(const [k,q] of billed)need(q<=o.lines[k].qty+EPS*10,'An invoice bills more than the order quantity.');
   }
+  // vendor bills on a purchase: received quantities only; landed costs
+  const billNos=new Set();
+  for(const p of s.purchases){
+    need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&x.amount>0&&typeof x.kind==='string'&&x.kind.length<=60&&
+      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid landed cost on '+p.no+'.');
+    if(p.bills==null)continue;
+    need(Array.isArray(p.bills),'Invalid vendor bill.');
+    const billed=new Map();
+    for(const b of p.bills){
+      const pays=b?.payments??[];
+      need(b&&typeof b.id==='string'&&['Draft','Posted','Cancelled'].includes(b.status)&&typeof b.date==='string'&&Number.isFinite(b.vat)&&b.vat>=0&&b.vat<=100&&
+        (b.ref==null||typeof b.ref==='string'&&b.ref.length<=60)&&
+        (b.status==='Draft'?!b.no:typeof b.no==='string'&&/^BILL\/\d{4}\/\d{5,}$/.test(b.no)&&!billNos.has(b.no))&&
+        Array.isArray(b.lines)&&b.lines.every(l=>Number.isInteger(l?.ln)&&p.lines[l.ln]?.sku===l.sku&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
+        Array.isArray(pays)&&pays.every(x=>Number.isFinite(x?.amount)&&x.amount>0&&typeof x.date==='string')&&(b.status==='Posted'||!pays.length),'Invalid vendor bill.');
+      if(b.no)billNos.add(b.no);
+      const sub=b.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*b.vat)/100;
+      need(pays.reduce((n,x)=>n+x.amount,0)<=total+0.02,'A vendor bill is paid more than its total.');
+      if(b.status!=='Cancelled')for(const l of b.lines)billed.set(l.ln,(billed.get(l.ln)||0)+l.qty);
+    }
+    for(const [k,q] of billed)need(q<=(p.lines[k].received||0)+EPS*10,'A vendor bill bills more than was received on '+p.no+'.');
+  }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
