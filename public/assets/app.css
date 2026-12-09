@@ -2196,7 +2196,7 @@ body{font-feature-settings:"tnum","cv11"}
 .cf-pic .image-preview-empty{display:grid;place-items:center;gap:4px;color:#8792a3;font-size:11px}
 .cf-pic .image-preview-name{display:none}
 .cf-pic .image-preview-error{padding:8px;font-size:11px;color:#b42318;text-align:center}
-.cf-file{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.cf-file{position:absolute;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
 .cf-remove{white-space:nowrap;font-size:11.5px;color:var(--o-muted,#6c757d);display:flex;align-items:center;gap:5px;cursor:pointer}
 .cf-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
 .cf-top input:not([type=checkbox]),.cf-groups input{font:inherit;color:var(--o-text,#212529);background:transparent;border:0;border-bottom:1px solid transparent;outline:0;padding:4px 2px;min-width:0;width:100%;border-radius:0;transition:border-color .15s}
@@ -2898,3 +2898,25 @@ label.attr-chip-img{border-radius:10px;padding:4px 10px 4px 4px}
 .field.fo.fo-lr{display:grid;grid-template-columns:var(--fo-w,128px) minmax(0,1fr);column-gap:14px;align-items:start}
 .field.fo.fo-lr>:not(label),.field.fo.fo-lr>label>:not(.fo-l){grid-column:2}
 .field.fo.fo-lr .fo-l{grid-column:1;margin:0;padding-top:9px}
+/* Line editors as Odoo tables (repeat() boxes marked data-tbl): one row per line, column titles on the first row only */
+.rp-tbl>div:first-child{border-top:1px solid var(--o-border)}
+.rp-tbl .erp-line,.modal-body .rp-tbl .erp-line{display:grid;grid-template-columns:minmax(0,1fr) 34px;column-gap:10px;row-gap:8px;align-items:end;margin:0!important;padding:10px 4px!important;border:0!important;border-bottom:1px solid var(--o-border)!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+.rp-tbl .erp-line:focus-within{background:color-mix(in srgb,var(--o-link) 4%,transparent)!important}
+.rp-tbl .erp-line>legend{display:none}
+.rp-tbl .erp-line>:not(.erp-remove){grid-column:1}
+.rp-tbl .erp-line>.erp-remove{grid-column:2;grid-row:1;align-self:end;margin-bottom:3px}
+.rp-tbl .erp-line>.form-grid:first-of-type{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end}
+.rp-tbl .erp-line>.form-grid:first-of-type>.field{flex:1 1 0;min-width:0;margin:0}
+.rp-tbl .erp-line>.form-grid:first-of-type>.field:first-of-type{flex-grow:2}
+.rp-tbl .erp-line>.form-grid:first-of-type>.field.full{flex-basis:100%}
+.rp-tbl .erp-line [data-sopts]>.form-grid{padding-left:14px;border-left:2px solid var(--o-border)}
+.rp-tbl .erp-line [data-sopts]:empty{display:none}
+.rp-tbl.erp-auto-lines .erp-line:last-child:not(:first-child){border-style:solid!important;background:none!important}
+.rp-tbl .po-add{margin-top:2px}
+@media(min-width:761px){
+  .rp-tbl .erp-line+.erp-line>.form-grid:first-of-type>.field:not(.full) .fo-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .rp-tbl .erp-line:first-child>.form-grid:first-of-type>.field:not(.full) .fo-l{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--o-muted)}
+}
+@media(max-width:760px){
+  .rp-tbl .erp-line>.form-grid:first-of-type>.field{flex-basis:100%}
+}

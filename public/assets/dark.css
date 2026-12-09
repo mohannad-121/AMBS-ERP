@@ -1273,6 +1273,14 @@ html[data-theme=dark] .po-table td[data-l]::before{color:var(--o-muted)}
 html[data-theme=dark] .po-table .inp{border-color:var(--o-border)}
 }
 html[data-theme=dark] .field.fo .fo-l,html[data-theme=dark] .field.fo-top .fo-l{color:var(--o-text)}
+html[data-theme=dark] .rp-tbl>div:first-child{border-top:1px solid var(--o-border)}
+html[data-theme=dark] .rp-tbl .erp-line,html[data-theme=dark] .modal-body .rp-tbl .erp-line{border:0!important;border-bottom:1px solid var(--o-border)!important;background:none!important;box-shadow:none!important}
+html[data-theme=dark] .rp-tbl .erp-line:focus-within{background:color-mix(in srgb,var(--o-link) 4%,transparent)!important}
+html[data-theme=dark] .rp-tbl .erp-line [data-sopts]>.form-grid{border-left:2px solid var(--o-border)}
+html[data-theme=dark] .rp-tbl.erp-auto-lines .erp-line:last-child:not(:first-child){border-style:solid!important;background:none!important}
+@media(min-width:761px){
+html[data-theme=dark] .rp-tbl .erp-line:first-child>.form-grid:first-of-type>.field:not(.full) .fo-l{color:var(--o-muted)}
+}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
