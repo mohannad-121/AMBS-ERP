@@ -1246,6 +1246,32 @@ html[data-theme=dark] .m-approw button.on{background:#9b1c1c;border-color:#9b1c1
 html[data-theme=dark] .sheet-head{color:#d3d7dd}
 html[data-theme=dark] .sheet-head small{color:#babfc9}
 html[data-theme=dark] .sheet-legend i{border:1px solid #454b57}
+html[data-theme=dark] .po-lbl{color:var(--o-text)}
+html[data-theme=dark] .po-ctl .hint{color:var(--muted-2)}
+html[data-theme=dark] .po-tabs{border-bottom:1px solid var(--o-border)}
+html[data-theme=dark] .po-tab{background:none;border:1px solid transparent;border-bottom:0;color:var(--o-muted)}
+html[data-theme=dark] .po-tab:hover{color:var(--o-text)}
+html[data-theme=dark] .po-tab.on{color:var(--o-text);background:var(--card);border-color:var(--o-border)}
+html[data-theme=dark] .po-pane>.hint{color:var(--muted-2)}
+html[data-theme=dark] .po-table th{color:var(--o-text);border-bottom:1px solid var(--o-border)}
+html[data-theme=dark] .po-table td{border-bottom:1px solid var(--line)}
+html[data-theme=dark] .po-table .inp{border-color:transparent;background:transparent;box-shadow:none}
+html[data-theme=dark] .po-table .inp:hover{border-color:var(--o-border)}
+html[data-theme=dark] .po-table .inp:focus{border-color:var(--o-accent);background:var(--card)}
+html[data-theme=dark] .po-unit{color:var(--o-muted)}
+html[data-theme=dark] .po-del{border:0;background:none;color:var(--o-muted)}
+html[data-theme=dark] .po-del:hover{color:var(--bad);background:var(--bad-bg)}
+html[data-theme=dark] .po-add{border:0;background:none;color:var(--o-link)}
+html[data-theme=dark] .po-add:hover{text-decoration:underline}
+html[data-theme=dark] .po-totals>div{color:var(--o-text-2)}
+html[data-theme=dark] .po-totals b{color:var(--o-text)}
+html[data-theme=dark] .po-totals .po-total{border-top:1px solid var(--o-border)}
+@media(max-width:760px){
+html[data-theme=dark] .po-table tr{border-bottom:1px solid var(--o-border)}
+html[data-theme=dark] .po-table td{border:0}
+html[data-theme=dark] .po-table td[data-l]::before{color:var(--o-muted)}
+html[data-theme=dark] .po-table .inp{border-color:var(--o-border)}
+}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;

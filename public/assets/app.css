@@ -2833,3 +2833,57 @@ label.attr-chip-img{border-radius:10px;padding:4px 10px 4px 4px}
 .sheet-head small{font-weight:400;color:#4a505c}
 .sheet-legend{display:flex;flex-wrap:wrap;gap:8px 16px;padding:0 16px 12px;font-size:12px}
 .sheet-legend i{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid #c9ccd3;vertical-align:-2px;margin-right:6px}
+
+/* Purchase request form, Odoo layout: label-left header, Products / Other information tabs, editable lines table, live totals */
+.po-form{--po-l:120px}
+.po-head{display:grid;grid-template-columns:1fr 1fr;gap:0 44px;margin:2px 0 14px}
+.po-row{display:grid;grid-template-columns:var(--po-l) minmax(0,1fr);gap:14px;align-items:start;padding:5px 0}
+.po-lbl{font-size:13px;font-weight:650;color:var(--o-text);padding-top:9px}
+.po-ctl .inp,.po-ctl .sel{width:100%}
+.po-ctl textarea.inp{min-height:38px;resize:vertical}
+.po-ctl .hint{font-size:11px;color:var(--muted-2);margin-top:4px}
+.po-tabs{display:flex;gap:2px;border-bottom:1px solid var(--o-border);margin-top:6px}
+.po-tab{background:none;border:1px solid transparent;border-bottom:0;margin-bottom:-1px;padding:9px 18px;border-radius:6px 6px 0 0;font:inherit;font-size:13.5px;font-weight:600;color:var(--o-muted);cursor:pointer}
+.po-tab:hover{color:var(--o-text)}
+.po-tab.on{color:var(--o-text);background:var(--card);border-color:var(--o-border)}
+.po-pane{padding-top:4px}
+.po-pane>.hint{font-size:11px;color:var(--muted-2);margin-top:6px}
+.po-scroll{overflow:visible}
+.po-table{width:100%;border-collapse:collapse}
+.po-table th{font-size:12px;font-weight:700;color:var(--o-text);text-align:left;padding:10px 8px;border-bottom:1px solid var(--o-border);white-space:nowrap}
+.po-table td{padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.po-table .r{text-align:right}
+.po-table .inp{border-color:transparent;background:transparent;box-shadow:none}
+.po-table .inp:hover{border-color:var(--o-border)}
+.po-table .inp:focus{border-color:var(--o-accent);background:var(--card)}
+.po-table .num{text-align:right;width:110px;margin-left:auto}
+.po-c-item{width:46%;min-width:240px}
+.po-unit{color:var(--o-muted);font-size:12.5px;white-space:nowrap}
+.po-sub{font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.po-c-del{width:36px;text-align:right}
+.po-del{border:0;background:none;color:var(--o-muted);padding:6px;border-radius:6px;cursor:pointer;display:inline-grid;place-items:center}
+.po-del:hover{color:var(--bad);background:var(--bad-bg)}
+.po-del svg{width:16px;height:16px}
+.po-add{border:0;background:none;color:var(--o-link);font:inherit;font-size:13px;font-weight:600;padding:10px 8px;cursor:pointer}
+.po-add:hover{text-decoration:underline}
+.po-totals{display:grid;gap:5px;max-width:330px;margin:6px 0 4px auto;padding:10px 8px 0}
+.po-totals>div{display:flex;justify-content:space-between;gap:18px;font-size:13px;color:var(--o-text-2)}
+.po-totals b{font-variant-numeric:tabular-nums;color:var(--o-text)}
+.po-totals .po-total{border-top:1px solid var(--o-border);padding-top:7px;font-size:15px}
+@media(max-width:760px){
+  .po-head{grid-template-columns:1fr;gap:0}
+  .po-row{grid-template-columns:1fr;gap:4px}
+  .po-lbl{padding-top:0;font-size:12px}
+  .po-table thead{display:none}
+  .po-table,.po-table tbody{display:block}
+  .po-table tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--o-border);position:relative}
+  .po-table td{display:block;border:0;padding:2px 0}
+  .po-table td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:650;color:var(--o-muted);margin-bottom:2px;text-align:left}
+  .po-c-item{grid-column:1/-1;width:auto;min-width:0;padding-right:40px!important}
+  .po-table .num{width:100%}
+  .po-table .inp{border-color:var(--o-border)}
+  .po-unit,.po-sub{padding-top:4px!important}
+  .po-c-del{position:absolute;top:24px;right:0;width:auto}
+  .po-totals{max-width:none}
+  .po-table td.po-sub{text-align:left}
+}

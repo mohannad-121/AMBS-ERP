@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1638';
+const AMBS_VERSION='2026.12.09-1710';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -8571,15 +8571,29 @@ const PR={
 };
 function purchaseEdit(id,initial){
   const old=get(state,'purchases',id);
-  const form=formModal(old?'Edit Purchase Request':'New Purchase Request',`<div class="form-grid">
-    ${searchable('Vendor','supplier',pair(current(state,'suppliers')),old?.supplierId)}
-    ${select('Vendor site (optional)','supplierSite',[],'',false,'No linked site')}
-    ${select('Deliver to','location',locOptions(),old?.location||'')}
-    <div class="field full"><div class="hint">Your store, or a subcontractor's site to dropship: the vendor delivers straight to the subcontractor.</div></div>
-    ${input('Advance terms (optional)','advance',old?.advance||'',{extra:'maxlength="120" placeholder="e.g. 30% before shipping"'})}
-    ${old?.lc?input('LC note (optional)','lc',old.lc,{extra:'maxlength="120"'}):''}
-    ${area('Reference / notes','notes',old?.notes)}</div><div data-purchase></div>
-    <div class="field full"><div class="hint">Leave Unit price empty to use the vendor's price (What this vendor supplies), else the item's cost. VAT 5% is added; an import vendor has no VAT (reverse charge).</div></div>${studioSlot('purchases',old||{},'more','grid')}`,async f=>{
+  // Odoo-style layout: header fields with labels on the left, a Products tab with an editable table and live totals,
+  // and an Other information tab. Line inputs keep the n_sku / n_qty / n_price names so saving and drafts work as before.
+  const pick=(name,rows,selected,ph)=>`<div class="erp-pick" data-pick="${name}"><input class="inp" name="${name}Search" aria-label="${esc(ph)}"
+     placeholder="${esc(ph)}" autocomplete="off" value="${esc(rows.find(r=>r[0]===selected)?.[1]||'')}"><input type="hidden" name="${name}" value="${esc(selected||'')}">
+     <div class="erp-options"></div><template>${choiceOptions(rows)}</template></div>`;
+  const row=(lbl,ctl,hint='')=>`<div class="po-row"><span class="po-lbl">${esc(lbl)}</span><div class="po-ctl">${ctl}${hint?`<div class="hint">${esc(hint)}</div>`:''}</div></div>`;
+  const form=formModal(old?'Edit Purchase Request':'New Purchase Request',`<div class="po-form">
+    <div class="po-head"><div class="po-col">
+      ${row('Vendor',pick('supplier',pair(current(state,'suppliers')),old?.supplierId,'Type a vendor name…'))}
+      ${row('Vendor site',`<select class="sel" name="supplierSite" aria-label="Vendor site"></select>`)}</div>
+     <div class="po-col">
+      ${row('Deliver to',`<select class="sel" name="location" aria-label="Deliver to">${choiceOptions(locOptions(),old?.location||'')}</select>`,'Your store, or a subcontractor’s site to dropship.')}
+      ${row('Reference',`<textarea class="inp" name="notes" rows="1" aria-label="Reference / notes" placeholder="e.g. Urgent, needed for Dubai Hills site">${esc(old?.notes||'')}</textarea>`)}</div></div>
+    <div class="po-tabs" role="tablist"><button type="button" class="po-tab on" data-tab="lines" role="tab">Products</button><button type="button" class="po-tab" data-tab="other" role="tab">Other information</button></div>
+    <div class="po-pane" data-pane="lines">
+      <div class="po-lines" data-purchase><div class="po-scroll"><table class="po-table"><thead><tr><th>Product</th><th class="r">Quantity</th><th>Unit</th><th class="r">Unit price</th><th class="r">Subtotal</th><th aria-label="Remove"></th></tr></thead><tbody></tbody></table></div>
+        <button type="button" class="po-add">+ Add a line</button></div>
+      <div class="po-totals"></div>
+      <div class="hint">An empty unit price uses the vendor’s price (What this vendor supplies), else the item’s cost.</div></div>
+    <div class="po-pane" data-pane="other" hidden><div class="po-head"><div class="po-col">
+      ${row('Advance terms',`<input class="inp" name="advance" maxlength="120" placeholder="e.g. 30% before shipping" value="${esc(old?.advance||'')}">`,'To record money paid, use Pay advance on the saved purchase.')}
+      ${old?.lc?row('LC note',`<input class="inp" name="lc" maxlength="120" value="${esc(old.lc)}">`):''}</div><div class="po-col"></div></div>
+      ${studioSlot('purchases',old||{},'more','grid')}</div></div>`,async f=>{
       const studioX=studioRead(f,'purchases',old);
       const items=lines().map(l=>{const pr=fieldValue(l,'price');return {sku:fieldValue(l,'sku'),qty:qty(fieldValue(l,'qty')),...(pr!==''&&pr!=null?{price:round2(qty(pr,'Unit price',true))}:{}),received:0};});
       need(items.length&&new Set(items.map(l=>l.sku)).size===items.length,'Add at least one line and use one line per SKU.');
@@ -8607,12 +8621,40 @@ function purchaseEdit(id,initial){
       });
       return 'Purchase request saved.';
     },{studio:'purchases',row:old||{}});
-  const options=skus();
   wireCompanySite(form,'suppliers','supplier','supplierSite',old?.supplierSiteId);
-  const lines=repeat(form,'[data-purchase]',(l,n)=>`<legend>Purchase line</legend><div class="form-grid">
-    ${searchable('Raw material, part or product',n+'_sku',pair(options),l.sku)}${number('Ordered quantity',n+'_qty',l.qty)}
-    ${input('Unit price, AED (optional)',n+'_price',l.price??'',{type:'number',extra:'min="0" step="0.01" placeholder="vendor price"'})}</div>`,
-    old?.lines||[initial||{}],'Add Line');
+  const box=form.querySelector('[data-purchase]'), tbody=box.querySelector('tbody'), options=pair(skus());
+  const calc=()=>{
+    const v=valOf(form,'supplier');let sub=0;
+    for(const tr of tbody.children){
+      const sku=fieldValue(tr,'sku'), q=+fieldValue(tr,'qty')||0, pin=tr.querySelector('[name$="_price"]');
+      const def=sku?(v?vendorPrice(state,v,sku):round2(unitCost(state,sku)??0)):0, pr=pin.value!==''?(+pin.value||0):def, amt=round2(q*pr);
+      pin.placeholder=sku?nfmt(def,2):'0.00';sub+=sku?amt:0;
+      tr.querySelector('.po-unit').textContent=sku?item(state,sku)?.unit||'':'';
+      tr.querySelector('.po-sub').textContent=sku&&q?aed(amt):'';
+    }
+    sub=round2(sub);const imp=!!v&&isImport(state,v), vat=imp?0:round2(sub*VAT_DEFAULT/100);
+    form.querySelector('.po-totals').innerHTML=`<div><span>Untaxed amount</span><b>${aed(sub)}</b></div><div><span>${imp?'VAT (import: reverse charge)':'VAT 5%'}</span><b>${aed(vat)}</b></div>
+      <div class="po-total"><span>Total</span><b>${aed(round2(sub+vat))} AED</b></div>`;
+  };
+  const addRow=(v={})=>{
+    const n=key().replace(/[^a-z0-9]/gi,''), tr=document.createElement('tr');tr.className='erp-line';
+    tr.innerHTML=`<td class="po-c-item" data-l="Product">${pick(n+'_sku',options,v.sku,'Choose an item…')}</td>
+      <td class="r" data-l="Quantity"><input class="inp num" name="${n}_qty" type="number" min="0" step="any" value="${esc(v.qty??'')}" aria-label="Quantity" placeholder="0"></td>
+      <td class="po-unit" data-l="Unit"></td>
+      <td class="r" data-l="Unit price"><input class="inp num" name="${n}_price" type="number" min="0" step="0.01" value="${esc(v.price??'')}" aria-label="Unit price"></td>
+      <td class="r po-sub" data-l="Subtotal"></td>
+      <td class="po-c-del"><button type="button" class="po-del" aria-label="Remove line" title="Remove line">${ic('trash')}</button></td>`;
+    tbody.append(tr);wirePicks(tr);
+    tr.querySelector('.po-del').onclick=()=>{tr.remove();if(!tbody.children.length)addRow();calc();box.dispatchEvent(new Event('change',{bubbles:true}));};
+    return tr;
+  };
+  box.dataset.repeatBox='';box._add=()=>addRow();box._lines=()=>[...tbody.children];
+  (old?.lines?.length?old.lines:[initial||{}]).forEach(addRow);
+  box.querySelector('.po-add').onclick=()=>{const tr=addRow();calc();tr.querySelector('input').focus();box.dispatchEvent(new Event('change',{bubbles:true}));};
+  form.querySelectorAll('.po-tab').forEach(b=>b.onclick=()=>{form.querySelectorAll('.po-tab').forEach(x=>x.classList.toggle('on',x===b));
+    form.querySelectorAll('.po-pane').forEach(x=>x.hidden=x.dataset.pane!==b.dataset.tab);});
+  form.addEventListener('input',calc);form.addEventListener('change',calc);calc();
+  const lines=()=>[...tbody.children].filter(tr=>fieldValue(tr,'sku')||fieldValue(tr,'qty'));
 }
 /* The next vendor in priority order (after the request's own vendor) that lists every line: the backup when the first
    choice is out of stock. */
