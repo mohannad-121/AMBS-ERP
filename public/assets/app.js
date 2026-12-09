@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1546';
+const AMBS_VERSION='2026.12.09-1548';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -6543,7 +6543,55 @@ function variantsView(id){
       part?.source==='Manufactured'?small('Own BOM',`closeModal();${get(state,'recipes',v.id)?'recipeView':'recipeEdit'}('variants',${escapeArg(v.id)})`):'',
       small(v.active===false?'Restore':'Archive',`closeModal();masterArchive('variants',${escapeArg(v.id)})`),
       dangerSmall('Delete',`closeModal();deleteMaster('variants',${escapeArg(v.id)})`))
-  ])),button('Add Variant',`closeModal();variantEdit(${escapeArg(id)})`,'btn-primary','plus'));
+  ])),actionGroup(button('Add Variant',`closeModal();variantEdit(${escapeArg(id)})`,'btn-primary','plus'),small('Add attribute',`closeModal();attrAddGuided(${escapeArg(id)})`)));
+}
+/* Add an attribute to a part already in use (round 17, guided). Odoo cannot simply add an attribute to a product whose variants
+   are used. Here the guide asks which value what you have NOW is: existing variants keep their SKU, stock and history and get
+   that value; a part without variants gets one variant for that value and its generic stock moves into it. The other values
+   become new variants (Instantly) or are made when an order needs them (Dynamically). BOMs that use the part are listed to check. */
+function attrAddGuided(partId){
+  const part=get(state,'parts',partId);if(!part)return;
+  const have=new Set((part.attrs||[]).map(l=>l.attributeId)), list=current(state,'attributes').filter(a=>!have.has(a.id)&&a.values.length&&attrCreate(a)!=='never');
+  if(!list.length)return toast('Every attribute with values is already on this part. Add a new attribute in Products → Attributes first.','warn');
+  const vars=state.variants.filter(v=>v.partId===partId), generic=Math.abs(physical(state,partId))>EPS;
+  const boms=state.recipes.filter(r=>(r.lines||[]).some(l=>l.partId===partId)).map(r=>labelOf(state,r.id)).filter(Boolean);
+  const form=formModal('Add attribute · '+label(part),note(vars.length?'This part has '+vars.length+' variant(s). They keep their SKU, stock and history and get the value you choose below; the other values become new variants.':
+      generic?'This part has stock without variants ('+qfmt(physical(state,partId),part.unit)+'). It becomes the variant of the value you choose below (its stock moves into it); the other values become new variants.':
+      'The part has no variants yet: every value becomes a variant.')+
+    `<div class="form-grid">${select('Attribute','attr',list.map(a=>[a.id,a.name]),list[0].id)}<div class="field full" data-vals></div>
+    <div class="field full" data-now></div></div>`+(boms.length?note('BOMs that use this part — check their lines after adding: '+boms.slice(0,12).join(', ')+(boms.length>12?' …':''),'warn'):''),async f=>{
+    const aid=valOf(f,'attr'), a=get(state,'attributes',aid), vals=a.values.filter(v=>checked(f,'v_'+v.id)).map(v=>v.id), now=valOf(f,'now');
+    need(vals.length,'Tick at least one value.');
+    if(vars.length||generic)need(now&&vals.includes(now),'Choose (and tick) the value of what you have now.');
+    let made=0;
+    await commit(s=>{
+      const p=live(s,'parts',partId);need(!(p.attrs||[]).some(l=>l.attributeId===aid),'This attribute is already on the part.');
+      p.attrs=[...(p.attrs||[]),{attributeId:aid,values:vals}];
+      const nowName=attrValue(s,aid,now)?.name||'';
+      const mine=s.variants.filter(v=>v.partId===partId);
+      for(const v of mine){v.combo={...(v.combo||{}),[aid]:now};v.name=v.name.replace(/\)$/,', '+nowName+')');if(!/\(/.test(v.name))v.name+=' ('+nowName+')';
+        if(/^colou?r$/i.test(a.name))v.color=nowName;if(/^size$/i.test(a.name))v.size=nowName;}
+      if(!mine.length&&Math.abs(physical(s,partId))>EPS){
+        const taken=new Set(['materials','parts','products','variants'].flatMap(t=>s[t].map(r=>String(r.code||'').toLowerCase())));
+        let code=p.code+'-'+(String(nowName).toUpperCase().replace(/[^A-Z0-9.]+/g,'')||'X'),n=1;const base=code;while(taken.has(code.toLowerCase()))code=base+'-'+(++n);
+        const row={id:key(),partId,code,name:p.name+' ('+nowName+')',size:/^size$/i.test(a.name)?nowName:'',color:/^colou?r$/i.test(a.name)?nowName:'',combo:{[aid]:now},unit:p.unit,image:'',active:true};
+        // the generic stock leaves the part SKU first (allowed only while it has no variants), then enters the new variant
+        const at=new Map();for(const e of s.events)for(const l of e.lines)if(l.sku===partId)at.set(l.location,(at.get(l.location)||0)+l.delta);
+        const stock=[...at].filter(([,q])=>q>EPS), why=p.code+' → '+row.code+' (attribute '+a.name+' added)';
+        if(stock.length)event(s,key(),'Variant conversion',stock.map(([loc,q])=>({sku:partId,location:loc,delta:-q})),why);
+        add(s.variants,row);
+        if(stock.length)event(s,key(),'Variant conversion',stock.map(([loc,q])=>({sku:row.id,location:loc,delta:q})),why);
+        made++;
+      }
+      made+=generateVariants(s,p);
+    });
+    invReopen(()=>variantsView(partId));
+    return a.name+' added. '+(made?made+' variant(s) made.':'');
+  },{text:'Add attribute'});
+  const draw=()=>{const a=get(state,'attributes',valOf(form,'attr'));
+    $('[data-vals]',form).innerHTML=`<label>Values this part comes in</label><div class="o-chips">${a.values.map(v=>`<label class="tick"><input type="checkbox" name="v_${esc(v.id)}" checked> ${swatch(v)} ${esc(v.name)}</label>`).join(' ')}</div>`;
+    $('[data-now]',form).innerHTML=vars.length||generic?select('What you have now is','now',a.values.map(v=>[v.id,v.name]),'',true,'Choose the value of the existing stock…'):'';};
+  form.elements.attr.addEventListener('change',draw);draw();
 }
 function variantEdit(partId,id){
   const v=get(state,'variants',id)||{}, part=get(state,'parts',partId), vlines=part?variantAttrLines(state,part):[];
