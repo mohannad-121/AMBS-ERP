@@ -386,7 +386,7 @@ function validateState(s){
     }
   }
   for(const j of s.jobs)need((delivered.get(j.id)||0)===j.delivered,'Delivery totals do not match the ledger.');
-  for(const p of s.purchases)for(const l of p.lines)need(Math.abs((received.get(JSON.stringify([p.id,l.sku]))||0)-l.received)<EPS*10,'Receipt totals do not match the ledger.');
+  for(const p of s.purchases)for(const l of p.lines.filter(l=>!l.service))need(Math.abs((received.get(JSON.stringify([p.id,l.sku]))||0)-l.received)<EPS*10,'Receipt totals do not match the ledger.');
   for(const o of s.orders){
     // pieces received: old orders post one event when completed; newer ones keep o.received in step with their receipts
     const posted=s.events.filter(e=>e.orderId===o.id||e.id==='production:'+o.id);
