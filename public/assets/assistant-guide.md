@@ -1694,3 +1694,11 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - When the vendor ships part of an ordered purchase, open it and click **Dispatch container**: container no., bill of lading (BL), booking no., vessel / shipping line, **ETD** and **ETA**, and the quantity of each item inside. A purchase can have several containers.
 - **Purchasing → Upcoming shipments** lists every container on the way by ETA (late ones in red) with **Download sheet** (CSV for Excel). When a container arrives, click **Receive** on it: the receipt is filled with the container's quantities and reference; change them if the count differs.
 - What is neither received nor in a container is the **balance**. If the vendor will not send it, click **Cancel balance** (Odoo "no backorder"): the ordered quantities become what was received or shipped, and the purchase closes once everything has arrived. A container can be edited or cancelled while it is on the way.
+
+## Quality check (QC) and lot certificates (Dec 2026) 🔍
+- **Quality check**: set the store's receipts to **3 steps** (Input → Quality Control → Stock). After a vendor receipt is moved from Input to Quality Control, the check waits on the Purchasing page (**Waiting for quality check**) and in the reminders. Open it (or the INT transfer) and choose:
+  - **Pass** — the goods move to stock.
+  - **Fail** — type the failed quantity and what is wrong; the failed quantity goes to the store's **Rejected (QC)** location (return it to the vendor or scrap it), the rest goes to stock.
+  - **Receive anyway** — the goods go to stock with the reason recorded (e.g. accepted by the site engineer).
+  The transfer shows the result (Passed / Failed / Partly failed / Received anyway) and the reason.
+- **Lot certificates**: open a lot (Inventory → Lots & Serials → a lot) and click **Add certificate**: standard (EN 1263-1 for safety nets, EN 1263-2, EN 10204 3.1 mill test certificate, ISO 1461 galvanizing, other), certificate no., issued by, date, valid until, Pass/Fail and notes. The lot list shows **Certified / Expired / Failed**.
