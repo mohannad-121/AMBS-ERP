@@ -1702,3 +1702,10 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
   - **Receive anyway** — the goods go to stock with the reason recorded (e.g. accepted by the site engineer).
   The transfer shows the result (Passed / Failed / Partly failed / Received anyway) and the reason.
 - **Lot certificates**: open a lot (Inventory → Lots & Serials → a lot) and click **Add certificate**: standard (EN 1263-1 for safety nets, EN 1263-2, EN 10204 3.1 mill test certificate, ISO 1461 galvanizing, other), certificate no., issued by, date, valid until, Pass/Fail and notes. The lot list shows **Certified / Expired / Failed**.
+
+## Contacts and documents (Dec 2026) 📇
+- **Customer short name** (customer form → Short name, e.g. "Emaar"): shown on the customer page and used to greet them in messages. **Vendor lead time** (vendor form → Lead time, days): used by Replenishment to plan when to order.
+- **Employees** (System → Employees): name, department (Management, Sales, Purchase, Store, Production, Transport, Accounts, Site / installation, Other), job title, phone, email and joining date; tabs by department; archive people who left. Their app role comes from Settings → Users & approvals (matched by email).
+- **Send** (on a sales order, purchase order or confirmed invoice): choose **WhatsApp** or **Email**, check the number/address and the message, click Send. AMBS downloads the PDF (attach it), opens WhatsApp (wa.me) or the mail program with the message ready, and keeps a **Sent** log on the document (who, when, channel, to). There is no automatic WhatsApp sending yet.
+- **Statement of account** (button on a customer or vendor page): choose the period → PDF with the opening balance, every confirmed invoice (or vendor bill) and payment, a running balance and the closing balance; past-due invoices are listed. Tick "Send it…" to send it by WhatsApp or email.
+- **Print movements** (button on a raw material, part or product page): choose the period and the location → PDF of every stock movement of that item with In, Out and the running balance, and signature boxes for the store keeper.

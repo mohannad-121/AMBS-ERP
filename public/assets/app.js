@@ -110,7 +110,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog'];
 /* Workspaces saved before a collection existed simply get an empty list. */
 const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
@@ -3560,14 +3560,14 @@ Theme.init();
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
-  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',
+  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',employees:'Employees',
   sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1536';
+const AMBS_VERSION='2026.12.09-1540';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3610,7 +3610,7 @@ const GROUPS=[
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
   ['Transport',[['tracking','route'],['drivers','driver']]],
   ['Products',[['attributes','list'],['materials','stack'],['parts','nut'],['products','box']]],
-  ['System',[['reports','chart'],['tools','calc'],['settings','gear']]]
+  ['System',[['reports','chart'],['tools','calc'],['employees','users'],['settings','gear']]]
 ];
 /* on a phone, the menus of the current app stay in a row at the top of the page */
 const appRow=()=>{const g=GROUPS.find(([,rows])=>rows.some(([x])=>x===App.route));if(!g||g[1].length<2)return '';
@@ -5004,6 +5004,7 @@ function customerEdit(id){
       </div>
       <div class="cf-group">
         <div class="cf-row"><label for="cf-web">Website</label><div class="cf-val"><input id="cf-web" name="website" value="${esc(row.website||'')}" placeholder="e.g. https://www.emaar.com" autocomplete="off"></div></div>
+        ${cfRow('Short name','cf-short',`<input id="cf-short" name="short" value="${esc(row.short||'')}" maxlength="30" placeholder="e.g. Emaar — used in lists and messages" autocomplete="off">`)}
         ${cfRow('TRN (tax number)','cf-trn',`<input id="cf-trn" name="trn" value="${esc(row.trn||'')}" maxlength="30" placeholder="printed on the tax invoice" autocomplete="off">`)}
         ${studioSlot('customers',row,'right')}
       </div>
@@ -5015,6 +5016,7 @@ function customerEdit(id){
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
     data.website=websiteText(valOf(f,'website'));
     data.trn=valOf(f,'trn').slice(0,30);if(!data.trn)delete data.trn;
+    data.short=valOf(f,'short').slice(0,30);if(!data.short)delete data.short;
     data.x=studioRead(f,'customers',old);
     data.image=await imageValue(f,old?.image);
     await commit(s=>{
@@ -5043,6 +5045,7 @@ function vendorEdit(id){
       </div>
       <div class="cf-group">
         ${cfCode(type,old)}
+        ${cfRow('Lead time (days)','cf-lead',`<input id="cf-lead" name="leadTime" type="number" min="0" step="1" value="${esc(row.leadTime??'')}" placeholder="days from order to delivery, e.g. 30" autocomplete="off">`)}
         ${tick('Import supplier (outside the UAE: no VAT on its purchases, reverse charge at customs)','import',row.import)}
         ${studioSlot(type,row,'right')}
       </div>
@@ -5055,6 +5058,7 @@ function vendorEdit(id){
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
     delete data.address2;
     if(checked(f,'import'))data.import=true;else delete data.import;
+    {const lt=valOf(f,'leadTime');if(lt==='')delete data.leadTime;else{data.leadTime=Math.round(+lt);need(Number.isSafeInteger(data.leadTime)&&data.leadTime>=0,'The lead time must be whole days, 0 or more.');}}
     data.supplies=supplyLines().map(l=>{const sku=fieldValue(l,'sku'), rank=vendorSupplies(old).find(x=>x.sku===sku)?.rank, pr=fieldValue(l,'price');
       return {sku,bundles:qty(fieldValue(l,'bundles')||0,'Bundles',true),...(rank?{rank}:{}),...(pr!==''&&pr!=null?{price:round2(qty(pr,'Price',true))}:{})};});
     need(new Set(data.supplies.map(x=>x.sku)).size===data.supplies.length,'List each item once per vendor.');
@@ -5352,10 +5356,11 @@ function companyView(type,id){
   const liveSites=sites.filter(l=>l.active!==false);
   const details=simple?[['Code',esc(r.code)],['Phone',tel(r.phone)],['Email',r.email?link('mailto:'+r.email,r.email):'—'],
     ...(type==='customers'?[['Website',r.website&&/^https?:\/\//i.test(r.website)?link(r.website,r.website.replace(/^https?:\/\//i,'')):'—'],
-      ...(r.trn?[['TRN',esc(r.trn)]]:[]),
+      ...(r.short?[['Short name',esc(r.short)]]:[]),...(r.trn?[['TRN',esc(r.trn)]]:[]),
       ...(companyPositions(r).length?[['Contact people',contactList()]]:[])]:[]),
     ...(type==='processors'?[['Their work',esc(r.work||r.details||'—')]]:[]),
     ...(type==='suppliers'&&r.import?[['VAT',esc('Import supplier: reverse charge, no VAT on purchases')]]:[]),
+    ...(type==='suppliers'&&simple?[['Lead time',r.leadTime!=null?esc(r.leadTime+' days'):'—']]:[]),
 
     ]:[
     ['TRN / VAT',esc(r.trn||'—')],['Email',r.email?link('mailto:'+r.email,r.email):'—'],['Phone',r.phone?link('tel:'+r.phone.replace(/[^\d+]/g,''),r.phone):'—'],
@@ -5414,6 +5419,7 @@ function companyView(type,id){
       panel('What moved with them · by period',companyActivity(type,flow)))+
     section('co-moves',panel('Recent stock movements',events.length?eventsTable(events.slice(0,15)):table(['Movement'],[],'No stock movements linked to this company yet.'))),
     actionGroup(button('Edit',`closeModal();masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
+      ['customers','suppliers'].includes(type)?button('Statement of account',`statementAsk(${escapeArg(type)},${escapeArg(id)})`,'btn-sm','pdf'):'',
       dangerSmall('Delete',`closeModal();deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
 }
 function masterEdit(type,id){
@@ -5715,6 +5721,7 @@ function masterView(type,id){
       type==='parts'?small('Variants',`variantsView(${escapeArg(id)})`):'',
       type==='products'&&configCombos(state,r).length?small('Configuration codes',`configCodesEdit(${escapeArg(id)})`):'',
       small('Duplicate',`masterDuplicate(${escapeArg(type)},${escapeArg(id)})`),
+      type!=='products'||!r.legacy?small('Print movements',`movementAsk(${escapeArg(id)})`):'',
       type!=='materials'||r.active===false?small(r.active===false?'Restore':'Archive',`masterArchive(${escapeArg(type)},${escapeArg(id)})`):'',
       dangerSmall('Delete',`deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
 
@@ -8765,8 +8772,8 @@ function purchaseView(id){
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
-      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
-    actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),
+      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+    actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('purchases',${escapeArg(id)})`),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
 }
@@ -8889,6 +8896,144 @@ function upcomingCSV(){
     upcomingRows().flatMap(({p,x})=>x.lines.map(l=>{const it=item(state,p.lines[l.ln]?.sku);
       return [x.eta,x.etd||'',x.container,x.bl,x.booking,x.vessel,get(state,'suppliers',p.supplierId)?.name||'',p.no,locName(state,p.location),it?.code||'',it?.name||'',l.qty,it?.unit||'',shipLate(x)?'yes':''];})),
     'Upcoming_shipments_'+todayISO());
+}
+/* Send by WhatsApp / email (round 18): opens WhatsApp or the mail program with the message filled in, downloads the PDF to
+   attach, and keeps a send log (state.sendLog: doc, ref, party, channel, to, at, by). No WhatsApp API yet: the employee attaches
+   the PDF and presses send. */
+const waNumber=p=>{let d=String(p||'').replace(/[^\d]/g,'');if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('0'))d='971'+d.slice(1);return d;};
+function sendInfo(kind,a,b){
+  if(kind==='sales'){const o=get(state,'sales',a), c=get(state,'customers',o?.customerId);
+    return o&&{ref:o.no,party:['customers',o.customerId],c,what:'sales order '+o.no+(o.reference?' (your ref. '+o.reference+')':''),pdf:()=>recordPDF('sales',a)};}
+  if(kind==='purchases'){const p=get(state,'purchases',a), c=get(state,'suppliers',p?.supplierId);
+    return p&&{ref:p.no,party:['suppliers',p.supplierId],c,what:'purchase order '+p.no,pdf:()=>recordPDF('purchases',a)};}
+  if(kind==='invoice'){const o=get(state,'sales',a), inv=o?.invoices?.find(i=>i.id===b), c=get(state,'customers',o?.customerId);
+    return inv&&{ref:inv.no,party:['customers',o.customerId],c,what:'tax invoice '+inv.no+' for '+aed(invTotal(inv))+' AED',pdf:()=>invoicePDF(a,b)};}
+  if(kind==='statement'){const c=get(state,a,b), [from,to]=STMT_RANGE;
+    return c&&{ref:'Statement '+(c.short||c.name),party:[a,b],c,what:'statement of account '+(from?'from '+fmtDate(from)+' ':'')+'up to '+fmtDate(to),pdf:()=>statementPDF(a,b,from,to)};}
+}
+let STMT_RANGE=['',todayISO()];
+function sendDoc(kind,a,b){
+  const x=sendInfo(kind,a,b);if(!x)return toast('This document no longer exists.','warn');
+  const hello=(x.c?.short||x.c?.name||'')?'Dear '+(x.c.short||x.c.name)+',':'Hello,';
+  const msg=hello+'\n\nPlease find attached our '+x.what+'.\n\nRegards,\n'+whoami()+'\n'+SET.company;
+  formModal('Send '+x.ref,`<div class="form-grid">${select('Send by','channel',[['whatsapp','WhatsApp'],['email','Email']],x.c?.phone?'whatsapp':'email')}
+    ${input('To (phone for WhatsApp, address for email)','to',x.c?.phone||x.c?.email||'',{required:true,extra:'maxlength="120"'})}
+    ${area('Message','msg',msg)}</div>`+note('The PDF is downloaded first: attach it in WhatsApp or the email, then press send there. The send is kept in the log of '+x.ref+'.'),async f=>{
+    const ch=valOf(f,'channel'), to=valOf(f,'to').trim(), text=valOf(f,'msg');
+    need(to,'Enter who to send it to.');
+    if(ch==='whatsapp'){need(waNumber(to).length>=8,'Enter a phone number with the country code, e.g. +971 50 123 4567.');
+      window.open('https://wa.me/'+waNumber(to)+'?text='+encodeURIComponent(text),'_blank','noopener');}
+    else{need(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to),'Enter a valid email address.');
+      location.href='mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent(SET.company+' · '+x.ref)+'&body='+encodeURIComponent(text);}
+    try{await x.pdf();}catch{}
+    await commit(s=>{s.sendLog=s.sendLog||[];s.sendLog.push({id:key(),doc:kind,ref:x.ref,partyType:x.party[0],partyId:x.party[1],channel:ch,to:to.slice(0,120),at:now(),by:whoami()});
+      if(s.sendLog.length>3000)s.sendLog=s.sendLog.slice(-3000);});
+    return 'Sent log saved.';
+  },{text:'Send'});
+}
+function sentPanel(ref){
+  const list=(state.sendLog||[]).filter(x=>x.ref===ref);if(!list.length)return '';
+  return panel('Sent',textTable(['When','By','Channel','To'],list.slice().reverse().map(x=>[stamp(x.at),x.by||'',x.channel==='whatsapp'?'WhatsApp':'Email',x.to])));
+}
+/* Statement of account (round 18): a customer's invoices and payments (or a vendor's bills and our payments) between two dates,
+   with the opening balance and a running balance. */
+function statementRows(s,type,id){
+  const out=[];
+  if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status==='Posted')){
+    out.push({date:inv.date,doc:inv.no,text:'Invoice · '+o.no+(o.reference?' · '+o.reference:''),debit:invTotal(inv),credit:0,due:inv.due});
+    for(const p of inv.payments||[])out.push({date:p.date,doc:inv.no,text:'Payment · '+p.method+(p.ref?' '+p.ref:''),debit:0,credit:p.amount});}
+  else for(const p of s.purchases.filter(p=>p.supplierId===id))for(const b of (p.bills||[]).filter(x=>x.status==='Posted')){
+    out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
+    for(const x of b.payments||[])out.push({date:x.date,doc:b.no,text:'Payment · '+x.method+(x.ref?' '+x.ref:''),debit:x.amount,credit:0});}
+  return out.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+}
+function statementAsk(type,id){
+  const y=todayISO().slice(0,4);
+  formModal('Statement of account · '+(get(state,type,id)?.name||''),`<div class="form-grid">${input('From (optional)','from',y+'-01-01',{type:'date'})}${input('To','to',todayISO(),{type:'date',required:true})}
+    ${tick('Send it by WhatsApp or email after making the PDF','send',false)}</div>`+
+    note('Lists the confirmed '+(type==='customers'?'invoices and payments received':'vendor bills and our payments')+' with a running balance. Before “From” is summed into the opening balance.'),async f=>{
+    const from=valOf(f,'from'), to=valOf(f,'to');need(isoDate(to),'Enter the end date.');need(!from||from<=to,'“From” must be before “To”.');
+    const send=checked(f,'send');
+    STMT_RANGE=[from,to];
+    if(send)setTimeout(()=>sendDoc('statement',type,id),300);else await statementPDF(type,id,from,to);
+  },{text:'Make PDF'});
+}
+async function statementPDF(type,id,from,to){
+  if(!PDFR._ok())return;await PDFR._prepare();
+  const c=get(state,type,id), all=statementRows(state,type,id), cust=type==='customers';
+  const sign=r=>cust?r.debit-r.credit:r.credit-r.debit;
+  const open=round2(all.filter(r=>from&&r.date<from).reduce((n,r)=>n+sign(r),0)), rows=all.filter(r=>(!from||r.date>=from)&&r.date<=to);
+  const doc=PDFR._doc(), header=PDFR._hf(doc,'Statement of account');header();
+  const W=doc.internal.pageSize.getWidth();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('STATEMENT OF ACCOUNT',40,84);
+  doc.setFontSize(10);doc.setFont('helvetica','normal');
+  doc.text([(cust?'Customer: ':'Vendor: ')+(c?.name||''),(c?.trn?'TRN: '+c.trn:''),'Period: '+(from?fmtDate(from):'start')+' – '+fmtDate(to)].filter(Boolean),40,104);
+  doc.text(cust?'Amounts the customer owes us (AED)':'Amounts we owe the vendor (AED)',W-40,104,{align:'right'});
+  let bal=open;const R={halign:'right'};
+  const body=[['','','Opening balance','','',{content:aed(open),styles:{...R,fontStyle:'bold'}}],...rows.map(r=>{bal=round2(bal+sign(r));
+    return [fmtDate(r.date),r.doc,r.text,{content:r.debit?aed(r.debit):'',styles:R},{content:r.credit?aed(r.credit):'',styles:R},{content:aed(bal),styles:R}];}),
+    ['','','Closing balance','','',{content:aed(bal),styles:{...R,fontStyle:'bold'}}]];
+  doc.autoTable({head:[['Date','Document','Details',cust?'Invoiced':'Paid',cust?'Received':'Billed','Balance']],body,startY:136,widths:[.12,.17,.35,.12,.12,.12],
+    margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:[31,35,43]},didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  const late=cust?all.filter(r=>r.debit&&r.due&&r.due<todayISO()):[];
+  if(late.length)doc.text('Past due invoices: '+late.map(r=>r.doc).join(', '),40,doc.lastAutoTable.finalY+20);
+  doc.save('AMBS_Statement_'+String(c?.short||c?.name||'account').replace(/[^a-z0-9_-]+/gi,'_')+'_'+to+'.pdf');
+}
+/* Material movement print (round 18): every stock move of one item between two dates, with the running balance */
+function movementAsk(sku){
+  formModal('Print movements · '+label(item(state,sku)),`<div class="form-grid">${input('From (optional)','from',todayISO().slice(0,7)+'-01',{type:'date'})}${input('To','to',todayISO(),{type:'date',required:true})}
+    ${select('Location','loc',[['','All our locations'],...custody().map(l=>[l.id,l.name])],'',false)}</div>`,async f=>{
+    const from=valOf(f,'from'), to=valOf(f,'to');need(isoDate(to),'Enter the end date.');need(!from||from<=to,'“From” must be before “To”.');
+    await movementPDF(sku,from,to,valOf(f,'loc'));
+  },{text:'Make PDF'});
+}
+async function movementPDF(sku,from,to,locId){
+  if(!PDFR._ok())return;await PDFR._prepare();
+  const it=item(state,sku), ours=new Set(locId?[locId,...state.locations.filter(l=>l.parentId===locId).map(l=>l.id)]:custody().flatMap(l=>[l.id,...state.locations.filter(x=>x.parentId===l.id).map(x=>x.id)]));
+  const day=e=>String(e.at).slice(0,10);
+  const moves=state.events.slice().sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(e=>({e,d:round2(e.lines.filter(l=>l.sku===sku&&ours.has(l.location)).reduce((n,l)=>n+l.delta,0)),
+    lines:e.lines.filter(l=>l.sku===sku)})).filter(x=>x.lines.length);
+  let bal=round2(moves.filter(x=>from&&day(x.e)<from).reduce((n,x)=>n+x.d,0));const open=bal;
+  const doc=PDFR._doc(), header=PDFR._hf(doc,'Material movement');header();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('MATERIAL MOVEMENT',40,84);
+  doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text([label(it),'Unit: '+(it?.unit||''),'Location: '+(locId?locName(state,locId):'All our locations')+' · Period: '+(from?fmtDate(from):'start')+' – '+fmtDate(to)],40,102);
+  const R={halign:'right'};
+  const body=[['','','Opening balance','','',{content:qfmt(open),styles:{...R,fontStyle:'bold'}}],...moves.filter(x=>(!from||day(x.e)>=from)&&day(x.e)<=to).map(x=>{bal=round2(bal+x.d);
+    return [stamp(x.e.at),evType(x.e.type),x.lines.map(l=>locName(state,l.location)).join(' → ')+(x.e.note?'\n'+x.e.note:''),{content:x.d>0?qfmt(x.d):'',styles:R},{content:x.d<0?qfmt(-x.d):'',styles:R},{content:qfmt(bal),styles:R}];}),
+    ['','','Closing balance','','',{content:qfmt(bal),styles:{...R,fontStyle:'bold'}}]];
+  doc.autoTable({head:[['Date','Movement','Locations / reference','In','Out','Balance']],body,startY:138,widths:[.14,.15,.41,.1,.1,.1],
+    margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.5,cellPadding:5},headStyles:{fillColor:[31,35,43]},didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  PDFR._sig(doc,doc.lastAutoTable.finalY+20,['Store keeper','Checked by']);
+  doc.save('AMBS_Movement_'+String(it?.code||'item').replace(/[^a-z0-9_-]+/gi,'_')+'_'+to+'.pdf');
+}
+/* Employees (round 18): the people of the company with their department; Settings → Users & approvals gives app roles. */
+const DEPARTMENTS=['Management','Sales','Purchase','Store','Production','Transport','Accounts','Site / installation','Other'];
+const Emp={dept:'',set(d){this.dept=d;App.render();}};
+function employeesPage(){
+  const all=(state.employees||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)), count=d=>all.filter(e=>!d||e.department===d).length;
+  const tabs=[['','All'],...DEPARTMENTS.map(d=>[d,d])].filter(([d])=>!d||count(d)||Emp.dept===d)
+    .map(([d,l])=>`<button type="button" class="mv-tab${Emp.dept===d?' on':''}" onclick="Emp.set(${escapeArg(d)})">${esc(l)} <b>${count(d)}</b></button>`).join('');
+  const rows=all.filter(e=>!Emp.dept||e.department===Emp.dept);
+  return head('System',TITLES.employees,button('Add employee','employeeEdit()','btn-primary','plus'))+
+    `<section class="card erp-table"><div class="card-head"><div class="card-title">Employees</div></div><div class="mv-tabs">${tabs}</div>
+    ${table(['Name','Department','Job title','Phone','Email','App role','Status'],rows.map(e=>[`<b>${esc(e.name)}</b>`+openBtn(`employeeEdit(${escapeArg(e.id)})`),esc(e.department||'—'),esc(e.job||'—'),
+      e.phone?link('tel:'+e.phone.replace(/[^\d+]/g,''),e.phone):'—',e.email?link('mailto:'+e.email,e.email):'—',esc(roleOf(state,e.email||e.name)||'—'),chip(e.active===false?'Archived':'Active')]),
+      'No employees yet. Click “Add employee”.',rows.map(e=>[e.name,e.department,e.job,e.phone,e.email].join(' ')))}</section>`;
+}
+function employeeEdit(id){
+  const old=id?(state.employees||[]).find(e=>e.id===id):null;
+  formModal((old?'Edit':'Add')+' employee',`<div class="form-grid">${input('Name','name',old?.name||'',{required:true,extra:'maxlength="120"'})}
+    ${select('Department','department',same(DEPARTMENTS),old?.department||'Store')}${input('Job title','job',old?.job||'',{extra:'maxlength="80" placeholder="e.g. Store keeper"'})}
+    ${phoneField('Phone','phone',old?.phone||'')}${input('Email (their sign-in, if they use AMBS)','email',old?.email||'',{type:'email'})}
+    ${input('Joined on (optional)','joined',old?.joined||'',{type:'date'})}${old?tick('Archived (left the company)','archived',old.active===false):''}</div>`,async f=>{
+    const name=valOf(f,'name').slice(0,120), email=valOf(f,'email').trim().toLowerCase(), joined=valOf(f,'joined');
+    need(name,'Enter the name.');need(!email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email),'Enter a valid email address.');need(!joined||isoDate(joined),'Enter a valid date.');
+    await commit(s=>{s.employees=s.employees||[];
+      const row={id:id||key(),name,department:valOf(f,'department'),job:valOf(f,'job').slice(0,80),phone:readPhone(f,'phone'),...(email?{email}:{}),...(joined?{joined}:{}),
+        active:!(old&&checked(f,'archived')),at:old?.at||now(),by:old?.by||whoami()};
+      if(id){const i=s.employees.findIndex(e=>e.id===id);need(i>=0,'This employee no longer exists.');s.employees[i]=row;}else s.employees.push(row);});
+    return old?'Saved.':'Employee added.';
+  },{text:'Save'});
 }
 function purchasingPage(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
@@ -10029,9 +10174,9 @@ function salesView(id){
       const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):'')+(l.dropped?' · No backorder: '+qfmt(l.dropped,u)+' not delivered':''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
-    }))+invoicesPanel(o)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
+    }))+invoicesPanel(o)+sentPanel(o.no)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
     (o.changeLog?.length?panel('Changes',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):''),
-    actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),
+    actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('sales',${escapeArg(id)})`),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Delivery note',`deliveryNotePDF('sale',${escapeArg(id)})`),
       o.lines.every(l=>l.delivered===0)&&!(o.invoices||[]).some(i=>i.status!=='Draft')?dangerSmall('Delete',`deleteOperation('sales',${escapeArg(id)})`):''));
@@ -10219,7 +10364,7 @@ function invoiceView(salesId,invId){
     textTable(['Item / SKU','Quantity','Unit price','Amount'],inv.lines.map(l=>{const sl=o.lines[invLineIx(o,l)]||{};
       return [labelOf(state,l.sku)+(sl.options||sl.multi?' · '+optText(state,sl):''),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)];}))+
     ((inv.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By','Bank'],inv.payments.map(p=>[fmtDate(p.date),p.method,p.ref||'',aed(p.amount),p.by||'',p.pending?'Waiting for the bank':p.reconciledAt?'Reconciled '+fmtDate(p.reconciledAt):'Settled']))):''),
-    actionGroup(button('PDF',`invoicePDF(${a})`,'btn-sm','pdf'),small('Sales order',`closeModal();salesView(${escapeArg(salesId)})`)));
+    actionGroup(button('PDF',`invoicePDF(${a})`,'btn-sm','pdf'),inv.no?small('Send',`sendDoc('invoice',${a})`):'',small('Sales order',`closeModal();salesView(${escapeArg(salesId)})`)));
 }
 async function invoicePDF(salesId,invId){
   if(!PDFR._ok())return;
@@ -11219,6 +11364,10 @@ function validateState(s){
   }
   need((s.certs||[]).every(c=>c&&typeof c.sku==='string'&&typeof c.lot==='string'&&typeof c.certNo==='string'&&c.certNo&&c.certNo.length<=80&&
     ['Pass','Fail'].includes(c.result)&&typeof c.date==='string'&&['standard','issuer','notes','expiry'].every(k=>c[k]==null||typeof c[k]==='string'&&c[k].length<=500)),'Invalid lot certificate.');
+  need((s.employees||[]).every(e=>e&&typeof e.id==='string'&&typeof e.name==='string'&&e.name&&e.name.length<=120&&
+    ['department','job','phone','email','joined'].every(k=>e[k]==null||typeof e[k]==='string'&&e[k].length<=200)),'Invalid employee.');
+  need((s.sendLog||[]).length<=5000&&(s.sendLog||[]).every(x=>x&&typeof x.id==='string'&&['whatsapp','email'].includes(x.channel)&&typeof x.ref==='string'&&typeof x.to==='string'&&x.to.length<=120),'Invalid send log.');
+  for(const r of s.customers)need(r.short==null||typeof r.short==='string'&&r.short.length<=30,'Invalid short name on '+r.code+'.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){
@@ -14189,7 +14338,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,employees:employeesPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
