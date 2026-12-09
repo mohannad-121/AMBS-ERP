@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-2231';
+const AMBS_VERSION='2026.12.09-2316';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -9038,7 +9038,7 @@ function statementRows(s,type,id){
   if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status==='Posted')){
     out.push({date:inv.date,doc:inv.no,text:'Invoice · '+o.no+(o.reference?' · '+o.reference:''),debit:invTotal(inv),credit:0,due:inv.due});
     for(const p of inv.payments||[])out.push({date:p.date,doc:inv.no,text:'Payment · '+p.method+(p.ref?' '+p.ref:''),debit:0,credit:p.amount});}
-  if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const c of o.credits||[])out.push({date:c.date,doc:c.no,text:'Credit note · '+o.no,debit:0,credit:invTotal(c)});
+  if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'))out.push({date:c.date,doc:c.no,text:'Credit note · '+o.no,debit:0,credit:invTotal(c)});
   else for(const p of s.purchases.filter(p=>p.supplierId===id))for(const b of (p.bills||[]).filter(x=>x.status==='Posted')){
     out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
     for(const x of b.payments||[])if(x.method!=='Advance')out.push({date:x.date,doc:b.no,text:'Payment · '+x.method+(x.ref?' '+x.ref:''),debit:x.amount,credit:0});}
@@ -9297,6 +9297,7 @@ function glanceItems(){
   push(s.purchases.filter(p=>p.status==='Cancelled'&&advLeft(p)>0.005).length,'advances are waiting for a refund','lcs','Open',true);
   push(s.purchases.filter(p=>purBillStatus(p)==='To bill').length,'purchases are waiting for the vendor bill','bills','Bill');
   push(s.sales.flatMap(o=>(o.returns||[]).flatMap(r=>r.lines.filter(l=>l.condition==='Repair'&&!l.done))).length,'returned items are in repair','sales','Open');
+  push(creditsOf(s).filter(x=>x.c.status==='Draft').length,'draft credit notes wait to be posted','invoices','Open');
   try{push(replenishRows(s).filter(x=>x.toOrder>0&&!snoozed(x)).length,'items are below their minimum','replenish','Reorder',true);}catch{}
   return c;
 }
@@ -9344,7 +9345,7 @@ function vatRows(s,from,to){
   const inP=d=>!!d&&d>=from&&d<=to, out=[];
   for(const o of s.sales){const cu=get(s,'customers',o.customerId)?.name||'';
     for(const i of (o.invoices||[]).filter(i=>i.status==='Posted'&&inP(i.date)))out.push({date:i.date,doc:i.no,party:cu,box:i.vat?1:4,amount:invSub(i),vat:invVat(i)});
-    for(const c of (o.credits||[]).filter(c=>c.status!=='Cancelled'&&inP(c.date)))out.push({date:c.date,doc:c.no,party:cu,box:c.vat?1:4,amount:-invSub(c),vat:-invVat(c)});}
+    for(const c of (o.credits||[]).filter(c=>c.status!=='Cancelled'&&c.status!=='Draft'&&inP(c.date)))out.push({date:c.date,doc:c.no,party:cu,box:c.vat?1:4,amount:-invSub(c),vat:-invVat(c)});}
   for(const p of s.purchases){const v=get(s,'suppliers',p.supplierId)?.name||'';
     for(const b of (p.bills||[]).filter(b=>b.status==='Posted'&&inP(b.date))){
       if(billRC(s,p,b)){const x=rcVat(s,p,b);out.push({date:b.date,doc:b.no,party:v,box:6,amount:rcBase(b),vat:x},{date:b.date,doc:b.no,party:v,box:10,amount:rcBase(b),vat:x});}
@@ -10758,10 +10759,19 @@ function dplanSchedule(){
 }
 /* Customer returns (round 17): goods a customer sends back from a delivered order (o.returns: {id, no RET-00001, date, reason,
    location, lines [{ln, sku, qty, condition Good|Repair|Damaged, done}], eventId}). Good goes back to stock, Repair to the
-   store's "Repair" location until it is repaired (to stock) or scrapped, Damaged to "Damaged". A credit note (o.credits,
-   RINV/yyyy/00001) refunds what was invoiced, at the order's own price (free extras credit nothing). */
+   store's "Repair" location until it is repaired (to stock) or scrapped; Damaged is scrapped (SP/ number, Scrap list). A line with
+   part:true is a single part of a set (kit) line. A credit note (o.credits, RINV/yyyy/00001) starts as a Draft and is posted when the
+   amount is agreed; it refunds the returned sets that were invoiced, at the order's own price (free extras and single parts credit nothing). */
 const RET_CONDITIONS=[['Good','Good — back to stock'],['Repair','Needs repair'],['Damaged','Damaged — cannot be sold']];
-const returnedQty=(o,ln)=>(o.returns||[]).reduce((n,r)=>n+r.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
+const returnedQty=(o,ln)=>(o.returns||[]).reduce((n,r)=>n+r.lines.filter(l=>l.ln===ln&&!l.part).reduce((a,l)=>a+l.qty,0),0);
+const partReturned=(o,ln,sku)=>(o.returns||[]).reduce((n,r)=>n+r.lines.filter(l=>l.part&&l.ln===ln&&l.sku===sku).reduce((a,l)=>a+l.qty,0),0);
+/* the parts in `sets` delivered sets of a kit line, less the single parts already returned: [{sku,qty}] */
+function retParts(s,o,ln,sets){
+  const l=o.lines[ln];if(!isKit(s,l.sku)||!(sets>EPS))return [];
+  const m=new Map();
+  try{for(const p of productParts(s,l.sku,sets,{...(l.options||{}),...(l.multi||{})})){const k=p.variantId||p.partId;m.set(k,roundMeasured((m.get(k)||0)+p.qty));}}catch{return [];}
+  return [...m].map(([sku,qty])=>({sku,qty:roundMeasured(qty-partReturned(o,ln,sku))})).filter(x=>x.qty>EPS);
+}
 const creditedQty=(o,ln)=>(o.credits||[]).reduce((n,c)=>n+c.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
 const creditsOf=s=>s.sales.flatMap(o=>(o.credits||[]).map(c=>({o,c})));
 function nextDocNo(list,pre,width=5){const top=list.filter(n=>String(n||'').startsWith(pre)).reduce((m,n)=>Math.max(m,+String(n).slice(pre.length)||0),0);return pre+String(top+1).padStart(width,'0');}
@@ -10771,54 +10781,77 @@ function sideLoc(s,storeId,flag,name,why){
   if(!l){l={id:key(),name,city:store.city||'',address:store.address||'',url:'',notes:why+' ('+store.name+')',lat:null,lng:null,stock:true,active:true,delivery:false,parentId:store.id,[flag]:true};add(s.locations,l);}
   return l;
 }
-const retLoc=(s,store,cond)=>cond==='Good'?store:cond==='Repair'?sideLoc(s,store,'repairLoc','Repair','Returned goods waiting for repair').id:sideLoc(s,store,'damagedLoc','Damaged','Returned goods that cannot be sold').id;
+const retLoc=(s,store,cond)=>cond==='Repair'?sideLoc(s,store,'repairLoc','Repair','Returned goods waiting for repair').id:store;
+function retScrap(s,lines,why,ref){const no=nextScrapNo(s), eid=key();event(s,eid,SCRAP,lines,no+' · '+why+' · '+ref);Object.assign(get(s,'events',eid),{no,reason:why,reference:ref});return no;}
 function returnEdit(id){
   const o=get(state,'sales',id), rows=o.lines.map((l,ln)=>({l,ln,max:roundMeasured(l.delivered-returnedQty(o,ln))})).filter(x=>x.max>EPS);
+  for(const x of rows)x.parts=retParts(state,o,x.ln,x.max);
   if(!rows.length)return toast('Nothing delivered on this order can be returned.','warn');
   const stores=custody().filter(l=>!l.ownerId&&!l.parentId);
   formModal('Customer return · '+o.no,`<div class="form-grid">${input('Return date','date',todayISO(),{type:'date',required:true})}
     ${select('Receive into (store)','location',stores.map(l=>[l.id,l.name]),homeLocation(state)?.id||stores[0]?.id||'')}
     ${input('Reason / customer return note','reason','',{required:true,full:true,extra:'maxlength="200" placeholder="e.g. Wrong size delivered, RMA 4471"'})}</div>`+
     `<div class="form-grid">${rows.map(x=>{const u=item(state,x.l.sku)?.unit, name=labelOf(state,x.l.sku)+(x.l.options||x.l.multi?' · '+optText(state,x.l):'');
-      return number(name+' · returned (max '+qfmt(x.max,u)+')','q'+x.ln,0,0,'any',false)+select('Condition','c'+x.ln,RET_CONDITIONS,'Good');}).join('')}</div>`+
-    note('Good goes back into the store. Needs repair goes to the store’s “Repair” location; damaged goes to “Damaged”. A credit note can then refund what was invoiced.'),async f=>{
+      return number(name+' · '+(x.parts.length?'whole sets ':'')+'returned (max '+qfmt(x.max,u)+')','q'+x.ln,0,0,'any',false)+select('Condition','c'+x.ln,RET_CONDITIONS,'Good')+
+        (x.parts.length?`<details class="full ret-parts"><summary>Single parts of ${esc(labelOf(state,x.l.sku))}</summary><div class="form-grid">${x.parts.map((p,j)=>
+          number(labelOf(state,p.sku)+' · returned (max '+qfmt(p.qty,item(state,p.sku)?.unit)+')','p'+x.ln+'_'+j,0,0,'any',false)+select('Condition','pc'+x.ln+'_'+j,RET_CONDITIONS,'Good')).join('')}</div></details>`:'');}).join('')}</div>`+
+    note('Good goes back into the store. Needs repair goes to the store’s “Repair” location until it is repaired or scrapped; damaged is scrapped (SP/ number). Return whole sets or single parts of a set. A draft credit note can then refund the returned sets that were invoiced.'),async f=>{
     const date=valOf(f,'date'), reason=valOf(f,'reason').slice(0,200);
     need(isoDate(date),'Enter the return date.');need(reason,'Enter the reason.');
-    const lines=rows.map(x=>({ln:x.ln,sku:x.l.sku,qty:componentQty(valOf(f,'q'+x.ln)||0,item(state,x.l.sku).unit,'Returned quantity',true),condition:valOf(f,'c'+x.ln)})).filter(l=>l.qty>EPS);
+    const lines=rows.flatMap(x=>[{ln:x.ln,sku:x.l.sku,qty:componentQty(valOf(f,'q'+x.ln)||0,item(state,x.l.sku).unit,'Returned quantity',true),condition:valOf(f,'c'+x.ln)},
+      ...x.parts.map((p,j)=>({ln:x.ln,sku:p.sku,part:true,qty:componentQty(valOf(f,'p'+x.ln+'_'+j)||0,item(state,p.sku).unit,'Returned quantity',true),condition:valOf(f,'pc'+x.ln+'_'+j)}))]).filter(l=>l.qty>EPS);
     need(lines.length,'Enter a returned quantity.');
     let no;
     await commit(s=>{const r=get(s,'sales',id);need(r,'This order no longer exists.');
-      for(const l of lines)need(l.qty<=r.lines[l.ln].delivered-returnedQty(r,l.ln)+EPS,labelOf(s,l.sku)+': more than was delivered.');
+      for(const l of lines.filter(l=>!l.part))need(l.qty<=r.lines[l.ln].delivered-returnedQty(r,l.ln)+EPS,labelOf(s,l.sku)+': more than was delivered.');
+      for(const l of lines.filter(l=>l.part)){const sets=r.lines[l.ln].delivered-returnedQty(r,l.ln)-lines.filter(x=>!x.part&&x.ln===l.ln).reduce((n,x)=>n+x.qty,0);
+        need(l.qty<=(retParts(s,r,l.ln,sets).find(p=>p.sku===l.sku)?.qty||0)+EPS,labelOf(s,l.sku)+': more than was delivered in the sets.');}
       const store=loc(s,valOf(f,'location')).id, eid=key();
       no=nextDocNo(s.sales.flatMap(x=>(x.returns||[]).map(y=>y.no)),'RET-');
       event(s,eid,'Customer return',lines.map(l=>({sku:l.sku,location:retLoc(s,store,l.condition),delta:l.qty})),r.no+' · '+no+' · '+reason);
       Object.assign(get(s,'events',eid),{returnOf:id,reference:no,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+      const bad=lines.filter(l=>l.condition==='Damaged');
+      if(bad.length){const sp=retScrap(s,bad.map(l=>({sku:l.sku,location:store,delta:-l.qty})),'Damaged on customer return',no);for(const l of bad)l.scrapNo=sp;}
       r.returns=[...(r.returns||[]),{id:key(),no,date,reason,location:store,lines,eventId:eid,at:now(),by:whoami()}];
-      (r.changeLog||(r.changeLog=[])).push({at:now(),by:whoami(),text:'Return '+no+': '+lines.map(l=>labelOf(s,l.sku)+' × '+qfmt(l.qty)+' ('+l.condition+')').join(', ')});});
+      (r.changeLog||(r.changeLog=[])).push({at:now(),by:whoami(),text:'Return '+no+': '+lines.map(l=>labelOf(s,l.sku)+(l.part?' (single part)':'')+' × '+qfmt(l.qty)+' ('+l.condition+')').join(', ')});});
     invReopen(()=>salesView(id));return 'Return '+no+' received.';
   },{text:'Receive return'});
 }
 function returnRepair(id,rid,i,ok){
   const o=get(state,'sales',id), rt=(o.returns||[]).find(x=>x.id===rid), l=rt?.lines[i];if(!l)return;
-  approval(ok?'Repaired':'Scrap',(ok?'The repaired ':'The ')+labelOf(state,l.sku)+' × '+qfmt(l.qty)+(ok?' goes back into stock.':' goes to “Damaged”.'),s=>{
+  approval(ok?'Repaired':'Scrap',(ok?'The repaired ':'The ')+labelOf(state,l.sku)+' × '+qfmt(l.qty)+(ok?' goes back into stock.':' is scrapped (written off with an SP/ number).'),s=>{
     const r=get(s,'sales',id), x=r.returns.find(y=>y.id===rid).lines[i];need(x.condition==='Repair'&&!x.done,'This line is already handled.');
-    const from=retLoc(s,rt.location,'Repair'), to=ok?rt.location:retLoc(s,rt.location,'Damaged');
+    const from=retLoc(s,rt.location,'Repair');
     need(availability(s,x.sku,from)+EPS>=x.qty,'Only '+qfmt(availability(s,x.sku,from))+' is in the Repair location.');
-    const eid=key();event(s,eid,'Transfer Stock',[{sku:x.sku,location:from,delta:-x.qty},{sku:x.sku,location:to,delta:x.qty}],rt.no+' · '+(ok?'repaired, back to stock':'scrapped after return'));
-    Object.assign(get(s,'events',eid),{reference:rt.no});
+    if(ok){const eid=key();event(s,eid,'Transfer Stock',[{sku:x.sku,location:from,delta:-x.qty},{sku:x.sku,location:rt.location,delta:x.qty}],rt.no+' · repaired, back to stock');
+      Object.assign(get(s,'events',eid),{reference:rt.no});}
+    else x.scrapNo=retScrap(s,[{sku:x.sku,location:from,delta:-x.qty}],'Scrapped after return',rt.no);
     x.done=ok?'Repaired':'Scrapped';x.doneAt=now();x.doneBy=whoami();
   });
 }
 function creditCreate(id,rid){
   const o=get(state,'sales',id), rt=(o.returns||[]).find(x=>x.id===rid);if(!rt)return;
   const inv=(o.invoices||[]).filter(i=>i.status==='Posted'), vat=inv[0]?.vat??VAT_DEFAULT;
-  const lines=rt.lines.map(l=>{const can=Math.max(0,Math.min(l.qty,roundMeasured(invoicedQty(o,l.ln)-creditedQty(o,l.ln))));return {ln:l.ln,sku:l.sku,qty:can,price:+o.lines[l.ln].price||0};}).filter(l=>l.qty>EPS&&l.price>0);
+  const lines=rt.lines.filter(l=>!l.part).map(l=>{const can=Math.max(0,Math.min(l.qty,roundMeasured(invoicedQty(o,l.ln)-creditedQty(o,l.ln))));return {ln:l.ln,sku:l.sku,qty:can,price:+o.lines[l.ln].price||0};}).filter(l=>l.qty>EPS&&l.price>0);
   if(!lines.length)return toast('Nothing on this return was invoiced at a price, so there is nothing to credit.','warn');
   const sub=round2(lines.reduce((n,l)=>n+l.qty*l.price,0));
-  approval('Credit note for '+rt.no,'Refund '+lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)+' at '+aed(l.price)).join(', ')+' = '+aed(sub)+' AED + VAT '+nfmt(vat,2)+'% = '+aed(round2(sub+sub*vat/100))+' AED, at the order’s own prices.',s=>{
+  approval('Credit note for '+rt.no,'Refund '+lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)+' at '+aed(l.price)).join(', ')+' = '+aed(sub)+' AED + VAT '+nfmt(vat,2)+'% = '+aed(round2(sub+sub*vat/100))+' AED, at the order’s own prices. It is saved as a draft: post it when the amount is agreed with the customer.',s=>{
     const r=get(s,'sales',id);need(!(r.credits||[]).some(c=>c.returnId===rid),'This return already has a credit note.');
-    r.credits=[...(r.credits||[]),{id:key(),no:nextDocNo(creditsOf(s).map(x=>x.c.no),'RINV/'+todayISO().slice(0,4)+'/'),date:todayISO(),returnId:rid,vat,lines,status:'Posted',at:now(),by:whoami()}];
-  },'Create credit note');
+    r.credits=[...(r.credits||[]),{id:key(),no:nextDocNo(creditsOf(s).map(x=>x.c.no),'RINV/'+todayISO().slice(0,4)+'/'),date:todayISO(),returnId:rid,vat,lines,status:'Draft',at:now(),by:whoami()}];
+  },'Create draft credit note');
+}
+function creditPost(id,cid){
+  const o=get(state,'sales',id), c=(o?.credits||[]).find(x=>x.id===cid);if(!c)return;
+  approval('Post '+c.no,'Refund of '+aed(invTotal(c))+' AED to '+(get(state,'customers',o.customerId)?.name||'the customer')+'. Once posted it counts in the customer statement and the VAT return.',s=>{
+    const x=(get(s,'sales',id).credits||[]).find(y=>y.id===cid);need(x&&x.status==='Draft','This credit note is already posted.');
+    Object.assign(x,{status:'Posted',date:todayISO(),postedAt:now(),postedBy:whoami()});
+  },'Post');
+}
+function creditDrafts(){
+  const d=creditsOf(state).filter(x=>x.c.status==='Draft');if(!d.length)return '';
+  return `<section class="card erp-table"><div class="card-head"><div class="card-title">Draft credit notes</div></div>
+    ${table(['Date','Credit note','Customer','Sales order','Total (AED)',''],d.map(({o,c})=>[esc(fmtDate(c.date)),`<b>${esc(c.no)}</b>`,esc(get(state,'customers',o.customerId)?.name||'—'),
+      esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),`<b class="num">${esc(aed(invTotal(c)))}</b>`,button('Post',`creditPost(${escapeArg(o.id)},${escapeArg(c.id)})`,'btn-sm btn-primary')]))}</section>`;
 }
 async function creditPDF(id,cid){
   if(!PDFR._ok())return;await PDFR._prepare();
@@ -10842,10 +10875,10 @@ function returnsPanel(o){
   const args=escapeArg(o.id);
   return panel('Returns & credit notes',table(['Return','Date','Reason','Items','Credit note'],list.map(rt=>{const cr=(o.credits||[]).find(c=>c.returnId===rt.id), ra=escapeArg(rt.id);
     return [`<b>${esc(rt.no)}</b>`,esc(fmtDate(rt.date)),esc(rt.reason),
-      rt.lines.map((l,i)=>`<div>${esc(labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit))} ${chip(l.condition==='Good'?'Received':l.condition==='Damaged'?'Rejected':l.done?(l.done==='Repaired'?'Completed':'Rejected'):'Review required')}
-        <span class="sub">${esc(l.condition==='Repair'?(l.done||'In repair'):l.condition)}</span>
+      rt.lines.map((l,i)=>`<div>${esc(labelOf(state,l.sku)+(l.part?' (single part)':'')+' × '+qfmt(l.qty,item(state,l.sku)?.unit))} ${chip(l.condition==='Good'?'Received':l.condition==='Damaged'?'Rejected':l.done?(l.done==='Repaired'?'Completed':'Rejected'):'Review required')}
+        <span class="sub">${esc((l.condition==='Repair'?(l.done||'In repair'):l.condition)+(l.scrapNo?' · scrapped '+l.scrapNo:''))}</span>
         ${l.condition==='Repair'&&!l.done?small('Repaired',`returnRepair(${args},${ra},${i},true)`)+small('Scrap',`returnRepair(${args},${ra},${i},false)`):''}</div>`).join(''),
-      cr?`<b>${esc(cr.no)}</b> · ${esc(aed(invTotal(cr)))} AED `+small('PDF',`creditPDF(${args},${escapeArg(cr.id)})`):
+      cr?`<b>${esc(cr.no)}</b> · ${esc(aed(invTotal(cr)))} AED `+(cr.status==='Draft'?chip('Draft')+' '+button('Post',`creditPost(${args},${escapeArg(cr.id)})`,'btn-sm btn-primary'):'')+small('PDF',`creditPDF(${args},${escapeArg(cr.id)})`):
         (o.invoices||[]).some(i=>i.status==='Posted')?small('Create credit note',`creditCreate(${args},${ra})`):'<span class="sub">Not invoiced</span>'];})));
 }
 function salesView(id){
@@ -11133,7 +11166,7 @@ function invoicesPage(){
     `<div class="mv-acts"><button type="button" class="mv-act" onclick="App.go('sales');Sal.set('inv')"><span class="mv-act-ic">${ic('invoice')}</span>
       <span><b>Orders to invoice</b><small>${waiting?waiting+' sales order'+(waiting===1?' has':'s have')+' quantities not invoiced yet.':'Every confirmed order is invoiced.'}</small></span></button>
       <div class="mv-act"><span class="mv-act-ic">${ic('chart')}</span><span><b>${esc(aed(due))} AED to collect</b><small>${posted.filter(x=>invDue(x.inv)>0.005).length} unpaid invoice(s)${late?' — '+late+' past due':''}.</small></span></div></div>`+
-    invcList();
+    creditDrafts()+invcList();
 }
 /* Sales orders: explained actions, status tabs, one plain row per order with items, delivery progress, value and the next step */
 const SAL_TABS=[['','All'],['Draft','Draft'],['Confirmed','To deliver'],['Partially delivered','Partly delivered'],['Delivered','Delivered'],['Cancelled','Cancelled']];
@@ -12079,10 +12112,10 @@ function validateState(s){
     Array.isArray(d.lines)&&d.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid delivery plan on '+o.no+'.');
   for(const o of s.sales){
     need(o.returns==null||Array.isArray(o.returns)&&o.returns.every(r=>r&&typeof r.id==='string'&&typeof r.no==='string'&&typeof r.date==='string'&&Array.isArray(r.lines)&&
-      r.lines.every(l=>Number.isInteger(l?.ln)&&o.lines[l.ln]?.sku===l.sku&&Number.isFinite(l.qty)&&l.qty>0&&['Good','Repair','Damaged'].includes(l.condition))),'Invalid customer return on '+o.no+'.');
+      r.lines.every(l=>Number.isInteger(l?.ln)&&(l.part?!!o.lines[l.ln]&&typeof l.sku==='string'&&!!l.sku:o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&['Good','Repair','Damaged'].includes(l.condition))),'Invalid customer return on '+o.no+'.');
     need(o.credits==null||Array.isArray(o.credits)&&o.credits.every(c=>c&&typeof c.id==='string'&&/^RINV\/\d{4}\/\d{5,}$/.test(c.no)&&Number.isFinite(c.vat)&&c.vat>=0&&c.vat<=100&&
       Array.isArray(c.lines)&&c.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)),'Invalid credit note on '+o.no+'.');
-    o.lines.forEach((l,ln)=>{const back=(o.returns||[]).reduce((n,r)=>n+r.lines.filter(x=>x.ln===ln).reduce((a,x)=>a+x.qty,0),0);
+    o.lines.forEach((l,ln)=>{const back=(o.returns||[]).reduce((n,r)=>n+r.lines.filter(x=>x.ln===ln&&!x.part).reduce((a,x)=>a+x.qty,0),0);
       need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
   }
   need((s.planSnaps||[]).length<=50&&(s.planSnaps||[]).every(x=>x&&typeof x.id==='string'&&x.grid&&Array.isArray(x.grid.rows)),'Invalid planning snapshot.');
@@ -13027,6 +13060,7 @@ function tripView(id){
       t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?button('Mark note signed',`tripPapers(${args},'Signed & returned')`,'btn-sm btn-primary','ok'):'',
       t.status==='Delivered'&&t.paperStatus!=='Missing'?small('Mark note missing',`tripPapers(${args},'Missing')`):'',
       t.status==='Delivered'&&t.paperStatus&&t.paperStatus!=='Pending'?small('Mark note pending',`tripPapers(${args},'Pending')`):'',
+      t.status==='Delivered'&&t.salesId&&(get(state,'sales',t.salesId)?.lines||[]).some((l,ln)=>l.delivered-returnedQty(get(state,'sales',t.salesId),ln)>EPS)?small('Return',`closeModal();returnEdit(${escapeArg(t.salesId)})`):'',
       t.salesId||t.jobId?button('Print packing list',`packingListPDF('trip',${args})`,'btn-sm','pdf'):'',
       t.salesId?small('Delivery note',`deliveryNotePDF('trip',${args})`):'',
       t.status==='Delivered'?small(t.signedCopy?'Replace signed copy':'Attach signed copy',`tripSignedCopy(${args})`):'',

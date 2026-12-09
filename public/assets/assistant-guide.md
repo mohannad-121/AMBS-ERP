@@ -1741,13 +1741,15 @@ Keywords: delivery plan, change plan, scheduled delivery, schedule, split delive
 - **Partial delivery** fills in the first scheduled delivery's quantities, **up to what is in the store at the chosen location** (they refill when you change the location). If that delivery is still waiting for stock, a warning lists what is short. **Fill what can leave now** fills every line with the most that can leave (a set only when all its parts are there). Stock never goes below zero. What is delivered is taken off the earliest scheduled deliveries. Plan changes are logged in the order's Changes.
 
 ## Customer returns and credit notes (Dec 2026) ↩️
-Keywords: return, customer return, returned goods, good, repair, damaged, repaired, scrap, credit note, refund customer, rinv, مرتجع
+Keywords: return, customer return, returned goods, good, repair, damaged, repaired, scrap, credit note, draft credit note, post credit note, refund customer, rinv, single part, return parts, return from delivery, مرتجع
 - On a sales order with delivered goods click **Return**: date, the store it comes back into, the reason (e.g. RMA no.), and per item the **returned quantity** and its **condition**:
   - **Good** → back into the store's stock.
-  - **Needs repair** → the store's **Repair** location; later click **Repaired** (back to stock) or **Scrap** (to Damaged) on the return.
-  - **Damaged** → the store's **Damaged** location (cannot be sold).
+  - **Needs repair** → the store's **Repair** location; later click **Repaired** (back to stock) or **Scrap** (written off with an SP/ number) on the return.
+  - **Damaged** → scrapped straight away: it gets an **SP/** number and shows on the **Scrap** list.
+  - For a **set** (kit), return whole sets, or open **Single parts of …** to return parts one by one (e.g. 4 main bodies), each with its own condition. Single parts are not credited.
+  You can also start a return from a delivered **trip** (Deliveries → the trip → **Return**).
   The return gets a number RET-00001, is listed under **Returns & credit notes** on the order, and is logged in its Changes. You cannot return more than was delivered.
-- **Create credit note** (on an invoiced return): refunds what was invoiced of the returned quantity at the **order's own price** (free extras credit nothing), with the invoice's VAT. Number RINV/year/00001, **PDF** as a tax credit note. Credit notes reduce the customer's balance on the **statement of account**.
+- **Create credit note** (on an invoiced return): makes a **Draft** credit note; click **Post** when the amount is agreed with the customer (drafts are listed on the **Invoices** page and on the dashboard, and count in the statement and VAT return only once posted). It refunds what was invoiced of the returned sets at the **order's own price** (free extras credit nothing), with the invoice's VAT. Number RINV/year/00001, **PDF** as a tax credit note. Credit notes reduce the customer's balance on the **statement of account**.
 
 ## Adding an attribute to a part already in use (Dec 2026) 🧩
 Keywords: add attribute, new attribute, part in use, variant conversion, existing stock, generic part
