@@ -455,7 +455,7 @@ const orderSends=(s,id)=>s.events.filter(e=>e.orderId===id&&e.type===SEND);
 const dropBuys=(s,id)=>s.purchases.filter(p=>p.orderId===id&&p.status!=='Cancelled');
 const dropReceived=(s,id,sku)=>s.events.filter(e=>e.type==='Supplier receipt'&&e.purchaseId&&get(s,'purchases',e.purchaseId)?.orderId===id)
   .reduce((n,e)=>n+e.lines.filter(l=>l.sku===sku&&l.delta>0).reduce((a,l)=>a+l.delta,0),0);
-const dropPending=(s,id,sku)=>dropBuys(s,id).filter(p=>['Draft','Ordered'].includes(p.status)).reduce((n,p)=>n+p.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+Math.max(0,l.qty-l.received),0),0);
+const dropPending=(s,id,sku)=>dropBuys(s,id).filter(p=>OPEN_PUR.includes(p.status)).reduce((n,p)=>n+p.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+Math.max(0,l.qty-l.received),0),0);
 /* sent to the subcontractor: from our store (Send materials) or dropshipped by a vendor */
 const sentQty=(s,id,sku)=>orderSends(s,id).reduce((n,e)=>n+e.lines.filter(l=>l.sku===sku&&l.delta>0).reduce((a,l)=>a+l.delta,0),0)+dropReceived(s,id,sku);
 /* material of an order that left the subcontractor without being used: returned to our store (type RETURN) or scrapped there (SCRAP) */
@@ -3567,9 +3567,26 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1519';
+const AMBS_VERSION='2026.12.09-1525';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
+/* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
+   sign-in email on the website, the operator name in this browser. With no roles set, everybody works as a Manager.
+   A purchase whose untaxed amount reaches the approval limit goes to "To approve" when a non-manager marks it ordered. */
+const BIZ_ROLES=['Manager','Purchase','Sales','Store','Driver','Accounts'];
+const BIZ_ROLE_TEXT={Manager:'Approves purchases above the limit, sees everything',Purchase:'Makes purchase requests and orders',
+  Sales:'Quotations, sales orders and customers',Store:'Receives, picks and delivers stock',Driver:'Delivery trips',Accounts:'Invoices, bills and payments'};
+const PO_LIMIT_DEFAULT=5000;
+const meKey=()=>String(typeof CLOUD!=='undefined'&&!CLOUD.demo?CLOUD.email||'':SET.currentUser||'').trim().toLowerCase();
+function roleOf(s,person){const r=s?.settings?.roles||{};return Object.keys(r).length?r[String(person||'').trim().toLowerCase()]||'':'Manager';}
+function myRole(s=state){
+  if(typeof CLOUD!=='undefined'&&!CLOUD.demo&&['admin','owner'].includes(CLOUD.role))return 'Manager';
+  return roleOf(s,meKey());
+}
+const canApprove=(s=state)=>myRole(s)==='Manager';
+const poLimit=(s=state)=>Number.isFinite(s?.settings?.poLimit)?s.settings.poLimit:PO_LIMIT_DEFAULT;
+const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
+const OPEN_PUR=['Draft','To approve','Ordered'];
 const OWNER_GROUPS=[
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
   ['View only',[['tracking','route'],['deliveries','truck'],['customers','users'],['suppliers','warehouse']]]
@@ -3638,7 +3655,7 @@ const textTable=(columns,rows,empty)=>table(columns,rows.map(r=>r.map(esc)),empt
 const panel=(name,html)=>`<section class="card erp-table"><div class="card-head"><div class="card-title">${esc(name)}</div></div>${html}</section>`;
 const chip=s=>statusChip(['Active','Approved','Complete','Completed','Delivered','Received','Closed'].includes(s)?'ok':
   ['Missing','Cancelled','Archived','Rejected'].includes(s)?'bad':
-  ['Review required','Partially delivered','Partially received','Reserved','Shortage','Low stock'].includes(s)?'warn':
+  ['Review required','Partially delivered','Partially received','Reserved','Shortage','Low stock','To approve'].includes(s)?'warn':
   ['Released','Ordered','Open','In progress','In Progress','To Close','Confirmed'].includes(s)?'info':'neutral',s);
 const cell=(main,sub='')=>`<strong>${esc(main)}</strong>${sub?`<div class="sub">${esc(sub)}</div>`:''}`;
 const thumb=(src,alt='',size='')=>validImage(src)?`<img class="thumb ${size}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`:'';
@@ -4254,7 +4271,7 @@ function activeCheck(s,table,row,old){
     need(!s.orders.some(o=>['Draft','Released'].includes(o.status)&&(o.sku===row.id||o.partId===row.id||o.materials.some(m=>m.sku===row.id)))&&
       !s.jobs.some(j=>j.status!=='Delivered'&&j.status!=='Cancelled'&&(j.productId===row.id||j.parts.some(l=>l.sku===row.id||l.partId===row.id)))&&
       !s.plans.some(p=>p.status==='Reserved'&&(p.products.some(l=>l.productId===row.id)||p.parts.some(l=>l.sku===row.id||l.partId===row.id)||p.materials.some(l=>l.sku===row.id)))&&
-      !s.purchases.some(p=>['Draft','Ordered'].includes(p.status)&&(p.supplierId===row.id||p.lines.some(l=>l.sku===row.id)))&&
+      !s.purchases.some(p=>OPEN_PUR.includes(p.status)&&(p.supplierId===row.id||p.lines.some(l=>l.sku===row.id)))&&
       !s.sales.some(o=>SALES_OPEN.includes(o.status)&&o.lines.some(l=>l.sku===row.id&&l.qty-l.delivered>EPS)),
       'This record is used in an open operation.');
     need(!s.variants.some(v=>v.partId===row.id&&v.active!==false),'Archive this part’s variants first.');
@@ -4451,7 +4468,7 @@ function locationUsed(s,id){
     s.jobs.some(x=>['Open','Partially delivered'].includes(x.status)&&(x.location===id||x.destination===id))||
     s.orders.some(x=>['Draft','Released'].includes(x.status)&&x.location===id)||
     s.plans.some(x=>x.status==='Reserved'&&x.location===id)||
-    s.purchases.some(x=>['Draft','Ordered'].includes(x.status)&&x.location===id);
+    s.purchases.some(x=>OPEN_PUR.includes(x.status)&&x.location===id);
 }
 function locationEdit(id){
   const old=get(state,'locations',id), mine=id?subtree(state,id):new Set();
@@ -5293,7 +5310,7 @@ function companyView(type,id){
   const openSales=sales.filter(o=>SALES_OPEN.includes(o.status));
   const openValue=openSales.reduce((n,o)=>n+o.lines.reduce((m,l)=>m+(l.price||0)*Math.max(0,l.qty-l.delivered),0),0);
   const orderedValue=sales.filter(o=>o.status!=='Cancelled').reduce((n,o)=>n+salesTotal(o),0);
-  const openPurchases=purchases.filter(p=>['Draft','Ordered'].includes(p.status));
+  const openPurchases=purchases.filter(p=>OPEN_PUR.includes(p.status));
   const invs=sales.flatMap(o=>(o.invoices||[]).filter(i=>i.status==='Posted').map(inv=>({o,inv})));
   const invoiced=invs.reduce((n,x)=>n+invTotal(x.inv),0), owed=invs.reduce((n,x)=>n+invDue(x.inv),0);
   const subcon=type!=='customers'&&(orders.some(o=>o.subcontract)||sites.some(l=>l.stock));
@@ -5832,7 +5849,7 @@ function materialPage(){
 }
 function simpleCompanyPage(type){
   const title=ENTITY[type], vendor=type==='suppliers', proc=type==='processors';
-  const openCount=r=>vendor?state.purchases.filter(p=>p.supplierId===r.id&&['Draft','Ordered'].includes(p.status)).length:
+  const openCount=r=>vendor?state.purchases.filter(p=>p.supplierId===r.id&&OPEN_PUR.includes(p.status)).length:
     proc?state.orders.filter(o=>o.processorId===r.id&&['Draft','Released'].includes(o.status)).length:
     state.sales.filter(o=>o.customerId===r.id&&SALES_OPEN.includes(o.status)).length;
   const held=r=>{if(!proc)return 0;const ids=new Set(companyLocations(state,type,r.id).map(l=>l.id));return stockRows(state).filter(b=>ids.has(b.location)).length;};
@@ -8435,6 +8452,11 @@ function purchaseEdit(id,initial){
           ...(advance?{advance}:{}),...(lc?{lc}:{}),
           ...(prev?.salesId?{salesId:prev.salesId}:{}),...(prev?.orderId?{orderId:prev.orderId}:{}),
           status:prev?.status||'Draft',at:prev?.at||now()});
+        // An edit above the limit by a non-manager sends an ordered or waiting purchase back for approval
+        if(prev&&prev.status!=='Draft'){const row=get(s,'purchases',id);
+          if(needsApproval(s,row)&&!canApprove(s)&&(!prev.approvedBy||purSub(row)>purSub(prev))){row.status='To approve';row.requestedBy=whoami();row.requestedAt=now();}
+          else for(const k of ['approvedBy','approvedAt','requestedBy','requestedAt'])if(prev[k])row[k]=prev[k];
+        }
       });
       return 'Purchase request saved.';
     },{studio:'purchases',row:old||{}});
@@ -8480,12 +8502,33 @@ async function vendorFirst(type,id,sku,vendorId){
   }catch(e){toast(e.message,'bad');}
 }
 function purchaseStatus(id,status){
-  approval(status==='Ordered'?'Mark Ordered':'Cancel Purchase Request',
-    status==='Ordered'?'Include these quantities as pending purchases at the receiving location.':'Cancel the unreceived requirement. Received stock remains in the ledger.',s=>{
+  const p0=get(state,'purchases',id), hold=status==='Ordered'&&p0&&needsApproval(state,p0)&&!canApprove();
+  approval(status==='Ordered'?(hold?'Send for approval':'Mark Ordered'):'Cancel Purchase Request',
+    status==='Ordered'?(hold?`This purchase is ${nfmt(purSub(p0),2)} AED before VAT, at or above the approval limit of ${nfmt(poLimit(),2)} AED. It goes to “To approve” and a Manager must approve it before it counts as ordered.`:
+      'Include these quantities as pending purchases at the receiving location.'):'Cancel the unreceived requirement. Received stock remains in the ledger.',s=>{
       const p=get(s,'purchases',id);
-      need(p&&(status==='Ordered'?p.status==='Draft':['Draft','Ordered'].includes(p.status)),'This purchase status has changed.');
+      need(p&&(status==='Ordered'?p.status==='Draft':OPEN_PUR.includes(p.status)),'This purchase status has changed.');
+      if(status==='Ordered'&&needsApproval(s,p)){
+        if(!canApprove(s)){p.status='To approve';p.requestedBy=whoami();p.requestedAt=now();return;}
+        p.approvedBy=whoami();p.approvedAt=now();
+      }
       p.status=status;
     });
+}
+/* A Manager approves a purchase waiting in "To approve" (it becomes Ordered), or sends it back to Draft with a reason. */
+function purchaseApprove(id,ok=true){
+  if(!canApprove())return toast('Only a Manager can approve purchases. Ask an administrator to set roles in Settings → Users & approvals.','warn');
+  const p=get(state,'purchases',id);
+  if(ok)return approval('Approve purchase '+p.no,`Approve ${nfmt(purTotal(state,p),2)} AED (VAT incl.) to ${get(state,'suppliers',p.supplierId)?.name||'the vendor'}. It becomes Ordered.`,s=>{
+    const x=get(s,'purchases',id);need(x?.status==='To approve','This purchase status has changed.');
+    x.status='Ordered';x.approvedBy=whoami();x.approvedAt=now();delete x.rejectedNote;
+  });
+  formModal('Send back '+p.no,`<div class="form-grid">${input('Why is it sent back?','why','',{required:true,full:true,extra:'maxlength="200" placeholder="e.g. Ask for a better price"'})}</div>`,async f=>{
+    const why=valOf(f,'why').slice(0,200);need(why,'Write a short reason.');
+    await commit(s=>{const x=get(s,'purchases',id);need(x?.status==='To approve','This purchase status has changed.');
+      x.status='Draft';x.rejectedNote=why+' · '+whoami();});
+    return 'Sent back to Draft.';
+  });
 }
 /* Every Google Maps address the goods of a purchase can be collected from: the vendor site on the request (and the
    vendor's other factories / its company address). Each: {key, text, place}. */
@@ -8609,15 +8652,19 @@ function receiptTransport(e){
 function purchaseView(id){
   const p=get(state,'purchases',id), args=escapeArg(id), untouched=p.lines.every(l=>l.received===0);
   infoModal(p.no,formHeader([
-      p.status==='Draft'?button('Mark ordered',`purchaseStatus(${args},'Ordered')`,'btn-sm btn-primary'):'',
+      p.status==='Draft'?button(needsApproval(state,p)&&!canApprove()?'Send for approval':'Mark ordered',`purchaseStatus(${args},'Ordered')`,'btn-sm btn-primary'):'',
+      p.status==='To approve'&&canApprove()?button('Approve',`purchaseApprove(${args})`,'btn-sm btn-primary','check'):'',
+      p.status==='To approve'&&canApprove()?small('Send back',`purchaseApprove(${args},false)`):'',
       p.status==='Ordered'?button('Receive',`receiptEdit(${args})`,'btn-sm btn-primary'):'',
-      untouched&&['Draft','Ordered'].includes(p.status)?small('Edit',`purchaseEdit(${args})`):'',
+      untouched&&OPEN_PUR.includes(p.status)?small('Edit',`purchaseEdit(${args})`):'',
       (b=>b&&untouched&&p.status==='Draft'?small('Switch to '+b.name,`purchaseSwitch(${args},${escapeArg(b.id)})`):'')(backupVendor(state,p)),
-      ['Draft','Ordered'].includes(p.status)?small('Cancel',`purchaseStatus(${args},'Cancelled')`):''],['Draft','Ordered','Received'],p.status)+
+      OPEN_PUR.includes(p.status)?small('Cancel',`purchaseStatus(${args},'Cancelled')`):''],p.status==='To approve'||p.approvedBy||p.requestedBy?['Draft','To approve','Ordered','Received']:['Draft','Ordered','Received'],p.status)+
+    (p.status==='To approve'?note(`Waiting for a Manager to approve: ${nfmt(purSub(p),2)} AED before VAT is at or above the limit of ${nfmt(poLimit(),2)} AED.`+(p.requestedBy?' Sent by '+p.requestedBy+'.':''),'warn'):'')+
+    (p.status==='Draft'&&p.rejectedNote?note('Sent back: '+p.rejectedNote,'warn'):'')+
     kv([['Status',p.status],['Vendor',label(get(state,'suppliers',p.supplierId))],
     ['Vendor site',get(state,'locations',p.supplierSiteId)?.name],
     [isDrop(state,p)?'Deliver to (dropship)':'Receiving location',locName(state,p.location)],
-    ['For production order',get(state,'orders',p.orderId)?.no],['Advance payment',p.advance],['Letter of credit',p.lc],['Notes',p.notes]])+
+    ['For production order',get(state,'orders',p.orderId)?.no],['Approved by',p.approvedBy?p.approvedBy+' · '+fmtDate(p.approvedAt):''],['Advance payment',p.advance],['Letter of credit',p.lc],['Notes',p.notes]])+
     textTable(['Material / SKU','Ordered','Received','Outstanding','Unit price','Amount'],p.lines.map(l=>{
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
@@ -8629,7 +8676,7 @@ function purchaseView(id){
 }
 /* Purchasing: explained actions, status tabs, one plain row per request with what was ordered, how much arrived and the next step */
 const purStatus=p=>p.status==='Ordered'&&p.lines.some(l=>l.received>0)?'Partially received':p.status;
-const PUR_TABS=[['','All'],['Draft','Draft'],['Ordered','Waiting for goods'],['Partially received','Partly received'],['Received','Received'],['Cancelled','Cancelled']];
+const PUR_TABS=[['','All'],['Draft','Draft'],['To approve','To approve'],['Ordered','Waiting for goods'],['Partially received','Partly received'],['Received','Received'],['Cancelled','Cancelled']];
 const Pur={tab:'',set(t){this.tab=t;const box=$('#pur-list');if(box)box.outerHTML=purList();}};
 function purList(){
   const all=state.purchases.slice().sort(dateSort), count=t=>t?all.filter(p=>purStatus(p)===t).length:all.length;
@@ -8640,13 +8687,14 @@ function purList(){
     ${table(['Date','Request','Vendor','Items ordered','Total (AED)','Received','Receive at','Status',''],rows.map(p=>{
       const args=escapeArg(p.id), v=get(state,'suppliers',p.supplierId), site=get(state,'locations',p.supplierSiteId);
       const ordered=p.lines.reduce((n,l)=>n+l.qty,0), got=p.lines.reduce((n,l)=>n+(l.received||0),0), pct=ordered?Math.min(100,Math.round(got/ordered*100)):0;
-      const next=p.status==='Draft'?button('Mark ordered',`purchaseStatus(${args},'Ordered')`,'btn-sm'):
+      const next=p.status==='Draft'?button(needsApproval(state,p)&&!canApprove()?'Send for approval':'Mark ordered',`purchaseStatus(${args},'Ordered')`,'btn-sm'):
+        p.status==='To approve'?(canApprove()?button('Approve',`purchaseApprove(${args})`,'btn-sm btn-primary','check'):'<span class="sub">Waiting for a Manager</span>'):
         p.status==='Ordered'?button('Receive',`receiptEdit(${args})`,'btn-sm btn-primary','download'):'';
       return [`<span class="mv-date">${esc(fmtDate(p.at))}</span>`,cell(p.no,p.notes||'')+openBtn(`purchaseView(${args})`),
         `<div class="dsp-item">${v?companyAvatar(v,''):''}${cell(v?.name||'—',site?.name||'')}</div>`,
         itemLinesCell(p.lines.map(l=>({sku:l.sku,qty:l.qty})),`purchaseView(${args})`),
         purSub(p)?`<b class="num">${esc(nfmt(purTotal(state,p),2))}</b>`:'<span class="sub">—</span>',
-        p.status==='Draft'||p.status==='Cancelled'&&!got?'<span class="sub">—</span>':
+        p.status==='Draft'||p.status==='To approve'||p.status==='Cancelled'&&!got?'<span class="sub">—</span>':
           `<div class="dsp-qty"><b>${pct}%</b><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
         esc(locName(state,p.location)),chip(purStatus(p)),`<div class="inv-acts">${next}</div>`];
     }),Pur.tab?'No purchase requests here.':'No purchases yet. Click “New purchase request” to order from a vendor.',
@@ -8940,7 +8988,7 @@ function freeStock(s,sku,salesId){
   const left=(o,l)=>Math.max(0,l.qty-(l.received||0));
   const open=s.orders.filter(o=>['Draft','Released'].includes(o.status)&&(!salesId||o.salesId!==salesId)); // this order's own new drafts are its demand, not supply
   const making=open.filter(o=>o.sku===sku).reduce((n,o)=>n+Math.max(0,o.qty-(o.received||0)),0);
-  const buying=s.purchases.filter(p=>['Draft','Ordered'].includes(p.status)).reduce((n,p)=>n+p.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+left(p,l),0),0);
+  const buying=s.purchases.filter(p=>OPEN_PUR.includes(p.status)).reduce((n,p)=>n+p.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+left(p,l),0),0);
   const selling=s.sales.filter(o=>o.id!==salesId&&SALES_OPEN.includes(o.status)&&o.status!=='Draft').reduce((n,o)=>n+o.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+Math.max(0,l.qty-l.delivered),0),0);
   const using=open.reduce((n,o)=>n+(o.materials||[]).filter(m=>m.sku===sku).reduce((a,m)=>a+m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1),0),0);
   return onHand+making+buying-selling-using;
@@ -9108,7 +9156,7 @@ function storeForecast(s,sku,store){
   for(const o of s.orders)if(['Draft','Released'].includes(o.status)&&at.has(o.location)){
     if(o.sku===sku)n+=left(o.qty,o.received);
     for(const m of o.materials||[])if(m.sku===sku)n-=m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1);}
-  for(const p of s.purchases)if(['Draft','Ordered'].includes(p.status)&&at.has(p.location))for(const l of p.lines)if(l.sku===sku)n+=left(l.qty,l.received);
+  for(const p of s.purchases)if(OPEN_PUR.includes(p.status)&&at.has(p.location))for(const l of p.lines)if(l.sku===sku)n+=left(l.qty,l.received);
   for(const t of s.transfers)if(['Draft','Ready'].includes(t.status)&&t.kind==='Internal')for(const l of t.lines)if(l.sku===sku){
     if(at.has(t.to)&&!at.has(t.location))n+=l.qty;if(at.has(t.location)&&!at.has(t.to))n-=l.qty;}
   if(at.has(homeLocation(s)?.id))n-=s.sales.filter(o=>SALES_OPEN.includes(o.status)&&o.status!=='Draft').reduce((a,o)=>a+o.lines.filter(l=>l.sku===sku).reduce((b,l)=>b+Math.max(0,l.qty-l.delivered),0),0);
@@ -9372,7 +9420,7 @@ function forecastView(sku){
   for(const l of custody(s)){const n=availability(s,sku,l.id);if(Math.abs(n)>EPS)rows.push(['On hand',locName(s,l.id),'+'+q(n),n]);}
   const open=s.orders.filter(o=>['Draft','Released'].includes(o.status));
   for(const o of open.filter(o=>o.sku===sku)){const n=Math.max(0,o.qty-(o.received||0));if(n>EPS)rows.push(['Being made',o.no+' · '+o.status,'+'+q(n),n,`orderView(${escapeArg(o.id)})`]);}
-  for(const p of s.purchases.filter(p=>['Draft','Ordered'].includes(p.status)))for(const l of p.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-(l.received||0));
+  for(const p of s.purchases.filter(p=>OPEN_PUR.includes(p.status)))for(const l of p.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-(l.received||0));
     if(n>EPS)rows.push(['Being bought',p.no+' · '+p.status+' · '+(get(s,'suppliers',p.supplierId)?.name||''),'+'+q(n),n,`purchaseView(${escapeArg(p.id)})`]);}
   for(const o of s.sales.filter(o=>SALES_OPEN.includes(o.status)&&o.status!=='Draft'))for(const l of o.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-l.delivered);
     if(n>EPS)rows.push(['Sales order',o.no+' · '+(get(s,'customers',o.customerId)?.name||''),'−'+q(n),-n,`salesView(${escapeArg(o.id)})`]);}
@@ -10559,12 +10607,42 @@ function settingsPage(){
           ${actionGroup(button('Export Backup (JSON)','exportBackup()','btn-primary','download'),
             button('Import Backup',"document.getElementById('backup-file').click()",'','refresh'))}
           <input type="file" id="backup-file" accept=".json,application/json" hidden onchange="previewBackup(this)"></div></section>
+      ${usersCard()}
       ${Sample.card()}
     </div>`+
     panel('Locations',table(['Location','Company','Address','City','Status'],state.locations.map(l=>[
       esc(l.name)+openBtn(`locationView(${escapeArg(l.id)})`),esc(l.ownerId?get(state,l.ownerType,l.ownerId)?.name:'AMBS'),
       `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(mapsLink(l))}</div>`,esc(l.city),chip(l.active===false?'Archived':'Active')
     ])))+reviewsSection();
+}
+/* Users & approvals: each person's business role and the purchase approval limit (admin only; the server refuses others). */
+function usersCard(){
+  const roles=Object.entries(SET.roles||{}).sort((a,b)=>a[0].localeCompare(b[0]));
+  const admin=typeof CLOUD==='undefined'||CLOUD.demo||CLOUD.role==='admin';
+  return `<section class="card settings-card"><div class="card-head"><div class="card-title">Users & approvals</div>${chip(myRole()||'No role')}</div>
+    <div class="card-body"><p>You are <b>${esc(whoami())}</b>${myRole()?' · '+esc(myRole()):' · no role yet (ask an administrator)'}.
+      Purchases of <b>${esc(nfmt(poLimit(),2))} AED</b> or more (before VAT) need a Manager’s approval${poLimit()>0?'':' — switched off'}.</p>
+      ${roles.length?`<div class="settings-meta">${roles.map(([k,v])=>`<span>${esc(k)} · <b>${esc(v)}</b></span>`).join('')}</div>`:
+        '<p class="sub">No roles set: everybody works as a Manager.</p>'}
+      ${admin?button('Edit users & roles','usersEdit()','','edit'):''}</div></section>`;
+}
+function usersEdit(){
+  const rows=[...Object.entries(SET.roles||{}),['',''],['',''],['','']];
+  const who=typeof CLOUD!=='undefined'&&!CLOUD.demo?'Sign-in email':'Operator name';
+  formModal('Users & approvals',`<div class="form-grid">
+    ${input('Approval limit, AED before VAT (0 = no approval)','limit',String(poLimit()),{type:'number',extra:'min="0" step="0.01"'})}
+    <div class="field full">${note('One line per person. '+who+' must match exactly how they sign in (this browser: Settings → Company profile → Operator name). Leave a line empty to remove it. '+
+      BIZ_ROLES.map(r=>r+': '+BIZ_ROLE_TEXT[r]).join(' · '))}</div>
+    ${rows.map(([k,v],i)=>input(who,'who'+i,k)+select('Role','role'+i,BIZ_ROLES.map(r=>[r,r]),v,false,'No role')).join('')}</div>`,async f=>{
+      const roles={}, limit=valOf(f,'limit');
+      rows.forEach((_,i)=>{const k=valOf(f,'who'+i).trim().toLowerCase().slice(0,200), v=valOf(f,'role'+i);if(k&&v)roles[k]=v;});
+      const poLimit=limit===''?PO_LIMIT_DEFAULT:round2(+limit);
+      need(Number.isFinite(poLimit)&&poLimit>=0,'The approval limit must be 0 or more.');
+      if(Object.keys(roles).length&&!(typeof CLOUD!=='undefined'&&!CLOUD.demo)&&roles[meKey()]!=='Manager')
+        need(confirm('You ('+whoami()+') are not set as a Manager. You will not be able to approve purchases from this browser. Save anyway?'),'Not saved.');
+      await commit(s=>{s.settings={...s.settings,roles,poLimit};});
+      return 'Users and approvals saved.';
+    });
 }
 function profileEdit(){
   formModal('Company Profile',`<div class="form-grid">${input('Company','company',SET.company,{required:true})}
@@ -10674,6 +10752,9 @@ function validateState(s){
     (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
     (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
+  need(s.settings.roles==null||s.settings.roles&&typeof s.settings.roles==='object'&&!Array.isArray(s.settings.roles)&&Object.keys(s.settings.roles).length<=300&&
+    Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
+  need(s.settings.poLimit==null||Number.isFinite(s.settings.poLimit)&&s.settings.poLimit>=0,'Invalid purchase approval limit.');
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
@@ -10713,7 +10794,8 @@ function validateState(s){
   for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.supplierId,p.supplierSiteId)&&get(s,'suppliers',p.supplierId)&&stockLines(p.lines)&&p.lines.length&&
      p.lines.every(l=>Number.isFinite(l.received)&&l.received>=0&&l.received<=l.qty+EPS&&(l.price==null||Number.isFinite(l.price)&&l.price>=0))&&
      [p.advance,p.lc].every(x=>x==null||typeof x==='string'&&x.length<=120)&&
-     ['Draft','Ordered','Received','Cancelled'].includes(p.status),'Invalid purchase request.');
+     ['Draft','To approve','Ordered','Received','Cancelled'].includes(p.status)&&
+     ['approvedBy','approvedAt','requestedBy','requestedAt','rejectedNote'].every(k=>p[k]==null||typeof p[k]==='string'&&p[k].length<=300),'Invalid purchase request.');
   for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.ownerId===j.customerId&&
     site(j.destination)?.ownerType==='customers'&&get(s,'customers',j.customerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
     parts(j.parts,j.qty===0)&&(j.finished||j.parts.length)&&Number.isSafeInteger(j.qty)&&j.qty>=0&&Number.isSafeInteger(j.delivered)&&j.delivered>=0&&j.delivered<=j.qty&&
@@ -12940,6 +13022,7 @@ function attentionItems(){
     [moving.length,`🛣️ ${plural(moving.length,'delivery is','deliveries are')} on the road — click Mark as delivered when it arrives`,'deliveries','Open'],
     [n('sales',o=>o.status==='Draft'),`🧾 ${plural(n('sales',o=>o.status==='Draft'),'sales order is','sales orders are')} still a draft`,'sales','Confirm'],
     [n('purchases',x=>x.status==='Draft'),`🛒 ${plural(n('purchases',x=>x.status==='Draft'),'purchase is','purchases are')} not ordered yet`,'purchase','Mark ordered'],
+    [canApprove()?n('purchases',x=>x.status==='To approve'):0,`✅ ${plural(n('purchases',x=>x.status==='To approve'),'purchase is','purchases are')} waiting for your approval`,'purchase','Approve'],
     [n('purchases',x=>x.status==='Ordered'),`📥 ${plural(n('purchases',x=>x.status==='Ordered'),'purchase is','purchases are')} waiting to be received`,'purchase','Receive'],
     [n('orders',o=>o.status==='Draft'),`🏭 ${plural(n('orders',o=>o.status==='Draft'),'production order is','production orders are')} waiting to start`,'production','Release'],
     [n('orders',o=>o.status==='Released'),`⚙️ ${plural(n('orders',o=>o.status==='Released'),'production order is','production orders are')} being made`,'production','Receive pieces'],

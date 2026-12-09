@@ -1676,3 +1676,10 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - **Customers**: on the customer page the **Projects** tab has **+ Project** and an **Edit** button on each project. **Vendors**: next to **Factory addresses** there is **+ Add factory address** and an **Edit** button on each line — no need to edit the whole record.
 - **Parts**: every part card, list row and part page has a **Stock adjustment** button; it opens the stock adjustment with that part and the location holding most of it already filled in.
 - **Trip price**: each trip has **Price (AED)** (trip form, Assign driver form, or typed in the driver's trips table).
+
+## User roles and purchase approval (Dec 2026) ✅
+- **Settings → Users & approvals** (administrators only): give each person a role — **Manager, Purchase, Sales, Store, Driver, Accounts** — and set the **approval limit** (default **5,000 AED before VAT**; 0 switches approval off). On the website the person is their sign-in email; in this browser it is the operator name.
+- With no roles set, everybody works as a Manager, so nothing changes until an administrator sets roles. Administrators always count as Managers.
+- When someone who is not a Manager clicks **Mark ordered** on a purchase at or above the limit, the button says **Send for approval** and the purchase goes to **To approve** (new tab on the Purchasing page). It still counts as planned stock but cannot be received yet.
+- A Manager sees a reminder, opens the purchase and clicks **Approve** (it becomes Ordered and shows *Approved by*) or **Send back** with a reason (back to Draft, the reason shows on the purchase).
+- If a non-manager later edits an approved purchase and raises its amount above the limit, it goes back to To approve. The server refuses approvals by anyone who is not a Manager.
