@@ -3560,14 +3560,14 @@ Theme.init();
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
-  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',employees:'Employees',planning:'Purchase Planning',
+  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',employees:'Employees',planning:'Purchase Planning',sheets:'Planning Sheets',
   sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1550';
+const AMBS_VERSION='2026.12.09-1553';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3604,7 +3604,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
   ['Sales',[['sales','invoice'],['customers','users'],['invoices','invoice']]],
-  ['Purchase',[['purchase','cart'],['planning','chart'],['suppliers','warehouse'],['bills','invoice']]],
+  ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
   ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['lots','tag']]],
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
@@ -9147,6 +9147,95 @@ function planCSV(){
   const g=planGrid();
   csv(['Code','Item','Unit',...g.cols,'Total need','On hand','On order','Short','Vendor'],g.rows.map(r=>[r.code,r.name,r.unit,...g.cols.map(c=>r.cols.get(c)||0),r.total,r.have,r.ord,r.short,r.make?'Make':r.vendor?.name||'']),'Purchase_planning_'+todayISO());
 }
+/* Planning sheets (round 18, Moath's Excel layout). Planning sheet: one column per open quotation / order (status colour on its
+   head), one row per item (parts, or sets as sold), then Promised (confirmed), Expected (quotations), On hand, On order, Min and
+   To order = Promised + Expected + Min − on hand − on order. Waiting deliveries: per item what open orders still need and where
+   it is (store, being made, at subcontractors, on the way) and what is Missing. */
+const SHEET_COLORS={exp:['Quotation (expected)','#e9eaee'],wait:['Waiting','#ffffff'],blue:['All material included','#d6e6ff'],pur:['Part of one LPO (several deliveries)','#eadcff'],
+  yel:['Balance for delivery (part delivered)','#fff2b3'],red:['Still at the galvanizer / subcontractor','#ffd6d6'],green:['Delivered','#d8f5dc']};
+const Sheet={tab:'plan',sets:false,set(k,v){this[k]=v;App.render();}};
+function soStat(s,o,alloc){
+  if(o.status==='Draft')return 'exp';
+  if(o.status==='Delivered')return 'green';
+  if(s.orders.some(x=>x.salesId===o.id&&x.subcontract&&x.status==='Released'))return 'red';
+  if(o.lines.some(l=>l.delivered>EPS))return 'yel';
+  if((o.plan||[]).length>1)return 'pur';
+  return dplanRows(o).every(({d})=>!(alloc.get(o.id+'|'+(d.id||'rest'))||[]).length)?'blue':'wait';
+}
+function sheetData(s=state){
+  const orders=s.sales.filter(o=>o.status==='Draft'||['Confirmed','Partially delivered'].includes(o.status)).sort((a,b)=>String(a.due||a.expMonth||a.date).localeCompare(String(b.due||b.expMonth||b.date)));
+  const alloc=dplanAllocation(s), stock=dplanStock(s), onOrder=new Map(), rows=new Map();
+  for(const p of s.purchases)if(OPEN_PUR.includes(p.status))for(const l of p.lines)onOrder.set(l.sku,(onOrder.get(l.sku)||0)+Math.max(0,l.qty-l.received));
+  const put=(sku,o,q)=>{if(!(q>EPS))return;let r=rows.get(sku);if(!r)rows.set(sku,r={sku,by:new Map(),promised:0,expected:0});
+    r.by.set(o.id,(r.by.get(o.id)||0)+q);if(o.status==='Draft')r.expected+=q;else r.promised+=q;};
+  for(const o of orders)o.lines.forEach(l=>{const left=Math.max(0,l.qty-l.delivered);
+    if(!Sheet.sets&&isKit(s,l.sku)){try{for(const p of productParts(s,l.sku,left,l.options||{}))put(p.variantId||p.partId,o,p.qty);}catch{put(l.sku,o,left);}}else put(l.sku,o,left);});
+  const list=[...rows.values()].map(r=>{const it=item(s,r.sku), min=+(it?.reorderMin??get(s,'parts',it?.partId)?.reorderMin??0)||0, have=Math.max(0,stock.get(r.sku)||0), ord=onOrder.get(r.sku)||0;
+    return {...r,code:it?.code||'',name:it?.name||'',unit:it?.unit||'',min,have,ord,toOrder:roundMeasured(Math.max(0,r.promised+r.expected+min-have-ord))};})
+    .sort((a,b)=>String(a.code).localeCompare(String(b.code),undefined,{numeric:true}));
+  return {orders:orders.map(o=>({o,st:soStat(s,o,alloc)})),rows:list};
+}
+function waitingData(s=state){
+  const need=new Map(), add=(sku,q)=>{if(q>EPS)need.set(sku,(need.get(sku)||0)+q);};
+  for(const o of s.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)))o.lines.forEach(l=>{const left=Math.max(0,l.qty-l.delivered);
+    if(isKit(s,l.sku)){try{for(const p of productParts(s,l.sku,left,l.options||{}))add(p.variantId||p.partId,p.qty);}catch{add(l.sku,left);}}else add(l.sku,left);});
+  const stock=dplanStock(s), sub=new Map(), making=new Map(), way=new Map();
+  const theirs=new Set(s.locations.filter(l=>l.ownerId&&['suppliers','processors'].includes(l.ownerType)).map(l=>l.id));
+  for(const e of s.events)for(const l of e.lines)if(theirs.has(l.location))sub.set(l.sku,(sub.get(l.sku)||0)+l.delta);
+  for(const o of s.orders)if(['Draft','Released'].includes(o.status))making.set(o.sku,(making.get(o.sku)||0)+Math.max(0,o.qty-(o.received||0)));
+  for(const p of s.purchases)if(OPEN_PUR.includes(p.status))for(const l of p.lines)way.set(l.sku,(way.get(l.sku)||0)+Math.max(0,l.qty-l.received));
+  return [...need].map(([sku,q])=>{const it=item(s,sku), have=Math.max(0,stock.get(sku)||0), mk=making.get(sku)||0, at=Math.max(0,sub.get(sku)||0), ow=way.get(sku)||0;
+    return {sku,code:it?.code||'',name:it?.name||'',unit:it?.unit||'',need:q,have,mk,at,ow,missing:roundMeasured(Math.max(0,q-have-mk-at-ow))};})
+    .sort((a,b)=>(b.missing>0)-(a.missing>0)||String(a.code).localeCompare(String(b.code),undefined,{numeric:true}));
+}
+function sheetsPage(){
+  const tab=(k,v,l)=>`<button type="button" class="mv-tab${Sheet[k]===v?' on':''}" onclick="Sheet.set('${k}',${typeof v==='string'?`'${v}'`:v})">${esc(l)}</button>`;
+  const n=x=>x>EPS?esc(qfmt(x)):'<span class="sub">·</span>';
+  let body;
+  if(Sheet.tab==='plan'){const d=sheetData();
+    const headCell=({o})=>{const c=get(state,'customers',o.customerId);return (c?.short||c?.name||'—')+' · '+o.no;};
+    const stCell=({o,st})=>`<span class="sheet-head" style="background:${SHEET_COLORS[st][1]};color:#1f232b" title="${esc(SHEET_COLORS[st][0])}">${esc(SHEET_COLORS[st][0])}<br><small style="color:#4a505c">${esc(o.status==='Draft'&&o.expMonth?'expected '+o.expMonth:o.due?'due '+fmtDate(o.due):o.status)}</small></span>`+openBtn(`salesView(${escapeArg(o.id)})`);
+    body=`<div class="sheet-legend">${Object.values(SHEET_COLORS).map(([t,c])=>`<span><i style="background:${c}"></i>${esc(t)}</span>`).join('')}</div>`+
+      table(['Item',...d.orders.map(headCell),'Promised','Expected','On hand','On order','Min','To order'],[['<b>Order status</b>',...d.orders.map(stCell),'','','','','',''],...d.rows.map(r=>[`<b>${esc(r.code)}</b><div class="sub">${esc(r.name)}</div>`,
+        ...d.orders.map(({o})=>n(r.by.get(o.id))),n(r.promised),n(r.expected),n(r.have),n(r.ord),n(r.min),r.toOrder>EPS?statusChip('bad',qfmt(r.toOrder,r.unit)):statusChip('ok','0')])],
+        'No open quotations or orders.',['Order status',...d.rows.map(r=>[r.code,r.name].join(' '))]);}
+  else{const rows=waitingData();
+    body=table(['Item','Needed','In store','Being made','At subcontractors','On the way','Missing'],rows.map(r=>[`<b>${esc(r.code)}</b><div class="sub">${esc(r.name)}</div>`,
+      `<b>${esc(qfmt(r.need,r.unit))}</b>`,n(r.have),n(r.mk),n(r.at),n(r.ow),r.missing>EPS?statusChip('bad',qfmt(r.missing,r.unit)):statusChip('ok','0')]),
+      'No confirmed order is waiting.',rows.map(r=>[r.code,r.name].join(' ')));}
+  return head('Operations',TITLES.sheets,small('Download sheet','sheetCSV()'))+
+    `<section class="card erp-table"><div class="mv-tabs">${tab('tab','plan','Planning sheet')}${tab('tab','wait','What waiting deliveries need')}
+      ${Sheet.tab==='plan'?`<span style="display:inline-block;width:18px"></span>${tab('sets',false,'Parts')}${tab('sets',true,'Sets as sold')}`:''}</div>
+    <p class="sub card-body">${Sheet.tab==='plan'?'Each column is an open quotation or order (head colour = its status). To order = Promised + Expected + Min − On hand − On order.':
+      'What confirmed orders still need (sets as their parts) and where it is now. Missing = Needed − In store − Being made − At subcontractors − On the way.'}</p>${body}</section>`;
+}
+function sheetCSV(){
+  if(Sheet.tab==='plan'){const d=sheetData();
+    csv(['Code','Item',...d.orders.map(({o,st})=>(get(state,'customers',o.customerId)?.short||get(state,'customers',o.customerId)?.name||'')+' '+o.no+' ('+SHEET_COLORS[st][0]+')'),'Promised','Expected','On hand','On order','Min','To order'],
+      d.rows.map(r=>[r.code,r.name,...d.orders.map(({o})=>r.by.get(o.id)||0),r.promised,r.expected,r.have,r.ord,r.min,r.toOrder]),'Planning_sheet_'+todayISO());}
+  else csv(['Code','Item','Unit','Needed','In store','Being made','At subcontractors','On the way','Missing'],waitingData().map(r=>[r.code,r.name,r.unit,r.need,r.have,r.mk,r.at,r.ow,r.missing]),'Waiting_deliveries_'+todayISO());
+}
+/* Today at a glance (round 17/18 dashboard cards): each card counts something to act on and opens its page */
+function glanceCards(){
+  const s=state, c=[];
+  const push=(n,text,go,bad)=>{if(n)c.push(`<button type="button" class="db-stat${bad?' bad':''}" onclick="App.go('${go}')"><b>${esc(n)}</b><span>${esc(text)}</span></button>`);};
+  try{const alloc=dplanAllocation(s), rows=s.sales.filter(dplanOpen).flatMap(dplanRows).filter(x=>!x.rest);
+    push(rows.filter(({o,d})=>!(alloc.get(o.id+'|'+d.id)||[]).length).length,'scheduled deliveries ready','sales');
+    push(rows.filter(({o,d})=>(alloc.get(o.id+'|'+d.id)||[]).length).length,'scheduled deliveries short','sales',true);
+    push(rows.filter(({d})=>dplanChanged(d)).length,'changed after printing','sales',true);}catch{}
+  push(s.sales.filter(o=>salesInvoiceStatus(o)==='To invoice').length,'orders to invoice','invoices');
+  push(s.sales.filter(o=>o.status==='Draft'&&o.expMonth&&o.expMonth<todayISO().slice(0,7)).length,'quotations past their expected month','sales',true);
+  push(s.purchases.filter(p=>p.status==='Draft').length,'RFQs to confirm','purchase');
+  push(s.purchases.filter(p=>p.status==='To approve').length,'purchases to approve','purchase',true);
+  push(upcomingRows(s).filter(({x})=>shipLate(x)).length,'containers late','purchase',true);
+  const soon=new Date(Date.now()+30*864e5).toISOString().slice(0,10);
+  push(upcomingRows(s).filter(({x})=>!shipLate(x)&&x.eta<=soon).length,'containers arriving in 30 days','purchase');
+  push(qcWaiting(s).length,'receipts waiting for QC','purchase',true);
+  push(s.purchases.filter(p=>purBillStatus(p)==='To bill').length,'purchases to bill','bills');
+  push(s.sales.flatMap(o=>(o.returns||[]).flatMap(r=>r.lines.filter(l=>l.condition==='Repair'&&!l.done))).length,'returned items in repair','sales',true);
+  try{push(replenishRows(s).filter(x=>x.toOrder>0&&!snoozed(x)).length,'items below minimum','replenish',true);}catch{}
+  return c.length?`<section class="card"><div class="card-head"><div class="card-title">Today at a glance</div></div><div class="db-stats glance">${c.join('')}</div></section>`:'';
+}
 function purchasingPage(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
@@ -13951,6 +14040,7 @@ function dashboard(){
     // 2. the numbers that matter today — click to open the page
     `<div class="db-stats">${stat('truck',queue,'waiting for a driver','deliveries',true)}${stat('route',moving.length,'on the road now','deliveries')}
       ${stat('alert',out,'materials out of stock','materials',true)}${stat('ok',month.length,'delivered this month','deliveries')}${stat('layers',held,'items in stock','inventory')}</div>`+
+    glanceCards()+
     // 3. to-do and trucks side by side
     `<div class="ow-grid"><section class="card erp-table"><div class="card-head"><div class="card-title">What to do now</div></div>
       ${todo.length?table(['Task',''],todo.map(([,text,go,actText])=>[`<span class="one" title="${esc(text)}">${esc(text)}</span>`,
@@ -14684,7 +14774,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,employees:employeesPage,planning:planningPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,employees:employeesPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
