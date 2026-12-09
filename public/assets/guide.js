@@ -395,7 +395,7 @@ const CH=[
    recap:'Delivered: the goods left the store and the customer’s page shows the trip.'},
   {id:'partial',min:4,t:'Partial delivery, no backorder, replace parts',
    why:['⚙ Actions → <b>Partial delivery</b> ships part of an order now (without a driver, or collected by the customer). Delivering less than is open asks <b>No backorder</b>: tick it to close the rest. Later, <b>Close the rest (no backorder)</b> does the same.',
-        'Before delivery, <b>Remove / replace parts</b> leaves out or swaps parts of the sets still to deliver (anchor bolt 110 → 120 MM), with a reason printed on the delivery note.'],
+        'Before delivery, <b>Remove / replace parts</b> leaves out or swaps parts of the sets still to deliver (anchor bolt 110 → 120 MM), with a reason printed on the delivery note, and adds extra parts. Assign driver › <b>On this truck</b> sends part of an order (30 of 100 sets); the rest waits for the next truck.'],
    steps:[go('sales','Sales Orders','Sales'),
     {t:'Partial delivery',at:['btn:^Partial delivery$'],say:'Open a confirmed order → ⚙ Actions → <b>Partial delivery</b>, choose the store, the delivery note and the quantities now.',tip:'Ship part now',hint:'Press Next to skip.'}],
    recap:'Partial, short or changed deliveries are all recorded properly.'},

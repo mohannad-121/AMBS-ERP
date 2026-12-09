@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-2147';
+const AMBS_VERSION='2026.12.09-2204';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -10450,6 +10450,7 @@ function lineShip(s,l,n,location,ln){
     for(const p of productParts(s,l.sku,k,l.options||{}))bump(p.variantId||p.partId,p.qty);
     const left=l.qty-l.delivered, share=k>=left-EPS?1:k/left;
     for(const c of changes){
+      if(c.add){bump(c.sku,c.qty);applied.push({line:l.sku,...(ln==null?{}:{ln}),sku:c.sku,to:'',qty:c.qty,reason:c.reason||'',add:true});continue;}
       const u=item(s,c.sku)?.unit, q=Math.min(m.get(c.sku)||0,share===1?c.qty:measured(u)?roundMeasured(c.qty*share):Math.round(c.qty*share));
       if(!(q>EPS))continue;
       bump(c.sku,-q);if(c.to)bump(c.to,q);
@@ -10463,6 +10464,13 @@ function lineShip(s,l,n,location,ln){
   }
   return {lines:out,kit:k,applied};
 }
+/* the most of an order line that a location can send now (a set only when every part is there), up to cap */
+function shipFits(l,n,source){try{const x=lineShip(state,l,n,source);return aggregate(x.lines.map(y=>({sku:y.sku,qty:-y.delta}))).every(y=>availability(state,y.sku,source)+EPS>=y.qty);}catch{return false;}}
+function shipMost(l,cap,source){
+  if(!source||!(cap>EPS))return 0;
+  if(!isKit(state,l.sku))return roundMeasured(Math.max(0,Math.min(cap,availability(state,l.sku,source))));
+  let lo=0,hi=Math.floor(cap+EPS);while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(shipFits(l,mid,source))lo=mid;else hi=mid-1;}return lo;
+}
 /* one delivery of a sales order: amounts per line index -> stock lines, sets sent as parts, changes applied */
 function salesShipment(s,r,amounts,location){
   const stock=[], kitSets={}, applied=[];
@@ -10472,16 +10480,16 @@ function salesShipment(s,r,amounts,location){
 function postShipment(s,r,eventId,ship){
   Object.assign(get(s,'events',eventId),{...(Object.keys(ship.kitSets).length?{kitSets:ship.kitSets}:{}),...(ship.applied.length?{changes:ship.applied}:{}),
     ...(ship.lineQty?{lineQty:ship.lineQty}:{})});
-  for(const a of ship.applied){const l=a.ln!=null?r.lines[a.ln]:r.lines.find(x=>x.sku===a.line), c=l?.changes?.find(x=>x.sku===a.sku&&(x.to||'')===a.to);
+  for(const a of ship.applied){const l=a.ln!=null?r.lines[a.ln]:r.lines.find(x=>x.sku===a.line), c=l?.changes?.find(x=>x.sku===a.sku&&(x.to||'')===a.to&&!!x.add===!!a.add);
     if(c)c.qty=roundMeasured(c.qty-a.qty);if(l?.changes){l.changes=l.changes.filter(x=>x.qty>EPS);if(!l.changes.length)delete l.changes;}}
 }
-const changeText=(s,c)=>(c.to?'Replaced '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit)+' by '+labelOf(s,c.to):'Without '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit))+(c.reason?' ('+c.reason+')':'');
+const changeText=(s,c)=>(c.add?'Extra '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit):c.to?'Replaced '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit)+' by '+labelOf(s,c.to):'Without '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit))+(c.reason?' ('+c.reason+')':'');
 /* Remove / replace parts of a set before it is delivered (Odoo: lower the demand / add a line on the delivery). Per part of the
    sets still to deliver: how many to leave out, and optionally which variant to send instead, with a reason. Logged on the order. */
 function salesChanges(id){
   const o=get(state,'sales',id), kits=o.lines.map((l,i)=>({l,i,left:l.qty-l.delivered})).filter(x=>x.left>EPS&&isKit(state,x.l.sku));
   if(!kits.length)return toast('No set is waiting to be delivered on this order.','ok');
-  const rows=[];
+  const rows=[], extras=[];
   const html=kits.map(({l,i,left})=>{
     let parts;try{parts=aggregate(productParts(state,l.sku,left,l.options||{}).map(p=>({sku:p.variantId||p.partId,qty:p.qty})));}catch(e){return note(e.message,'bad');}
     return `<h4 class="erp-sub-head">${esc(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''))} · ${esc(qfmt(left,item(state,l.sku)?.unit))} still to deliver</h4>`+
@@ -10491,20 +10499,28 @@ function salesChanges(id){
         return `<div class="form-grid"><div class="field"><label>${esc(label(it))}</label><div class="inp">${esc(qfmt(p.qty,it?.unit))} in the set${state.variants.some(v=>v.partId===p.sku)?' · choose a variant':''}</div></div>
           ${number('Leave out (or replace)','q'+n,c.qty||'',0,'any',false)}
           ${select('Send instead','to'+n,alts.map(v=>[v.id,label(v)]),c.to||'',false,'Nothing (remove)')}
-          ${input('Reason','why'+n,c.reason||'',{extra:'list="change-reasons" autocomplete="off" placeholder="e.g. customer already has it"'})}</div>`;}).join('');
+          ${input('Reason','why'+n,c.reason||'',{extra:'list="change-reasons" autocomplete="off" placeholder="e.g. customer already has it"'})}</div>`;}).join('')+
+      `<h4 class="erp-sub-head">Extra parts (sent free with the next delivery of this set)</h4>`+
+      [...(l.changes||[]).filter(c=>c.add),{},{}].slice(0,Math.max(2,(l.changes||[]).filter(c=>c.add).length+1)).map((c,j)=>{extras.push({line:i,j});
+        return `<div class="form-grid">${searchable('Extra part','x'+i+'_'+j,pair(skus()),c.sku||'')}${number('Quantity','xq'+i+'_'+j,c.qty||'',0,'any',false)}
+          ${input('Reason (optional)','xw'+i+'_'+j,c.reason||'',{extra:'placeholder="e.g. spare bolts for the site"'})}</div>`;}).join('');
   }).join('');
-  formModal('Remove / replace parts · '+o.no,note('The set stays the same product; only this delivery changes. Leave out a part the customer does not need, or send another variant instead (e.g. a longer anchor bolt). The delivery note shows it as a remark.')+
+  formModal('Remove / replace parts · '+o.no,note('The set stays the same product; only this delivery changes. Leave out a part the customer does not need, send another variant instead (e.g. a longer anchor bolt), or add extra parts. The delivery note shows it as a remark.')+
     html+`<datalist id="change-reasons">${['Customer does not need it','Customer already has it','Sent separately','Customer asked for another size','Out of stock'].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`,async f=>{
     const picked=rows.map((r,n)=>{const raw=valOf(f,'q'+n), q=raw===''?0:qty(raw,label(item(state,r.sku)),true);
       need(q<=r.std+EPS,'You can leave out at most '+qfmt(r.std,item(state,r.sku)?.unit)+' of '+label(item(state,r.sku))+'.');
       const to=valOf(f,'to'+n), why=valOf(f,'why'+n);
       need(!(q>EPS)||why,'Enter the reason for '+label(item(state,r.sku))+'.');
       return {...r,q,to,why};});
+    const added=extras.map(({line,j})=>{const sku=valOf(f,'x'+line+'_'+j), raw=valOf(f,'xq'+line+'_'+j);if(!sku&&!raw)return null;
+      need(sku&&raw!=='','Extra part: choose the part and its quantity.');stockItem(state,sku);
+      return {line,sku,qty:componentQty(raw,item(state,sku).unit,'Extra quantity',true),reason:valOf(f,'xw'+line+'_'+j).slice(0,120)};}).filter(x=>x&&x.qty>EPS);
     await commit(s=>{
       const r=get(s,'sales',id);need(r&&['Confirmed','Partially delivered'].includes(r.status)&&sameCloudRecord(r.lines.map(l=>l.delivered),o.lines.map(l=>l.delivered)),'This order changed. Reopen it.');
       const log=r.changeLog||(r.changeLog=[]);
       for(const k of kits){
-        const l=r.lines[k.i], next=picked.filter(x=>x.line===k.i&&x.q>EPS).map(x=>({sku:x.sku,to:x.to,qty:x.q,reason:x.why}));
+        const l=r.lines[k.i], next=[...picked.filter(x=>x.line===k.i&&x.q>EPS).map(x=>({sku:x.sku,to:x.to,qty:x.q,reason:x.why})),
+          ...added.filter(x=>x.line===k.i).map(x=>({sku:x.sku,to:'',qty:x.qty,reason:x.reason,add:true}))];
         const before=JSON.stringify(l.changes||[]);
         if(next.length)l.changes=next;else delete l.changes;
         if(JSON.stringify(l.changes||[])!==before)log.push({at:now(),by:whoami(),text:labelOf(s,l.sku)+': '+(next.length?next.map(c=>changeText(s,c)).join('; '):'all changes cleared')});
@@ -10589,12 +10605,7 @@ function salesDeliver(id){
           (x.applied.length?note(x.applied.map(c=>changeText(state,c)).join(' · ')):''):'';
       }catch(e){cellEl.textContent='—';kitBox.innerHTML=note(e.message,'bad');}});
   };
-  // the most of each line that the chosen location can send now (sets: every part must be there)
-  const fits=(l,n,source)=>{try{const x=lineShip(state,l,n,source);return aggregate(x.lines.map(y=>({sku:y.sku,qty:-y.delta}))).every(y=>availability(state,y.sku,source)+EPS>=y.qty);}catch{return false;}};
-  const most=(l,cap,source)=>{if(!source||!(cap>EPS))return 0;
-    if(!isKit(state,l.sku))return Math.max(0,Math.min(cap,availability(state,l.sku,source)));
-    let lo=0,hi=Math.floor(cap+EPS);while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(fits(l,mid,source))lo=mid;else hi=mid-1;}return lo;};
-  const fill=cap=>{const source=valOf(form,'location');open.forEach(l=>{const el=form.elements['qty'+l.i];if(el)el.value=String(roundMeasured(most(l,cap(l),source)));});update();};
+  const fill=cap=>{const source=valOf(form,'location');open.forEach(l=>{const el=form.elements['qty'+l.i];if(el)el.value=String(shipMost(l,cap(l),source));});update();};
   $('[data-fill]',form).onclick=()=>fill(l=>l.left);
   fill(l=>l.pre??l.left);
   form.elements.location?.addEventListener('change',()=>fill(l=>l.pre??l.left));
@@ -10954,12 +10965,13 @@ function invoiceEdit(salesId,invId){
   if(inv.status!=='Draft')return toast('Only a draft invoice can be edited.','warn');
   const left=ln=>roundMeasured(o.lines[ln].qty-invoicedQty(o,ln)+invLines(o,inv,ln));
   const rows=o.lines.map((l,ln)=>({...l,ln})).filter(l=>left(l.ln)>EPS);
-  formModal('Edit '+invName(inv)+' · '+o.no,`<div class="form-grid">${input('Invoice date','date',inv.date,{type:'date',required:true})}
+  const iform=formModal('Edit '+invName(inv)+' · '+o.no,`<div class="form-grid">${input('Invoice date','date',inv.date,{type:'date',required:true})}
     ${input('Due date (optional)','due',inv.due,{type:'date'})}${number('VAT %','vat',inv.vat,0,'any')}</div>`+
     textTable(['Item / SKU','Left to invoice'],rows.map(l=>[labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''),qfmt(left(l.ln),item(state,l.sku)?.unit)]))+
     `<div class="form-grid">${rows.map((l,i)=>{const x=inv.lines.find(y=>invLineIx(o,y)===l.ln), name=item(state,l.sku)?.code+(l.options||l.multi?' ('+optText(state,l)+')':'');
       return number(name+' · quantity','q'+i,x?.qty??0,0,'any')+number(name+' · unit price (AED)','p'+i,x?.price??l.price??0,0,'0.01');}).join('')}</div>`+
-    note('Quantity 0 leaves the line off this invoice.'),async f=>{
+    `<p style="margin:0 0 8px"><button type="button" class="link-btn" data-invdel>Invoice what was delivered</button></p>`+
+    note('Quantity 0 leaves the line off this invoice. Invoice what was delivered fills each line with what is delivered but not yet invoiced (per truck billing).'),async f=>{
     const date=valOf(f,'date'), due=valOf(f,'due'), vat=qty(valOf(f,'vat')||0,'VAT %',true);
     need(isoDate(date),'Enter the invoice date.');
     need(!due||isoDate(due)&&due>=date,'The due date cannot be before the invoice date.');
@@ -10977,6 +10989,8 @@ function invoiceEdit(salesId,invId){
     invReopen(()=>invoiceView(salesId,invId));
     return 'Invoice saved.';
   },{text:'Save invoice'});
+  $('[data-invdel]',iform).onclick=()=>rows.forEach((l,i)=>{const el=iform.elements['q'+i];
+    if(el)el.value=String(roundMeasured(Math.max(0,Math.min(left(l.ln),l.delivered-(invoicedQty(o,l.ln)-invLines(o,inv,l.ln))))));});
 }
 function invoicePost(salesId,invId){
   formModal('Confirm invoice',note('The invoice gets its number (INV/year/00001) and can no longer be edited. Payments can then be registered.'),async()=>{
@@ -12901,7 +12915,7 @@ function tripStatus(id,status){
       const trip=get(s,'trips',id);
       checkTripDriver(get(s,'drivers',trip.driverId),status,trip.status);
       if(status==='Delivered'&&trip.jobId){const j=get(s,'jobs',trip.jobId);if(j)postJobDelivery(s,j,trip.no);}
-      if(status==='Delivered'&&trip.salesId){const o=get(s,'sales',trip.salesId);if(o)postSalesDelivery(s,o,trip.fromLocation,trip.no);}
+      if(status==='Delivered'&&trip.salesId){const o=get(s,'sales',trip.salesId);if(o)postSalesDelivery(s,o,trip.fromLocation,trip.no,trip.qtys);}
       trip.status=status;trip.updated=now();
       if(status==='On the way')trip.departedAt=now();
       if(status==='Delivered'&&!trip.deliveredAt)trip.deliveredAt=todayISO();
@@ -13441,6 +13455,10 @@ function assignDelivery(kind,docId,tripId=''){
   if(!state.drivers.length)return infoModal('Assign driver',note('Add a driver first (Master Data → Drivers).','warn'),button('New driver','closeModal();driverEdit()','btn-primary'));
   const info=deliveryInfo(kind,doc), sources=custody();
   const drivers=state.drivers.filter(d=>d.active!==false||d.id===old?.driverId);
+  // a sales order can go in several trucks: what this one carries (sets or units per line)
+  const truck=kind==='sale'&&(!old||old.status==='Next')?doc.lines.map((l,i)=>({...l,i,left:roundMeasured(l.qty-l.delivered)})).filter(l=>l.left>EPS):[];
+  const firstPlan=kind==='sale'?(doc.plan||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0]:null;
+  const planned=l=>firstPlan?Math.min(l.left,firstPlan.lines.filter(x=>x.ln===l.i).reduce((n,x)=>n+x.qty,0)):l.left;
   const form=formModal((old?'Delivery '+old.no:'Assign driver')+' · '+doc.no,
     `<div class="dlv-summary"><div><span>Customer</span><b>${esc(info.customerName||'—')}</b></div>
       <div><span>Deliver to</span><b>${esc(info.location||'—')}</b> ${mapBtn(info.mapUrl)}</div>
@@ -13457,6 +13475,9 @@ function assignDelivery(kind,docId,tripId=''){
       input('Distance (km)','km',old?.km||'',{type:'number',extra:'min="0" step="0.1" placeholder="Worked out from the map"'})+
       input('Trip date','date',old?.date||todayISO(),{type:'date'})+
       select('Priority','priority',same(['Normal','Urgent']),old?.priority||'Normal',false)+tripCostFields(old))}
+    ${truck.length?formSection('stack','On this truck','How much goes on this truck. The rest stays on the order for the next truck (backorder). Filled with the next scheduled delivery, up to what is in the store.',
+      `<p class="full" style="margin:0"><button type="button" class="link-btn" data-tfill>Fill what can leave now</button></p>`+
+      truck.map(l=>number(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+' · '+qfmt(l.left,item(state,l.sku)?.unit)+' still to deliver','tq'+l.i,'',0,'any',false)).join('')):''}
     ${old?formSection('check','Paperwork','',select('Signed delivery note','paperStatus',same(PAPER_STATUS),old.paperStatus||'Pending',false)):''}
     </div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
     const shareWith=valOf(f,'shareWith'), base=shareWith?get(state,'trips',shareWith):null;
@@ -13464,6 +13485,12 @@ function assignDelivery(kind,docId,tripId=''){
     need(driverId,'Choose the driver.');
     const fromLocation=kind==='job'?doc.location:valOf(f,'fromLocation');
     need(fromLocation,'Choose the store the goods leave from.');
+    let qtys=null, truckText='';
+    if(truck.length){qtys=doc.lines.map(()=>0);
+      for(const l of truck){const raw=valOf(f,'tq'+l.i), n=raw===''?0:componentQty(raw,item(state,l.sku).unit,'Quantity on this truck',true);
+        need(n<=l.left+EPS,labelOf(state,l.sku)+': only '+qfmt(l.left,item(state,l.sku)?.unit)+' is still to deliver.');qtys[l.i]=n;}
+      need(qtys.some(n=>n>EPS),'Put a quantity on this truck.');
+      truckText=truck.filter(l=>qtys[l.i]>EPS).map(l=>labelOf(state,l.sku)+' × '+qfmt(qtys[l.i],item(state,l.sku)?.unit)).join(', ');}
     await commit(s=>{
       need(!old||sameCloudRecord(get(s,'trips',tripId),old),'This delivery changed. Reopen it before saving.');
       const d=get(s,kind==='job'?'jobs':'sales',docId);need(d,'This order no longer exists.');
@@ -13481,7 +13508,7 @@ function assignDelivery(kind,docId,tripId=''){
         price:Math.round(price*100)/100,toLocation:kind==='job'?d.destination:(d.siteId||''),
         priority:valOf(f,'priority')||'Normal',[kind==='job'?'jobId':'salesId']:docId,customerId:i.customerId,customerName:i.customerName,
         project:old?.project||i.project,from:locName(s,fromLocation),fromLocation,location:old?.location||i.location,mapUrl:old?.mapUrl||i.mapUrl,
-        system:old?.system||'',description:old?.description||i.description,status:old?.status||'Next',
+        system:old?.system||'',description:truckText||old?.description||i.description,...(qtys?{qtys}:{}),status:old?.status||'Next',
         paperStatus:valOf(f,'paperStatus')||old?.paperStatus||'Pending',by:old?.by||whoami(),at:old?.at||now(),updated:now()});
       if(b){b.batch=b.batch||b.id;splitBatch(s,b.batch,s.trips.filter(x=>x.batch===b.batch&&x.status!=='Cancelled').reduce((n,x)=>n+(x.id===newId?price:tripPrice(x)),0));}
     });
@@ -13496,6 +13523,10 @@ function assignDelivery(kind,docId,tripId=''){
     const v=form.elements.vehicle;if(!v.value||v.dataset.auto){v.value=vehicleLabel(d);v.dataset.auto='1';}
   };
   form.elements.driverId.addEventListener('change',showPapers);showPapers();wireTripCost(form);
+  if(truck.length){const tfill=cap=>{const src=valOf(form,'fromLocation');truck.forEach(l=>{const el=form.elements['tq'+l.i];if(el)el.value=String(shipMost(l,cap(l),src));});};
+    if(old?.qtys)truck.forEach(l=>{const el=form.elements['tq'+l.i];if(el)el.value=String(Math.min(l.left,+old.qtys[l.i]||0));});else tfill(planned);
+    $('[data-tfill]',form).onclick=()=>tfill(l=>l.left);
+    form.elements.fromLocation?.addEventListener('change',()=>{if(!old?.qtys)tfill(planned);});}
   form.elements.vehicle.addEventListener('input',e=>delete e.target.dataset.auto);
   autoKm(form,()=>[get(state,'locations',kind==='job'?doc.location:valOf(form,'fromLocation')),info.mapUrl?{url:info.mapUrl}:null],['fromLocation']);
 }
@@ -13519,11 +13550,12 @@ function postJobDelivery(s,job,ref){
     partyType:'customers',partyId:job.customerId,siteId:job.destination});
   job.delivered+=count;job.status='Delivered';
 }
-function postSalesDelivery(s,r,location,ref){
+function postSalesDelivery(s,r,location,ref,qtys=null){
   if(!['Confirmed','Partially delivered'].includes(r.status))return;
   loc(s,location);
   need(!s.events.some(e=>e.salesId===r.id&&e.reference.toLowerCase()===ref.toLowerCase()),'This order already has a delivery with reference '+ref+'.');
-  const amounts=r.lines.map(l=>{const left=l.qty-l.delivered;return left>EPS?(measured(item(s,l.sku).unit)?roundMeasured(left):left):0;});
+  // a trip with "On this truck" quantities sends only those; the rest stays on the order (backorder)
+  const amounts=r.lines.map((l,i)=>{let left=l.qty-l.delivered;if(Array.isArray(qtys))left=Math.min(left,+qtys[i]||0);return left>EPS?(measured(item(s,l.sku).unit)?roundMeasured(left):left):0;});
   const ship=salesShipment(s,r,amounts,location), stock=ship.stock;
   if(!stock.length)return;
   const eventId=key();
@@ -13531,6 +13563,7 @@ function postSalesDelivery(s,r,location,ref){
   Object.assign(get(s,'events',eventId),{salesId:r.id,reference:ref,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
   postShipment(s,r,eventId,ship);
   r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
+  dplanConsume(r,amounts);
   r.status=r.lines.every(l=>l.qty-l.delivered<=EPS)?'Delivered':'Partially delivered';
 }
 /* Transport report for a period: per driver / transporter, what is owed to hired transporters, per vehicle category,
