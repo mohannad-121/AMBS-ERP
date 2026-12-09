@@ -3567,7 +3567,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1540';
+const AMBS_VERSION='2026.12.09-1544';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -9461,8 +9461,9 @@ function salesEdit(id){
             price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{}),...(Object.keys(l.custom).length?{custom:l.custom}:{})};
         });
         need(!(prev?.invoices||[]).some(i=>i.status!=='Cancelled'),'This order has an invoice. Delete or cancel the invoice before changing the order.');
-        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),date,due,
+        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
           notes:valOf(f,'notes'),...(valOf(f,'invoiceAddress')?{invoiceAddress:valOf(f,'invoiceAddress').slice(0,400)}:{}),lines:orderLines,status:prev?.status||'Draft',at:prev?.at||now()});
+        {const r=id&&get(s,'sales',id);if(r?.plan)dplanClamp(r);}
       });
       return old?'Sales order updated.':'Sales order saved.';
     },{text:'Save Order',studio:'sales',row:old||{}});
@@ -10083,12 +10084,14 @@ function salesDeliver(id){
   const o=get(state,'sales',id), eventId=key(), sources=custody();
   if(!sources.length)return toast('Add a custody location in Settings & Data before delivering.','warn');
   const open=o.lines.map((l,i)=>({...l,i,left:l.qty-l.delivered})).filter(l=>l.left>EPS);
+  const first=(o.plan||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];
+  if(first)open.forEach(l=>{l.pre=first.lines.filter(x=>x.ln===l.i).reduce((n,x)=>n+x.qty,0);});
   const form=formModal('Deliver · '+o.no,
-    note('Choose where the goods leave from and how much of each line is delivered now. Leave 0 for lines that are not shipped yet.')+
+    note('Choose where the goods leave from and how much of each line is delivered now. Leave 0 for lines that are not shipped yet.'+(first?' The quantities of the first scheduled delivery ('+fmtDate(first.date)+') are filled in.':''))+
     `<div class="form-grid">${select('Ship from (custody location)','location',locOptions(),(()=>{const h=homeLocation(state), out=h&&flowSteps(state,h.id,'outSteps')>1&&state.locations.find(x=>x.parentId===h.id&&x.role==='output');return out?out.id:sources.length===1?sources[0].id:'';})())}
     ${input('Delivery note / reference','ref','',{required:true})}</div><div data-backorder hidden>${tick('No backorder: close what is not delivered now (it stays in the store and is not invoiced)','nobackorder',false)}</div><div class="form-grid">`+
     open.map(l=>{const u=item(state,l.sku)?.unit;
-      return number(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+' · outstanding '+qfmt(l.left,u),'qty'+l.i,l.left,0,'any')+
+      return number(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+' · outstanding '+qfmt(l.left,u),'qty'+l.i,l.pre??l.left,0,'any')+
         `<div class="field"><label>${isKit(state,l.sku)?'Goes out as':'Available at source'}</label><div class="inp sales-available" data-available="${l.i}">—</div></div>`+
         (isKit(state,l.sku)?`<div class="field full" data-kit="${l.i}"></div>`:'');
     }).join('')+'</div>',async f=>{
@@ -10111,7 +10114,8 @@ function salesDeliver(id){
         Object.assign(get(s,'events',eventId),{salesId:id,reference:ref,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
         postShipment(s,r,eventId,ship);
         r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
-        if(checked(f,'nobackorder'))closeRest(s,r,'No backorder on delivery '+ref);
+        dplanConsume(r,amounts);
+        if(checked(f,'nobackorder')){closeRest(s,r,'No backorder on delivery '+ref);dplanClamp(r);}
         r.status=r.lines.every(l=>l.qty-l.delivered<=EPS)?'Delivered':'Partially delivered';
       });
       return checked(f,'nobackorder')?'Delivery confirmed. The rest is closed (no backorder).':'Delivery confirmed. The rest stays to deliver (backorder).';
@@ -10150,6 +10154,128 @@ function salesDuplicate(id){
     return 'Copied as '+get(state,'sales',nid)?.no+'. Pick the other project.';
   },{text:'Duplicate'});
 }
+/* Delivery plan (round 17): a confirmed order's open quantities are split into scheduled deliveries (o.plan: {id, date, lines
+   [{ln, qty}], note, printed {rev, at, by, sig}}). "Change plan" splits or moves them between dates. Stock is reserved by
+   scheduled date across all orders: the earliest delivery gets the stock first (finished sets, then their parts); what is
+   missing shows as Short. Printing a scheduled delivery stamps a revision; a change afterwards shows "Changed after printing". */
+const dplanOpen=o=>['Confirmed','Partially delivered'].includes(o.status);
+const dplanLeft=(o,ln)=>Math.max(0,roundMeasured(o.lines[ln].qty-o.lines[ln].delivered));
+const dplannedQty=(o,ln)=>(o.plan||[]).reduce((n,d)=>n+d.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
+const dplanSig=d=>JSON.stringify([d.date,d.lines.map(l=>[l.ln,l.qty])]);
+const dplanChanged=d=>!!d.printed&&d.printed.sig!==dplanSig(d);
+function dplanRows(o){
+  const rows=(o.plan||[]).filter(d=>d.lines.length).map(d=>({d,o}));
+  const rest=o.lines.map((l,ln)=>({ln,qty:roundMeasured(dplanLeft(o,ln)-dplannedQty(o,ln))})).filter(x=>x.qty>EPS);
+  if(rest.length)rows.push({d:{id:'',date:o.due||'',lines:rest},o,rest:true});
+  return rows;
+}
+/* keep the plan inside what is still open: quantities above it come off the latest deliveries first */
+function dplanClamp(o){
+  if(!o.plan)return;
+  o.plan.forEach(d=>{d.lines=d.lines.filter(l=>o.lines[l.ln]&&l.qty>EPS);});
+  o.lines.forEach((l,ln)=>{let over=roundMeasured(dplannedQty(o,ln)-dplanLeft(o,ln));
+    for(const d of o.plan.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))))for(const x of d.lines)if(x.ln===ln&&over>EPS){const t=Math.min(x.qty,over);x.qty=roundMeasured(x.qty-t);over-=t;}});
+  o.plan.forEach(d=>{d.lines=d.lines.filter(l=>l.qty>EPS);});
+  o.plan=o.plan.filter(d=>d.lines.length);if(!o.plan.length)delete o.plan;
+}
+/* a delivery takes its quantities from the earliest scheduled deliveries */
+function dplanConsume(o,amounts){
+  if(!o.plan)return;
+  amounts.forEach((q,ln)=>{let left=q;for(const d of o.plan.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))))for(const x of d.lines)if(x.ln===ln&&left>EPS){const t=Math.min(x.qty,left);x.qty=roundMeasured(x.qty-t);left-=t;}});
+  dplanClamp(o);
+}
+function dplanStock(s){
+  const ours=new Set(s.locations.filter(l=>!l.ownerId&&l.stock&&!l.qcReject&&l.active!==false).map(l=>l.id)), m=new Map();
+  for(const e of s.events)for(const l of e.lines)if(ours.has(l.location))m.set(l.sku,(m.get(l.sku)||0)+l.delta);
+  return m;
+}
+function dplanAllocation(s=state){
+  const all=s.sales.filter(dplanOpen).flatMap(dplanRows)
+    .sort((a,b)=>(a.d.date||'9999').localeCompare(b.d.date||'9999')||String(a.o.date).localeCompare(String(b.o.date))||(a.rest?1:0)-(b.rest?1:0));
+  const pool=dplanStock(s), out=new Map();
+  const take=(sku,q)=>{const h=Math.max(0,pool.get(sku)||0), t=Math.min(h,q);pool.set(sku,h-t);return q-t;};
+  for(const {d,o} of all){const short=[];
+    for(const x of d.lines){const l=o.lines[x.ln];if(!l)continue;
+      const miss=take(l.sku,x.qty);if(!(miss>EPS))continue;
+      if(isKit(s,l.sku)){let parts=[];try{parts=aggregate(productParts(s,l.sku,miss,l.options||{}).map(p=>({sku:p.variantId||p.partId,qty:p.qty})));}catch{}
+        for(const p of parts){const m=take(p.sku,p.qty);if(m>EPS)short.push({sku:p.sku,qty:m});}}
+      else short.push({sku:l.sku,qty:miss});}
+    out.set(o.id+'|'+(d.id||'rest'),aggregate(short));}
+  return out;
+}
+const shortText=(s,list)=>list.map(x=>labelOf(s,x.sku)+' × '+qfmt(x.qty,item(s,x.sku)?.unit)).join(', ');
+function dplanChip(alloc,o,d){
+  const short=alloc.get(o.id+'|'+(d.id||'rest'))||[];
+  return short.length?statusChip('bad','Short: '+shortText(state,short)):statusChip('ok','Ready');
+}
+function dplanEdit(id){
+  const o=get(state,'sales',id);if(!o||!dplanOpen(o))return toast('Only a confirmed order that is not fully delivered has a delivery plan.','warn');
+  const open=o.lines.map((l,ln)=>({l,ln,left:dplanLeft(o,ln)})).filter(x=>x.left>EPS);
+  const rows=[...(o.plan||[]).map(d=>({...d})),{id:'',date:'',lines:[]},{id:'',date:'',lines:[]}];
+  const qOf=(d,ln)=>d.lines.filter(x=>x.ln===ln).reduce((n,x)=>n+x.qty,0);
+  formModal('Change plan · '+o.no,note('Split what is still to deliver into scheduled deliveries, or move quantities to another date. What you do not plan stays “Not scheduled” at the requested date ('+(o.due?fmtDate(o.due):'none')+'). The earliest delivery gets the stock first.')+
+    textTable(['Item','Still to deliver'],open.map(x=>[labelOf(state,x.l.sku)+(x.l.options||x.l.multi?' · '+optText(state,x.l):''),qfmt(x.left,item(state,x.l.sku)?.unit)]))+
+    rows.map((d,r)=>`<fieldset class="erp-fieldset"><legend>${d.id?'Delivery '+(r+1)+(d.printed?' · printed Rev '+d.printed.rev:''):'New delivery (optional)'}</legend><div class="form-grid">
+      ${input('Scheduled date','date'+r,d.date||'',{type:'date'})}${input('Note (optional)','note'+r,d.note||'',{extra:'maxlength="120" placeholder="e.g. Phase 2, tower B"'})}
+      ${open.map(x=>number((item(state,x.l.sku)?.code||'')+(x.l.options||x.l.multi?' ('+optText(state,x.l)+')':'')+' · quantity','q'+r+'_'+x.ln,qOf(d,x.ln)||'',0,'any',false)).join('')}</div></fieldset>`).join(''),async f=>{
+    const plan=rows.map((d,r)=>({id:d.id||key(),date:valOf(f,'date'+r),note:valOf(f,'note'+r).slice(0,120),
+      lines:open.map(x=>{const raw=valOf(f,'q'+r+'_'+x.ln);return {ln:x.ln,qty:raw===''?0:componentQty(raw,item(state,x.l.sku).unit,'Quantity',true)};}).filter(l=>l.qty>EPS),
+      ...(d.printed?{printed:d.printed}:{})})).filter(d=>d.lines.length);
+    plan.forEach(d=>need(isoDate(d.date),'Enter the scheduled date of every delivery that has quantities.'));
+    open.forEach(x=>{const n=plan.reduce((a,d)=>a+d.lines.filter(l=>l.ln===x.ln).reduce((b,l)=>b+l.qty,0),0);
+      need(n<=x.left+EPS,labelOf(state,x.l.sku)+': you planned '+qfmt(n)+' but only '+qfmt(x.left,item(state,x.l.sku)?.unit)+' is still to deliver.');});
+    await commit(s=>{const r=get(s,'sales',id);need(r&&dplanOpen(r)&&sameCloudRecord(r.lines.map(l=>l.delivered),o.lines.map(l=>l.delivered)),'This order changed. Reopen it.');
+      const before=JSON.stringify((r.plan||[]).map(dplanSig));
+      if(plan.length)r.plan=plan;else delete r.plan;
+      if(JSON.stringify((r.plan||[]).map(dplanSig))!==before)(r.changeLog||(r.changeLog=[])).push({at:now(),by:whoami(),text:'Delivery plan: '+(plan.length?plan.map(d=>fmtDate(d.date)+' '+d.lines.map(l=>(item(s,r.lines[l.ln].sku)?.code||'')+'×'+qfmt(l.qty)).join(' ')).join(' | '):'cleared')});});
+    return 'Delivery plan saved.';
+  },{text:'Save plan'});
+}
+function dplanPanel(o){
+  if(!dplanOpen(o)||!(o.plan||[]).length)return '';
+  const alloc=dplanAllocation(), args=escapeArg(o.id);
+  return panel('Delivery plan',table(['Scheduled','Items','Stock','Printed',''],dplanRows(o).map(({d,rest})=>[
+    rest?`<span class="sub">Not scheduled${d.date?' · '+esc(fmtDate(d.date)):''}</span>`:`<b>${esc(fmtDate(d.date))}</b>${d.note?`<div class="sub">${esc(d.note)}</div>`:''}`,
+    esc(d.lines.map(l=>labelOf(state,o.lines[l.ln]?.sku)+' × '+qfmt(l.qty,item(state,o.lines[l.ln]?.sku)?.unit)).join(', ')),dplanChip(alloc,o,d),
+    rest?'':d.printed?(dplanChanged(d)?statusChip('warn','Changed after printing · Rev '+d.printed.rev):esc('Rev '+d.printed.rev+' · '+fmtDate(d.printed.at))):'<span class="sub">—</span>',
+    rest?'':small(d.printed?'Print again':'Print',`dplanPrint(${args},${escapeArg(d.id)})`)])));
+}
+async function dplanPrint(oid,did){
+  if(!PDFR._ok())return;
+  const o=get(state,'sales',oid), d=(o?.plan||[]).find(x=>x.id===did);if(!d)return toast('This scheduled delivery no longer exists.','warn');
+  const rev=!d.printed?0:dplanChanged(d)?d.printed.rev+1:d.printed.rev;
+  await commit(s=>{const x=(get(s,'sales',oid).plan||[]).find(y=>y.id===did);x.printed={rev,at:now(),by:whoami(),sig:dplanSig(x)};});
+  await PDFR._prepare();
+  const c=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId), short=dplanAllocation().get(oid+'|'+did)||[];
+  const doc=PDFR._doc(), header=PDFR._hf(doc,'Scheduled delivery');header();
+  const W=doc.internal.pageSize.getWidth();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('SCHEDULED DELIVERY',40,84);doc.setFontSize(12);doc.text('Rev '+rev,W-40,84,{align:'right'});
+  doc.setFontSize(10);doc.setFont('helvetica','normal');
+  doc.text(['Sales order: '+o.no+(o.reference?' · customer PO '+o.reference:''),'Customer: '+(c?.name||'')+(site?' · project '+site.name:''),'Scheduled date: '+fmtDate(d.date)+(d.note?' · '+d.note:''),
+    'Printed '+stamp(now())+' by '+whoami()+(rev?' — this revision replaces earlier prints':'')],40,104);
+  const body=d.lines.map((l,i)=>{const ol=o.lines[l.ln], it=item(state,ol?.sku);
+    return [String(i+1),{content:it?.code||'',styles:{fontStyle:'bold'}},(it?.name||'')+(ol?.options||ol?.multi?'\n'+optText(state,ol):''),{content:qfmt(l.qty)+' '+(it?.unit||''),styles:{halign:'right'}},''];});
+  doc.autoTable({head:[['#','Code','Description','Quantity','Checked']],body,startY:160,widths:[.05,.15,.5,.15,.15],margin:{top:70,bottom:44,left:40,right:40},
+    styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  let y=doc.lastAutoTable.finalY+18;
+  if(short.length){doc.setTextColor(180,30,30);doc.text(doc.splitTextToSize('Short at printing: '+shortText(state,short),W-80),40,y);doc.setTextColor(30,35,43);y+=24;}
+  PDFR._sig(doc,y+6,['Prepared by (store)','Checked by','Received by (customer)']);
+  doc.save('AMBS_Scheduled_'+o.no.replace(/[^a-z0-9_-]+/gi,'_')+'_'+d.date+'_Rev'+rev+'.pdf');
+}
+/* Delivery schedule on the Sales page: every scheduled (and not scheduled) delivery of open orders by date, with Ready / Short */
+function dplanSchedule(){
+  const rows=state.sales.filter(o=>dplanOpen(o)&&(o.plan||[]).length).flatMap(dplanRows).sort((a,b)=>(a.d.date||'9999').localeCompare(b.d.date||'9999'));
+  if(!rows.length)return '';
+  const alloc=dplanAllocation(), short=rows.filter(({o,d})=>(alloc.get(o.id+'|'+(d.id||'rest'))||[]).length).length;
+  return `<details class="mv-legacy" open><summary>Delivery schedule (${rows.length})${short?' — '+short+' short':''}</summary>
+    <section class="card erp-table">${table(['Date','Order','Customer','Items','Stock','Printed',''],rows.map(({o,d,rest})=>{const c=get(state,'customers',o.customerId);
+      return [rest?`<span class="sub">Not scheduled${d.date?' · '+esc(fmtDate(d.date)):''}</span>`:(d.date<todayISO()?`<span class="sales-late">${esc(fmtDate(d.date))}<small> late</small></span>`:`<b>${esc(fmtDate(d.date))}</b>`),
+        esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),esc(c?.short||c?.name||'—'),
+        esc(d.lines.map(l=>(item(state,o.lines[l.ln]?.sku)?.code||'')+' × '+qfmt(l.qty)).join(', ')),dplanChip(alloc,o,d),
+        rest?'':d.printed?(dplanChanged(d)?statusChip('warn','Changed after printing'):esc('Rev '+d.printed.rev)):'<span class="sub">—</span>',
+        rest?small('Change plan',`dplanEdit(${escapeArg(o.id)})`):small('Print',`dplanPrint(${escapeArg(o.id)},${escapeArg(d.id)})`)];}),'',
+      rows.map(({o})=>[o.no,o.reference,get(state,'customers',o.customerId)?.name].join(' ')))}</section></details>`;
+}
 function salesView(id){
   const o=get(state,'sales',id), total=salesTotal(o);
   const trip=activeTrip('salesId',id), open=['Confirmed','Partially delivered'].includes(o.status), args=escapeArg(id);
@@ -10158,6 +10284,7 @@ function salesView(id){
       open&&!trip?button('Assign driver',`assignDelivery('sale',${args})`,'btn-sm btn-primary'):'',
       trip?button('Trip '+trip.no+' · '+trip.status,`tripView(${escapeArg(trip.id)})`,'btn-sm'):'',
       open?small('Partial delivery',`salesDeliver(${args})`):'',
+      open?small('Change plan',`dplanEdit(${args})`):'',
       salesInvoiceStatus(o)==='To invoice'?button('Create invoice',`invoiceCreate(${args})`,'btn-sm'):'',
       ['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>l.delivered===0)&&!(o.invoices||[]).some(i=>i.status!=='Cancelled')?small('Edit',`salesEdit(${args})`):'',
       o.status==='Cancelled'&&o.lines.every(l=>l.delivered===0)?small('Set to Quotation',`salesRequote(${args})`):'',
@@ -10174,7 +10301,7 @@ function salesView(id){
       const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):'')+(l.dropped?' · No backorder: '+qfmt(l.dropped,u)+' not delivered':''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
-    }))+invoicesPanel(o)+sentPanel(o.no)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
+    }))+dplanPanel(o)+invoicesPanel(o)+sentPanel(o.no)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
     (o.changeLog?.length?panel('Changes',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):''),
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('sales',${escapeArg(id)})`),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
@@ -10470,7 +10597,7 @@ function salesPage(){
       ${act('truck','Deliver orders',toDeliver?toDeliver+' order'+(toDeliver===1?' is':'s are')+' waiting to be delivered'+(late?' — '+late+' late':'')+'.':'Nothing is waiting to be delivered.',
         "Sal.set('Confirmed');document.getElementById('sal-list')?.scrollIntoView({behavior:'smooth'})")}
       ${act('users','Customers','Open the customer list to add or edit a customer.',"App.go('customers')")}</div>`+
-    salList()+
+    dplanSchedule()+salList()+
     (deliveries.length?`<details class="mv-legacy"><summary>Deliveries made for sales orders (${deliveries.length})</summary>${panel('Sales deliveries',eventsTable(deliveries))}</details>`:'');
 }
 
@@ -11368,6 +11495,8 @@ function validateState(s){
     ['department','job','phone','email','joined'].every(k=>e[k]==null||typeof e[k]==='string'&&e[k].length<=200)),'Invalid employee.');
   need((s.sendLog||[]).length<=5000&&(s.sendLog||[]).every(x=>x&&typeof x.id==='string'&&['whatsapp','email'].includes(x.channel)&&typeof x.ref==='string'&&typeof x.to==='string'&&x.to.length<=120),'Invalid send log.');
   for(const r of s.customers)need(r.short==null||typeof r.short==='string'&&r.short.length<=30,'Invalid short name on '+r.code+'.');
+  for(const o of s.sales)need(o.plan==null||Array.isArray(o.plan)&&o.plan.every(d=>d&&typeof d.id==='string'&&typeof d.date==='string'&&(d.note==null||typeof d.note==='string'&&d.note.length<=120)&&
+    Array.isArray(d.lines)&&d.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid delivery plan on '+o.no+'.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){
