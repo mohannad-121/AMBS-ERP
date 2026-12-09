@@ -1752,9 +1752,13 @@ Keywords: return, customer return, returned goods, good, repair, damaged, repair
 - **Create credit note** (on an invoiced return): makes a **Draft** credit note; click **Post** when the amount is agreed with the customer (drafts are listed on the **Invoices** page and on the dashboard, and count in the statement and VAT return only once posted). It refunds what was invoiced of the returned sets at the **order's own price** (free extras credit nothing), with the invoice's VAT. Number RINV/year/00001, **PDF** as a tax credit note. Credit notes reduce the customer's balance on the **statement of account**.
 
 ## Adding an attribute to a part already in use (Dec 2026) 🧩
-Keywords: add attribute, new attribute, part in use, variant conversion, existing stock, generic part
+Keywords: add attribute, new attribute, part in use, variant conversion, existing stock, generic part, part gets sizes, new lengths, variants later, add sizes
 - Open the part → **Variants** → **Add attribute**. Choose the attribute (e.g. Finish), tick the values the part comes in, and say **what you have now is** (e.g. Galvanised).
 - Existing variants keep their SKU, stock and history and simply get that value (their name gets it too). A part that had stock **without variants** gets one variant for that value and its stock is moved into it (shown in Stock Movements as *Variant conversion*). The other ticked values become new variants (or are made when an order needs them, if the attribute is Dynamically).
+- For a part **without variants**, everything that used it follows the value of what you have now (example: ANCHOR BOLT M12, 200 in stock, now 100 / 110 / 120 MM → the 200 become 110 MM):
+  - **BOM lines** that use the part (without their own *Apply on*) now use that variant, so kits keep delivering. Lines for other lengths: set *Apply on* or use **Remove / replace parts** on an order.
+  - **Open purchases** not received yet (a part-received line is split), **draft production order** materials and **open sales lines** move to that variant.
+  - The part's **min / max** (reorder rule) moves to that variant. The new values start with 0 stock and **no rule**: set one per length.
 - The form lists the BOMs that use the part, so you can check their lines afterwards. The attribute itself is created in Products → Attributes.
 
 ## Quotations as expected orders and Purchase Planning (Dec 2026) 📊

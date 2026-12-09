@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-2316';
+const AMBS_VERSION='2026.12.09-2330';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -6557,14 +6557,14 @@ function attrAddGuided(partId){
   const vars=state.variants.filter(v=>v.partId===partId), generic=Math.abs(physical(state,partId))>EPS;
   const boms=state.recipes.filter(r=>(r.lines||[]).some(l=>l.partId===partId)).map(r=>labelOf(state,r.id)).filter(Boolean);
   const form=formModal('Add attribute · '+label(part),note(vars.length?'This part has '+vars.length+' variant(s). They keep their SKU, stock and history and get the value you choose below; the other values become new variants.':
-      generic?'This part has stock without variants ('+qfmt(physical(state,partId),part.unit)+'). It becomes the variant of the value you choose below (its stock moves into it); the other values become new variants.':
+      generic?'This part has stock without variants ('+qfmt(physical(state,partId),part.unit)+'). It becomes the variant of the value you choose below: its stock, open purchases, BOM lines and min / max move into it. The other values become new variants with 0 stock and no reorder rule.':
       'The part has no variants yet: every value becomes a variant.')+
     `<div class="form-grid">${select('Attribute','attr',list.map(a=>[a.id,a.name]),list[0].id)}<div class="field full" data-vals></div>
     <div class="field full" data-now></div></div>`+(boms.length?note('BOMs that use this part — check their lines after adding: '+boms.slice(0,12).join(', ')+(boms.length>12?' …':''),'warn'):''),async f=>{
     const aid=valOf(f,'attr'), a=get(state,'attributes',aid), vals=a.values.filter(v=>checked(f,'v_'+v.id)).map(v=>v.id), now=valOf(f,'now');
     need(vals.length,'Tick at least one value.');
     if(vars.length||generic)need(now&&vals.includes(now),'Choose (and tick) the value of what you have now.');
-    let made=0;
+    let made=0, fol=null;
     await commit(s=>{
       const p=live(s,'parts',partId);need(!(p.attrs||[]).some(l=>l.attributeId===aid),'This attribute is already on the part.');
       p.attrs=[...(p.attrs||[]),{attributeId:aid,values:vals}];
@@ -6582,13 +6582,29 @@ function attrAddGuided(partId){
         if(stock.length)event(s,key(),'Variant conversion',stock.map(([loc,q])=>({sku:partId,location:loc,delta:-q})),why);
         add(s.variants,row);
         if(stock.length)event(s,key(),'Variant conversion',stock.map(([loc,q])=>({sku:row.id,location:loc,delta:q})),why);
+        fol=followNow(s,p,row.id);
         made++;
       }
       made+=generateVariants(s,p);
     });
     invReopen(()=>variantsView(partId));
-    return a.name+' added. '+(made?made+' variant(s) made.':'');
+    return a.name+' added. '+(made?made+' variant(s) made.':'')+(fol?(fol.bom?' '+fol.bom+' BOM line(s)':'')+(fol.docs?' '+fol.docs+' open document line(s)':'')+(fol.bom||fol.docs?' now use the current value.':'')+(fol.rule?' The min / max moved to the current value: set one per length.':''):'');
   },{text:'Add attribute'});
+/* When a part without variants gets its first attribute, the part's BOM lines (without own Apply on), its open purchase lines
+   (the part not yet received), draft production order materials and open sales lines, and its reorder rule follow the variant
+   of what you have now, the way Odoo keeps the same product as that variant. New values start with no rule. */
+function followNow(s,p,vid){
+  const n={bom:0,docs:0,rule:false}, partId=p.id;
+  for(const r of s.recipes)for(const l of r.lines||[])if(l.partId===partId&&!l.variantId&&!(l.apply||[]).length){l.variantId=vid;n.bom++;}
+  for(const pu of s.purchases){if(pu.status==='Cancelled')continue;const extra=[];
+    for(const l of pu.lines){if(l.sku!==partId)continue;const got=+l.received||0, rest=roundMeasured(l.qty-got);if(!(rest>EPS))continue;
+      if(got>EPS){extra.push({...l,sku:vid,qty:rest,received:0});l.qty=got;}else l.sku=vid;n.docs++;}
+    if(extra.length)pu.lines.push(...extra);}
+  for(const o of s.orders)if(o.status==='Draft')for(const l of o.materials||[])if(l.sku===partId){l.sku=vid;n.docs++;}
+  for(const o of s.sales)if(SALES_OPEN.includes(o.status))for(const l of o.lines)if(l.sku===partId&&!(l.delivered>EPS)){l.sku=vid;n.docs++;}
+  if(Number.isFinite(p.reorderMin)){const v=get(s,'variants',vid);for(const k of REORDER_KEYS)if(p[k]!=null){v[k]=p[k];delete p[k];}n.rule=true;}
+  return n;
+}
   const draw=()=>{const a=get(state,'attributes',valOf(form,'attr'));
     $('[data-vals]',form).innerHTML=`<label>Values this part comes in</label><div class="o-chips">${a.values.map(v=>`<label class="tick"><input type="checkbox" name="v_${esc(v.id)}" checked> ${swatch(v)} ${esc(v.name)}</label>`).join(' ')}</div>`;
     $('[data-now]',form).innerHTML=vars.length||generic?select('What you have now is','now',a.values.map(v=>[v.id,v.name]),'',true,'Choose the value of the existing stock…'):'';};
