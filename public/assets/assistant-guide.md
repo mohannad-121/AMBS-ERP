@@ -1715,3 +1715,11 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 - **Stock is reserved by scheduled date** across all orders: the earliest delivery gets the stock first (finished sets, then their parts). Each scheduled delivery shows **Ready** or **Short: item × qty**. The Sales page shows the **Delivery schedule** (late dates in red, how many are short).
 - **Print** a scheduled delivery → picking / delivery sheet with **Rev 0**. If the plan changes after printing, it shows **Changed after printing**; printing again makes **Rev 1**, Rev 2 … so the store knows which sheet is current.
 - **Partial delivery** fills in the first scheduled delivery's quantities, and what is delivered is taken off the earliest scheduled deliveries. Plan changes are logged in the order's Changes.
+
+## Customer returns and credit notes (Dec 2026) ↩️
+- On a sales order with delivered goods click **Return**: date, the store it comes back into, the reason (e.g. RMA no.), and per item the **returned quantity** and its **condition**:
+  - **Good** → back into the store's stock.
+  - **Needs repair** → the store's **Repair** location; later click **Repaired** (back to stock) or **Scrap** (to Damaged) on the return.
+  - **Damaged** → the store's **Damaged** location (cannot be sold).
+  The return gets a number RET-00001, is listed under **Returns & credit notes** on the order, and is logged in its Changes. You cannot return more than was delivered.
+- **Create credit note** (on an invoiced return): refunds what was invoiced of the returned quantity at the **order's own price** (free extras credit nothing), with the invoice's VAT. Number RINV/year/00001, **PDF** as a tax credit note. Credit notes reduce the customer's balance on the **statement of account**.
