@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-2102';
+const AMBS_VERSION='2026.12.09-2131';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -9248,7 +9248,7 @@ function sheetsPage(){
       return `<th class="n sh-col sc-${st}" title="${esc(SHEET_COLORS[st][0])}"><button type="button" class="sh-hb" onclick="salesView(${escapeArg(o.id)})">
         ${o.salesperson?`<small>${esc(o.salesperson)}</small>`:''}<small>${esc(o.no)}${o.reference?' · '+esc(o.reference):''}</small><b>${esc(c?.short||c?.name||'—')}</b>${when?`<small>${esc(when)}</small>`:''}</button></th>`;};
     const num=x=>x>EPS?esc(qfmt(x)):'';
-    const row=r=>`<tr data-search="${esc([r.code,r.name].join(' '))}"><td class="sh-item"><b>${esc(r.code)}</b> <span>${esc(r.name)}</span></td>${d.orders.map(({o,st})=>`<td class="n sc-${st}">${num(r.by.get(o.id))}</td>`).join('')}
+    const row=r=>`<tr data-search="${esc([r.code,r.name].join(' '))}"><td class="sh-item"><b>${esc(r.code)}</b> <span>${esc(r.name)}</span></td>${d.orders.map(({o,st})=>`<td class="n sh-oc sc-${st}">${num(r.by.get(o.id))}</td>`).join('')}
       <td class="n sh-tot">${num(r.promised)}</td><td class="n sh-tot">${num(r.expected)}</td><td class="n">${num(r.have)}</td><td class="n">${num(r.ord)}</td><td class="n">${num(r.min)}</td>
       <td class="n sh-to${r.toOrder>EPS?' short':''}">${r.toOrder>EPS?`<b>${esc(qfmt(r.toOrder))}</b> <small>${esc(r.unit)}</small>`:'0'}</td></tr>`;
     const cat=r=>item(state,r.sku)?.category||get(state,'parts',item(state,r.sku)?.partId)?.category||'Other', groups=new Map();
@@ -9258,7 +9258,7 @@ function sheetsPage(){
     body=`<div class="sheet-legend">${Object.entries(SHEET_COLORS).map(([k,[t]])=>`<span class="${used.includes(k)?'':'off'}"><i class="sc-${k}"></i>${esc(t)}</span>`).join('')}</div>`+
       (d.rows.length?`<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl" data-enhanced="1"><thead><tr><th class="sh-item">Item${grouped?' · by category':''}</th>${d.orders.map(th).join('')}
         <th class="n">Promised</th><th class="n">Expected</th><th class="n">On hand</th><th class="n">On order</th><th class="n">Min</th><th class="n sh-to">To order</th></tr></thead>
-        <tbody>${[...groups].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,rs])=>(grouped?`<tr class="sh-grp"><td colspan="${span}"><b>${esc(k)}</b> <span>(${rs.length})</span></td></tr>`:'')+rs.map(row).join('')).join('')}</tbody></table></div>`:
+        <tbody>${[...groups].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,rs])=>(grouped?`<tr class="sh-grp"><td class="sh-item"><b>${esc(k)}</b> <span>(${rs.length})</span></td><td colspan="${span-1}"></td></tr>`:'')+rs.map(row).join('')).join('')}</tbody></table></div>`:
         '<div class="ow-ok">No open quotations or orders.</div>');}
   else{const rows=waitingData();
     body=table(['Item','Needed','In store','Being made','At subcontractors','On the way','Missing'],rows.map(r=>[`<b>${esc(r.code)}</b><div class="sub">${esc(r.name)}</div>`,

@@ -1296,19 +1296,19 @@ html[data-theme=dark] .db-todo-n{background:var(--o-hover);color:var(--o-text)}
 html[data-theme=dark] .db-todo.bad .db-todo-n{background:#3d1e1a;color:#ee8981}
 html[data-theme=dark] .db-todo-a{color:var(--o-link)}
 html[data-theme=dark] .db-more>summary{border-top:1px solid var(--o-border-2);color:var(--o-link)}
-html[data-theme=dark] .sc-exp,html[data-theme=dark] .sh-tbl .sc-exp,html[data-theme=dark] .sh-tbl thead th.sc-exp{background:#2d323b!important}
+html[data-theme=dark] .sc-exp,html[data-theme=dark] .sh-tbl .sc-exp,html[data-theme=dark] .sh-tbl thead th.sc-exp{background:#373d48!important}
 html[data-theme=dark] .sc-wait{background:transparent}
-html[data-theme=dark] .sc-blue,html[data-theme=dark] .sh-tbl .sc-blue,html[data-theme=dark] .sh-tbl thead th.sc-blue{background:#93c2f5!important}
-html[data-theme=dark] .sc-pur,html[data-theme=dark] .sh-tbl .sc-pur,html[data-theme=dark] .sh-tbl thead th.sc-pur{background:#c6a4ef!important}
-html[data-theme=dark] .sc-yel,html[data-theme=dark] .sh-tbl .sc-yel,html[data-theme=dark] .sh-tbl thead th.sc-yel{background:#ffdd57!important}
-html[data-theme=dark] .sc-red,html[data-theme=dark] .sh-tbl .sc-red,html[data-theme=dark] .sh-tbl thead th.sc-red{background:#f59c9c!important}
-html[data-theme=dark] .sc-green,html[data-theme=dark] .sh-tbl .sc-green,html[data-theme=dark] .sh-tbl thead th.sc-green{background:#22592e!important}
-html[data-theme=dark][data-theme=dark] .sc-exp,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-exp,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-exp{background:#3b404b!important}
-html[data-theme=dark][data-theme=dark] .sc-blue,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-blue,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-blue{background:#1d4f8a!important}
-html[data-theme=dark][data-theme=dark] .sc-pur,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-pur,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-pur{background:#55357f!important}
-html[data-theme=dark][data-theme=dark] .sc-yel,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-yel,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-yel{background:#6e5c0e!important}
-html[data-theme=dark][data-theme=dark] .sc-red,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-red,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-red{background:#7f2a30!important}
-html[data-theme=dark][data-theme=dark] .sc-green,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-green,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-green{background:#1f6638!important}
+html[data-theme=dark] .sc-blue,html[data-theme=dark] .sh-tbl .sc-blue,html[data-theme=dark] .sh-tbl thead th.sc-blue{background:#62a6f0!important}
+html[data-theme=dark] .sc-pur,html[data-theme=dark] .sh-tbl .sc-pur,html[data-theme=dark] .sh-tbl thead th.sc-pur{background:#b083ea!important}
+html[data-theme=dark] .sc-yel,html[data-theme=dark] .sh-tbl .sc-yel,html[data-theme=dark] .sh-tbl thead th.sc-yel{background:#ffd21f!important}
+html[data-theme=dark] .sc-red,html[data-theme=dark] .sh-tbl .sc-red,html[data-theme=dark] .sh-tbl thead th.sc-red{background:#f07575!important}
+html[data-theme=dark] .sc-green,html[data-theme=dark] .sh-tbl .sc-green,html[data-theme=dark] .sh-tbl thead th.sc-green{background:#5fcc7e!important}
+html[data-theme=dark][data-theme=dark] .sc-exp,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-exp,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-exp{background:#4a5160!important}
+html[data-theme=dark][data-theme=dark] .sc-blue,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-blue,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-blue{background:#1f5fae!important}
+html[data-theme=dark][data-theme=dark] .sc-pur,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-pur,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-pur{background:#6a3fa6!important}
+html[data-theme=dark][data-theme=dark] .sc-yel,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-yel,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-yel{background:#8a7208!important}
+html[data-theme=dark][data-theme=dark] .sc-red,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-red,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-red{background:#a3323a!important}
+html[data-theme=dark][data-theme=dark] .sc-green,html[data-theme=dark][data-theme=dark] .sh-tbl thead th.sc-green,html[data-theme=dark][data-theme=dark] .sh-tbl .sc-green{background:#1f8a48!important}
 html[data-theme=dark] .sheet-legend i.sc-wait{background:var(--o-head,#1a1c21)}
 html[data-theme=dark] .sh-tbl th,html[data-theme=dark] .sh-tbl td{border-bottom:1px solid var(--o-border-2)}
 html[data-theme=dark] .sh-tbl thead th{background:var(--o-head,#1a1c21)}
@@ -1324,6 +1324,18 @@ html[data-theme=dark] .sh-tbl td.sh-to small{color:var(--o-muted)}
 html[data-theme=dark] .sh-tbl tr.sh-grp td{background:var(--o-hover)}
 html[data-theme=dark] .sh-tbl tr.sh-grp td span{color:var(--o-muted)}
 html[data-theme=dark] .sh-tbl thead th[class*=sc-] .sh-hb small{color:inherit}
+html[data-theme=dark] .sh-tbl .sh-item{background:var(--card)!important}
+html[data-theme=dark] .sh-tbl tr.sh-grp td{background:var(--o-hover)!important}
+html[data-theme=dark] .sh-tbl .sh-oc,html[data-theme=dark] .sh-tbl thead th.sh-col{border-left:2px solid var(--card)!important}
+html[data-theme=dark] .sh-tbl td.sh-oc{color:#dfe1e6}
+html[data-theme=dark][data-theme=dark] .sh-tbl td.sh-oc{color:#fff}
+html[data-theme=dark] .sh-tbl thead th{border-bottom:2px solid var(--o-border)!important}
+html[data-theme=dark] .sh-tbl thead th[class*=sc-]{color:#dfe1e6!important}
+html[data-theme=dark][data-theme=dark] .sh-tbl thead th[class*=sc-]{color:#fff!important}
+html[data-theme=dark] .sh-tbl tbody tr:not(.sh-grp):hover td.sh-item{background:var(--o-hover)!important}
+html[data-theme=dark] .sh-tbl td.sh-tot{border-left:2px solid var(--o-border)}
+html[data-theme=dark] .sh-tbl .sh-to{background:var(--o-hover)!important}
+html[data-theme=dark] .sh-tbl td.sh-to.short{background:color-mix(in srgb,#e5484d 22%,var(--card))!important}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
