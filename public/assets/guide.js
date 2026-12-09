@@ -57,7 +57,7 @@ const CH=[
     go('dashboard','Dashboard','Overview'),
     {t:'The menu, grouped by app',at:'css:.o-side-nav',say:'The left menu is grouped like Odoo apps, in the order of the work: <b>Sales</b>, <b>Purchase</b>, <b>Manufacturing</b>, <b>Inventory</b>, <b>Tracking</b>, <b>Transport</b>, <b>Products</b> and <b>System</b>. A <b>red number</b> on a menu means something is waiting for you there.',tip:'The menu'},
     {t:'Search anything',at:'css:#o-gsearch-input',say:'Type a page, a customer, a trip number, a driver or an item here. Press <b>/</b> or <b>Ctrl+K</b> to jump to it from anywhere.',tip:'Search'},
-    {t:'Ask AMBS',at:'css:.as-fab',say:'Stuck? <b>Ask AMBS</b> (bottom right) answers questions about any page, any time, in plain words.',tip:'Your helper'}],
+    {t:'Ask AMBS',at:'css:.as-fab',say:'Stuck? <b>Ask AMBS</b> (bottom right; on a phone under <b>More</b>) answers questions about any page, any time, in plain words. The lesson <i>Ask AMBS</i> shows more.',tip:'Your helper'}],
    recap:'You know Home, the menu groups, the red numbers, search and the helper.'},
   {id:'records',min:3,t:'Lists, records and the ⚙ Actions menu',
    why:['Every list works the same way. Click a row or a card to open the record as a full page. The <b>next step</b> (Confirm, Release, Receive…) and <b>Edit</b> are at the top; everything else (PDF, Excel, Duplicate, Cancel, Archive, Delete) is in <b>⚙ Actions</b> at the top right.',
@@ -73,7 +73,13 @@ const CH=[
         'The <b>moon</b> icon switches to dark mode. On a phone, AMBS works like an app: install it from the browser with <b>Add to Home Screen</b>.'],
    steps:[{t:'The bell',at:'css:.o-bell:not(.o-guide-btn)',say:'Click the bell to see drafts and things waiting. Click a line to go straight there. <b>Remind me now</b> tests the sound.',tip:'What is waiting'},
     {t:'Dark mode',at:'css:.theme-btn',say:'The moon switches to dark mode, the sun back. PDFs and photos are never darkened. Press Next.',tip:'Light / dark'}],
-   recap:'You will not miss what is waiting, on the computer or on the phone.'}
+   recap:'You will not miss what is waiting, on the computer or on the phone.'},
+  {id:'ask',min:2,t:'Ask AMBS: questions, pages and hints',
+   why:['<b>Ask AMBS</b> (the round button at the bottom right) answers in plain words, with the steps. It works offline: nothing leaves your browser.',
+        'Ask a question (<i>how does reverse charge VAT work</i>, <i>record an advance payment</i>), or type <i>open</i> and a page name (<i>open vendor bills</i>) to go there. The chips at the top change with the page you are on, and under an answer it adds hints from your own data: purchases waiting for your approval, letters of credit expiring, advances to refund, this quarter’s net VAT.'],
+   steps:[{t:'Open Ask AMBS',at:['css:.as-fab','btn:Ask AMBS —','css:.m-tab[onclick^="Mobile.more"]'],say:'Click the round button at the bottom right. On a phone: <b>More</b> → <b>Ask AMBS</b>.',tip:'Your helper',done:()=>!!document.querySelector('.as-form textarea')&&!document.querySelector('.as-form').closest('[hidden]')},
+    {t:'Ask something',at:'css:.as-form textarea',say:'Type a question, for example <i>how do I pay a vendor bill</i>, and press Enter. Or click one of the tips. Press Next when you have read the answer.',tip:'Type here'}],
+   recap:'Whenever you are stuck, ask: you get the steps and what is waiting in your own data.'}
  ]},
  {id:'setup',icon:'🏢',t:'Set up your company',d:'Done once: profile, stores, attributes, materials, work centers, vendors, customers, drivers.',lessons:[
   {id:'profile',min:2,t:'Company profile',
@@ -602,7 +608,7 @@ function tick(){
   // highlight the target
   const t=P.min?null:findTarget(s);
   const hint=coach.querySelector('[data-g-hint]');if(hint)hint.hidden=!!t||!!run.ok;
-  if(!t||run.ok){ring.style.display=tip.style.display='none';coach.classList.remove('g-left');return;}
+  if(!t||run.ok){ring.style.display=tip.style.display='none';coach.classList.remove('g-left','g-top');return;}
   let r=t.getBoundingClientRect();
   if(!run.scrolled&&(r.bottom<60||r.top>innerHeight-40)){run.scrolled=true;t.scrollIntoView({block:'center',behavior:'smooth'});}
   const pad=t.matches('.o-side-nav,#view')?2:5;
@@ -615,9 +621,10 @@ function tick(){
     tip.classList.toggle('up',!below);
   }else tip.style.display='none';
   // keep the coach card from covering the highlighted button
-  coach.classList.remove('g-left');
-  const c=coach.getBoundingClientRect();
-  if(r.left<c.right&&r.right>c.left&&r.top<c.bottom&&r.bottom>c.top&&r.width<innerWidth*.6)coach.classList.add('g-left');
+  coach.classList.remove('g-left','g-top');
+  const c=coach.getBoundingClientRect(), over=r.left<c.right&&r.right>c.left&&r.top<c.bottom&&r.bottom>c.top;
+  if(over&&r.width<innerWidth*.6&&innerWidth>760)coach.classList.add('g-left');
+  else if(over&&innerWidth<=760&&r.top>innerHeight/2)coach.classList.add('g-top');   // phone: the card goes up when it would cover the target
 }
 
 /* ---------- public ---------- */
