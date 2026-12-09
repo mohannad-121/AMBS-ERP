@@ -125,7 +125,20 @@ const CH=[
         'Driving licence, Mulkiya and Emirates ID can be attached. They are optional; only a paper that has expired stops a trip.'],
    steps:[go('drivers','Drivers','Transport'),{...tapNew('driver','drivers'),at:['new','btn:^(New|Add) driver$']},
     save('Fill and save','Enter the name, phone, who they work for, vehicle category and plate number. Attach the papers if you have them.','drivers')],
-   recap:'This driver can now be given trips.'}
+   recap:'This driver can now be given trips.'},
+  {id:'roles',min:3,t:'Roles and purchase approval',
+   why:['Give each person a <b>role</b>: Manager, Purchase, Sales, Store, Driver or Accounts. With no roles set, everyone counts as a Manager.',
+        'Set an <b>approval limit</b> (default 5,000). A purchase at or above it, raised by a non-manager, waits as <b>To approve</b> until a Manager clicks <b>Approve</b> or <b>Send back</b> with a reason.'],
+   steps:[go('settings','Settings & Data','System'),
+    {t:'Set roles',at:'btn:^Edit users & roles$',say:'Click <b>Edit users & roles</b> (admins only). Pick a role for each email and set the approval limit, then Save.',tip:'Admins only'},
+    go('purchase','Purchasing','Purchase'),
+    {t:'Approve',at:'btn:^Approve$',say:'Open a purchase marked <b>To approve</b> and click <b>Approve</b> — or <b>Send back</b> with a reason.',tip:'Managers only'}],
+   recap:'Big purchases need a Manager’s OK before they are ordered.'},
+  {id:'employees',min:2,t:'Employees',
+   why:['<b>Employees</b> keeps your staff list: name, department, job, phone, email and app role. Drivers and salespeople you pick on forms come from here and from Drivers.'],
+   steps:[go('employees','Employees','System'),
+    {t:'Add one',at:'btn:^Add employee$',say:'Click <b>Add employee</b>, fill in the name and department, then Save.',tip:'Click here'}],
+   recap:'Your team list is in one place.'}
  ]},
  {id:'products',icon:'🧩',t:'Products and recipes (BOMs)',d:'Parts, variants, Bills of Materials, operations, costs and prices.',lessons:[
   {id:'parts',min:4,t:'Parts and their variants',
@@ -163,7 +176,12 @@ const CH=[
    why:['<b>BoM overview</b> (on a part or product page) shows the whole tree for the options you pick: parts, raw materials, operations, subcontractor charges, quantities and cost, for one piece or any quantity. <i>Lines without a price</i> tells you which rate or cost is still missing.'],
    steps:[go('products','Products','Products'),
     {t:'Open the overview',at:['btn:^BoM overview$'],say:'Open a product → <b>Bill of Materials</b> → <b>BoM overview</b>. Change the options and the quantity to see the cost change. Press Next.',tip:'Full cost'}],
-   recap:'You know what one set really costs before you sell it.'}
+   recap:'You know what one set really costs before you sell it.'},
+  {id:'addattr',min:3,t:'Add an attribute to a part in use',
+   why:['Sometimes a part that already has stock needs a new attribute (say, a finish). <b>Add attribute</b> on the part’s Variants view does it safely: existing variants get the value you choose, and stock of the plain part is moved into the new variant with a <b>Variant conversion</b> stock move.'],
+   steps:[go('parts','Parts','Products'),
+    {t:'Add attribute',at:'btn:^Add attribute$',say:'Open a part → <b>Variants</b> → <b>Add attribute</b>. Choose the attribute, its values and the value for what you already have.',tip:'On the Variants view'}],
+   recap:'The part gained an attribute without losing its stock history.'}
  ]},
  {id:'sell',icon:'🧾',t:'Sell',d:'Sales orders, confirming, planning what is missing, duplicating.',lessons:[
   {id:'salesorder',min:5,t:'Write a sales order',
@@ -188,7 +206,24 @@ const CH=[
    why:['On Sales Orders, an administrator can click <b>Load the worked example</b>: a fictional customer with order S00001 (60 sets) done from purchase to payment, and S00002 ready to deliver. Open its documents to see every step. <b>Remove example</b> takes it all out and puts the stock back exactly as it was.'],
    steps:[go('sales','Sales Orders','Sales'),
     {t:'Load or remove it',at:['btn:^Load the worked example$','btn:^Remove example$'],say:'Click <b>Load the worked example</b> to practise, or <b>Remove example</b> when you are done. Press Next.',tip:'Practice data'}],
-   recap:'You can practise on a full order without touching real ones.'}
+   recap:'You can practise on a full order without touching real ones.'},
+  {id:'dplan',min:3,t:'Delivery plan',
+   why:['A big order is often delivered in parts. On a confirmed sales order, <b>Change plan</b> splits it into dated deliveries. Each row shows if stock is ready (<b>Ready</b> / <b>Short</b>).',
+        '<b>Print</b> gives the customer a signed plan with a revision number; when the plan changes after printing, it is marked to print again. <b>Deliver</b> fills in from the next planned delivery. The Sales page lists all upcoming planned deliveries.'],
+   steps:[go('sales','Sales Orders','Sales'),
+    {t:'Plan deliveries',at:'btn:^Change plan$',say:'Open a confirmed order and click <b>Change plan</b>. Add a row per date with the quantities, then Save.',tip:'On the order'}],
+   recap:'The customer knows what arrives when, and the store knows what to prepare.'},
+  {id:'returns',min:3,t:'Customer returns',
+   why:['When a customer sends goods back, click <b>Return</b> on the order. Choose the quantity and the condition: <b>Good</b> goes back to stock, <b>Repair</b> and <b>Damaged</b> go to their own places.',
+        'Repaired items can later be marked <b>Repaired</b> (back to stock) or <b>Scrap</b>. If the goods were invoiced, make a credit note (see Invoice and get paid).'],
+   steps:[go('sales','Sales Orders','Sales'),
+    {t:'Return',at:'btn:^Return$',say:'Open a delivered order and click <b>Return</b>. Fill in the quantities and condition, then Save.',tip:'On a delivered order'}],
+   recap:'Returned goods are counted and put in the right place.'},
+  {id:'quotes',min:2,t:'Salesperson and expected month',
+   why:['A draft order works as a <b>quotation</b>. Fill in the <b>Salesperson</b> and the <b>Expected month</b> (when you think it will be confirmed). Purchase Planning uses this to see what to buy ahead.'],
+   steps:[go('sales','Sales Orders','Sales'),tapNew('sales order','salesAll'),
+    save('Fill it in','Choose the customer and lines, the salesperson and the expected month.','salesAll')],
+   recap:'Quotations now feed your buying plan.'}
  ]},
  {id:'buy',icon:'🛒',t:'Buy',d:'Purchase requests, ordering, receiving, dropship.',lessons:[
   {id:'purchase',min:4,t:'Purchase requests',
@@ -208,7 +243,35 @@ const CH=[
    why:['When the vendor can deliver straight to the subcontractor, the material never enters your store. On a released subcontracted production order, ⚙ Actions → <b>Dropship from vendor</b> makes the purchase requests with <b>Deliver to</b> = the subcontractor. Receive them when the subcontractor confirms.'],
    steps:[go('production','Production','Manufacturing'),
     {t:'Find the button',at:['btn:^Dropship from vendor$'],say:'Open a released order made by a subcontractor → ⚙ Actions → <b>Dropship from vendor</b>. Press Next.',tip:''}],
-   recap:'Material can go from vendor to subcontractor in one move.'}
+   recap:'Material can go from vendor to subcontractor in one move.'},
+  {id:'containers',min:3,t:'Containers on the way',
+   why:['For imports, record each <b>container</b> on the purchase: container and BL number, vessel, ETD and ETA, and which lines are on it. The Purchasing page shows <b>Upcoming shipments</b>, with late ones marked.',
+        'When it arrives, <b>Receive</b> from the container fills the receipt for you. If the vendor will not send the rest, cancel the balance.'],
+   steps:[go('purchase','Purchasing','Purchase'),
+    {t:'Dispatch container',at:'btn:^Dispatch container$',say:'Open an ordered purchase and click <b>Dispatch container</b>. Type the numbers and dates and the quantities on board, then Save.',tip:'On an ordered purchase'}],
+   recap:'You can see what is at sea and when it lands.'},
+  {id:'qc',min:3,t:'Quality check and certificates',
+   why:['If a location has the <b>QC</b> role, goods received there wait for a check. On the transfer, <b>Pass</b> moves them on, <b>Fail</b> sends the failed quantity to the reject place, and <b>Receive anyway</b> lets them through with a note.',
+        'Under Lots & Serials, open a lot and <b>Add certificate</b> (mill test certificate, standard, heat number). The lot lists show which lots have one.'],
+   steps:[go('purchase','Purchasing','Purchase'),
+    {t:'Check the goods',at:['btn:^Pass$','btn:^Fail$'],say:'Open a transfer waiting for QC and click <b>Pass</b> or <b>Fail</b>.',tip:'Waiting for QC'},
+    go('lots','Lots & Serials','Inventory'),
+    {t:'Add a certificate',at:'btn:^Add certificate$',say:'Open a lot and click <b>Add certificate</b>.',tip:'On a lot'}],
+   recap:'Only checked goods reach your store, with their certificates on file.'},
+  {id:'bills',min:4,t:'Vendor bills and landed costs',
+   why:['A <b>vendor bill</b> records what you owe the vendor. <b>Create bill</b> on a purchase bills only what was received. <b>Confirm</b> it, then <b>Register payment</b> when you pay. <b>Vendor Bills</b> lists them all, with past-due ones in the reminders.',
+        '<b>Add landed cost</b> adds freight, customs or other costs to a purchase, split by value or by quantity, and updates the cost of the items.'],
+   steps:[go('purchase','Purchasing','Purchase'),
+    {t:'Create bill',at:'btn:^Create bill$',say:'Open a received purchase and click <b>Create bill</b>. Check the lines and the due date, then Save and <b>Confirm</b>.',tip:'On a received purchase'},
+    {t:'Landed cost',at:'btn:^Add landed cost$',say:'On the same purchase, click <b>Add landed cost</b>, choose the kind and amount and how to split it.',tip:''},
+    go('bills','Vendor Bills','Purchase')],
+   recap:'You know what you owe, and your item costs include freight and customs.'},
+  {id:'planning',min:3,t:'Purchase planning',
+   why:['<b>Purchase Planning</b> adds up, month by month, what your sales orders and quotations need, against stock and what is on order. Short items are shown in red.',
+        '<b>Ordered → RFQ</b> makes draft purchases for the shortages. <b>Freeze</b> keeps a copy of today’s plan to compare later. Export to CSV for Excel.'],
+   steps:[go('planning','Purchase Planning','Purchase'),
+    {t:'Make RFQs',at:'btn:^Ordered → RFQ',say:'Click <b>Ordered → RFQ</b> to make draft purchases for what is short.',tip:'Click here'}],
+   recap:'You buy ahead of demand instead of in a rush.'}
  ]},
  {id:'make',icon:'🏭',t:'Make',d:'Production orders, work steps, subcontracting and plans.',lessons:[
   {id:'mo',min:4,t:'Production orders: create and release',
@@ -347,7 +410,18 @@ const CH=[
   {id:'invoices',min:2,t:'The Invoices page',
    why:['<b>Invoices</b> lists every invoice with its total, amount due, status (Not paid, Partially paid, In Payment, Paid) and late due dates, and the money still to collect. A customer’s page shows <b>Invoiced</b> and what is still due.'],
    steps:[go('invoices','Invoices','Sales')],
-   recap:'You know who still owes what.'}
+   recap:'You know who still owes what.'},
+  {id:'credit',min:2,t:'Credit notes',
+   why:['After a customer return on an invoiced order, <b>Create credit note</b> gives the money back on paper, at the order’s price with VAT. Credit notes show on the customer’s statement.'],
+   steps:[go('sales','Sales Orders','Sales'),
+    {t:'Credit note',at:'btn:^Create credit note$',say:'Open the order with the return and click <b>Create credit note</b>.',tip:'After a return'}],
+   recap:'The customer’s balance matches what they kept.'},
+  {id:'statement',min:2,t:'Statement and sending',
+   why:['On a customer or vendor, <b>Statement of account</b> prints invoices, payments and credit notes for a period. Tick <b>send</b> to share it.',
+        '<b>Send</b> on a sales order, purchase or invoice downloads the PDF and opens WhatsApp or email to the contact. Every send is logged on the record.'],
+   steps:[go('customers','Customers','Sales'),
+    {t:'Statement',at:'btn:^Statement of account$',say:'Open a customer and click <b>Statement of account</b>. Choose the period, then Save.',tip:'On a customer'}],
+   recap:'Customers get clear statements and documents in one click.'}
  ]},
  {id:'check',icon:'📈',t:'Check and control',d:'Dashboard, tracking, reports, owner view, backups and tools.',lessons:[
   {id:'tracking',min:2,t:'Dashboard and Live Tracking',
@@ -371,7 +445,12 @@ const CH=[
   {id:'tools',min:2,t:'Tools: steel calculators and nesting',
    why:['<b>Tools</b> has the Steel Weight Calculator, the Market Sections catalogue, the Product Calculator (take-offs and costing) and Product Nesting (bars to buy and cutting plans). They never move stock.'],
    steps:[go('tools','Tools','System')],
-   recap:'That is the whole job, from the first setup to the last report. 🎉'}
+   recap:'That is the whole job, from the first setup to the last report. 🎉'},
+  {id:'sheets',min:2,t:'Planning sheets and dashboard cards',
+   why:['<b>Planning Sheets</b> shows every open order as a coloured sheet: what is delivered, waiting for stock, in production or on order. A second sheet lists what is waiting. Export to CSV.',
+        'The Dashboard has <b>at-a-glance cards</b>: planned deliveries ready or short, purchases to approve, containers arriving or late, receipts waiting for QC, purchases to bill and more. Click one to open the list.'],
+   steps:[go('sheets','Planning Sheets','Purchase'),go('dashboard','Dashboard','Overview')],
+   recap:'One look tells you where every order stands.'}
  ]}
 ];
 const ALL=CH.flatMap(c=>c.lessons.map(l=>({...l,ch:c})));
