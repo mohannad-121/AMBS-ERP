@@ -3568,7 +3568,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.09-1606';
+const AMBS_VERSION='2026.12.09-1614';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -5047,7 +5047,7 @@ function vendorEdit(id){
       <div class="cf-group">
         ${cfCode(type,old)}
         ${cfRow('Lead time (days)','cf-lead',`<input id="cf-lead" name="leadTime" type="number" min="0" step="1" value="${esc(row.leadTime??'')}" placeholder="days from order to delivery, e.g. 30" autocomplete="off">`)}
-        ${tick('Import supplier (outside the UAE: no VAT on its purchases, reverse charge at customs)','import',row.import)}
+        ${tick('Import supplier (outside the UAE: charges no VAT; 5% reverse charge declared on your VAT return)','import',row.import)}
         ${studioSlot(type,row,'right')}
       </div>
     </div>
@@ -5360,7 +5360,7 @@ function companyView(type,id){
       ...(r.short?[['Short name',esc(r.short)]]:[]),...(r.trn?[['TRN',esc(r.trn)]]:[]),
       ...(companyPositions(r).length?[['Contact people',contactList()]]:[])]:[]),
     ...(type==='processors'?[['Their work',esc(r.work||r.details||'—')]]:[]),
-    ...(type==='suppliers'&&r.import?[['VAT',esc('Import supplier: reverse charge, no VAT on purchases')]]:[]),
+    ...(type==='suppliers'&&r.import?[['VAT',esc('Import supplier: no VAT charged; reverse charge on your VAT return')]]:[]),
     ...(type==='suppliers'&&simple?[['Lead time',r.leadTime!=null?esc(r.leadTime+' days'):'—']]:[]),
 
     ]:[
@@ -8825,7 +8825,8 @@ function purchaseView(id){
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
-      [isImport(state,p.supplierId)?'VAT 5% (import: reverse charge, paid at customs)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+      [isImport(state,p.supplierId)?'VAT (import: reverse charge)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],
+      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.supplierId)?nfmt(round2(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('purchases',${escapeArg(id)})`),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
@@ -9274,12 +9275,84 @@ function nextBillNo(s,date){
   return pre+String(top+1).padStart(5,'0');
 }
 const findBill=(s,pid,bid)=>{const p=get(s,'purchases',pid), b=p?.bills?.find(x=>x.id===bid);need(b,'This bill no longer exists.');return {p,b};};
+/* Reverse-charge VAT and the VAT return (UAE, FTA form VAT 201). An import vendor charges no VAT; the importer declares 5% of
+   the customs value (CIF + duty) as output VAT (box 6) and recovers the same amount as input VAT (box 10), so it nets to 0
+   but must be on the return. A bill keeps its own "rc" flag (set from the vendor when the bill is made) and an optional
+   customs value. The VAT return adds up confirmed invoices, credit notes and vendor bills dated in the period. */
+const billRC=(s,p,b)=>b.rc!=null?b.rc===true:(!b.vat&&isImport(s,p.supplierId));
+const rcBase=b=>b.rcBase!=null?b.rcBase:invSub(b);
+const rcVat=(s,p,b)=>billRC(s,p,b)?round2(rcBase(b)*VAT_DEFAULT/100):0;
+const VAT_BOXES=[[1,'Standard-rated supplies (sales at 5%)'],[4,'Zero-rated supplies (sales at 0%)'],[6,'Goods imported into the UAE (reverse charge)'],
+  [8,'Totals: sales and output tax'],[9,'Standard-rated expenses (local bills at 5%)'],[10,'Supplies subject to the reverse charge (recoverable)'],[11,'Totals: expenses and recoverable tax']];
+function vatQuarter(){const d=new Date(), y=d.getFullYear(), q=Math.floor(d.getMonth()/3);
+  return [new Date(Date.UTC(y,q*3,1)).toISOString().slice(0,10),new Date(Date.UTC(y,q*3+3,0)).toISOString().slice(0,10)];}
+function vatRows(s,from,to){
+  const inP=d=>!!d&&d>=from&&d<=to, out=[];
+  for(const o of s.sales){const cu=get(s,'customers',o.customerId)?.name||'';
+    for(const i of (o.invoices||[]).filter(i=>i.status==='Posted'&&inP(i.date)))out.push({date:i.date,doc:i.no,party:cu,box:i.vat?1:4,amount:invSub(i),vat:invVat(i)});
+    for(const c of (o.credits||[]).filter(c=>c.status!=='Cancelled'&&inP(c.date)))out.push({date:c.date,doc:c.no,party:cu,box:c.vat?1:4,amount:-invSub(c),vat:-invVat(c)});}
+  for(const p of s.purchases){const v=get(s,'suppliers',p.supplierId)?.name||'';
+    for(const b of (p.bills||[]).filter(b=>b.status==='Posted'&&inP(b.date))){
+      if(billRC(s,p,b)){const x=rcVat(s,p,b);out.push({date:b.date,doc:b.no,party:v,box:6,amount:rcBase(b),vat:x},{date:b.date,doc:b.no,party:v,box:10,amount:rcBase(b),vat:x});}
+      else if(b.vat)out.push({date:b.date,doc:b.no,party:v,box:9,amount:invSub(b),vat:invVat(b)});}}
+  return out.sort((a,b)=>String(a.date).localeCompare(String(b.date))||a.box-b.box);
+}
+function vatBoxes(rows){
+  const box={};for(const [n] of VAT_BOXES)box[n]={amount:0,vat:0};
+  for(const r of rows){box[r.box].amount+=r.amount;box[r.box].vat+=r.vat;}
+  for(const k of ['amount','vat']){box[8][k]=box[1][k]+box[4][k]+box[6][k];box[11][k]=box[9][k]+box[10][k];}
+  for(const n in box){box[n].amount=round2(box[n].amount);box[n].vat=round2(box[n].vat);}
+  return {box,due:box[8].vat,rec:box[11].vat,net:round2(box[8].vat-box[11].vat)};
+}
+let VAT_RANGE=null;
+function vatAsk(){
+  const [f0,t0]=VAT_RANGE||vatQuarter();
+  formModal('VAT return',`<div class="form-grid">${input('From','from',f0,{type:'date',required:true})}${input('To','to',t0,{type:'date',required:true})}</div>`+
+    note('Adds up confirmed invoices, credit notes and vendor bills dated in the period, in the boxes of the FTA VAT return (VAT 201). The suggested period is this quarter.'),async f=>{
+    const from=valOf(f,'from'), to=valOf(f,'to');need(isoDate(from)&&isoDate(to),'Enter both dates.');need(from<=to,'“From” must be before “To”.');
+    VAT_RANGE=[from,to];setTimeout(()=>vatView(from,to),50);
+  },{text:'Show'});
+}
+function vatView(from,to){
+  const rows=vatRows(state,from,to), t=vatBoxes(rows), period=fmtDate(from)+' – '+fmtDate(to);
+  infoModal('VAT return · '+period,
+    textTable(['Box','Description','Amount (AED)','VAT (AED)'],VAT_BOXES.map(([n,d])=>[String(n),d,aed(t.box[n].amount),aed(t.box[n].vat)]))+
+    kv([['12 · Total value of due tax',aed(t.due)+' AED'],['13 · Total value of recoverable tax',aed(t.rec)+' AED'],
+      [t.net>=0?'14 · Net VAT payable':'14 · Net VAT refundable',aed(Math.abs(t.net))+' AED']])+
+    note('Check before filing: on the FTA form box 1 is split by emirate (where the goods were delivered); imports go in box 6 only if you used your TRN at customs (otherwise the VAT was paid at customs and is input tax in box 9). Landed costs, expenses not entered as vendor bills, and tourist refunds (box 2) are not included.')+
+    panel('Documents in this return',textTable(['Date','Document','Customer / vendor','Box','Amount (AED)','VAT (AED)'],rows.map(r=>[fmtDate(r.date),r.doc,r.party,String(r.box),aed(r.amount),aed(r.vat)]),'No confirmed invoices or bills in this period.')),
+    actionGroup(button('PDF',`vatPDF(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','pdf'),button('CSV',`vatCSV(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','download'),small('Change period','closeModal();vatAsk()')));
+}
+function vatCSV(from,to){
+  const rows=vatRows(state,from,to), t=vatBoxes(rows);
+  csv(['Box','Description','Date','Document','Customer / vendor','Amount (AED)','VAT (AED)'],
+    [...VAT_BOXES.map(([n,d])=>[n,d,'','','',t.box[n].amount,t.box[n].vat]),[14,t.net>=0?'Net VAT payable':'Net VAT refundable','','','','',Math.abs(t.net)],
+     ...rows.map(r=>[r.box,'',r.date,r.doc,r.party,r.amount,r.vat])],'vat-return-'+from+'-'+to);
+}
+async function vatPDF(from,to){
+  if(!PDFR._ok())return;await PDFR._prepare();
+  const rows=vatRows(state,from,to), t=vatBoxes(rows), doc=PDFR._doc(), header=PDFR._hf(doc,'VAT return');header();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('VAT RETURN SUMMARY',40,84);
+  doc.setFontSize(10);doc.setFont('helvetica','normal');
+  doc.text([(SET.company||'')+(SET.trn?' · TRN '+SET.trn:''),'Tax period: '+fmtDate(from)+' – '+fmtDate(to),'Boxes of the FTA VAT return (VAT 201), from confirmed documents in AMBS'],40,104);
+  const R={halign:'right'}, B={fontStyle:'bold'};
+  doc.autoTable({head:[['Box','Description','Amount (AED)','VAT (AED)']],body:[...VAT_BOXES.map(([n,d])=>{const st=n===8||n===11?B:{};
+      return [{content:String(n),styles:st},{content:d,styles:st},{content:aed(t.box[n].amount),styles:{...R,...st}},{content:aed(t.box[n].vat),styles:{...R,...st}}];}),
+    ['12','Total value of due tax','',{content:aed(t.due),styles:R}],['13','Total value of recoverable tax','',{content:aed(t.rec),styles:R}],
+    [{content:'14',styles:B},{content:t.net>=0?'Net VAT payable':'Net VAT refundable',styles:B},'',{content:aed(Math.abs(t.net)),styles:{...R,...B}}]],
+    startY:150,widths:[.08,.56,.18,.18],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9,cellPadding:5},headStyles:{fillColor:[31,35,43]},
+    didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  doc.autoTable({head:[['Date','Document','Customer / vendor','Box','Amount','VAT']],body:rows.map(r=>[fmtDate(r.date),r.doc,r.party,String(r.box),{content:aed(r.amount),styles:R},{content:aed(r.vat),styles:R}]),
+    startY:doc.lastAutoTable.finalY+24,widths:[.13,.2,.35,.08,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8,cellPadding:4},headStyles:{fillColor:[31,35,43]},
+    didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  doc.save('AMBS_VAT_return_'+from+'_'+to+'.pdf');
+}
 function billCreate(pid){
   const p=get(state,'purchases',pid);if(!p)return;
   if(!toBill(p).length)return toast('Nothing received is waiting to be billed. Receive the goods first.','warn');
   let made;
   commit(s=>{const r=get(s,'purchases',pid), left=toBill(r);need(left.length,'Everything received is already billed.');
-    made={id:key(),no:'',ref:'',status:'Draft',date:todayISO(),due:'',vat:isImport(s,r.supplierId)?0:VAT_DEFAULT,lines:left,payments:[],at:now(),by:whoami()};
+    made={id:key(),no:'',ref:'',status:'Draft',date:todayISO(),due:'',vat:isImport(s,r.supplierId)?0:VAT_DEFAULT,...(isImport(s,r.supplierId)?{rc:true}:{}),lines:left,payments:[],at:now(),by:whoami()};
     r.bills=[...(r.bills||[]),made];
   }).then(()=>{if(made)invReopen(()=>billView(pid,made.id));});
 }
@@ -9290,12 +9363,15 @@ function billEdit(pid,bid){
   const left=ln=>roundMeasured((p.lines[ln].received||0)-billedQty(p,ln)+mine(ln));
   const rows=p.lines.map((l,ln)=>({...l,ln})).filter(l=>left(l.ln)>EPS);
   formModal('Edit '+billName(b)+' · '+p.no,`<div class="form-grid">${input('Vendor reference (their invoice no.)','ref',b.ref||'',{extra:'maxlength="60"'})}
-    ${input('Bill date','date',b.date,{type:'date',required:true})}${input('Due date (optional)','due',b.due,{type:'date'})}${number('VAT %','vat',b.vat,0,'any')}</div>`+
+    ${input('Bill date','date',b.date,{type:'date',required:true})}${input('Due date (optional)','due',b.due,{type:'date'})}${number('VAT %','vat',b.vat,0,'any')}
+    ${tick('Reverse charge (import): the vendor charges no VAT; 5% is declared on your VAT return','rc',billRC(state,p,b))}
+    ${number('Customs value for VAT (optional, AED: CIF + duty)','rcBase',b.rcBase??'',0,'0.01',false)}</div>`+
     textTable(['Item / SKU','Received, not billed'],rows.map(l=>[labelOf(state,l.sku),qfmt(left(l.ln),item(state,l.sku)?.unit)]))+
     `<div class="form-grid">${rows.map((l,i)=>{const x=b.lines.find(y=>y.ln===l.ln), name=item(state,l.sku)?.code||'';
       return number(name+' · quantity','q'+i,x?.qty??0,0,'any')+number(name+' · unit price (AED)','p'+i,x?.price??l.price??0,0,'0.01');}).join('')}</div>`+
     note('Quantity 0 leaves the line off this bill. Only received quantities can be billed.'),async f=>{
-    const date=valOf(f,'date'), due=valOf(f,'due'), vat=qty(valOf(f,'vat')||0,'VAT %',true);
+    const date=valOf(f,'date'), due=valOf(f,'due'), rc=checked(f,'rc'), vat=rc?0:qty(valOf(f,'vat')||0,'VAT %',true), rb=valOf(f,'rcBase');
+    const base=rc&&rb!==''&&rb!=null?round2(qty(rb,'Customs value',true)):null;
     need(isoDate(date),'Enter the bill date.');need(!due||isoDate(due)&&due>=date,'The due date cannot be before the bill date.');need(vat<=100,'VAT cannot be more than 100%.');
     const lines=rows.map((l,i)=>({sku:l.sku,ln:l.ln,qty:componentQty(valOf(f,'q'+i)||0,item(state,l.sku).unit,'Quantity',true),price:round2(qty(valOf(f,'p'+i)||0,'Unit price',true))})).filter(l=>l.qty>EPS);
     need(lines.length,'Put a quantity on at least one line.');
@@ -9303,7 +9379,7 @@ function billEdit(pid,bid){
       for(const l of lines){need(x.p.lines[l.ln]?.sku===l.sku,'This purchase changed. Reopen the bill.');
         const max=roundMeasured((x.p.lines[l.ln].received||0)-billedQty(x.p,l.ln)+x.b.lines.filter(y=>y.ln===l.ln).reduce((n,y)=>n+y.qty,0));
         need(l.qty<=max+EPS,labelOf(s,l.sku)+': only '+qfmt(max)+' received is left to bill.');}
-      Object.assign(x.b,{ref:valOf(f,'ref').slice(0,60),date,due,vat,lines});});
+      Object.assign(x.b,{ref:valOf(f,'ref').slice(0,60),date,due,vat,lines,rc});if(base!=null)x.b.rcBase=base;else delete x.b.rcBase;});
     invReopen(()=>billView(pid,bid));return 'Bill saved.';
   },{text:'Save bill'});
 }
@@ -9356,7 +9432,8 @@ function billView(pid,bid){
       ['Draft','Posted','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
     kv([['Status',st],['Vendor',label(get(state,'suppliers',p.supplierId))],['Purchase',p.no],['Vendor reference',b.ref],
       ['Bill date',fmtDate(b.date)],['Due date',b.due?fmtDate(b.due):''],['Untaxed',aed(invSub(b))+' AED'],
-      [b.vat?'VAT '+nfmt(b.vat,2)+'%':'VAT (import: reverse charge)',aed(invVat(b))+' AED'],['Total',aed(invTotal(b))+' AED'],
+      [b.vat?'VAT '+nfmt(b.vat,2)+'%':billRC(state,p,b)?'VAT charged by the vendor (reverse charge)':'VAT 0%',aed(invVat(b))+' AED'],['Total',aed(invTotal(b))+' AED'],
+      ['Reverse-charge VAT 5% (on your VAT return)',billRC(state,p,b)?aed(rcVat(state,p,b))+' AED on '+aed(rcBase(b))+' AED'+(b.rcBase!=null?' customs value':'')+' · box 6 due and box 10 recoverable, net 0':''],
       ['Paid',invPaid(b)?aed(invPaid(b))+' AED':''],['Amount due',b.status==='Posted'?aed(invDue(b))+' AED':'']])+
     textTable(['Item / SKU','Quantity','Unit price','Amount'],b.lines.map(l=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)]))+
     ((b.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By'],b.payments.map(x=>[fmtDate(x.date),x.method,x.ref||'',aed(x.amount),x.by||'']))):''),
@@ -11366,7 +11443,7 @@ async function purchaseOrderPDF(id){
   const sub=purSub(o), imp=isImport(state,o.supplierId);
   if(sub){
     const t=(text,val,bold)=>['','',{content:text,styles:bold?{fontStyle:'bold'}:{}},'','','','',{content:val,styles:{halign:'right',...(bold?{fontStyle:'bold',fillColor:[248,240,240],textColor:[155,28,28]}:{})}}];
-    rows.push(t('Untaxed amount (AED)',nfmt(sub,2)),t(imp?'VAT 5%: import, reverse charge (paid at customs)':'VAT 5% (AED)',nfmt(purVat(state,o),2)),t('TOTAL (AED)',nfmt(purTotal(state,o),2),true));
+    rows.push(t('Untaxed amount (AED)',nfmt(sub,2)),t(imp?'VAT: import, reverse charge (5% declared by the buyer)':'VAT 5% (AED)',nfmt(purVat(state,o),2)),t('TOTAL (AED)',nfmt(purTotal(state,o),2),true));
   }
   if(o.advance||o.lc)rows.push(['','',{content:[o.advance?'Advance payment: '+o.advance:'',o.lc?'Letter of credit: '+o.lc:''].filter(Boolean).join('\n'),colSpan:6}]);
   doc.autoTable({head:[['#','Code','Description','Ordered','Received','Outstanding','Unit price (AED)','Amount (AED)']],body:rows,startY:y,
@@ -11493,7 +11570,7 @@ function reportPage(){
   const val=stockValueRows(state), total=val.reduce((n,r)=>n+(r.value||0),0), prod=productionRows(state), wc=workcenterRows(state), aed=n=>n==null?'—':nfmt(n,2)+' AED';
   return head('System','Reports',button('Stock PDF',"pdf('Stock status',STOCK_COLUMNS,balanceData())",'btn-primary','pdf'),
     button('Stock CSV',"csv(STOCK_COLUMNS,balanceData(),'stock')",'','download'),
-    button('Ledger CSV','ledgerCSV()','','download'))+
+    button('Ledger CSV','ledgerCSV()','','download'),button('VAT return','vatAsk()','','invoice'))+
     panel('Stock status',textTable(STOCK_COLUMNS,balanceData()))+
     panel('Stock value · '+aed(total),textTable(['Item','Location','On hand','Unit cost','Value'],val.map(r=>{const it=item(state,r.sku);
       return [label(it),locName(state,r.location),qfmt(r.qty,it.unit),r.cost==null?'—':nfmt(r.cost,2),r.value==null?'— (no cost: set the part cost or material rate)':nfmt(r.value,2)];}),'No stock.'))+
@@ -11950,6 +12027,7 @@ function validateState(s){
         Array.isArray(b.lines)&&b.lines.every(l=>Number.isInteger(l?.ln)&&p.lines[l.ln]?.sku===l.sku&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
         Array.isArray(pays)&&pays.every(x=>Number.isFinite(x?.amount)&&x.amount>0&&typeof x.date==='string')&&(b.status==='Posted'||!pays.length),'Invalid vendor bill.');
       if(b.no)billNos.add(b.no);
+      need(b.rc==null||typeof b.rc==='boolean'&&(!b.rc||b.vat===0)&&(b.rcBase==null||Number.isFinite(b.rcBase)&&b.rcBase>=0),'Invalid reverse charge on vendor bill '+(b.no||'')+'.');
       const sub=b.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*b.vat)/100;
       need(pays.reduce((n,x)=>n+x.amount,0)<=total+0.02,'A vendor bill is paid more than its total.');
       if(b.status!=='Cancelled')for(const l of b.lines)billed.set(l.ln,(billed.get(l.ln)||0)+l.qty);
