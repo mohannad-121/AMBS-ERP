@@ -2951,3 +2951,30 @@ body:not(.fl-notch):not(.fl-wave) .erp-modal-body .name-code{display:contents}
 @media(max-width:900px){.db-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.db-kpi{padding:12px}.db-kpi-ic{width:32px;height:32px}.db-kpi b{font-size:19px}.db-todo{padding:11px 12px}}
 @media(max-width:760px){.db-moves{display:none}}
+/* Planning sheet: each order column filled with its status colour, like the Excel sheet */
+.sc-exp,.sh-tbl .sc-exp,.sh-tbl thead th.sc-exp{background:#eef0f3!important}.sc-wait{background:transparent}.sc-blue,.sh-tbl .sc-blue,.sh-tbl thead th.sc-blue{background:#d4e6fa!important}.sc-pur,.sh-tbl .sc-pur,.sh-tbl thead th.sc-pur{background:#e8dbf6!important}
+.sc-yel,.sh-tbl .sc-yel,.sh-tbl thead th.sc-yel{background:#fff1b8!important}.sc-red,.sh-tbl .sc-red,.sh-tbl thead th.sc-red{background:#fbd3d3!important}.sc-green,.sh-tbl .sc-green,.sh-tbl thead th.sc-green{background:#d5f0da!important}
+html[data-theme=dark] .sc-exp,html[data-theme=dark] .sh-tbl thead th.sc-exp,html[data-theme=dark] .sh-tbl .sc-exp{background:#2a2c34!important}html[data-theme=dark] .sc-blue,html[data-theme=dark] .sh-tbl thead th.sc-blue,html[data-theme=dark] .sh-tbl .sc-blue{background:#1e3248!important}html[data-theme=dark] .sc-pur,html[data-theme=dark] .sh-tbl thead th.sc-pur,html[data-theme=dark] .sh-tbl .sc-pur{background:#352a47!important}
+html[data-theme=dark] .sc-yel,html[data-theme=dark] .sh-tbl thead th.sc-yel,html[data-theme=dark] .sh-tbl .sc-yel{background:#3f3716!important}html[data-theme=dark] .sc-red,html[data-theme=dark] .sh-tbl thead th.sc-red,html[data-theme=dark] .sh-tbl .sc-red{background:#4a2326!important}html[data-theme=dark] .sc-green,html[data-theme=dark] .sh-tbl thead th.sc-green,html[data-theme=dark] .sh-tbl .sc-green{background:#1f3a27!important}
+.sheet-legend span.off{opacity:.45}
+.sheet-legend i.sc-wait{background:var(--o-head,#fff)}
+.sh-wrap{max-height:70vh;overflow:auto}
+.sh-tbl{border-collapse:separate;border-spacing:0;font-size:13px;width:max-content;min-width:100%}
+.sh-tbl th,.sh-tbl td{padding:7px 12px!important;border-bottom:1px solid var(--o-border-2);white-space:nowrap}
+.sh-tbl td.n,.sh-tbl th.n{text-align:right;font-variant-numeric:tabular-nums}
+.sh-tbl thead th{position:sticky;top:0;z-index:2;background:var(--o-head,#fff);vertical-align:bottom;font-weight:600}
+.sh-tbl .sh-item{position:sticky;left:0;z-index:1;background:var(--o-head,#fff);width:280px;min-width:280px;max-width:280px;white-space:normal!important;overflow-wrap:anywhere;box-shadow:1px 0 0 var(--o-border)}
+.sh-tbl thead .sh-item{z-index:3}
+.sh-tbl td.sh-item span{color:var(--o-muted)}
+.sh-hb{display:flex;flex-direction:column;align-items:flex-end;gap:1px;border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:0;text-align:right;width:100%}
+.sh-hb small{font-size:10.5px;font-weight:400;color:var(--o-muted)}
+.sh-hb b{font-size:13px;font-weight:700}
+.sh-hb:hover b{text-decoration:underline}
+.sh-tbl td.sh-tot{font-weight:700}
+.sh-tbl .sh-to{background:color-mix(in srgb,var(--o-link) 8%,var(--o-head,#fff))}
+.sh-tbl td.sh-to.short b{color:#b42318}
+html[data-theme=dark] .sh-tbl td.sh-to.short b{color:#ff8a80}
+.sh-tbl td.sh-to small{color:var(--o-muted)}
+.sh-tbl tr.sh-grp td{position:sticky;left:0;background:var(--o-hover);font-size:13px}
+.sh-tbl tr.sh-grp td span{color:var(--o-muted)}
+.sh-tbl tbody tr:not(.sh-grp):hover td{filter:brightness(.97)}
