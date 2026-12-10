@@ -3410,3 +3410,54 @@ body{font-feature-settings:"tnum"}
   #view .dl-q .dl-a small{flex-wrap:nowrap;white-space:nowrap}
 }
 @media(min-width:1281px){#view .dl-row:not(.dl-q):not(.dsp-row){grid-template-columns:116px minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.3fr) 270px}}
+
+/* ---- phones: compact list cards (two fields per line, empty fields hidden) and compact delivery rows ---- */
+@media(max-width:700px){
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl tbody tr:not(.o-group){display:grid!important;grid-template-columns:1fr 1fr;column-gap:8px;padding-bottom:6px}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td{display:block!important;text-align:left!important;padding:4px 12px!important;border-bottom:0!important;min-width:0;font-size:12.5px}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td[data-label]::before{display:block;flex:none;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#8b929c;margin-bottom:1px}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:first-child{grid-column:1/-1;padding:7px 12px!important;margin-bottom:4px;font-size:12.5px}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:has(.mv-lines),
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:has(.dsp-item),
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:last-child,
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td[colspan]{grid-column:1/-1}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:has(>span.sub:only-child),
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:has(>.inv-acts:empty),
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:not(:first-child):empty{display:none!important}
+  #view .erp-table .tbl td .dsp-item{justify-content:flex-start;min-width:0}
+  #view .erp-table .tbl td .inv-acts,#view .erp-table .tbl td .erp-actions{justify-content:flex-start;flex-wrap:wrap}
+  #view .erp-table .tbl td>strong,#view .erp-table .tbl td>.sub,#view .erp-table .dsp-txt strong,#view .erp-table .dsp-txt .sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #view .erp-table .mv-lines{min-width:0!important}
+  #view .erp-table .mv-lines li{padding:1px 0;border-bottom:0}
+  #view .erp-table .mv-item{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #view .erp-table .dsp-item .co-avatar{width:26px!important;height:26px!important;border-radius:7px!important;font-size:10px!important;line-height:26px}
+  #view .erp-table .dsp-item .thumb,#view .erp-table .dsp-item .thumb-ph{width:28px!important;height:28px!important}
+  #view .erp-table .dsp-bar{max-width:90px}
+}
+@media(max-width:720px){
+  #view .dl-row{padding:8px 12px!important;gap:2px 10px}
+  #view .dl-no{font-size:12.5px;white-space:nowrap}
+  #view .dl-a small{margin-top:0;font-size:11px;flex-wrap:nowrap;white-space:nowrap}
+  #view .dl-b{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+  #view .dl-b>b{font-size:12.5px;max-width:100%}
+  #view .dl-b>small{font-size:11px}
+  #view .dl-b>.dl-addr{flex:0 0 100%;margin-top:0}
+  #view .dl-row .mv-lines li{padding:0;border-bottom:0}
+  #view .dl-row .mv-item{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #view .dl-e .btn{min-height:30px;padding:0 10px!important;font-size:11.5px!important;white-space:nowrap}
+  #view .dl-drv .co-avatar,#view .dl-drv img,#view .dl-drv>span:first-child{width:28px!important;height:28px!important;border-radius:8px!important}
+  #view .dl-row .dsp-item .thumb,#view .dl-row .dsp-item .thumb-ph{width:28px!important;height:28px!important}
+  #view .dsp-row{grid-template-columns:1fr!important;grid-template-areas:"a" "b" "c" "d" "e"!important}
+  #view .dsp-row .dl-a{display:flex;align-items:baseline;gap:8px}
+  #view .dsp-row .dl-e{flex-direction:row!important;flex-wrap:nowrap!important;justify-content:flex-start!important;align-items:center;gap:6px;margin-top:4px}
+  #view .dsp-row .dsp-chip{flex-basis:auto!important;margin-right:auto}
+  #view .dsp-row .dsp-qty{margin-bottom:2px}
+}
+@media(max-width:700px){
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:first-child:not(:has(.dsp-item)):not([colspan]){grid-column:auto;margin-bottom:0}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:first-child:not(:has(.dsp-item)):not([colspan])+td:not(:has(.dsp-item)):not(:has(.mv-lines)){background:#fafafa;padding-top:7px!important;padding-bottom:7px!important}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:first-child[data-label]::before{display:block!important}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl tbody tr:not(.o-group){row-gap:2px;column-gap:0}
+  #view .erp-table:not(.bom-card):not(.mv-card) .tbl tbody tr{margin:0 0 8px!important}
+}
+@media(max-width:700px){#view .erp-table:not(.bom-card):not(.mv-card) .tbl td:last-child:not(:has(.btn)):not(:has(.mv-lines)):not(:has(.dsp-item)):not([colspan]):not(:first-child){grid-column:auto}}
