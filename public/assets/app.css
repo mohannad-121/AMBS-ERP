@@ -3594,3 +3594,14 @@ body{font-feature-settings:"tnum"}
 .acc-bad{color:#c40d0d;font-weight:600}
 #view .acc-kpis .db-kpi b{font-size:19px!important;white-space:nowrap}
 @media(max-width:700px){#view .acc-kpis .db-kpi b{font-size:14px!important}#view .acc-kpis .db-kpi{padding:10px!important;column-gap:8px!important;min-width:0}#view .acc-kpis .db-kpi-ic{width:30px!important;height:30px!important}.acc-period .inp{max-width:132px}}
+
+/* ---------- Guide: the A to Z journey ---------- */
+.g-az{margin:14px 24px 0;padding:14px 16px;border:1px solid #f0c9c9;border-left:4px solid #c40d0d;border-radius:10px;background:#fff7f7;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.g-az-t{flex:1 1 320px;display:grid;gap:4px}
+.g-az-t b{font-size:15px}
+.g-az-t span{font-size:12.5px;line-height:1.5;color:#5f6b7a}
+.g-az-b{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.g-stage{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#c40d0d;margin:0 0 6px}
+.g-c-f .g-auto{margin-left:auto}
+.g-c-f .g-auto+.btn-primary{margin-left:0}
+.g-c-f .g-auto~.g-c-n,.g-c-f:has(.g-auto) .g-c-n{display:none}
