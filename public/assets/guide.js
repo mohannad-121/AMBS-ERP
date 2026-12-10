@@ -489,7 +489,7 @@ const CH=[
  ]}
 ];
 const ALL=CH.flatMap(c=>c.lessons.map(l=>({...l,ch:c})));
-const byId=id=>ALL.find(l=>l.id===id);
+const byId=id=>id==='az'?AZ:ALL.find(l=>l.id===id);
 
 /* ---------- saved progress ---------- */
 let P;
@@ -498,6 +498,139 @@ P.done=P.done||{};
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(P));}catch(e){}};
 const doneCount=()=>ALL.filter(l=>P.done[l.id]).length;
 const nextLesson=after=>{const i=after?ALL.indexOf(after):-1;return ALL.slice(i+1).find(l=>!P.done[l.id])||ALL.find(l=>!P.done[l.id]);};
+const val=x=>typeof x==='function'?x():x;
+/* ================= The whole job, A to Z =================
+   One continuous journey: the guide follows ONE practice order through the whole system, from the first master record to
+   the money in the bank and the books. Every step is tied to that order's own records, is ticked off from the real data,
+   and has "Do it for me" for people who want to watch first. Everything made during the journey is tagged (example + guide)
+   by commit() in app.js, so "Remove practice data" takes all of it out again and the stock goes back to what it was. */
+const jx=()=>P.j||(P.j={});
+const rowOf=(t,id)=>(typeof state!=='undefined'&&state&&state[t]||[]).find(r=>r.id===id);
+const jSale=()=>rowOf('sales',jx().so), jPo=()=>rowOf('purchases',jx().po), jMo=()=>rowOf('orders',jx().mo), jTrip=()=>rowOf('trips',jx().trip);
+const jBill=()=>(jPo()?.bills||[]).find(b=>b.status!=='Cancelled'), jInv=()=>(jSale()?.invoices||[]).find(i=>i.status!=='Cancelled');
+const nameOf=(t,id,alt)=>rowOf(t,id)?.name||alt;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const topForm=()=>{const m=[...document.querySelectorAll('.modal-back')].pop();return m?m.querySelector('form'):document.querySelector('#view form.o-form-page');};
+const closeAll=()=>{try{document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));}catch(e){}};
+const setField=(n,v)=>{const e=topForm()?.elements.namedItem(n);if(!e||e.value===undefined)return;e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};
+const sendForm=async()=>{const f=topForm();if(f){f.requestSubmit();await sleep(800);}};
+/* open one record as a page (the list stays one click away), and tell whether it is the one on screen */
+const rec=(route,fn,...ids)=>()=>{const a=ids.map(f=>f());if(a.some(x=>!x))return;closeAll();if(App.editing)App.editing=false;App.record=null;App.route=route;history.replaceState(null,'','#/'+route);window[fn](...a);};
+const onRec=(fn,...ids)=>()=>{const a=ids.map(f=>f());return !!(App.record&&App.record.fn===fn&&a.every((x,i)=>App.record.args[i]===x))&&!App.editing;};
+const prac=()=>typeof state!=='undefined'&&state?['customers','suppliers','materials','parts','products','drivers','sales','purchases','orders','trips'].some(t=>(state[t]||[]).some(r=>r.guide)):false;
+/* the practice master data, one record per step */
+const MAKE={
+  customer:s=>{const c={id:key(),name:'Practice Contracting LLC',code:'PRAC-C',phone:'+971 50 000 0001',email:'',active:true,address:'Business Bay, Dubai',notes:'Made by the Guide · practice',at:now()};add(s.customers,c);
+    const site={id:key(),name:'Practice Tower',city:'Dubai',address:'Business Bay, Dubai',url:'',notes:'',lat:null,lng:null,stock:false,contactName:'Site engineer',contactPhone:'+971 50 000 0002',project:true,active:true,delivery:true,ownerType:'customers',ownerId:c.id,at:now()};add(s.locations,site);
+    jx().customer=c.id;jx().site=site.id;},
+  material:s=>{if(!homeLocation(s))add(s.locations,{id:key(),name:'Practice Store',city:'Dubai',address:'Dubai',url:'',notes:'',lat:null,lng:null,stock:true,active:true,at:now()});
+    const m={id:key(),code:'PRAC-RM',name:'Practice steel tube 50 × 50',notes:'',active:true,category:'Practice',unit:'PCS',dimensions:'',source:'',profileKey:'',bundle:1,stockLen:6,rateKg:0,ratePc:50,at:now()};add(s.materials,m);jx().material=m.id;},
+  vendor:s=>{const v={id:key(),name:'Practice Steel Supplier',code:'PRAC-V',phone:'+971 4 000 0003',address:'Al Quoz, Dubai',active:true,email:'',leadDays:3,supplies:[{sku:jx().material,bundles:1,price:50}],at:now()};add(s.suppliers,v);jx().vendor=v.id;},
+  part:s=>{const p={id:key(),code:'PRAC-P',name:'Practice bracket',notes:'',active:true,category:'Practice',unit:'PCS',dimensions:'',source:'Manufactured',profileKey:'',at:now()};add(s.parts,p);
+    add(s.recipes,{id:p.id,kind:'part',approved:true,lines:[{sku:jx().material,unit:'PCS',formula:'2',wastage:0,notes:'',base:2,gross:2}],at:now()});jx().part=p.id;},
+  product:s=>{const p={id:key(),code:'PRAC-K',name:'Practice safety kit',notes:'',active:true,category:'Practice',unit:'SET',orderQty:1,salesPrice:500,at:now()};add(s.products,p);
+    add(s.recipes,{id:p.id,kind:'product',approved:true,lines:[{partId:jx().part,count:1}],at:now()});jx().product=p.id;},
+  driver:s=>{const d={id:key(),code:'PRAC-D',name:'Practice driver',phone:'+971 50 000 0004',notes:'',active:true,hasPapers:false,plateNo:'Dubai P 00001',vehicleCat:'3 TON',at:now()};add(s.drivers,d);jx().driver=d.id;}
+};
+const made=k=>()=>!!rowOf({customer:'customers',material:'materials',vendor:'suppliers',part:'parts',product:'products',driver:'drivers'}[k],jx()[k]);
+const make=(k,after)=>async()=>{if(!made(k)())await commit(s=>MAKE[k](s));persist();after&&after();};
+const setup=(k,t,say,show)=>({t,stage:'Set up',say,done:made(k),auto:make(k,show),only:true});
+const stepDone=(m,w,f)=>{try{return !!f();}catch(e){return false;}};
+const AZ={id:'az',min:20,t:'The whole job, A to Z',ch:{icon:'🚀',t:'A to Z'},
+  recap:'You have run one order through the whole system: set up, sold, planned, bought, made, delivered, invoiced, paid and booked. Your real orders work exactly the same way.',
+  steps:[
+  {t:'How this works',stage:'Start',say:'This journey follows <b>one practice order</b> through the whole system, from the first customer record to the money in the bank. Everything it creates is named <b>Practice …</b> and can be removed with one click at the end, so your real data and stock are not touched.<br><br>At every step the guide points at the real button. Click it yourself, or press <b>Do it for me</b> and watch. Press <b>Next</b> to begin.'},
+  setup('customer','The customer and the project','First, who buys. A <b>customer</b> has one or more <b>projects</b> (sites): the driver delivers to the project, and its address prints on the packing list. Press <b>Do it for me</b>: the guide makes <i>Practice Contracting LLC</i> with the project <i>Practice Tower</i> and opens it. (Typing one yourself: Sales › Customers › New, then + Project.)',rec('customers','masterView',()=>'customers',()=>jx().customer)),
+  setup('material','The raw material','What you buy and cut. A <b>raw material</b> has a unit and a <b>rate</b> (here 50 AED per piece) used for costing and stock value. Press <b>Do it for me</b>.',rec('materials','masterView',()=>'materials',()=>jx().material)),
+  setup('vendor','The vendor who supplies it','A <b>vendor</b> lists <b>what it supplies</b> and its price. That is how AMBS knows where to send a purchase request by itself. Press <b>Do it for me</b>: <i>Practice Steel Supplier</i> sells the tube at 50 AED.',rec('suppliers','masterView',()=>'suppliers',()=>jx().vendor)),
+  setup('part','The part and its recipe (BOM)','A <b>part</b> you make has a <b>Bill of Materials</b>: here one <i>Practice bracket</i> uses <b>2 tubes</b>. The BOM is what turns a sales order into production and purchases. Press <b>Do it for me</b>.',rec('parts','masterView',()=>'parts',()=>jx().part)),
+  setup('product','The product you sell','A <b>product</b> is the set the customer buys: the <i>Practice safety kit</i> (500 AED) is packed from <b>1 bracket</b>. Press <b>Do it for me</b>.',rec('products','masterView',()=>'products',()=>jx().product)),
+  setup('driver','The driver','Deliveries need a <b>driver</b> with a vehicle category and plate. Press <b>Do it for me</b>. The setup is done: now the real work starts.',rec('drivers','driverView',()=>jx().driver)),
+
+  {t:'Write the sales order',stage:'Sell',open:()=>{closeAll();App.editing=false;App.record=null;App.go('sales');},here:()=>App.route==='sales'&&!App.record,at:['new','save'],
+   say:'Click <b>New sales order</b>. Choose the customer <b>Practice Contracting LLC</b> and the project <b>Practice Tower</b>, type an LPO number, add one line with <b>Practice safety kit</b>, quantity <b>5</b>, then click <b>Save Order</b>. Or press <b>Do it for me</b>.',
+   done:()=>{const o=jSale()||state.sales.filter(x=>x.guide&&x.status!=='Cancelled').pop();if(o){jx().so=o.id;return true;}return false;},
+   auto:async()=>{let id;await commit(s=>{const p=get(s,'products',jx().product);id=key();
+     add(s.sales,{id,no:operationNo('SO'),customerId:jx().customer,siteId:jx().site,reference:'PRACTICE-LPO-001',date:todayISO(),due:'',notes:'Practice order of the Guide',lines:[{sku:p.id,qty:5,price:p.salesPrice||500,delivered:0}],status:'Draft',at:now()});});
+     jx().so=id;persist();rec('sales','salesView',()=>id)();}},
+  {t:'Confirm the order',stage:'Sell',open:rec('sales','salesView',()=>jx().so),here:onRec('salesView',()=>jx().so),at:['btn:^Confirm','save'],
+   say:()=>`This is the order <b>${esc(jSale()?.no||'')}</b>, still a <b>Draft</b> (a quotation). Click <b>Confirm</b>, read what AMBS will create, and confirm. AMBS checks the stock and plans everything that is missing.`,
+   done:()=>{const o=jSale();if(!o||o.status==='Draft')return false;
+     jx().mo=(state.orders.find(x=>x.salesId===o.id&&x.status!=='Cancelled')||{}).id;jx().po=(state.purchases.find(x=>x.salesId===o.id&&x.status!=='Cancelled'&&!x.serviceFor)||{}).id;return true;},
+   auto:async()=>{salesStatus(jx().so,'Confirmed');await sleep(500);await sendForm();}},
+  {t:'See what AMBS planned',stage:'Plan',open:rec('sales','salesView',()=>jx().so),here:onRec('salesView',()=>jx().so),at:['btn:Created by this order$','css:#view .o-stat'],
+   say:()=>`Nothing was in stock, so confirming made two <b>drafts</b> by itself: the production order <b>${esc(jMo()?.no||'—')}</b> for 5 brackets, and the purchase request <b>${esc(jPo()?.no||'—')}</b> for 10 tubes from the vendor who supplies them. They are listed on the order under <b>Created by this order</b>. Nothing is ordered or made until a person says so. Press <b>Next</b>.`},
+
+  {t:'Order from the vendor',stage:'Buy',skip:()=>!jPo(),open:rec('purchase','purchaseView',()=>jx().po),here:onRec('purchaseView',()=>jx().po),at:['btn:^Mark ordered','btn:^Send for approval','save'],
+   say:()=>`This is the purchase request <b>${esc(jPo()?.no||'')}</b>: 10 tubes at 50 AED, plus VAT 5%. Click <b>Mark ordered</b> when it is sent to the vendor, and confirm. The quantity then counts as <i>on order</i>.`,
+   done:()=>['Ordered','Received'].includes(jPo()?.status),
+   auto:async()=>{purchaseStatus(jx().po,'Ordered');await sleep(500);await sendForm();}},
+  {t:'Receive the goods',stage:'Buy',skip:()=>!jPo(),open:rec('purchase','purchaseView',()=>jx().po),here:onRec('purchaseView',()=>jx().po),at:['btn:^Receive$','save'],
+   say:'The truck from the vendor arrived. Click <b>Receive</b>, type the vendor’s delivery note number (for example <b>DN-1001</b>) and the quantity that came (<b>10</b>), then click <b>Confirm Receipt</b>. The stock goes up in your store.',
+   done:()=>jPo()?.status==='Received',
+   fill:()=>{setField('ref','DN-1001');(jPo()?.lines||[]).forEach((l,i)=>setField('qty'+i,String(l.qty-(l.received||0))));},
+   auto:async()=>{closeAll();receiptEdit(jx().po);await sleep(500);AZ.steps[run.i].fill();await sleep(200);await sendForm();}},
+  {t:'Enter the vendor’s bill',stage:'Buy',skip:()=>!jPo(),open:rec('purchase','purchaseView',()=>jx().po),here:()=>onRec('purchaseView',()=>jx().po)()||!!jBill(),at:['btn:^Create bill$'],
+   say:'The vendor sends a bill for what was received. Click <b>Create bill</b>: AMBS makes a draft with the received quantities and VAT.',
+   done:()=>!!jBill(),auto:async()=>{billCreate(jx().po);await sleep(900);}},
+  {t:'Confirm the bill',stage:'Buy',skip:()=>!jPo(),open:rec('purchase','billView',()=>jx().po,()=>jBill()?.id),here:onRec('billView',()=>jx().po,()=>jBill()?.id),at:['btn:^Confirm','save'],
+   say:'Check the draft bill, then click <b>Confirm</b>. It gets its number and is posted: you now owe the vendor this amount, and it is in the books and the VAT return.',
+   done:()=>jBill()?.status==='Posted',auto:async()=>{billPost(jx().po,jBill().id);await sleep(500);await sendForm();}},
+  {t:'Pay the vendor',stage:'Buy',skip:()=>!jPo(),open:rec('purchase','billView',()=>jx().po,()=>jBill()?.id),here:onRec('billView',()=>jx().po,()=>jBill()?.id),at:['btn:^Register payment','save'],
+   say:'Click <b>Register payment</b>. The amount due is filled in; choose Bank, Cash or Cheque and click <b>Register Payment</b>. The bill becomes <b>Paid</b>.',
+   done:()=>{const b=jBill();return !!b&&b.status==='Posted'&&(b.payments||[]).length>0;},auto:async()=>{billPay(jx().po,jBill().id);await sleep(500);await sendForm();}},
+
+  {t:'Release the production order',stage:'Make',skip:()=>!jMo(),open:rec('production','orderView',()=>jx().mo),here:onRec('orderView',()=>jx().mo),at:['btn:^Release','save'],
+   say:()=>`The tubes are in the store, so the brackets can be made. This is the production order <b>${esc(jMo()?.no||'')}</b>; it shows <b>Components: Ready</b>. Click <b>Release</b> and confirm: the 10 tubes are reserved for it.`,
+   done:()=>!!jMo()&&jMo().status!=='Draft',auto:async()=>{orderTransition(jx().mo,'Released');await sleep(500);await sendForm();}},
+  {t:'Make the parts and receive them',stage:'Make',skip:()=>!jMo(),open:rec('production','orderView',()=>jx().mo),here:onRec('orderView',()=>jx().mo),at:['btn:^Receive pieces','btn:^Start$','save'],
+   say:'When the workshop has finished, click <b>Receive pieces</b>, type how many came out (<b>5</b>) and click <b>Confirm receipt</b>. The 10 tubes are used up by the BOM and 5 brackets come into stock. (An order with work steps has <b>Start</b> and <b>Done</b> on each step first.)',
+   done:()=>jMo()?.status==='Completed',fill:()=>{const o=jMo();if(o)setField('pieces',String(o.qty-(o.received||0)));},
+   auto:async()=>{closeAll();orderReceive(jx().mo);await sleep(500);AZ.steps[run.i].fill();await sleep(200);await sendForm();}},
+
+  {t:'Assign a driver',stage:'Deliver',open:rec('sales','salesView',()=>jx().so),here:onRec('salesView',()=>jx().so),at:['btn:^Assign driver','save'],
+   say:'The kits can now be packed from the brackets. On the order click <b>Assign driver</b>, choose <b>Practice driver</b>, check the store it ships from and click <b>Assign driver</b>. A trip with a packing list is made.',
+   done:()=>{const t=state.trips.find(x=>x.salesId===jx().so&&x.status!=='Cancelled');if(t){jx().trip=t.id;return true;}return false;},
+   fill:()=>setField('driverId',jx().driver),
+   auto:async()=>{assignDelivery('sale',jx().so);await sleep(600);AZ.steps[run.i].fill();await sleep(300);await sendForm();await sleep(400);}},
+  {t:'Start the trip',stage:'Deliver',open:rec('deliveries','tripView',()=>jx().trip),here:onRec('tripView',()=>jx().trip),at:['btn:^Start trip','save'],
+   say:()=>`This is trip <b>${esc(jTrip()?.no||'')}</b>. From here you print the <b>Packing list</b> (for the store) and the <b>Delivery note</b> (for the customer), and send the trip to the driver’s phone. When the truck leaves, click <b>Start trip</b>.`,
+   done:()=>['On the way','Delivered'].includes(jTrip()?.status),auto:async()=>{tripStatus(jx().trip,'On the way');await sleep(500);await sendForm();}},
+  {t:'Mark as delivered',stage:'Deliver',open:rec('deliveries','tripView',()=>jx().trip),here:onRec('tripView',()=>jx().trip),at:['btn:^Mark as delivered','btn:^Mark delivered','save'],
+   say:'The customer has the goods. Click <b>Mark as delivered</b> and confirm. Only now do the goods leave your stock, and the order becomes <b>Delivered</b>.',
+   done:()=>jTrip()?.status==='Delivered',auto:async()=>{tripStatus(jx().trip,'Delivered');await sleep(500);await sendForm();}},
+  {t:'The signed delivery note',stage:'Deliver',open:rec('deliveries','tripView',()=>jx().trip),here:onRec('tripView',()=>jx().trip),at:['btn:^Mark note signed','save'],
+   say:'The driver brings back the delivery note signed by the customer. Click <b>Mark note signed</b> (or attach a photo of it). Until then the trip is listed under <i>Signed note missing</i>.',
+   done:()=>jTrip()?.paperStatus==='Signed & returned',auto:async()=>{await tripPapers(jx().trip,'Signed & returned');await sleep(500);if(topForm()&&document.querySelector('.modal-back'))await sendForm();}},
+
+  {t:'Create the invoice',stage:'Get paid',open:rec('sales','salesView',()=>jx().so),here:()=>onRec('salesView',()=>jx().so)()||!!jInv(),at:['btn:^Create invoice$'],
+   say:'Back on the order, click <b>Create invoice</b>. The draft copies the quantities and prices of the order with <b>VAT 5%</b>.',
+   done:()=>!!jInv(),auto:async()=>{invoiceCreate(jx().so);await sleep(900);}},
+  {t:'Confirm the invoice',stage:'Get paid',open:rec('sales','invoiceView',()=>jx().so,()=>jInv()?.id),here:onRec('invoiceView',()=>jx().so,()=>jInv()?.id),at:['btn:^Confirm','save'],
+   say:'Check the draft, then click <b>Confirm</b>. The tax invoice gets its number and can no longer change. Print it from ⚙ Actions.',
+   done:()=>jInv()?.status==='Posted',auto:async()=>{invoicePost(jx().so,jInv().id);await sleep(500);await sendForm();}},
+  {t:'Register the customer’s payment',stage:'Get paid',open:rec('sales','invoiceView',()=>jx().so,()=>jInv()?.id),here:onRec('invoiceView',()=>jx().so,()=>jInv()?.id),at:['btn:^Register payment','save'],
+   say:'The customer pays. Click <b>Register payment</b>: the amount due is filled in, the method is <b>Bank</b>. Click <b>Register Payment</b>. A bank transfer shows <b>In Payment</b> until you see the money.',
+   done:()=>(jInv()?.payments||[]).length>0,auto:async()=>{invoicePay(jx().so,jInv().id);await sleep(500);await sendForm();}},
+  {t:'Reconcile with the bank',stage:'Get paid',skip:()=>!(jInv()?.payments||[]).some(p=>p.pending),open:rec('sales','invoiceView',()=>jx().so,()=>jInv()?.id),here:onRec('invoiceView',()=>jx().so,()=>jInv()?.id),at:['btn:^Reconcile','save'],
+   say:'The bank statement shows the money. Click <b>Reconcile</b> and confirm: the invoice is <b>Paid</b>.',
+   done:()=>{const i=jInv();return !!i&&(i.payments||[]).length>0&&!(i.payments||[]).some(p=>p.pending);},auto:async()=>{invoiceReconcile(jx().so,jInv().id);await sleep(500);await sendForm();}},
+
+  {t:'The books',stage:'Check',open:()=>{closeAll();App.record=null;App.go('accounting');},here:()=>App.route==='accounting'&&!App.record,at:'css:.acc-bar',
+   say:'Nobody typed a journal entry, but the books are complete. <b>Accounting</b> worked them out from the documents you just made: the sale, the VAT, the purchase, both payments and the stock. Look at <b>Profit & loss</b> and at <b>Journal</b> to see every entry of this order. Press <b>Next</b>.'},
+  {t:'The Dashboard',stage:'Check',open:()=>{closeAll();App.record=null;App.go('dashboard');},here:()=>App.route==='dashboard'&&!App.record,at:'css:.db-todos',
+   say:'Every day starts here. <b>Needs your attention</b> lists what waits for someone, and the red numbers on the menu say where. That is the whole job, from A to Z. Press <b>Next</b> to finish.'}
+ ]};
+async function azRemove(){
+  if(typeof commit!=='function')return;
+  const was=run;run=null;   // tagging off while removing
+  try{await commit(s=>{for(const n of LIVE)if(Array.isArray(s[n]))s[n]=s[n].filter(r=>!r.guide);
+    const orders=new Set(s.orders.map(o=>o.id));s.events=s.events.filter(e=>!e.orderId||orders.has(e.orderId));});
+    P.j={};delete P.done.az;persist();if(typeof toast==='function')toast('Practice data removed. Your stock is exactly as it was.','ok');
+  }catch(e){run=was;if(typeof toast==='function')toast(e.message||'Could not remove the practice data.','warn');return;}
+  stop();try{App.record=null;App.go('dashboard');}catch(e){}
+}
+
 
 /* ---------- finding the thing to highlight ---------- */
 function vis(e){if(!e)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&getComputedStyle(e).visibility!=='hidden';}
@@ -520,7 +653,7 @@ function find1(spec){
   if(spec.startsWith('css:'))return [...root.querySelectorAll(spec.slice(4))].find(vis)||null;
   return null;
 }
-const findTarget=step=>{for(const s of [].concat(step.at||[])){const e=find1(s);if(e)return e;}return null;};
+const findTarget=step=>{for(const s of [].concat(val(step.at)||[])){const e=find1(s);if(e)return e;}return null;};
 
 /* ---------- elements ---------- */
 let coach,ring,tip,drawer,timer=null,run=null; // run = {lesson, i, snap, ok, scrolled}
@@ -538,9 +671,11 @@ function homeView(){
   const n=doneCount(),tot=ALL.length,pct=Math.round(n/tot*100),nx=nextLesson();
   let k=0;
   return `<div class="g-head"><div><div class="g-kicker">AMBS Guide</div><h2>The whole job, from start to end</h2>
-      <p>Short lessons that walk you through the real system in the order of the work: set up your company, your products and recipes, then sell, buy, make, keep stock, deliver, invoice and check. The guide points at each button and ticks every step off when you have really done it.</p></div>
+      <p>Two ways to learn. <b>The A to Z journey</b> runs one practice order through the whole system in one go. <b>The lessons</b> below teach every page in detail, in the order of the work. Either way the guide points at each real button and ticks every step off when it is really done.</p></div>
       <button class="g-x" aria-label="Close guide" onclick="Guide.close()">×</button></div>
-    <div class="g-prog"><div class="g-prog-row"><b>${n} of ${tot} lessons done</b><span>${pct}%</span></div><div class="g-bar"><i style="width:${pct}%"></i></div>
+    <div class="g-az"><div class="g-az-t"><b>🚀 The whole job, A to Z</b><span>One practice order through the whole system: set up, sell, plan, buy, make, deliver, invoice, get paid, check the books. ${AZ.steps.length} steps, about ${AZ.min} minutes. Click each button yourself or let the guide do it while you watch. The practice data is removed with one click.</span></div>
+      <div class="g-az-b"><button class="btn btn-primary" onclick="Guide.start('az',${P.az||0})">${P.done.az?'Run it again':P.az?'Continue · step '+(P.az+1):'Start the journey'} →</button>${prac()?`<button class="btn btn-ghost btn-sm" onclick="Guide.close();Guide.azRemove()">Remove practice data</button>`:''}</div></div>
+    <div class="g-prog"><div class="g-prog-row"><b>Lessons · ${n} of ${tot} done</b><span>${pct}%</span></div><div class="g-bar"><i style="width:${pct}%"></i></div>
       ${nx?`<button class="btn btn-primary g-cta" onclick="Guide.open('${nx.id}')">${n?'Continue':'Start'}: ${esc(nx.t)} →</button>`:'<div class="g-allok">✓ You finished every lesson. Open any of them again whenever you like.</div>'}</div>
     <div class="g-body">${CH.map((c,ci)=>{
       const dn=c.lessons.filter(l=>P.done[l.id]).length;
@@ -579,7 +714,10 @@ function stop(){
 function step(){return run&&run.lesson.steps[run.i];}
 function setStep(i){
   const l=run.lesson;
-  if(i>=l.steps.length){P.done[l.id]=true;run.end=true;P.cur=null;persist();paint();return;}
+  const dir=i<run.i?-1:1;
+  while(i>=0&&i<l.steps.length&&l.steps[i].skip&&l.steps[i].skip())i+=dir;
+  if(i>=l.steps.length){P.done[l.id]=true;run.end=true;P.cur=null;if(l===AZ)P.az=0;persist();paint();return;}
+  if(l===AZ)P.az=Math.max(0,i);
   run.i=Math.max(0,i);run.snap=M();run.ok=false;run.scrolled=false;P.cur={id:l.id,i:run.i};persist();paint();
 }
 function paint(){
@@ -591,28 +729,33 @@ function paint(){
     <div class="g-c-btns"><button title="Make small" aria-label="Make small" onclick="Guide.min(true)">–</button><button title="Close guide" aria-label="Close guide" onclick="Guide.stop()">×</button></div></div>`;
   if(run.end){
     const nx=nextLesson(l);
+    if(l===AZ){coach.innerHTML=head+`<div class="g-c-b"><div class="g-done">✓ The whole job, from A to Z</div><p>${esc(l.recap)}</p><p>The practice records (all named <b>Practice …</b>) are still in the system so you can look at them. Remove them when you are done.</p></div>
+      <div class="g-c-f"><button class="btn btn-ghost btn-sm" onclick="Guide.stop();Guide.open()">Keep for now</button><button class="btn btn-primary" onclick="Guide.azRemove()">Remove practice data</button></div>`;return;}
     coach.innerHTML=head+`<div class="g-c-b"><div class="g-done">✓ Lesson complete</div><p>${esc(l.recap)}</p></div>
       <div class="g-c-f"><button class="btn btn-ghost btn-sm" onclick="Guide.stop();Guide.open()">All lessons</button>
       ${nx?`<button class="btn btn-primary" onclick="Guide.open('${nx.id}')">Next: ${esc(nx.t)} →</button>`:'<button class="btn btn-primary" onclick="Guide.stop();Guide.open()">Finish 🎉</button>'}</div>`;
     return;
   }
   const already=s.already&&s.already(run.snap);
-  const there=!s.go||M().route===s.go;
+  const there=s.go?M().route===s.go:!s.here||s.here();
+  const stage=s.stage?l.steps.filter(x=>x.stage===s.stage):null, list=stage||l.steps;
   coach.innerHTML=head+`<div class="g-c-bar"><i style="width:${Math.round(run.i/n*100)}%"></i></div>
-    <div class="g-c-b"><ol class="g-c-steps">${l.steps.map((x,k)=>`<li class="${k<run.i?'ok':k===run.i?'on':''}"><span>${k<run.i?'✓':k+1}</span>${esc(x.t)}</li>`).join('')}</ol>
-      <div class="g-say">${s.say}</div>
+    <div class="g-c-b">${stage?`<div class="g-stage">${esc(s.stage)}</div>`:''}<ol class="g-c-steps">${list.map(x=>{const k=l.steps.indexOf(x);return `<li class="${k<run.i?'ok':k===run.i?'on':''}"><span>${k<run.i?'✓':k+1}</span>${esc(val(x.t))}</li>`;}).join('')}</ol>
+      <div class="g-say">${val(s.say)}</div>
       ${already?`<div class="g-ok">✓ ${esc(s.alreadySay)}</div>`:''}
       <div class="g-ok" data-g-ok hidden>✓ Done! Moving on…</div>
       <div class="g-hint" data-g-hint hidden>Can't see the highlighted button? ${s.hint?esc(s.hint):'Close any open form first, or press Next to skip this step.'}</div></div>
     <div class="g-c-f"><button class="btn btn-ghost btn-sm" ${run.i?'':'disabled'} onclick="Guide.back()">← Back</button><span class="g-c-n">Step ${run.i+1} of ${n}</span>
-      <button class="btn btn-primary" onclick="Guide.next()">${!there?'Take me there':s.done&&!already?'Skip':'Next'} →</button></div>`;
+      ${s.auto&&!s.only?`<button class="btn btn-ghost btn-sm g-auto" onclick="Guide.auto()">Do it for me</button>`:''}
+      ${s.only?`<button class="btn btn-primary g-auto" onclick="Guide.auto()">Do it for me →</button>`:`<button class="btn btn-primary" onclick="Guide.next()">${!there?'Take me there':s.done&&!already?'Skip':'Next'} →</button>`}</div>`;
 }
 function tick(){
   if(!run||run.end){ring.style.display=tip.style.display='none';return;}
   const s=step();if(!s)return;
   // ticks itself off as soon as the user has really done it
   const m=M();
-  const ok=s.go?m.route===s.go&&!(typeof App!=='undefined'&&App.record):(s.done&&s.done(m,run.snap));
+  let ok=false;try{ok=s.go?m.route===s.go&&!(typeof App!=='undefined'&&App.record):!!(s.done&&s.done(m,run.snap));}catch(e){}
+  if(s.here&&!run.ok&&!P.min){const h=!!s.here();if(h!==run.there){run.there=h;paint();}}
   if(ok&&!run.ok){run.ok=true;const b=coach.querySelector('[data-g-ok]');if(b)b.hidden=false;setTimeout(()=>{if(run&&run.ok&&step()===s)setStep(run.i+1);},s.go?350:900);}
   // highlight the target
   const t=P.min?null:findTarget(s);
@@ -639,7 +782,12 @@ function tick(){
 /* ---------- public ---------- */
 window.Guide={
   open,close,start,stop,
-  next(){const s=step();if(!s)return;if(s.go&&M().route!==s.go){App.go(s.go);return;}setStep(run.i+1);},
+  next(){const s=step();if(!s)return;if(s.go&&M().route!==s.go){App.go(s.go);return;}if(s.open&&s.here&&!s.here()){s.open();return;}setStep(run.i+1);},
+  async auto(){const s=step();if(!s||!s.auto||run.busy)return;run.busy=true;
+    try{if(s.open&&s.here&&!s.here()){s.open();await sleep(450);}await s.auto();}
+    catch(e){if(typeof toast==='function')toast(e.message||'The guide could not do this step. Try it yourself, or press Skip.','warn');}
+    finally{if(run)run.busy=false;}},
+  azRemove,tagging(){return !!(run&&run.lesson===AZ&&!run.end);},practice:prac,
   back(){if(run)setStep(run.i-1);},
   min(v){P.min=v;persist();paint();tick();},
   button(){

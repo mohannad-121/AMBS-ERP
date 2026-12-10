@@ -3543,6 +3543,15 @@ async function commit(change){
     request.onsuccess=()=>{
       try{
         const data=request.result.data;
+        /* the Guide's A to Z journey: everything made while it runs is practice data (example + guide), removable in one click;
+           its invoices and bills are numbered in the year 0000 so the real number sequences are not used */
+        if(typeof Guide!=='undefined'&&Guide.tagging&&Guide.tagging()){
+          const had=new Map(LIVE.map(n=>[n,new Map((data[n]||[]).map(r=>[r.id,!!r.guide]))]));
+          change(data);
+          for(const n of LIVE)for(const r of data[n]||[])if(!had.get(n).has(r.id)||had.get(n).get(r.id)){r.example=true;r.guide=true;}
+          const renum=(docs,pre)=>{for(const d of docs)if(d.no&&!d.no.startsWith(pre))d.no=nextDocNo(docs.map(x=>x.no),pre);};
+          renum(data.sales.filter(o=>o.guide).flatMap(o=>o.invoices||[]),'INV/0000/');renum(data.purchases.filter(p=>p.guide).flatMap(p=>p.bills||[]),'BILL/0000/');
+        }else
         change(data);
         store.put({id:'state',data});
         done(data);
@@ -3595,7 +3604,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1537';
+const AMBS_VERSION='2026.12.10-1613';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -12686,7 +12695,7 @@ function nativeBackup(d){
    example: Remove example deletes them all and the stock goes back to exactly what it was. */
 const Example={
   NAME:'DEMO Example Contracting (fictional)',
-  loaded(s=state){return s.customers.some(c=>c.example);},
+  loaded(s=state){return s.customers.some(c=>c.example&&!c.guide);},
   product(s=state){return s.products.find(p=>p.active!==false&&/SAFETY NET SYSTEM/i.test(p.name)&&isKit(s,p.id)&&configCombos(s,p).length);},
   allowed(){return !isOwner()&&(CLOUD.demo||CLOUD.role==='admin');},
   button(){
