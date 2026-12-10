@@ -3142,3 +3142,93 @@ body:not(.o-record) #view{background:transparent!important}
 #view .po-table th,.modal .po-table th{font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.04em}
 /* section cards inside a form: same soft card */
 #view .o-sheet,.modal .o-sheet{border-color:#e6e8ec!important}
+
+/* ==========================================================================
+   Design layer v2 — "Modern SaaS" (owner pick, 10 Dec 2026). Visible step up:
+   larger readable type, clearly grey canvas with big white cards, big headings
+   and numbers, colour-coded icon tiles, roomier tables. Still flat and light.
+   ========================================================================== */
+body:not(.cloud-login-mode) #main{background:#eef0f4!important}
+#view{font-size:13.5px;padding:24px 32px 100px!important}
+#view .sub,#view small{font-size:12px}
+
+/* header: big title next to a solid brand tile */
+#view .view-head{margin:0 0 22px!important}
+#view .view-head .h1{font-size:26px!important;font-weight:700!important;letter-spacing:-.02em!important}
+#view .view-head .o-bc-parent{font-size:11.5px!important;color:#8b929c!important;margin-bottom:2px}
+#view .view-head .vh-ic{width:48px;height:48px;border-radius:14px;background:#9b1c1c;color:#fff;box-shadow:0 6px 14px -6px rgba(155,28,28,.55)}
+#view .view-head .vh-ic svg{width:24px;height:24px}
+#view .head-actions .btn{min-height:38px!important;padding:0 16px!important;font-size:13px!important}
+
+/* cards: bigger radius, more air, soft lift */
+#view .card{border-radius:16px!important;border-color:#e4e7ec!important;box-shadow:0 1px 3px rgba(16,24,40,.06),0 1px 2px rgba(16,24,40,.03)!important}
+#view .card-head{padding:16px 20px!important}
+#view .card-title{font-size:15.5px!important;font-weight:700!important}
+
+/* action cards: each one its own colour */
+#view .mv-acts{gap:16px;margin:0 0 22px}
+#view .mv-act{border-radius:16px!important;padding:18px 20px!important;gap:16px;border-color:#e4e7ec!important;box-shadow:0 1px 3px rgba(16,24,40,.06)!important}
+#view button.mv-act:hover{transform:translateY(-1px);box-shadow:0 8px 20px -8px rgba(16,24,40,.18)!important}
+#view .mv-act b{font-size:15px}
+#view .mv-act small{font-size:12.5px;line-height:1.45}
+#view .mv-act-ic{width:46px!important;height:46px!important;border-radius:13px!important}
+#view .mv-act-ic svg{width:22px;height:22px}
+#view .mv-act:nth-child(4n+2) .mv-act-ic{background:#eef4ff!important;color:#2f5fc4!important}
+#view .mv-act:nth-child(4n+3) .mv-act-ic{background:#eaf7ef!important;color:#1f7a45!important}
+#view .mv-act:nth-child(4n+4) .mv-act-ic{background:#fff4e5!important;color:#b45309!important}
+#view .mv-act.mv-act-new .mv-act-ic{background:#9b1c1c!important;color:#fff!important}
+#view .mv-act.mv-act-new{border-color:#e9cfcf!important;background:linear-gradient(180deg,#fff 0%,#fdf6f6 100%)!important}
+
+/* KPI tiles: big numbers */
+#view .db-kpis{gap:16px;margin:0 0 22px}
+#view .db-kpi{border-radius:16px!important;padding:20px!important;column-gap:16px}
+#view .db-kpi-ic{width:48px!important;height:48px!important;border-radius:14px!important}
+#view .db-kpi-ic svg{width:22px;height:22px}
+#view .db-kpi b{font-size:30px!important;font-weight:750;letter-spacing:-.02em;line-height:1.05}
+#view .db-kpi>span:last-child{font-size:13px}
+#view .db-stat{border-radius:12px!important;padding:12px 14px!important}
+#view .db-stat b{font-size:20px}
+#view .db-todo{padding:14px 20px!important;font-size:14px}
+#view .db-todo-n{min-width:34px;height:30px;border-radius:10px}
+
+/* tables: roomier, readable */
+#view .tbl{font-size:13px!important}
+#view .tbl thead th{padding:12px 14px!important;font-size:11.5px!important;background:#f8f9fb!important}
+#view .tbl td{padding:14px 14px!important}
+#view .erp-table .tbl td,#view .erp-table .tbl thead th{padding-left:12px!important;padding-right:12px!important}
+#view .tbl tbody tr:hover td{background:#fbf7f7}
+#view .tbl td strong{font-weight:650}
+
+/* tabs: pill row with counts in small badges */
+#view .mv-tabs{gap:6px;padding:12px 20px!important}
+#view .mv-tab{padding:7px 14px!important;border-radius:999px!important;font-size:13px!important}
+#view .mv-tab b{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#eef0f3;font-size:11.5px;line-height:18px;text-align:center}
+#view .mv-tab.on{background:#9b1c1c!important;color:#fff!important;border-color:#9b1c1c!important}
+#view .mv-tab.on b{background:rgba(255,255,255,.22)!important;color:#fff!important}
+
+/* chips, buttons, inputs a step larger */
+#view .chip{font-size:12px!important;padding:4px 11px 4px 9px!important}
+#view .btn{border-radius:10px!important}
+#view .btn-sm{min-height:32px;padding:0 12px!important;font-size:12.5px!important}
+#view input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),#view select{min-height:38px;font-size:13.5px!important}
+
+/* record pages */
+#view .o-sheet{border-radius:16px!important}
+#view .o-cp .o-bc-cur{font-size:17px}
+
+@media(max-width:900px){#view{padding:14px 12px 96px!important;font-size:13px}
+  #view .view-head .h1{font-size:21px!important}
+  #view .db-kpi b{font-size:24px!important}}
+#view .erp-table .tbl td,#view .erp-table .tbl thead th{padding-left:10px!important;padding-right:10px!important}
+#view .erp-table .mv-lines{min-width:200px}
+#view .erp-table .dsp-item{min-width:150px}
+#view .erp-table .tbl td:first-child,#view .erp-table .tbl th:first-child{padding-left:20px!important}
+#view .erp-table .tbl td:last-child,#view .erp-table .tbl th:last-child{padding-right:20px!important}
+#view .inv-acts .btn-sm{padding:0 10px!important}
+@media(min-width:901px){#view{padding-left:28px!important;padding-right:28px!important}#view .o-cp{margin-left:-28px!important;margin-right:-28px!important;padding-left:28px!important;padding-right:28px!important}}
+#view .erp-table .dsp-qty{min-width:56px}
+@media(min-width:901px){#view .o-cp{margin-top:-24px!important}}
+#view .erp-table .tbl td:first-child,#view .erp-table .tbl th:first-child{padding-left:18px!important}#view .erp-table .tbl td:last-child,#view .erp-table .tbl th:last-child{padding-right:16px!important}
+#view .erp-table .tbl{font-size:12.5px!important}
+#view .o-cp .vh-ic.vh-sm{width:34px;height:34px;border-radius:10px;background:#9b1c1c;color:#fff}
+#view .o-cp .vh-ic.vh-sm svg{width:18px;height:18px}

@@ -1419,6 +1419,23 @@ html[data-theme=dark] #view .po-tab:hover,html[data-theme=dark] .modal .po-tab:h
 html[data-theme=dark] #view .po-tab.on,html[data-theme=dark] .modal .po-tab.on{color:#e98484!important;border-bottom-color:#9b1c1c!important}
 html[data-theme=dark] #view .po-table th,html[data-theme=dark] .modal .po-table th{color:#a6adb9}
 html[data-theme=dark] #view .o-sheet,html[data-theme=dark] .modal .o-sheet{border-color:#383d47!important}
+html[data-theme=dark] body:not(.cloud-login-mode) #main{background:#21242b!important}
+html[data-theme=dark] #view .view-head .o-bc-parent{color:#969dac!important}
+html[data-theme=dark] #view .view-head .vh-ic{background:#9b1c1c;color:#fff;box-shadow:0 6px 14px -6px rgba(155,28,28,.55)}
+html[data-theme=dark] #view .card{border-color:#383d47!important;box-shadow:0 1px 3px rgba(16,24,40,.06),0 1px 2px rgba(16,24,40,.03)!important}
+html[data-theme=dark] #view .mv-act{border-color:#383d47!important;box-shadow:0 1px 3px rgba(16,24,40,.06)!important}
+html[data-theme=dark] #view button.mv-act:hover{box-shadow:0 8px 20px -8px rgba(16,24,40,.18)!important}
+html[data-theme=dark] #view .mv-act:nth-child(4n+2) .mv-act-ic{background:#1a263d!important;color:#8faae4!important}
+html[data-theme=dark] #view .mv-act:nth-child(4n+3) .mv-act-ic{background:#21242b!important;color:#89e1ae!important}
+html[data-theme=dark] #view .mv-act:nth-child(4n+4) .mv-act-ic{background:#3d2e1a!important;color:#f1af7d!important}
+html[data-theme=dark] #view .mv-act.mv-act-new .mv-act-ic{background:#9b1c1c!important;color:#fff!important}
+html[data-theme=dark] #view .mv-act.mv-act-new{border-color:#693030!important;background:linear-gradient(180deg,#1a1c21 0%,#1c1f25 100%)!important}
+html[data-theme=dark] #view .tbl thead th{background:#1c1f25!important}
+html[data-theme=dark] #view .tbl tbody tr:hover td{background:#1d1f25}
+html[data-theme=dark] #view .mv-tab b{background:#21242b}
+html[data-theme=dark] #view .mv-tab.on{background:#9b1c1c!important;color:#fff!important;border-color:#9b1c1c!important}
+html[data-theme=dark] #view .mv-tab.on b{background:rgba(26,28,33,0.22)!important;color:#fff!important}
+html[data-theme=dark] #view .o-cp .vh-ic.vh-sm{background:#9b1c1c;color:#fff}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
