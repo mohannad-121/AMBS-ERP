@@ -101,7 +101,7 @@ Keywords: confirm sales order, confirm order, what is missing, plan production, 
 - **Sets are delivered as their parts** (Dec 2026): a product with a Product BOM (e.g. K-003 Safety Net set) goes out as its parts, with the options of the order line (colour, finish, support type). Finished sets in stock are used first, if any. **Partial delivery** shows the parts each set sends and what is at the store. The order counts sets delivered.
 - **Backorder or no backorder** (Odoo *Create Backorder?*): on **Partial delivery**, when you deliver less than is open, a tick appears: **No backorder: close what is not delivered now**. Leave it off and the rest stays to deliver later (backorder). Tick it and the rest is closed: not delivered, not invoiced, stock stays in the store; the order line shows *No backorder: 3 not delivered* and the order becomes Delivered. Later, a partly delivered order can still do the same from ⚙ Actions › **Close the rest (no backorder)**. Not possible below what is already invoiced (edit or cancel the invoice first).
 - **Cancel order** only while **nothing is delivered** and no invoice is confirmed (as in Odoo). Once part is delivered, use **Close the rest (no backorder)** instead.
-- **Replace component on a production order** (production order → ⚙ Actions › **Replace component**): before any piece is received (and, for a subcontractor, before material is sent), swap all or part of one component for another item, with a reason, e.g. anchor bolt 110 MM → 120 MM. The BOM does not change; the order then uses and reserves the new item, its line says **Added: replaces …**, and the change is listed under **Components replaced**.
+- **Replace component on a production order** (production order → **Replace component** button): before any piece is received (and, for a subcontractor, before material is sent), swap all or part of one component for another item, with a reason, e.g. anchor bolt 110 MM → 120 MM. The BOM does not change; the order then uses and reserves the new item, its line says **Added: replaces …**, and the change is listed under **Components replaced**.
 - **Remove / replace parts** (sales order → ⚙ **Actions**): before delivery, per part of the sets still to deliver, enter how many to **leave out**, and optionally **Send instead** another variant (e.g. anchor bolt 110 MM → 120 MM), with a **reason**. Under **Extra parts** add parts sent free with the next delivery of that set (e.g. spare bolts); they print as *Extra … × qty* on the delivery note. The set stays the same product. The next deliveries (Partial delivery or the driver's Delivered) use it; a partial delivery takes its share. Changes are logged under **Parts removed or replaced** on the order.
 - **Delivery note** (sales order or trip → ⚙ Actions / trip header): a one-page PDF with only the sets and loose items and their quantities, any part removed or replaced as a **Remark**, and signature boxes for the **driver** and the **customer**. The **Packing list** stays the store's part-by-part list with pictures.
 - **Attach signed copy** (delivered trip): upload a photo or PDF of the delivery note the customer signed. It shows on the trip (Open) and marks the note **Signed & returned**. Photos the driver scans on the phone still come in for approval as before.
@@ -118,7 +118,7 @@ Keywords: sales price, customer invoice, create invoice, tax invoice, payment, r
 - **Sales price**: on a product, part or part variant form, **Sales price (AED, optional)**. On an attribute, every value can have an **Extra price** (can be minus, e.g. BARE −200). On a sales order line the **Unit price** fills itself: sales price + the extra prices of the chosen options, and changes when you change the item or an option. Type your own price and it stays. A variant with its own sales price uses it as it is. Sample: K-003 safety net set 2,400 AED, HD +150, BARE −200, Knee brace +120, Both +260.
 - **Invoices** (Odoo Invoicing, policy *ordered quantities*): open a confirmed sales order → **Create invoice**. The draft copies every quantity not invoiced yet at the order's prices with **VAT 5%**. **Edit** a draft to change the date, due date, VAT %, or bill only part of the quantities (0 leaves a line off; **Invoice what was delivered** fills what is delivered but not yet invoiced, for per-truck billing), then **Confirm**: it gets its number **INV/2026/00001** (one sequence per year) and can no longer be changed.
 - **In Payment → Reconcile → Paid** (Odoo bank reconciliation): a **Bank** or **Cheque** payment that settles the invoice shows **In Payment** until the money is seen in the bank; then open the invoice → **Reconcile** and it becomes **Paid**. **Cash** is settled at once. The Payments table shows *Waiting for the bank* / *Reconciled*. The Invoices page has an **In payment** tab.
-- **Configuration codes** (Odoo variant *Internal Reference*): open a product with options → ⚙ Actions › **Configuration codes**: one short code per configuration, e.g. **RPC** = Red, PC, Extension leg. The code is shown in front of the options on sales orders, deliveries, delivery notes and invoices. The sample safety net set has all 27: colour + finish + support (RPC, RPCK knee brace, RPCLK both, RBARE …).
+- **Configuration codes** (Odoo variant *Internal Reference*): open a product with options → **Configuration codes** button: one short code per configuration, e.g. **RPC** = Red, PC, Extension leg. The code is shown in front of the options on sales orders, deliveries, delivery notes and invoices. The sample safety net set has all 27: colour + finish + support (RPC, RPCK knee brace, RPCLK both, RBARE …).
 - **Register payment** (Bank, Cash or Cheque, with a reference): a smaller amount is a partial payment. The invoice shows **Not paid**, **Partially paid** or **Paid**. More than the amount due is refused.
 - **Delete** a draft, or **Cancel invoice** on a confirmed one that has no payment yet: it stays on record as *Cancelled* (its number is not reused) and its quantities can be invoiced again.
 - **Sales › Invoices** lists every invoice with total, amount due and status, the money still to collect, and late due dates. On **Sales orders** the **To invoice** tab shows orders with quantities not invoiced yet. Invoice **PDF** (Tax invoice) from the invoice's ⚙ Actions.
@@ -304,7 +304,7 @@ AMBS shows only the buttons you need right now (like Odoo):
 - On a record page, the **next step** (Confirm, Assign driver, Mark ordered, Receive, Release, Receive pieces, Start trip, Mark as delivered) and **Edit** are at the top.
 - Everything else is in the **⚙ Actions** menu at the top right of the record: **PDF**, **Excel**, **Packing list** (sales orders), **Partial delivery**, **Cancel** / **Cancel order** / **Cancel job**, **Archive** / **Restore**, **Variants** (parts), links such as **Driver**, **Sales order**, **Dispatch job**, and **Delete** (always last, in red).
 - **Print packing list** stays visible on dispatch jobs and trips.
-- Production plans: **+ New production plan** is at the top of the **Production plans** section on Production.
+- Production plans: **New production plan** is a card at the top of the Production page; saved plans are listed under **Production plans** at the bottom.
 - Store locations: open **Settings & Data**, click the location row → **Edit**, and **⚙ Actions → Archive / Delete**.
 - Map links are a small 📍 pin next to the address.
 
@@ -327,16 +327,16 @@ Every save and stock movement records the signed-in person (their name, or their
 ## Guide button: learn the whole job from start to end 🎓
 Keywords: guide, tutorial, lessons, training, learn, teach me, walkthrough, academy, how do I start, new user, onboarding, شرح, تعليم
 
-Click **Guide** in the top bar (on a phone, the **?** icon in the red header). It opens a course of 52 short lessons in 10 chapters, in the order of the work from start to end: 1 find your way around, 2 set up your company (profile, stores and store steps, attributes, raw materials, work centers, vendors and subcontractors, customers and projects, drivers), 3 products and recipes (parts, variants, Part BOM with operations, alternative BOMs, products with options and prices, BoM overview), 4 sell (sales order, confirm, duplicate, worked example), 5 buy (purchase, receive, dropship), 6 make (production orders, Start / steps / To Close, receive pieces, replace component, subcontracting, plans), 7 stock (inventory, count sheet, scrap, transfers, lots, replenishment, stock by location), 8 deliver (deliveries, assign driver, packing list and delivery note, start and deliver, partial delivery, dispatch jobs, transport report), 9 invoice and get paid, 10 check and control (dashboard, reports, owner view, backups, tools). A printable PDF of the same guide exists too (AMBS-Complete-Guide.pdf).
+Click **Guide** in the top bar (on a phone, the **?** icon in the red header). It opens a course of 68 short lessons in 10 chapters, in the order of the work from start to end: 1 find your way around, 2 set up your company (profile, stores and store steps, attributes, raw materials, work centers, vendors and subcontractors, customers and projects, drivers), 3 products and recipes (parts, variants, Part BOM with operations, alternative BOMs, products with options and prices, BoM overview), 4 sell (sales order, confirm, duplicate, worked example), 5 buy (purchase, receive, dropship), 6 make (production orders, Start / steps / To Close, receive pieces, replace component, subcontracting, plans), 7 stock (inventory, count sheet, scrap, transfers, lots, replenishment, stock by location), 8 deliver (deliveries, assign driver, packing list and delivery note, start and deliver, partial delivery, dispatch jobs, transport report), 9 invoice and get paid, 10 check and control (dashboard, reports, owner view, backups, tools). A printable PDF of the same guide exists too (AMBS-Complete-Guide.pdf).
 
 Open a lesson to read why it matters, then click **Start lesson**. A small guide card walks you through the real system: it highlights the exact menu item or button to click and ticks each step off by itself when you have really done it (for example, when the record is saved). **Take me there** opens the right page for you, **Skip** moves on, **–** makes the card small and **×** closes it. Your progress is kept in this browser, so you can stop and continue later.
 
-## Sample data for practice (browser demo) 🧪
+## Sample data for practice 🧪
 Keywords: sample data, demo data, example data, test data, practice, training, fill with data, empty system, بيانات تجريبية
 
-In the **browser demo** (opened on this computer, not the cloud site), **Settings & Data → Practice with sample data → Load sample data** fills an empty workspace with a week of example work: a store, raw materials, two vendors, three customers with projects, two drivers, parts with BOMs, a product kit, purchases (received, ordered, draft), production orders, dispatch jobs, trips (delivered, on the road, ready to leave, waiting for a driver) and sales orders. Dates move so the week always ends today. Use it to explore every page or practise with the **Guide**.
+For administrators (and in the browser demo), **Settings & Data → Sample data & clean start → Load sample data** adds a week of example work (next to real data, every sample code starts with **DEMO-**): a store, raw materials, two vendors, three customers with projects, two drivers, parts with BOMs, a product kit, purchases (received, ordered, draft), production orders, dispatch jobs, trips (delivered, on the road, ready to leave, waiting for a driver) and sales orders. Dates move so the week always ends today. Use it to explore every page or practise with the **Guide**.
 
-When you are done, **Remove sample data** empties the browser workspace again (the company profile is kept). The button never appears on the cloud workspace, so real data is never touched.
+**Clear data (keep parts & raw materials)** on the same card deletes everything except your parts and raw materials: you type DELETE to confirm and a backup file is downloaded first. On the website, sample data is loaded for everyone signed in, so only do it on a workspace meant for practice.
 
 ## Get started: first-day setup checklist ✅
 Keywords: start, getting started, first time, setup, new system, empty system, where do I begin, first steps, begin, onboarding, من وين ابدا, بداية
@@ -388,7 +388,7 @@ Goal: a product is packed, delivered to a customer by a driver, and the reports 
 5. **Packing list**: open the trip (click its row) → **Print packing list**. The PDF lists every line **sorted by item code**: a very large picture with the item code as a small line at the top of the picture box (there is no separate Code column), then item, quantity and unit, under a slim product band; check each line while loading and get the signatures.
    A dispatch job's **Requested quantity** may be **0** (for example to set the job up now and fill in the quantity later).
 6. **Deliver**: on the trip → **Start trip** → **Mark as delivered** → confirm. This takes the goods out of stock and closes the job.
-7. **Export**: **Deliveries → PDF / Excel**; the driver's page → **⚙ Actions → PDF / Excel**; **Live Tracking → Export movements**; **Reports → Stock PDF**.
+7. **Export**: **Deliveries → PDF / Excel**; the driver's page → **⚙ Actions → PDF / Excel**; **Live Tracking → Movements PDF / Movements Excel**; **Reports → Stock PDF**.
 
 Check: the parts went down by (5 × parts per kit); Live Tracking shows *Main Store → customer* with the trip and driver; the customer's **Deliveries** tab shows the trip; the Dashboard counts it.
 
@@ -470,7 +470,7 @@ Keywords: live tracking, track item, where is my item, item history, from to, mo
 - **Where every item is now**: balance per item and location.
 - **Every movement**: every stock change as **From → To** (vendor → store, store → production, store → customer …) with the trip and driver, and the balance left. Filter by item type, location, movement type and dates.
 - Click an item (**Track**) for its full timeline from receipt to delivery.
-- **Export movements** downloads everything to Excel.
+- **Movements PDF** and **Movements Excel** (top of the page) export the movements.
 
 The page refreshes itself every 30 seconds.
 
@@ -975,14 +975,14 @@ The **Production** page (`#/production`) has two tables:
 - **Production orders** (numbers start with **MO-**): actually manufacture a **Manufactured part** or one of its variants. Completing an order consumes raw materials and adds the part to stock.
 - **Production plans** (numbers start with **PLAN-**): plan finished products. A plan explodes products → parts → raw materials, compares demand with stock and can **reserve** raw material demand. A plan never moves physical stock.
 
-**New** (top right) creates a production order. **+ New production plan** is at the top of the **Production plans** section. You can also open a new plan directly with `#/plan-new`.
+**New production order** and **New production plan** are the two cards at the top of the page; saved plans are listed under **Production plans**. You can also open a new plan directly with `#/plan-new`.
 
 Production orders make **parts**, not finished products. See "How do I get finished product stock?".
 
 ## Create a production plan
 Keywords: production plan, plan products, material requirement, MRP, demand, خطة إنتاج
 
-1. On **Production** (`#/production`), click **+ New production plan** in the Production plans section.
+1. On **Production** (`#/production`), click **New production plan** at the top of the page.
 2. Fill **Reference / project** (required) and choose a **Production location** (a custody location).
 3. Optionally choose **Customer (optional)** and **Customer site (optional)**.
 4. In each **Product line**, choose a **Product** and the **Requested product quantity** (whole number). The product's parts appear with **Standard quantity**, an editable **Adjusted quantity** and, for parts with variants, a required **Part variant**.
@@ -1026,7 +1026,7 @@ Keywords: release order, start, in progress, to close, complete order, receive p
 - **To Close**: every step is Done; the pieces are still to receive.
 - **Completed**: click **Receive pieces** and type how many came out (choose component lots if tracked). The components are used by the BOM and the part (or variant) and any by-products come into stock. Receive part now and the order stays open, or close it short. If a component is short, it is refused with "Insufficient stock for …". Completed orders can't be edited or deleted.
 - **Cancelled**: **Cancel** from Draft or Released, before any piece is received. This releases the requirement without any stock change.
-- Subcontracted orders go Released → (Send materials) → Completed. **Replace component** (⚙ Actions) swaps a component before any piece is received.
+- Subcontracted orders go Released → (Send materials) → Completed. **Replace component** (button on the order) swaps a component before any piece is received.
 
 "The order already changed status." means someone else acted first. Click **Refresh**. The order page shows the requirements and the BOM trace; **PDF** is under **⚙ Actions**.
 
@@ -1210,7 +1210,7 @@ Keywords: sales order, sales orders, customer order, sell, selling, order from c
 - The cards at the top show **Open orders**, **Awaiting delivery**, **Past requested date** and **Open order value** (from unit prices).
 - The list shows each order with its customer, order date, requested delivery date (red when it has passed), number of items, a **Delivered** progress bar, value and status.
 - Tabs include **To invoice** (confirmed orders with quantities not invoiced yet).
-- Click an order to open it. The next step (**Confirm**, **Assign driver**, **Create invoice**) and **Edit** are at the top; **PDF**, **Packing list**, **Delivery note**, **Partial delivery**, **Duplicate**, **Remove / replace parts**, **Close the rest (no backorder)**, **Cancel order** and **Delete** are under **⚙ Actions** (only the ones allowed for its status).
+- Click an order to open it. The next step (**Confirm**, **Assign driver**, **Create invoice**) and **Edit** are at the top; **PDF**, **Packing list**, **Delivery note**, **Partial delivery**, **Duplicate**, **Remove / replace parts**, **Cancel order** and **Delete** are under **⚙ Actions** (only the ones allowed for its status); **Close the rest (no backorder)** is a button on a partly delivered order.
 - **Sales deliveries** at the bottom lists every delivery posted from sales orders.
 
 A sales order can contain **any stock item**: products, parts (for example loose safety nets), variants or raw materials, with several lines per order.
@@ -1252,7 +1252,7 @@ Keywords: sales order status, draft, confirmed, partially delivered, delivered, 
 
 - **Draft**: just saved. **Confirm**, **Edit**; ⚙ Actions → **Duplicate**, **Cancel order**, **Delete**.
 - **Confirmed**: ready to ship — it is in **Deliveries → Waiting for a driver**. **Assign driver**, **Create invoice**, **Edit** (until the first delivery, and while no invoice is confirmed); ⚙ Actions → **Partial delivery**, **Packing list**, **Delivery note**, **Remove / replace parts**, **Cancel order**, **Delete** (no deliveries yet).
-- **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or ⚙ Actions → **Close the rest (no backorder)**. It can no longer be edited, cancelled or deleted.
+- **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or click **Close the rest (no backorder)**. It can no longer be edited, cancelled or deleted.
 - **Delivered**: everything shipped (or the rest closed with no backorder).
 - **Cancelled**: only possible while nothing is delivered and no invoice is confirmed. **Set to Quotation** brings it back to Draft.
 
@@ -1377,7 +1377,7 @@ Keywords: reports, stock report, export, CSV, Excel, PDF, ledger export, تقر�
 - **Stock status**: every item, custody location and physical balance.
 - **Stock value**: on hand × unit cost per item and place, and the total.
 - **Production: planned vs actual**, **Production cost: BOM vs real** and **Work center efficiency** (see the Reports section above).
-- **Shortages**: reserved demand that stock does not cover.
+- **Reserved demand shortages**: reserved demand that stock does not cover.
 - **Movement ledger**: all stock events.
 
 Buttons at the top right (also **VAT return**: the FTA VAT 201 boxes for a period — see *Reverse-charge VAT and the VAT return*):
@@ -1398,7 +1398,7 @@ Keywords: alerts, warnings, low stock, reorder, shortage alert, safety stock ale
 The app raises two kinds of alerts. They appear on the **Dashboard** (*Needs your attention*), in the **bell**, and as red numbers on the menu:
 
 1. **Below the reorder minimum**: an item whose **forecast** (on hand + being made or bought − what open orders need) is below the **Reorder at (min)** of its reordering rule. It is listed on **Inventory → Replenishment** with the quantity **To order**; **Create drafts** makes the draft production orders and purchase requests (Auto rules do it by themselves once a day). Nothing is ordered until a person confirms the drafts.
-2. **Reserved demand shortage**: at a given location, the material reserved by **Released** production orders and **Reserved** plans exceeds the physical balance there (Reports → **Shortages**).
+2. **Reserved demand shortage**: at a given location, the material reserved by **Released** production orders and **Reserved** plans exceeds the physical balance there (Reports → **Reserved demand shortages**).
 
 To clear them, confirm the drafts, receive stock, move it to the right location, or change the rule on the item's **Edit** form.
 
@@ -1674,7 +1674,7 @@ It **does** (since Dec 2026): invoices with VAT and payments, stock value and co
 ## Notifications, reminders and voice 🔔
 Keywords: notification, bell, reminder, alert, voice, sound, unsaved draft, continue draft, mute, تنبيه, اشعار
 
-- The **bell** at the top right shows a number: your **unsaved drafts** plus the things that **need attention** (orders waiting for a driver, trips ready to leave, purchases to receive, production orders, delivery notes to approve, expired driver papers, items below their minimum).
+- The **bell** at the top right shows a number: your **unsaved drafts** plus the things that **need attention** (orders waiting for a driver, trips ready to leave, purchases to receive, production orders, delivery notes to approve, items below their minimum).
 - Click the bell to see the list. Click a **draft** to go straight back into that form, with everything you typed. Click any other line to open that page.
 - **Every 10 minutes**, while anything is still open, ONE reminder card appears at the bottom right with a chime and a spoken sentence. It is replaced each time, so reminders never pile up. **Later** closes it until the next reminder; **See all** opens the bell list.
 - When a colleague adds something important (for example a new order waiting for a driver), a **New in AMBS** card and voice come up right away. AMBS checks for new work every few minutes.
