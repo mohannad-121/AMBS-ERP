@@ -1444,6 +1444,17 @@ html[data-theme=dark] #view .erp-table .mv-lines li{border-bottom:0}
 @media(min-width:901px){
 html[data-theme=dark] #view .dl-row .mv-lines li{border-bottom:0}
 }
+@media(max-width:700px){
+html[data-theme=dark] #view .erp-table:not(.bom-card):not(.mv-card) .tbl td{border-bottom:0!important}
+html[data-theme=dark] #view .erp-table:not(.bom-card):not(.mv-card) .tbl td[data-label]::before{color:#969dac}
+html[data-theme=dark] #view .erp-table .mv-lines li{border-bottom:0}
+}
+@media(max-width:720px){
+html[data-theme=dark] #view .dl-row .mv-lines li{border-bottom:0}
+}
+@media(max-width:700px){
+html[data-theme=dark] #view .erp-table:not(.bom-card):not(.mv-card) .tbl td:first-child:not(:has(.dsp-item)):not([colspan])+td:not(:has(.dsp-item)):not(:has(.mv-lines)){background:#1c1f25}
+}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
