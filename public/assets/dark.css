@@ -1438,6 +1438,9 @@ html[data-theme=dark] #view .mv-tab.on b{background:rgba(26,28,33,0.22)!importan
 html[data-theme=dark] #view .o-cp .vh-ic.vh-sm{background:#9b1c1c;color:#fff}
 html[data-theme=dark] #view .view-head .vh-ic{box-shadow:none}
 html[data-theme=dark] #sal-list .mv-lines li{border-bottom:0}
+@media(min-width:901px){
+html[data-theme=dark] #view .erp-table .mv-lines li{border-bottom:0}
+}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
