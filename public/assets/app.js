@@ -3586,7 +3586,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1436';
+const AMBS_VERSION='2026.12.10-1454';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -14611,15 +14611,20 @@ function dashboard(){
     return `<button type="button" class="db-todo${bad?' bad':''}" onclick="App.go('${go}')"><b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(actText)} →</span></button>`;};
   const urgent=todo.filter(x=>x[6]), rest=todo.filter(x=>!x[6]), sorted=[...urgent,...rest], SHOW=7;
   const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,6);
+  // deliveries per day, last 7 days (today last)
+  const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));const iso=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+    return {iso,day:d.toLocaleDateString('en-GB',{weekday:'short'}),n:state.trips.filter(t=>t.status==='Delivered'&&String(t.deliveredAt||t.date||'').slice(0,10)===iso).length};});
+  const dMax=Math.max(1,...days.map(d=>d.n)), dSum=days.reduce((n,d)=>n+d.n,0);
+  const bars=`<div class="db-bars" role="img" aria-label="Deliveries per day, last 7 days: ${days.map(d=>d.day+' '+d.n).join(', ')}">${days.map((d,i)=>
+    `<div class="db-bar${i===6?' today':''}" title="${esc(fmtDate(d.iso))}: ${d.n} deliver${d.n===1?'y':'ies'}"><span class="db-bar-v">${d.n||''}</span><i style="height:${d.n?Math.max(8,Math.round(d.n/dMax*100)):3}%"${d.n?'':' class="zero"'}></i><small>${i===6?'Today':esc(d.day)}</small></div>`).join('')}</div>`;
+  const bits=[queue&&`${queue} order${queue===1?'':'s'} waiting for a driver`,moving.length&&`${moving.length} truck${moving.length===1?'':'s'} on the road`,urgent.length&&`${urgent.length} urgent`].filter(Boolean);
+  const qa=(icon,title,action,main)=>`<button type="button" class="db-qa${main?' main':''}" onclick="${action}">${ic(icon)}<span>${esc(title)}</span></button>`;
   return head('Overview','Dashboard',liveChip())+
-    `<h2 class="ow-hello">${hello}${esc(who)}.</h2>`+
+    `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
+      <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${bits.length?esc(bits.join(' · ')):'Everything is on track. Nothing urgent is waiting.'}</p></div>
+      <div class="db-hero-acts">${qa('invoice','New sales order','salesEdit()',true)}${qa('cart','New purchase','purchaseEdit()')}${qa('swap','Move stock',"inventoryForm('transfer')")}${qa('wrench','Make parts','orderEdit()')}</div></section>`+
     (state.reviews.some(r=>!r.resolved)?note('Legacy data is available under Settings & Data for review.','warn'):'')+
-    // 1. start something new
-    `<div class="mv-acts">${act('invoice','New sales order','A customer ordered something.','salesEdit()')}
-      ${act('cart','New purchase','Order materials from a vendor.','purchaseEdit()')}
-      ${act('swap','Move stock','Send items to another location.',"inventoryForm('transfer')")}
-      ${act('wrench','Make parts','Start a production order.','orderEdit()')}</div>`+
-    // 2. four plain numbers about today
+    // four plain numbers about today
     `<div class="db-kpis">${kpi('route',moving.length,'Trucks on the road','deliveries')}${kpi('truck',queue,'Orders waiting for a driver','deliveries')}
       ${kpi('ok',month.length,'Delivered this month','deliveries')}${kpi('layers',held,'Items in stock','inventory')}</div>`+
     // 3. one list of what needs you (urgent first), next to the trucks
@@ -14627,10 +14632,11 @@ function dashboard(){
       ${todo.length?`<div class="db-todo-list">${sorted.slice(0,SHOW).map(todoRow).join('')}</div>`+
         (sorted.length>SHOW?`<details class="db-more"><summary>Show ${sorted.length-SHOW} more</summary><div class="db-todo-list">${sorted.slice(SHOW).map(todoRow).join('')}</div></details>`:''):
         '<div class="ow-ok">All done. Nothing is waiting for you.</div>'}</section>
+    <div class="db-side"><section class="card db-week no-sbox"><div class="card-head"><div class="card-title">Deliveries · last 7 days</div><b class="db-week-n">${dSum}</b></div>${bars}</section>
     <section class="card erp-table no-sbox"><div class="card-head"><div class="card-title">Trucks out and waiting</div><button type="button" class="link-btn" onclick="App.go('deliveries')">All deliveries →</button></div>
       ${road.length?table(['Trip','Driver','Customer','Status'],road.map(t=>{const d=get(state,'drivers',t.driverId);
         return [one(t.no)+openBtn(`tripView(${escapeArg(t.id)})`),d?`<div class="dsp-item">${companyAvatar(d,'')}<span class="one">${esc(d.name)}</span></div>`:'<span class="sub">No driver</span>',
-          one(t.customerName||'—'),tripChip(t)];})):'<div class="ow-ok">No trucks are out or waiting.</div>'}</section></div>`+
+          one(t.customerName||'—'),tripChip(t)];})):'<div class="ow-ok">No trucks are out or waiting.</div>'}</section></div></div>`+
     // 4. latest stock movements
     `<section class="card erp-table mv-card db-moves no-sbox"><div class="card-head"><div class="card-title">Latest stock movements</div><button type="button" class="link-btn" onclick="App.go('movement')">All movements →</button></div>
       ${events.length?table(['Date','What happened','Items & quantities','Where'],events.map(e=>{

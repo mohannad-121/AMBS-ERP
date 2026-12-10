@@ -1469,6 +1469,35 @@ html[data-theme=dark] #view .erp-table.bom-card .tbl td:first-child+td:not(#x){b
 }
 html[data-theme=dark] #view .o-field{border-bottom-color:#343942}
 html[data-theme=dark] #view .o-field .o-value{color:#d4d7dd}
+html[data-theme=dark] #view .db-hero{background:linear-gradient(120deg,#7f1515 0%,#a31d1d 55%,#b8322a 100%);color:#fff}
+html[data-theme=dark] #view .db-hero-t small{color:rgba(255,255,255,.72)}
+html[data-theme=dark] #view .db-hero .ow-hello{color:#fff!important}
+html[data-theme=dark] #view .db-hero p{color:rgba(255,255,255,.86)}
+html[data-theme=dark] #view .db-qa{border:1px solid rgba(255,255,255,.28);background:rgba(26,28,33,0.1);color:#fff}
+html[data-theme=dark] #view .db-qa:hover{background:rgba(26,28,33,0.2)}
+html[data-theme=dark] #view .db-qa.main{background:#1a1c21;border-color:#2d3139;color:#e88383}
+html[data-theme=dark] #view .db-qa.main:hover{background:#1e2127}
+html[data-theme=dark] #view .db-kpi::after{color:#c4c9d0}
+html[data-theme=dark] #view .db-kpi:hover::after{color:#e98484}
+html[data-theme=dark] #view .db-week-n{color:#d4d7dd}
+html[data-theme=dark] #view .db-bar-v{color:#a6adb9}
+html[data-theme=dark] #view .db-bar i{background:#592222}
+html[data-theme=dark] #view .db-bar:hover i{background:#572424}
+html[data-theme=dark] #view .db-bar.today i{background:#9b1c1c}
+html[data-theme=dark] #view .db-bar i.zero{background:#252930!important}
+html[data-theme=dark] #view .db-bar small{color:#969dac}
+html[data-theme=dark] #view .db-bar.today small{color:#d4d7dd}
+html[data-theme=dark] #view .db-todo-n{background:#3d2e1a;color:#f1af7d}
+html[data-theme=dark] #view .db-todo.bad .db-todo-n{background:#3d1e1a;color:#ee8981}
+html[data-theme=dark] #view .db-todo:hover .db-todo-a{text-decoration:underline}
+html[data-theme=dark] #view .ow-ok,html[data-theme=dark] #view .dl-empty{color:#969dac}
+html[data-theme=dark] ::selection{background:#3d1a1a;color:#d4d7dd}
+html[data-theme=dark] #main ::-webkit-scrollbar-thumb{background:#30343e;border:2px solid transparent;background-clip:padding-box}
+html[data-theme=dark] #main ::-webkit-scrollbar-thumb:hover{background:#404653;background-clip:padding-box;border:2px solid transparent}
+html[data-theme=dark] #main ::-webkit-scrollbar-track{background:transparent}
+html[data-theme=dark] #view .btn:focus-visible,html[data-theme=dark] #view .mv-tab:focus-visible,html[data-theme=dark] #view .db-qa:focus-visible,html[data-theme=dark] #view .db-kpi:focus-visible,html[data-theme=dark] #view .mv-act:focus-visible{outline:2px solid #c98a8a;outline-offset:2px}
+html[data-theme=dark] #view .btn-primary{box-shadow:0 1px 2px rgba(155,28,28,.25)!important}
+html[data-theme=dark] #view .btn-primary:hover{box-shadow:0 3px 8px -2px rgba(155,28,28,.4)!important}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
@@ -1518,3 +1547,12 @@ html[data-theme=dark] input[type=file]::file-selector-button:hover{background:#2
 .theme-btn:active svg{transform:rotate(-25deg) scale(.9)}
 /* one soft cross-fade when switching (not on page load) */
 html.theme-fade,html.theme-fade *,html.theme-fade *::before,html.theme-fade *::after{transition:background-color .25s ease,border-color .25s ease,color .2s ease,fill .2s ease!important}
+/* dashboard hero and week chart keep their brand colours in dark */
+html[data-theme=dark] #view .db-hero{background:linear-gradient(120deg,#6f1414 0%,#8f1c1c 55%,#a32a24 100%)!important;color:#fff}
+html[data-theme=dark] #view .db-qa.main{background:#fff!important;border-color:#fff!important;color:#8f1a1a!important}
+html[data-theme=dark] #view .db-qa.main:hover{background:#fdf1f1!important}
+html[data-theme=dark] #view .db-bar i{background:#a65252!important}
+html[data-theme=dark] #view .db-bar:hover i{background:#a04a4a!important}
+html[data-theme=dark] #view .db-bar.today i{background:#e06666!important}
+html[data-theme=dark] #view .db-bar i.zero{background:#2d333d!important}
+html[data-theme=dark] #view .view-head .vh-ic,html[data-theme=dark] #view .o-cp .vh-ic.vh-sm{background:#b83232!important;color:#fff!important}
