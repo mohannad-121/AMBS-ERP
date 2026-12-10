@@ -3461,3 +3461,53 @@ body{font-feature-settings:"tnum"}
   #view .erp-table:not(.bom-card):not(.mv-card) .tbl tbody tr{margin:0 0 8px!important}
 }
 @media(max-width:700px){#view .erp-table:not(.bom-card):not(.mv-card) .tbl td:last-child:not(:has(.btn)):not(:has(.mv-lines)):not(:has(.dsp-item)):not([colspan]):not(:first-child){grid-column:auto}}
+
+/* ---- phones: BOM / parts / products cards use the same compact card; stock movements tighter ---- */
+@media(max-width:700px){
+  #view .erp-table.bom-card .tbl tbody tr:not(.o-group){display:grid!important;grid-template-columns:1fr 1fr;column-gap:8px;padding-bottom:6px}
+  #view .erp-table.bom-card .tbl td{display:block!important;text-align:left!important;padding:4px 12px!important;border-bottom:0!important;min-width:0;font-size:12.5px}
+  #view .erp-table.bom-card .tbl td[data-label]::before{display:block;flex:none;font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#8b929c;margin-bottom:1px}
+  #view .erp-table.bom-card .tbl td:first-child{grid-column:1/-1;padding:7px 12px!important;margin-bottom:4px;font-size:12.5px}
+  #view .erp-table.bom-card .tbl td:has(.mv-lines),
+  #view .erp-table.bom-card .tbl td:has(.dsp-item),
+  #view .erp-table.bom-card .tbl td:last-child,
+  #view .erp-table.bom-card .tbl td[colspan]{grid-column:1/-1}
+  #view .erp-table.bom-card .tbl td:has(>span.sub:only-child),
+  #view .erp-table.bom-card .tbl td:has(>.inv-acts:empty),
+  #view .erp-table.bom-card .tbl td:not(:first-child):empty{display:none!important}
+  #view .erp-table.bom-card .tbl td:first-child:not(:has(.dsp-item)):not([colspan]){grid-column:auto;margin-bottom:0}
+  #view .erp-table.bom-card .tbl td:first-child:not(:has(.dsp-item)):not([colspan])+td:not(:has(.dsp-item)):not(:has(.mv-lines)){background:#fafafa;padding-top:7px!important;padding-bottom:7px!important}
+  #view .erp-table.bom-card .tbl td:first-child[data-label]::before{display:block!important}
+  #view .erp-table.bom-card .tbl tbody tr:not(.o-group){row-gap:2px;column-gap:0}
+  #view .erp-table.bom-card .tbl tbody tr{margin:0 0 8px!important}
+  #view .erp-table.bom-card .tbl td:last-child:not(:has(.btn)):not(:has(.mv-lines)):not(:has(.dsp-item)):not([colspan]):not(:first-child){grid-column:auto}
+  #view .erp-table.bom-card .tbl{table-layout:auto!important;width:100%}
+  #view .erp-table.bom-card .tbl td:first-child{grid-column:1/-1!important;margin-bottom:2px}
+  #view .erp-table.bom-card .tbl td:first-child::before{display:none!important}
+  #view .erp-table.bom-card .tbl td{overflow:hidden}
+  #view .erp-table.bom-card .mv-lines{min-width:0!important;max-width:none}
+  #view .erp-table.bom-card .mv-lines li{padding:1px 0;border-bottom:0}
+  #view .erp-table .tbl td:first-child:has(+td .dsp-item),#view .erp-table .tbl td:first-child:has(+td .mv-lines){grid-column:1/-1!important}
+}
+@media(max-width:720px){
+  #view .mv-row{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"b a" "c c" "d d" "e e"!important;padding:8px 12px!important;gap:2px 10px}
+  #view .mv-row .dl-a{text-align:right;white-space:nowrap}
+  #view .mv-row .mv-time{font-size:12px;display:inline}
+  #view .mv-row .dl-a small{display:block;font-size:10.5px;margin-top:0}
+  #view .mv-row .mv-what svg{width:26px;height:26px;padding:5px}
+  #view .mv-row .mv-what small{display:inline;margin-left:6px}
+  #view .mv-row .mv-what b{display:inline}
+  #view .mv-row .mv-e{flex-direction:row!important;align-items:baseline!important;justify-content:flex-start!important;gap:6px;min-width:0;font-size:11px;color:#6b7280}
+  #view .mv-row .mv-e b,#view .mv-row .mv-e small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-size:11px}
+  #view .mv-row .mv-e b{font-weight:600;flex:0 1 auto}
+  #view .mv-row .mv-e small{flex:0 2 auto}
+}
+@media(max-width:700px){#view .erp-table.bom-card .tbl td:first-child+td:not(#x){background:transparent!important;padding-top:4px!important;padding-bottom:4px!important}#view .erp-table.bom-card .tbl td:first-child[data-label]:not(#x)::before{display:none!important}}
+
+/* ---- polish: button icons, record fields ---- */
+#view .btn svg,.modal .btn svg{width:15px;height:15px;flex:none}
+#view .btn-sm svg,.modal .btn-sm svg{width:14px!important;height:14px!important;flex:none}
+#view .o-field{padding:8px 0;font-size:12.5px;border-bottom-color:#eef0f3}
+#view .o-field .o-label{font-weight:500}
+#view .o-field .o-value{font-weight:550;color:#1f2328}
+#view .o-sheet{padding-top:20px}
