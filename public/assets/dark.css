@@ -1498,6 +1498,10 @@ html[data-theme=dark] #main ::-webkit-scrollbar-track{background:transparent}
 html[data-theme=dark] #view .btn:focus-visible,html[data-theme=dark] #view .mv-tab:focus-visible,html[data-theme=dark] #view .db-qa:focus-visible,html[data-theme=dark] #view .db-kpi:focus-visible,html[data-theme=dark] #view .mv-act:focus-visible{outline:2px solid #c98a8a;outline-offset:2px}
 html[data-theme=dark] #view .btn-primary{box-shadow:0 1px 2px rgba(155,28,28,.25)!important}
 html[data-theme=dark] #view .btn-primary:hover{box-shadow:0 3px 8px -2px rgba(155,28,28,.4)!important}
+html[data-theme=dark] .acc-bar .mv-tabs{border:0}
+html[data-theme=dark] .acc-period label{color:#abb1bd}
+html[data-theme=dark] .acc-ok{color:#84e6b4}
+html[data-theme=dark] .acc-bad{color:#f17f7f}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;

@@ -446,7 +446,15 @@ const CH=[
         '<b>Send</b> on a sales order, purchase or invoice downloads the PDF and opens WhatsApp or email to the contact. Every send is logged on the record.'],
    steps:[go('customers','Customers','Sales'),
     {t:'Statement',at:'btn:^Statement of account$',say:'Open a customer and click <b>Statement of account</b>. Choose the period, then click <b>Make PDF</b>.',tip:'On a customer'}],
-   recap:'Customers get clear statements and documents in one click.'}
+   recap:'Customers get clear statements and documents in one click.'},
+  {id:'accounting',min:4,t:'Accounting: the general ledger',
+   why:['The <b>Accounting</b> page keeps the books by itself. Every confirmed invoice, credit note, vendor bill, payment, advance, landed cost and stock movement becomes a balanced journal entry; nothing is typed twice.',
+        'Six tabs: <b>Profit & loss</b>, <b>Balance sheet</b>, <b>Trial balance</b>, <b>General ledger</b> (every line of one account with its running balance), <b>Journal</b> (every entry) and <b>Accounts</b> (the chart of accounts). Choose the period at the top: This month, This quarter, This year, All time, or your own dates.',
+        '<b>New journal entry</b> is for what AMBS cannot know: opening balances, the owner’s capital, salaries, rent, loans, paying a landed cost. Debits must equal credits. Stock is valued at today’s unit costs, as in Reports › Stock value.'],
+   steps:[go('accounting','Accounting','Accounting'),
+    {t:'Read the reports',at:'css:.acc-bar',say:'Click <b>Profit & loss</b>, <b>Balance sheet</b> and <b>Trial balance</b>, and try another period. <b>View</b> on a line opens that account in the General ledger. Press Next.',tip:'Reports and period'},
+    {t:'A manual entry',at:'btn:^New journal entry$',say:'Click <b>New journal entry</b>. Example, rent paid from the bank: debit <b>6100 · Rent</b>, credit <b>1010 · Bank</b>, same amount, then <b>Save entry</b>. Press Next to skip.',tip:'Salaries, rent, capital…'}],
+   recap:'Your profit, your balance sheet and every account are always up to date, straight from the documents.'}
  ]},
  {id:'check',icon:'📈',t:'Check and control',d:'Dashboard, tracking, reports, owner view, backups and tools.',lessons:[
   {id:'tracking',min:2,t:'Dashboard and Live Tracking',

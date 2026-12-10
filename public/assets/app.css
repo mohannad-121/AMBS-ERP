@@ -3579,3 +3579,18 @@ body{font-feature-settings:"tnum"}
   #view .db-qa{justify-content:center}
   #view .db-bars{gap:6px;padding:12px 14px 10px;height:120px}
 }
+
+/* ---------- Accounting page ---------- */
+.acc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px}
+.acc-bar .mv-tabs{padding:0;border:0}
+.acc-period{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.acc-period label{display:flex;align-items:center;gap:6px;font-size:12px;color:#5f6b7a}
+.acc-period .inp{width:auto;height:30px;padding:2px 8px;font-size:12px}
+.acc-pick{width:auto;max-width:320px;height:30px;font-size:12px}
+#view .acc-r1 :is(th,td):nth-last-child(-n+1),#view .acc-r2 :is(th,td):nth-last-child(-n+2),#view .acc-r3 :is(th,td):nth-last-child(-n+3),#view .acc-r5 :is(th,td):nth-last-child(-n+5){text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+.acc-how{margin:10px 2px 0;max-width:900px}
+.acc-diff{margin:8px 0 12px;font-size:12.5px}
+.acc-ok{color:#1a7f4b;font-weight:600}
+.acc-bad{color:#c40d0d;font-weight:600}
+#view .acc-kpis .db-kpi b{font-size:19px!important;white-space:nowrap}
+@media(max-width:700px){#view .acc-kpis .db-kpi b{font-size:14px!important}#view .acc-kpis .db-kpi{padding:10px!important;column-gap:8px!important;min-width:0}#view .acc-kpis .db-kpi-ic{width:30px!important;height:30px!important}.acc-period .inp{max-width:132px}}
