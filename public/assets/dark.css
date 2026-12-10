@@ -1398,6 +1398,27 @@ html[data-theme=dark] .o-statusbar span.done{color:#d4d7dd!important}
 html[data-theme=dark] .o-statusbar span.on{background:#1a1c21!important;color:#e98484!important;box-shadow:0 1px 2px rgba(16,24,40,.08)!important}
 html[data-theme=dark] .o-field .o-label{color:#a6adb9!important}
 html[data-theme=dark] .as-fab{box-shadow:0 4px 12px rgba(16,24,40,.18)!important}
+html[data-theme=dark] #view .o-cp{background:#1a1c21!important;border-bottom:1px solid #383d47!important}
+html[data-theme=dark] #view .o-cp .o-bc-parent{color:#9aa1ab!important}
+html[data-theme=dark] #view .o-cp .o-bc-sep{color:#c4c9d0!important}
+html[data-theme=dark] #view .o-cp .o-bc-link{color:#a6adb9!important}
+html[data-theme=dark] #view .o-cp .o-bc-link:hover{color:#e98484!important;text-decoration:underline}
+html[data-theme=dark] #view .o-cp .o-bc-cur{color:#d4d7dd!important}
+html[data-theme=dark] #view .o-button-box{border:0!important}
+html[data-theme=dark] #view .o-button-box .co-smart{border:1px solid #383d47!important;background:#1a1c21!important}
+html[data-theme=dark] #view .o-button-box .co-smart:hover{border-color:#464c59!important;background:#1c1f24!important}
+html[data-theme=dark] #view .o-button-box .co-smart svg{color:#e98484!important}
+html[data-theme=dark] #view .o-button-box .co-smart b{color:#d4d7dd}
+html[data-theme=dark] #view .o-notebook-nav,html[data-theme=dark] .modal .o-notebook-nav{border-bottom:1px solid #383d47!important}
+html[data-theme=dark] #view .o-tab,html[data-theme=dark] .modal .o-tab{border:0!important;border-bottom:2px solid transparent!important;background:none!important;color:#a6adb9}
+html[data-theme=dark] #view .o-tab:hover,html[data-theme=dark] .modal .o-tab:hover{color:#d4d7dd}
+html[data-theme=dark] #view .o-tab.on,html[data-theme=dark] .modal .o-tab.on{color:#e98484!important;border-bottom-color:#9b1c1c!important}
+html[data-theme=dark] #view .po-tabs,html[data-theme=dark] .modal .po-tabs{border-bottom:1px solid #383d47!important}
+html[data-theme=dark] #view .po-tab,html[data-theme=dark] .modal .po-tab{border:0!important;border-bottom:2px solid transparent!important;background:none!important;color:#a6adb9}
+html[data-theme=dark] #view .po-tab:hover,html[data-theme=dark] .modal .po-tab:hover{color:#d4d7dd}
+html[data-theme=dark] #view .po-tab.on,html[data-theme=dark] .modal .po-tab.on{color:#e98484!important;border-bottom-color:#9b1c1c!important}
+html[data-theme=dark] #view .po-table th,html[data-theme=dark] .modal .po-table th{color:#a6adb9}
+html[data-theme=dark] #view .o-sheet,html[data-theme=dark] .modal .o-sheet{border-color:#383d47!important}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;

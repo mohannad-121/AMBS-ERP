@@ -3586,7 +3586,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1244';
+const AMBS_VERSION='2026.12.10-1302';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3670,6 +3670,7 @@ const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}
 /* the page's own menu icon sits in a soft tile before the title */
 const routeIcon=()=>{const r=typeof App!=='undefined'?App.route:'';for(const [,rows] of GROUPS){const x=rows.find(([k])=>k===r);if(x)return x[1];}
   return {steel:'calc',market:'chart',prodcalc:'calc','prodcalc-new':'calc',nesting:'calc',owner:'users',team:'users',items:'box'}[r]||'';};
+const cpIcon=()=>{const i=routeIcon();return i?`<span class="vh-ic vh-sm" aria-hidden="true">${ic(i)}</span>`:'';};
 const head=(group,title,...actions)=>{const i=routeIcon();return `${appRow()}<div class="view-head">${i?`<span class="vh-ic" aria-hidden="true">${ic(i)}</span>`:''}<div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;};
 const note=(text,kind='info')=>`<div class="note ${kind}" style="margin-bottom:12px">${esc(text)}</div>`;
 const table=(columns,rows,empty='No records yet.',searchTerms=[])=>`<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map(c=>c&&typeof c==='object'?`<th data-studio-k="x:${esc(c.studio)}">${esc(c.label)}</th>`:`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map(c=>`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>`;
@@ -3679,7 +3680,8 @@ const chip=s=>statusChip(['Active','Approved','Complete','Completed','Delivered'
   ['Missing','Cancelled','Archived','Rejected'].includes(s)?'bad':
   ['Review required','Partially delivered','Partially received','Reserved','Shortage','Low stock','To approve'].includes(s)?'warn':
   ['Released','Ordered','Open','In progress','In Progress','To Close','Confirmed'].includes(s)?'info':'neutral',s);
-const cell=(main,sub='')=>`<strong>${esc(main)}</strong>${sub?`<div class="sub">${esc(sub)}</div>`:''}`;
+const CODE_RX=/^[A-Z][A-Z0-9]{0,5}[-\/][A-Z0-9][A-Z0-9\/.-]*$/;
+const cell=(main,sub='')=>`<strong${CODE_RX.test(String(main||''))?' class="nw"':''}>${esc(main)}</strong>${sub?`<div class="sub">${esc(sub)}</div>`:''}`;
 const thumb=(src,alt='',size='')=>validImage(src)?`<img class="thumb ${size}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`:'';
 const recordPicture=(row,size='thumb-record')=>thumb(row.image,row.name,size)||
   `<span class="thumb-ph ${size}" aria-label="No image">${ic('box')}</span>`;
@@ -3950,7 +3952,7 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page,studi
     const view=$('#view');
     const crumbs=[`<button type="button" class="o-bc-link" onclick="App.leaveForm()">${esc(TITLES[App.route]||'Back')}</button>`];
     if(App.record&&App.recordTitle)crumbs.push(`<button type="button" class="o-bc-link" onclick="App.leaveForm()">${esc(App.recordTitle)}</button>`);
-    view.innerHTML=`<form class="o-form-page erp-form"><div class="o-cp o-cp-record"><div class="o-bc">${crumbParent()}${crumbs.join('<span class="o-bc-sep">/</span>')}
+    view.innerHTML=`<form class="o-form-page erp-form"><div class="o-cp o-cp-record"><div class="o-bc">${cpIcon()}${crumbParent()}${crumbs.join('<span class="o-bc-sep">/</span>')}
       <span class="o-bc-sep">/</span><span class="o-bc-cur">${esc(title)}</span></div>
       <div class="o-cp-actions"><button class="btn ${danger?'btn-danger':'btn-primary'}" type="submit">${esc(text)}</button>
       <button type="button" class="btn btn-ghost" onclick="App.discard()">Discard</button></div></div>
@@ -4066,7 +4068,7 @@ function infoModal(title,body,footer=''){
   if(typeof App!=='undefined'&&App.recordRendering){
     const view=$('#view');
     App.recordTitle=title;
-    view.innerHTML=`<div class="o-cp o-cp-record"><div class="o-bc">${crumbParent()}<button type="button" class="o-bc-link" onclick="App.back()">${esc(TITLES[App.route]||'Back')}</button>
+    view.innerHTML=`<div class="o-cp o-cp-record"><div class="o-bc">${cpIcon()}${crumbParent()}<button type="button" class="o-bc-link" onclick="App.back()">${esc(TITLES[App.route]||'Back')}</button>
       <span class="o-bc-sep">/</span><span class="o-bc-cur">${esc(title)}</span></div><div class="o-cp-actions">${footer}</div></div>
       <div class="o-form-wrap"><div class="o-sheet erp-modal-body">${body}</div></div>`;
     const sheet=$('.o-sheet',view), header=$(':scope > .o-form-header',sheet);
@@ -7997,7 +7999,7 @@ function prdList(){
         o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,'btn-sm btn-primary','download'):'';
       const customer=get(state,'customers',o.customerId), vendor=procOf(state,o.processorId);
       return [`<span class="mv-date">${esc(fmtDate(o.at))}</span>`,cell(o.no,o.notes||'')+openBtn(`orderView(${args})`),
-        `<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}${cell(it?.name||labelOf(state,o.sku),it?.code||'')}</div>`,
+        `<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}<div class="dsp-txt">${cell(it?.name||labelOf(state,o.sku),it?.code||'')}</div></div>`,
         `<div class="dsp-qty"><b>${esc(nfmt(got,0))} / ${esc(nfmt(o.qty,0))}</b> <span class="sub">${esc(it?.unit||'')}</span>${o.status==='Draft'||o.status==='Cancelled'?'':`<div class="dsp-bar"><i style="width:${pct}%"></i></div>`}</div>`,
         esc(locName(state,o.location)),
         customer?cell(customer.name,get(state,'locations',o.customerSiteId)?.name||''):'<span class="sub">—</span>',

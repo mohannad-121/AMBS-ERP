@@ -3110,3 +3110,35 @@ body:not(.o-record) #view{background:transparent!important}
 #view .dsp-item{min-width:170px}
 #view .dsp-qty{min-width:64px}
 #view .erp-table .mv-lines{min-width:220px}
+
+/* ---- design layer, part 2: record pages, smart buttons, notebook tabs, codes ---- */
+#view .tbl td strong.nw{white-space:nowrap}
+/* record / form page bar: same quiet header as list pages */
+@media(min-width:901px){#view .o-cp{margin:-18px -24px 18px!important;padding:12px 24px!important}}
+#view .o-cp{background:#fff!important;border-bottom:1px solid #e6e8ec!important}
+#view .o-cp .o-bc{font-size:15px!important;gap:8px}
+#view .o-cp .o-bc-parent{color:#9aa1ab!important;font-size:13px;font-weight:500}
+#view .o-cp .o-bc-sep{color:#c4c9d0!important}
+#view .o-cp .o-bc-link{color:#6b7280!important;font-size:14px}
+#view .o-cp .o-bc-link:hover{color:#9b1c1c!important;text-decoration:underline}
+#view .o-cp .o-bc-cur{color:#1f2328!important;font-weight:650}
+.vh-ic.vh-sm{width:30px;height:30px;border-radius:8px;margin-right:4px}
+.vh-ic.vh-sm svg{width:16px;height:16px}
+/* smart buttons on a record: separate soft tiles instead of a joined grid */
+#view .o-button-box{gap:8px!important;border:0!important}
+#view .o-button-box .co-smart{border:1px solid #e6e8ec!important;border-radius:10px!important;margin:0!important;background:#fff!important;height:48px}
+#view .o-button-box .co-smart:hover{border-color:#d4c3c3!important;background:#fdf8f8!important}
+#view .o-button-box .co-smart svg{color:#9b1c1c!important}
+#view .o-button-box .co-smart b{color:#1f2328}
+/* notebook tabs: underline style, as on the Inventory page */
+#view .o-notebook-nav,.modal .o-notebook-nav{gap:4px;border-bottom:1px solid #e6e8ec!important}
+#view .o-tab,.modal .o-tab{border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;background:none!important;padding:9px 14px!important;color:#6b7280;font-weight:500;margin-bottom:-1px}
+#view .o-tab:hover,.modal .o-tab:hover{color:#1f2328}
+#view .o-tab.on,.modal .o-tab.on{color:#9b1c1c!important;border-bottom-color:#9b1c1c!important;font-weight:600}
+#view .po-tabs,.modal .po-tabs{gap:4px;border-bottom:1px solid #e6e8ec!important}
+#view .po-tab,.modal .po-tab{border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;background:none!important;padding:9px 14px!important;color:#6b7280;font-weight:500}
+#view .po-tab:hover,.modal .po-tab:hover{color:#1f2328}
+#view .po-tab.on,.modal .po-tab.on{color:#9b1c1c!important;border-bottom-color:#9b1c1c!important;font-weight:600}
+#view .po-table th,.modal .po-table th{font-size:11px;font-weight:600;color:#6b7280;text-transform:uppercase;letter-spacing:.04em}
+/* section cards inside a form: same soft card */
+#view .o-sheet,.modal .o-sheet{border-color:#e6e8ec!important}
