@@ -1345,6 +1345,59 @@ html[data-theme=dark] .sh-tbl .z{color:var(--o-muted)}
 html[data-theme=dark] .sh-tbl tr.sh-grp td{background:var(--o-hover)!important}
 html[data-theme=dark] .sh-tbl tr.sh-grp td span{color:var(--o-muted)}
 html[data-theme=dark] .sh-tbl tbody tr:not(.sh-grp):hover td.sh-item{background:var(--o-hover)!important}
+html[data-theme=dark] body:not(.cloud-login-mode) #main{background:#1e2127!important}
+html[data-theme=dark] body:not(.o-record) #view{background:transparent!important}
+html[data-theme=dark] #view .view-head{border:0!important}
+html[data-theme=dark] #view .view-head .o-bc-parent{color:#9aa1ab!important}
+html[data-theme=dark] #view .view-head .h1{color:#d4d7dd!important}
+html[data-theme=dark] .vh-ic{background:#1f2228;color:#e98484}
+html[data-theme=dark] #view .card{background:#1a1c21!important;border:1px solid #383d47!important;box-shadow:0 1px 2px rgba(16,24,40,.04)!important}
+html[data-theme=dark] #view .card .card{box-shadow:none!important}
+html[data-theme=dark] #view .card-head{border-bottom:1px solid #343942!important;background:transparent!important}
+html[data-theme=dark] #view .card-title{color:#d4d7dd!important}
+html[data-theme=dark] #view .mv-act{background:#1a1c21!important;border:1px solid #383d47!important;color:#d4d7dd!important;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+html[data-theme=dark] #view button.mv-act:hover{border-color:#464c59!important;box-shadow:0 4px 12px rgba(16,24,40,.07)!important}
+html[data-theme=dark] #view .mv-act b{color:#d4d7dd}
+html[data-theme=dark] #view .mv-act small{color:#a6adb9!important}
+html[data-theme=dark] #view .mv-act-ic{background:#1f2228!important;color:#e98484!important}
+html[data-theme=dark] #view .mv-act.mv-act-new{border-color:#693030!important}
+html[data-theme=dark] #view .mv-act.mv-act-new .mv-act-ic{background:#9b1c1c!important;color:#fff!important}
+html[data-theme=dark] #view .mv-act.mv-act-new b{color:#e98484}
+html[data-theme=dark] #view .db-kpi{border:1px solid #383d47!important;box-shadow:0 1px 2px rgba(16,24,40,.04);background:#1a1c21}
+html[data-theme=dark] #view .db-kpi:hover{border-color:#414753!important;box-shadow:0 4px 12px rgba(16,24,40,.07)}
+html[data-theme=dark] #view .db-kpi:nth-child(4n+1) .db-kpi-ic{background:#1a263d;color:#8faae4}
+html[data-theme=dark] #view .db-kpi:nth-child(4n+2) .db-kpi-ic{background:#3d2e1a;color:#f1af7d}
+html[data-theme=dark] #view .db-kpi:nth-child(4n+3) .db-kpi-ic{background:#21242b;color:#89e1ae}
+html[data-theme=dark] #view .db-kpi:nth-child(4n+4) .db-kpi-ic{background:#1e2127;color:#ac96df}
+html[data-theme=dark] #view .db-stat{border-color:#383d47!important}
+html[data-theme=dark] #view .db-todo{border-top-color:#343942!important}
+html[data-theme=dark] #view .db-todo-n{background:#202329}
+html[data-theme=dark] #view .db-todo.bad .db-todo-n{background:#3d1e1a;color:#ee8981}
+html[data-theme=dark] #view .db-todo-a{color:#e98484!important}
+html[data-theme=dark] #view .tbl thead th,html[data-theme=dark] .modal .tbl thead th{background:#1c1e24!important;color:#a6adb9!important;border-bottom:1px solid #383d47!important}
+html[data-theme=dark] #view .tbl td,html[data-theme=dark] .modal .tbl td{border-bottom:1px solid #343942!important}
+html[data-theme=dark] #view .tbl tbody tr:last-child td{border-bottom:0!important}
+html[data-theme=dark] #view .tbl tbody tr:hover td{background:#1c1e24}
+html[data-theme=dark] #view .tbl td strong,html[data-theme=dark] #view .tbl td .num{color:#d4d7dd}
+html[data-theme=dark] #view .tbl td .sub{color:#a6adb9}
+html[data-theme=dark] #view .mv-tabs{border-bottom:1px solid #343942!important}
+html[data-theme=dark] #view .mv-tab{border:1px solid transparent!important;background:transparent!important;color:#a6adb9!important}
+html[data-theme=dark] #view .mv-tab b{color:#9aa1ab!important}
+html[data-theme=dark] #view .mv-tab:hover{background:#1f2228!important;color:#d4d7dd!important}
+html[data-theme=dark] #view .mv-tab.on{background:#1f2228!important;color:#e98484!important;border-color:#6f2a2a!important}
+html[data-theme=dark] #view .mv-tab.on b{color:#e98484!important}
+html[data-theme=dark] #view .chip .dot,html[data-theme=dark] .modal .chip .dot{background:currentColor;box-shadow:none!important}
+html[data-theme=dark] #view .btn,html[data-theme=dark] .modal .btn{box-shadow:none!important}
+html[data-theme=dark] #view .btn:not(.btn-primary):not(.btn-danger):not(.btn-dark):not(.btn-view):not(.btn-ghost):not(.btn-accent):not(.btn-map),html[data-theme=dark] .modal .btn:not(.btn-primary):not(.btn-danger):not(.btn-dark):not(.btn-view):not(.btn-ghost):not(.btn-accent):not(.btn-map){background:#1a1c21!important;border:1px solid #3d424d!important;color:#d4d7dd!important}
+html[data-theme=dark] #view .btn:not(.btn-primary):not(.btn-danger):not(.btn-dark):not(.btn-view):not(.btn-ghost):not(.btn-accent):not(.btn-map):hover,html[data-theme=dark] .modal .btn:not(.btn-primary):not(.btn-danger):not(.btn-dark):not(.btn-view):not(.btn-ghost):not(.btn-accent):not(.btn-map):hover{background:#1d2026!important;border-color:#444a56!important}
+html[data-theme=dark] #view input:focus,html[data-theme=dark] #view select:focus,html[data-theme=dark] #view textarea:focus,html[data-theme=dark] .modal input:focus,html[data-theme=dark] .modal select:focus,html[data-theme=dark] .modal textarea:focus{border-color:#c98a8a!important;box-shadow:0 0 0 3px rgba(155,28,28,.10)!important;outline:none!important}
+html[data-theme=dark] .o-sheet{border-color:#383d47!important;box-shadow:0 1px 2px rgba(16,24,40,.04)!important}
+html[data-theme=dark] .o-statusbar{background:#202329}
+html[data-theme=dark] .o-statusbar span,html[data-theme=dark] .o-statusbar span:first-child{border:0!important;background:transparent!important;color:#a6adb9!important}
+html[data-theme=dark] .o-statusbar span.done{color:#d4d7dd!important}
+html[data-theme=dark] .o-statusbar span.on{background:#1a1c21!important;color:#e98484!important;box-shadow:0 1px 2px rgba(16,24,40,.08)!important}
+html[data-theme=dark] .o-field .o-label{color:#a6adb9!important}
+html[data-theme=dark] .as-fab{box-shadow:0 4px 12px rgba(16,24,40,.18)!important}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;

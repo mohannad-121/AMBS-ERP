@@ -3586,7 +3586,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1226';
+const AMBS_VERSION='2026.12.10-1244';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3667,7 +3667,10 @@ const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
   if(isOwner()&&OWNER_ROUTES.has(r))return 'View only';
   return GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';};
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
-const head=(group,title,...actions)=>`${appRow()}<div class="view-head"><div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;
+/* the page's own menu icon sits in a soft tile before the title */
+const routeIcon=()=>{const r=typeof App!=='undefined'?App.route:'';for(const [,rows] of GROUPS){const x=rows.find(([k])=>k===r);if(x)return x[1];}
+  return {steel:'calc',market:'chart',prodcalc:'calc','prodcalc-new':'calc',nesting:'calc',owner:'users',team:'users',items:'box'}[r]||'';};
+const head=(group,title,...actions)=>{const i=routeIcon();return `${appRow()}<div class="view-head">${i?`<span class="vh-ic" aria-hidden="true">${ic(i)}</span>`:''}<div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;};
 const note=(text,kind='info')=>`<div class="note ${kind}" style="margin-bottom:12px">${esc(text)}</div>`;
 const table=(columns,rows,empty='No records yet.',searchTerms=[])=>`<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map(c=>c&&typeof c==='object'?`<th data-studio-k="x:${esc(c.studio)}">${esc(c.label)}</th>`:`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map(c=>`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>`;
 const textTable=(columns,rows,empty)=>table(columns,rows.map(r=>r.map(esc)),empty);
@@ -5853,7 +5856,7 @@ function matList(){
     <div class="mv-tabs">${tabs}</div>
     ${table(['Material','Category','On hand','Where it is','On order','Vendors',''],rows.map(({m,onHand,onOrder,here,vendors})=>{
       const id=escapeArg(m.id), main=escapeArg(here[0]?.location||'');
-      return [`<div class="dsp-item">${recordPicture(m,'thumb-sm')}${cell(m.name,[m.code,m.dimensions].filter(Boolean).join(' · '))}</div>`+openBtn(`masterView('materials',${id})`),
+      return [`<div class="dsp-item">${recordPicture(m,'thumb-sm')}<div class="dsp-txt">${cell(m.name,[m.code,m.dimensions].filter(Boolean).join(' · '))}</div></div>`+openBtn(`masterView('materials',${id})`),
         m.category?`<span class="inv-kind">${esc(m.category)}</span>`:'<span class="sub">—</span>',
         `<span class="inv-total${onHand<=EPS?' low':''}">${esc(qfmt(onHand))}<small>${esc(m.unit)}</small></span>${m.bundle?`<div class="sub">${esc(qfmt(m.bundle))} per bundle</div>`:''}`,
         whereCell('m:'+m.id,m.name,m.unit,here.map(b=>[b.location,b.qty])),
@@ -8928,7 +8931,7 @@ function purList(){
         p.status==='To approve'?(canApprove()?button('Approve',`purchaseApprove(${args})`,'btn-sm btn-primary','check'):'<span class="sub">Waiting for a Manager</span>'):
         p.status==='Ordered'?button('Receive',`receiptEdit(${args})`,'btn-sm btn-primary','download'):'';
       return [`<span class="mv-date">${esc(fmtDate(p.at))}</span>`,cell(p.no,p.notes||'')+openBtn(`purchaseView(${args})`),
-        `<div class="dsp-item">${v?companyAvatar(v,''):''}${cell(v?.name||'—',site?.name||'')}</div>`,
+        `<div class="dsp-item">${v?companyAvatar(v,''):''}<div class="dsp-txt">${cell(v?.name||'—',site?.name||'')}</div></div>`,
         itemLinesCell(p.lines.map(l=>({sku:l.sku,qty:l.qty})),`purchaseView(${args})`),
         purSub(p)?`<b class="num">${esc(nfmt(purTotal(state,p),2))}</b>`:'<span class="sub">—</span>',
         p.status==='Draft'||p.status==='To approve'||p.status==='Cancelled'&&!got?'<span class="sub">—</span>':
@@ -10403,7 +10406,7 @@ function stockLocPage(){
       ${atSubs?`<label class="sub"><input type="checkbox" ${StockLoc.at==='sub'?'checked':''} onchange="StockLoc.set('sub')"> Only items at a vendor / subcontractor</label>`:''}</div>
     <p class="sub card-body">One column per place that holds stock: your stores first, then vendor and subcontractor sites (material you sent them for cutting, welding, coating…), then customer sites. Click a place above to see only its items, or an item to open it. Material reaches a subcontractor with <b>Send materials</b> on a subcontracted production order, or with Transfer Stock.</p>
     ${table(['Item',...places.map(l=>locName(state,l.id)),'Total'],skus.map(id=>{const it=item(state,id), total=places.reduce((n,l)=>n+(qty.get(id+'|'+l.id)||0),0);
-      return [`<div class="dsp-item">${recordPicture(it,'thumb-sm')}${cell(it.name,it.code||'')}</div>`+openBtn(`masterView(${escapeArg(kindOf(state,id))},${escapeArg(id)})`),
+      return [`<div class="dsp-item">${recordPicture(it,'thumb-sm')}<div class="dsp-txt">${cell(it.name,it.code||'')}</div></div>`+openBtn(`masterView(${escapeArg(kindOf(state,id))},${escapeArg(id)})`),
         ...places.map(l=>{const q=qty.get(id+'|'+l.id)||0;return Math.abs(q)>EPS?`<b>${esc(qfmt(q,it.unit))}</b>`:'<span class="sub">—</span>';}),
         esc(qfmt(total,it.unit))];}),StockLoc.at?'Nothing here.':'No stock yet.',skus.map(id=>[item(state,id).code,item(state,id).name].join(' ')))}</section>`+subBalancePanel();
 }
@@ -11373,7 +11376,7 @@ function salList(){
         open&&truckRows(o).length?button('Assign driver',`assignDelivery('sale',${args})`,'btn-sm btn-primary','truck'):
         trip?button(trip.status,`tripView(${escapeArg(trip.id)})`,'btn-sm','truck'):'';
       return [`<span class="mv-date">${esc(fmtDate(o.date))}</span>`,cell(o.no,o.reference||'')+openBtn(`salesView(${args})`),
-        `<div class="dsp-item">${c?companyAvatar(c,''):''}${cell(c?.name||'—',site?.name&&site.name!==c?.name?site.name:'')}</div>`,
+        `<div class="dsp-item">${c?companyAvatar(c,''):''}<div class="dsp-txt">${cell(c?.name||'—',site?.name&&site.name!==c?.name?site.name:'')}</div></div>`,
         itemLinesCell(o.lines.map(l=>({sku:l.sku,qty:l.qty})),`salesView(${args})`),
         o.status==='Draft'||o.status==='Cancelled'&&!pct?'<span class="sub">—</span>':`<div class="dsp-qty"><b>${pct}%</b><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
         o.due?(salLate(o)?`<span class="sales-late">${esc(fmtDate(o.due))}<small> late</small></span>`:esc(fmtDate(o.due))):'<span class="sub">—</span>',
