@@ -1,7 +1,7 @@
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
 const UNITS=['PCS','TUBE','SHEET','SET','M','M²','M³','MM','KG','G','T','L','ROLL','BOX','PACK','PAIR','BUNDLE'];
 const validUnit=value=>typeof value==='string'&&/^[A-Z][A-Z0-9²³ _/-]{0,23}$/.test(value);
@@ -282,6 +282,9 @@ function validateState(s){
       need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
   }
   need((s.planSnaps||[]).length<=50&&(s.planSnaps||[]).every(x=>x&&typeof x.id==='string'&&x.grid&&Array.isArray(x.grid.rows)),'Invalid planning snapshot.');
+  need((s.pplans||[]).every(p=>typeof p.no==='string'&&!!get(s,'suppliers',p.supplierId)&&['Draft','Confirmed','Ordered'].includes(p.status)&&Number.isSafeInteger(p.months)&&p.months>=1&&p.months<=24&&
+    Array.isArray(p.cols)&&p.cols.every(c=>c&&typeof c.key==='string'&&typeof c.name==='string'&&c.name.length<=80)&&Array.isArray(p.rows)&&
+    p.rows.every(r=>r&&typeof r.sku==='string'&&r.exp&&typeof r.exp==='object'&&Object.values(r.exp).every(q=>Number.isFinite(q)&&q>=0)&&[r.perMonth,r.min,r.ordered??0].every(q=>Number.isFinite(q)&&q>=0))),'Invalid supplier plan.');
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();

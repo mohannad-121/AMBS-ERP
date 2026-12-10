@@ -111,7 +111,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans'];
 /* Workspaces saved before a collection existed simply get an empty list. */
 const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
@@ -3586,7 +3586,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-0254';
+const AMBS_VERSION='2026.12.10-1221';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -5455,7 +5455,8 @@ function masterEdit(type,id){
       suggestedInput('Stock unit','unit',row.unit||'PCS',unitChoices(),true)+
       (product?number('Quantity','orderQty',row.orderQty??1,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`):
         select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+stockRuleFields(row)+reorderFields(row,true,row.id||'')+
-        input('Dimensions / specifications','dimensions',row.dimensions))+
+        input('Dimensions / specifications','dimensions',row.dimensions)+
+        input('Name on delivery papers (optional)','dlvName',row.dlvName||'',{extra:'maxlength="120" placeholder="e.g. Main body 3.0 m (untreated steel)"'}))+
       number('Sales price (AED, optional)','salesPrice',row.salesPrice??'',0,'any',false)+
       (product?'':number('Cost per unit (AED, optional)','cost',row.cost??'',0,'any',false)+
         `<div class="field full material-help">Cost of a bought or stocked part. A part made here gets its cost from its BOM; this is used only when it has no approved BOM.</div>`)+
@@ -5476,6 +5477,7 @@ function masterEdit(type,id){
       for(const name of ['contact','email','phone','details'])data[name]=valOf(f,name);
     }else{
       for(const name of (product?['category','unit']:['category','unit','dimensions','source','profileKey']))data[name]=valOf(f,name);
+      if(!product){const dn=valOf(f,'dlvName').slice(0,120);if(dn)data.dlvName=dn;else delete data.dlvName;}
       {const sp=valOf(f,'salesPrice');if(sp==='')delete data.salesPrice;else data.salesPrice=round2(qty(sp,'Sales price',true));}
       if(!product){const c=valOf(f,'cost');if(c==='')delete data.cost;else data.cost=round2(qty(c,'Cost',true));}
       if(product){
@@ -9011,11 +9013,26 @@ function shipmentsPanel(p){
 function upcomingRows(s=state){
   return s.purchases.flatMap(p=>shipOpen(p).map(x=>({p,x}))).sort((a,b)=>String(a.x.eta).localeCompare(String(b.x.eta)));
 }
+const ShipV={v:'list',set(v){this.v=v;const b=$('#ship-list');if(b)b.outerHTML=upcomingPanel();}};
+/* the sheet: one row per item, one column per container on the way (by ETA), then what is still at the vendor (not shipped) */
+function upcomingSheet(rows){
+  const items=new Map(), cell=(sku,k,q)=>{let r=items.get(sku);if(!r)items.set(sku,r={sku,by:new Map(),bal:0});r.by.set(k,(r.by.get(k)||0)+q);};
+  for(const {p,x} of rows)for(const l of x.lines)cell(p.lines[l.ln]?.sku,x.id,l.qty);
+  const pos=[...new Set(rows.map(({p})=>p))];
+  for(const p of pos)p.lines.forEach((l,ln)=>{const q=notShipped(p,ln);if(q>EPS){cell(l.sku,'_',0);items.get(l.sku).bal+=q;}});
+  const list=[...items.values()].map(r=>({...r,it:item(state,r.sku)})).sort((a,b)=>String(a.it?.code||'').localeCompare(String(b.it?.code||''),undefined,{numeric:true}));
+  const n=q=>q>EPS?esc(qfmt(q)):'<span class="sub">·</span>';
+  return table(['Item',...rows.map(({p,x})=>`${x.container||x.bl||x.booking||'—'} · ${fmtDate(x.eta)}${shipLate(x)?' (late)':''} · ${p.no}`),'Still at the vendor','Total on the way'],
+    list.map(r=>[cell2(r),...rows.map(({x})=>n(r.by.get(x.id))),n(r.bal),`<b>${esc(qfmt([...r.by.values()].reduce((a,b)=>a+b,0)+r.bal,r.it?.unit))}</b>`]),'Nothing on the way.');
+  function cell2(r){return `<b>${esc(r.it?.code||'')}</b><div class="sub">${esc(r.it?.name||labelOf(state,r.sku))}</div>`;}
+}
 function upcomingPanel(){
   const rows=upcomingRows();
   if(!rows.length)return '';
+  const tab=(v,l)=>`<button type="button" class="mv-tab${ShipV.v===v?' on':''}" onclick="ShipV.set('${v}')">${esc(l)}</button>`;
   return `<section class="card erp-table" id="ship-list"><div class="card-head"><div class="card-title">Upcoming shipments (${rows.length})</div>${button('Download sheet','upcomingCSV()','btn-sm','download')}</div>
-    ${table(['ETA','Container','Vendor','Purchase','BL / booking','Vessel','Items',''],rows.map(({p,x})=>[
+    <div class="mv-tabs">${tab('list','Containers')}${tab('sheet','Sheet: items × containers')}</div>
+    ${ShipV.v==='sheet'?upcomingSheet(rows):table(['ETA','Container','Vendor','Purchase','BL / booking','Vessel','Items',''],rows.map(({p,x})=>[
       shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:`<span class="mv-date">${esc(fmtDate(x.eta))}</span>`,
       `<b>${esc(x.container||'—')}</b>`,esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(p.no)+openBtn(`purchaseView(${escapeArg(p.id)})`),
       esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),esc(x.vessel||'—'),
@@ -9203,7 +9220,7 @@ function planningPage(){
   const tab=(k,v,l)=>`<button type="button" class="mv-tab${PPlan[k]===v?' on':''}" onclick="PPlan.set('${k}',${typeof v==='string'?`'${v}'`:v})">${esc(l)}</button>`;
   const shortBuy=g.rows.filter(r=>r.short>EPS&&!r.make&&r.vendor);
   return head('Operations',TITLES.planning,snap?button('Back to live','PPlan.set(\'snap\',\'\')','btn-primary'):
-      actionGroup(button('Ordered → RFQ ('+shortBuy.length+')','planRFQ()','btn-primary','cart'),small('Freeze','planFreeze()'),small('Download sheet','planCSV()')))+
+      actionGroup(button('Ordered → RFQ ('+shortBuy.length+')','planRFQ()','btn-primary','cart'),small('Freeze','planFreeze()'),small('Download sheet','planCSV()')))+(snap?'':pplansPanel())+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">${snap?esc('Frozen '+stamp(snap.at)+' by '+snap.by+(snap.note?' · '+snap.note:'')):'What open orders need'}</div></div>
     ${snap?'':`<div class="mv-tabs">${tab('by','customer','By customer')}${tab('by','month','By month')}<span style="display:inline-block;width:18px"></span>${tab('quotes',true,'With quotations')}${tab('quotes',false,'Confirmed only')}</div>`}
     <p class="sub card-body">Need = what is still to deliver on ${g.quotes?'confirmed orders and quotations (expected orders)':'confirmed orders'}, sets counted as their parts. Short = need − on hand − on order.
@@ -9212,6 +9229,120 @@ function planningPage(){
       ...g.cols.map(c=>n(r.cols instanceof Map?r.cols.get(c):r.cols[c])),`<b>${esc(qfmt(r.total,r.unit))}</b>`,n(r.have),n(r.ord),
       r.short>EPS?statusChip('bad',qfmt(r.short,r.unit)):statusChip('ok','0'),esc(r.make?'Make':r.vendor?.name||'— no vendor')]),'No open orders need anything.',
       g.rows.map(r=>[r.code,r.name,r.vendor?.name].join(' ')))}</section>`;
+}
+/* Supplier plans (scenario 7, PLAN/0001): purchase planning for one vendor with a long lead time (e.g. China, 120 days =
+   4 months). Rows: the items this vendor sells first. Columns: expected orders per customer (short name; quotations fill them,
+   prospects can be typed), then Per month × months, Min stock, Need, On hand, Promised (confirmed orders), On the way (open
+   purchases) and To order = Need + Promised − On hand − On the way, rounded up to the purchase multiple. Sets in stock and parts
+   we make (in stock or being made) cover their share first, so raw material is not bought twice. Confirm freezes the numbers for
+   that day; Reset to Draft works them out again. The supplier's confirmed quantities go in Ordered; Create RFQ makes the request. */
+const pplanMonths=(s,vid)=>Math.max(1,Math.min(24,Math.ceil((+get(s,'suppliers',vid)?.leadTime||30)/30)));
+const ruleOf=(s,sku,k)=>{const it=item(s,sku);return it?.[k]??(it?.partId?get(s,'parts',it.partId)?.[k]:null);};
+function pplanItems(s,vid){
+  return [...s.materials,...s.parts.filter(p=>p.source!=='Manufactured'&&!s.variants.some(v=>v.partId===p.id&&v.active!==false)),
+    ...s.variants.filter(v=>get(s,'parts',v.partId)?.source!=='Manufactured')].filter(r=>r.active!==false&&vendorFor(s,r.id)?.id===vid).map(r=>r.id);
+}
+/* what open orders need per bought item: promised (confirmed orders) and quotations per customer */
+function pplanDemand(s){
+  const out=new Map(), row=sku=>out.get(sku)||(out.set(sku,{promised:0,quotes:new Map()}),out.get(sku)), cover=new Map();
+  const stockOf=sku=>{if(!cover.has(sku)){const made=s.orders.filter(o=>o.sku===sku&&['Draft','Released'].includes(o.status)).reduce((n,o)=>n+Math.max(0,o.qty-(o.received||0)),0);
+    cover.set(sku,Math.max(0,physical(s,sku))+made);}return cover.get(sku);};
+  const use=(sku,q)=>{const c=Math.min(q,stockOf(sku));cover.set(sku,cover.get(sku)-c);return q-c;};
+  const orders=s.sales.filter(o=>SALES_OPEN.includes(o.status)).sort((a,b)=>(a.status==='Draft')-(b.status==='Draft')||String(a.due||a.date).localeCompare(String(b.due||b.date)));
+  for(const o of orders){
+    const put=(sku,q,depth=0)=>{if(!(q>EPS))return;const it=item(s,sku), part=get(s,'parts',it?.partId||sku);
+      if(part?.source==='Manufactured'&&depth<6){const rest=use(sku,q);if(!(rest>EPS))return;
+        try{for(const l of expandPart(s,part.id,rest,it?.partId?sku:''))put(l.sku,l.qty,depth+1);return;}catch{}}
+      const r=row(sku);if(o.status==='Draft')r.quotes.set(o.customerId,(r.quotes.get(o.customerId)||0)+q);else r.promised+=q;};
+    o.lines.forEach(l=>{let left=Math.max(0,l.qty-l.delivered);if(!(left>EPS))return;
+      if(isKit(s,l.sku)){left=use(l.sku,Math.floor(left+EPS));
+        if(left>EPS)try{for(const p of productParts(s,l.sku,left,{...(l.options||{}),...(l.multi||{})}))put(p.variantId||p.partId,p.qty);}catch{}}
+      else put(l.sku,left);});
+  }
+  return out;
+}
+function pplanCalc(s,p){
+  const dem=pplanDemand(s), stock=dplanStock(s);
+  return p.rows.map(r=>{const it=item(s,r.sku), u=it?.unit||'', d=dem.get(r.sku);
+    const expected=roundMeasured(Object.values(r.exp||{}).reduce((n,q)=>n+(+q||0),0)), monthly=roundMeasured((+r.perMonth||0)*p.months), min=+r.min||0;
+    const need=roundMeasured(expected+monthly+min), have=Math.max(0,stock.get(r.sku)||0), promised=roundMeasured(d?.promised||0);
+    const way=roundMeasured(s.purchases.filter(x=>OPEN_PUR.includes(x.status)).reduce((n,x)=>n+x.lines.filter(l=>l.sku===r.sku).reduce((a,l)=>a+Math.max(0,l.qty-l.received),0),0));
+    let to=Math.max(0,need+promised-have-way);const mult=+ruleOf(s,r.sku,'reorderMultiple')||0;
+    if(to>EPS&&mult>0)to=Math.ceil(to/mult-EPS)*mult;if(to>EPS&&!measured(u))to=Math.ceil(to-EPS);
+    return {sku:r.sku,code:it?.code||'',name:it?.name||labelOf(s,r.sku),unit:u,expected,monthly,min,need,have,promised,way,toOrder:roundMeasured(to)};});
+}
+function pplansPanel(){
+  const list=(state.pplans||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.no).localeCompare(String(a.no)));
+  return `<section class="card erp-table" id="pplans"><div class="card-head"><div class="card-title">Supplier plans (long lead times)</div>${button('New plan','pplanNew()','btn-sm btn-primary','plus')}</div>
+    <p class="sub card-body">One plan per supplier: its items, the expected orders per customer for the months of its lead time, monthly sales and min stock. <b>Confirm</b> freezes the numbers; type what the supplier confirmed in <b>Ordered</b>, then <b>Create RFQ</b>.</p>
+    ${table(['Plan','Supplier','Date','Months','Items','To order','Status'],list.map(p=>{const rows=p.frozen?p.frozen.rows:pplanCalc(state,p);
+      return [`<b>${esc(p.no)}</b>`+openBtn(`pplanView(${escapeArg(p.id)})`),esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(fmtDate(p.date)),esc(p.months),esc(p.rows.length),
+        esc(rows.filter(r=>r.toOrder>EPS).length+' item(s)'),chip(p.status)];}),'No supplier plan yet. Click New plan.')}</section>`;
+}
+function pplanNew(){
+  const vs=current(state,'suppliers');
+  formModal('New supplier plan',`<div class="form-grid">${select('Supplier','vid',vs.map(v=>[v.id,v.name+(v.leadTime!=null?' · lead time '+v.leadTime+' days':'')]),'',true,'Choose the supplier…')}</div>`+
+    note('Only the items this supplier sells first (1st vendor) are planned, for the months of its lead time (Contacts › the vendor › Lead time). Customers with quotations become columns; you can add prospects.'),async f=>{
+    const vid=valOf(f,'vid');need(vid,'Choose the supplier.');let id;
+    await commit(s=>{const items=pplanItems(s,vid);need(items.length,'No item has this supplier as its 1st vendor. Add the supplier on the items first.');
+      const dem=pplanDemand(s), cols=[], used=items.filter(sku=>dem.has(sku)||Number.isFinite(ruleOf(s,sku,'reorderMin')));
+      const rows=(used.length?used:items).slice(0,300).map(sku=>{const exp={};
+        for(const [cid,q] of dem.get(sku)?.quotes||[]){if(!cols.some(c=>c.key===cid)){const c=get(s,'customers',cid);cols.push({key:cid,name:String(c?.short||c?.name||'—').slice(0,80),customerId:cid});}exp[cid]=roundMeasured(q);}
+        return {sku,exp,perMonth:0,min:+ruleOf(s,sku,'reorderMin')||0};});
+      id=key();add(s.pplans,{id,no:nextDocNo(s.pplans.map(x=>x.no),'PLAN/',4),supplierId:vid,date:todayISO(),months:pplanMonths(s,vid),status:'Draft',cols,rows,at:now(),by:whoami()});});
+    invReopen(()=>pplanView(id));return 'Plan made.';
+  },{text:'New plan'});
+}
+function pplanView(id){
+  const p=get(state,'pplans',id);if(!p)return;
+  const v=get(state,'suppliers',p.supplierId), draft=p.status==='Draft', conf=p.status==='Confirmed', calc=p.frozen?p.frozen.rows:pplanCalc(state,p);
+  const box=(n,val,on)=>on?`<input class="inp num" name="${n}" type="number" min="0" step="any" value="${val?esc(String(val)):''}" style="width:84px">`:(val?esc(qfmt(val)):'<span class="sub">·</span>');
+  const show=q=>q>EPS?esc(String(round2(q))):'<span class="sub">·</span>', act=(a,l,cls='btn-sm')=>`<button type="submit" class="btn ${cls}" onclick="this.form.elements.act.value='${a}'">${esc(l)}</button>`;
+  const more=draft?pplanItems(state,p.supplierId).filter(sku=>!p.rows.some(r=>r.sku===sku)):[], pr=p.purchaseId&&get(state,'purchases',p.purchaseId);
+  formModal(p.no+' · '+(v?.name||''),
+    `<input type="hidden" name="act" value="">`+
+    kv([['Supplier',v?.name],['Lead time',v?.leadTime!=null?v.leadTime+' days':'not set (30 days used)'],['Plan date',fmtDate(p.date)],['Status',p.status],
+      ['Frozen',p.frozen?stamp(p.frozen.at)+' · '+p.frozen.by:''],['RFQ',pr?pr.no+' · '+purStatus(pr):'']])+
+    (draft?`<div class="form-grid">${number('Months (until the goods arrive)','months',p.months,1,1)}${input('Add a prospect (column)','prospect','',{extra:'maxlength="40" placeholder="e.g. New mall project"'})}
+      ${more.length?select('Add an item','additem',more.map(sku=>[sku,labelOf(state,sku)]),'',false,'—'):''}</div>`:'')+
+    `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th>${p.cols.map(c=>`<th>${esc(c.name)}${c.prospect?' <span class="o-tag">prospect</span>':''}</th>`).join('')}
+      <th>Per month</th><th>Min</th><th>Need</th><th>On hand</th><th>Promised</th><th>On the way</th><th>To order</th><th>Ordered</th></tr></thead><tbody>
+      ${p.rows.map((r,i)=>{const c=calc[i]||{};return `<tr><td style="min-width:220px"><b>${esc(c.code||item(state,r.sku)?.code||'')}</b><div class="sub">${esc(c.name||labelOf(state,r.sku))}</div></td>
+        ${p.cols.map(col=>`<td>${box('e'+i+'_'+col.key,r.exp?.[col.key],draft)}</td>`).join('')}<td>${box('pm'+i,r.perMonth,draft)}</td><td>${box('mn'+i,r.min,draft)}</td>
+        <td><b>${show(c.need)}</b></td><td>${show(c.have)}</td><td>${show(c.promised)}</td><td>${show(c.way)}</td>
+        <td>${c.toOrder>EPS?statusChip('bad',qfmt(c.toOrder,c.unit)):statusChip('ok','0')}</td><td>${conf?box('or'+i,r.ordered,true):show(r.ordered)}</td></tr>`;}).join('')||`<tr><td colspan="${p.cols.length+9}">No items.</td></tr>`}
+      </tbody></table></div>`+
+    note(draft?'Need = expected orders + per month × '+p.months+' months + min stock. To order = need + promised − on hand − on the way, rounded up to the purchase multiple. Save to work it out again; Confirm freezes it for today.':
+      conf?'Frozen on '+stamp(p.frozen.at)+'. Type what the supplier confirmed in Ordered, then Create RFQ. Reset to Draft works it out again with today’s stock.':'The RFQ was made from the Ordered column.')+
+    `<div class="inv-acts">${draft?act('confirm','Confirm','btn-sm btn-primary'):''}${conf?act('rfq','Create RFQ','btn-sm btn-primary')+act('reset','Reset to Draft'):''}
+      <button type="button" class="btn btn-sm" onclick="pplanCSV(${escapeArg(id)})">Export Excel</button>${pr?`<button type="button" class="btn btn-sm" onclick="closeModal();purchaseView(${escapeArg(pr.id)})">Open RFQ</button>`:''}
+      ${draft?act('delete','Delete plan','btn-sm btn-danger'):''}</div>`,async f=>{
+    const a=valOf(f,'act'), has=n=>!!f.elements.namedItem(n), q=(n,l)=>valOf(f,n)===''?0:qty(valOf(f,n),l,true);
+    await commit(s=>{const x=get(s,'pplans',id);need(x,'This plan no longer exists.');
+      if(x.status==='Draft'){
+        const m=Number(valOf(f,'months'));need(Number.isSafeInteger(m)&&m>=1&&m<=24,'Months: a whole number from 1 to 24.');x.months=m;
+        x.rows.forEach((r,i)=>{r.exp=r.exp||{};for(const c of x.cols){const n='e'+i+'_'+c.key;if(!has(n))continue;const v=q(n,'Expected');if(v>EPS)r.exp[c.key]=v;else delete r.exp[c.key];}
+          if(has('pm'+i))r.perMonth=q('pm'+i,'Per month');if(has('mn'+i))r.min=q('mn'+i,'Min stock');});
+        const pn=valOf(f,'prospect').slice(0,40);if(pn){need(!x.cols.some(c=>c.name.toLowerCase()===pn.toLowerCase()),'That column already exists.');x.cols.push({key:key(),name:pn,prospect:true});}
+        const ad=valOf(f,'additem');if(ad&&!x.rows.some(r=>r.sku===ad)){stockItem(s,ad);x.rows.push({sku:ad,exp:{},perMonth:0,min:+ruleOf(s,ad,'reorderMin')||0});}
+      }
+      if(x.status==='Confirmed')x.rows.forEach((r,i)=>{if(has('or'+i))r.ordered=q('or'+i,'Ordered');});
+      if(a==='confirm'){need(x.status==='Draft','Only a draft can be confirmed.');const rows=pplanCalc(s,x);x.frozen={at:now(),by:whoami(),rows};x.rows.forEach((r,i)=>{r.ordered=rows[i].toOrder;});x.status='Confirmed';}
+      if(a==='reset'){need(x.status==='Confirmed','Only a confirmed plan goes back to draft.');delete x.frozen;x.rows.forEach(r=>{delete r.ordered;});x.status='Draft';}
+      if(a==='rfq'){need(x.status==='Confirmed','Confirm the plan first.');const lines=x.rows.filter(r=>r.ordered>EPS).map(r=>({sku:r.sku,qty:r.ordered,received:0}));
+        need(lines.length,'Type the Ordered quantities first.');const home=homeLocation(s);need(home,'Add a stock location first.');
+        const req=draftPurchase(s,{supplierId:x.supplierId,location:home.id,lines,notes:'From supplier plan '+x.no});x.purchaseId=req.id;x.status='Ordered';}
+      if(a==='delete'){need(x.status==='Draft','Only a draft plan can be deleted.');s.pplans=s.pplans.filter(y=>y.id!==id);}
+    });
+    if(a!=='delete')invReopen(()=>pplanView(id));
+    return {confirm:'Plan confirmed: the numbers are frozen for today.',reset:'Back to draft: worked out again with today’s stock.',rfq:'RFQ made from the Ordered column.',delete:'Plan deleted.'}[a]||'Saved.';
+  },{text:'Save'});
+}
+function pplanCSV(id){
+  const p=get(state,'pplans',id);if(!p)return;const calc=p.frozen?p.frozen.rows:pplanCalc(state,p);
+  csv(['Code','Item','Unit',...p.cols.map(c=>c.name),'Per month','Months','Min','Need','On hand','Promised','On the way','To order','Ordered'],
+    p.rows.map((r,i)=>{const c=calc[i]||{};return [c.code,c.name,c.unit,...p.cols.map(col=>r.exp?.[col.key]||0),r.perMonth||0,p.months,r.min||0,c.need,c.have,c.promised,c.way,c.toOrder,r.ordered??''];}),
+    p.no.replace(/[^A-Za-z0-9]+/g,'_')+'_'+(get(state,'suppliers',p.supplierId)?.name||'').replace(/[^A-Za-z0-9]+/g,'_'));
 }
 function planRFQ(){
   const g=planGrid(), rows=g.rows.filter(r=>r.short>EPS&&!r.make&&r.vendor);
@@ -10469,8 +10600,12 @@ function salesStatus(id,status){
   if(status!=='Confirmed')return approval(copy[0],copy[1],work,copy[2]);
   let preview;
   try{preview=replenishText(work(JSON.parse(JSON.stringify(state))));}catch(e){preview=e.message;}
-  formModal(copy[0],note(copy[1])+note('On confirm: '+preview.replace(/^Created/,'AMBS creates')),async()=>{
-    let result;await commit(s=>{result=work(s);});
+  const so=get(state,'sales',id), bare=so.lines.filter(l=>/\bbare\b/i.test(optText(state,l)||''));
+  formModal(copy[0],note(copy[1])+note('On confirm: '+preview.replace(/^Created/,'AMBS creates'))+
+    (bare.length?note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
+      `<label class="tick"><input type="checkbox" name="bareOk" required> The customer accepted untreated steel in writing</label>`:''),async f=>{
+    if(bare.length)need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');
+    let result;await commit(s=>{result=work(s);if(bare.length)get(s,'sales',id).bareOk={at:now(),by:whoami()};});
     return 'Order confirmed. '+replenishText(result);
   },{text:copy[2]});
 }
@@ -10522,6 +10657,10 @@ function postShipment(s,r,eventId,ship){
   for(const a of ship.applied){const l=a.ln!=null?r.lines[a.ln]:r.lines.find(x=>x.sku===a.line), c=l?.changes?.find(x=>x.sku===a.sku&&(x.to||'')===a.to&&!!x.add===!!a.add);
     if(c)c.qty=roundMeasured(c.qty-a.qty);if(l?.changes){l.changes=l.changes.filter(x=>x.qty>EPS);if(!l.changes.length)delete l.changes;}}
 }
+/* the name the customer sees on the packing list and delivery note: the part's "Name on delivery papers", else its name */
+const paperName=(s,sku)=>{const it=item(s,sku), p=it?.partId?get(s,'parts',it.partId):get(s,'parts',sku);
+  return p?.dlvName?p.dlvName+(it?.partId&&it.id!==p.id?' · '+String(it.name||'').replace(p.name,'').replace(/^[\s(·-]+|[)\s]+$/g,''):''):(it?.name||labelOf(s,sku));};
+const changePaper=(s,c)=>(c.add?'Extra '+paperName(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit):c.to?'Replaced '+paperName(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit)+' by '+paperName(s,c.to):'Without '+paperName(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit))+(c.reason?' ('+c.reason+')':'');
 const changeText=(s,c)=>(c.add?'Extra '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit):c.to?'Replaced '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit)+' by '+labelOf(s,c.to):'Without '+labelOf(s,c.sku)+' × '+qfmt(c.qty,item(s,c.sku)?.unit))+(c.reason?' ('+c.reason+')':'');
 /* Remove / replace parts of a set before it is delivered (Odoo: lower the demand / add a line on the delivery). Per part of the
    sets still to deliver: how many to leave out, and optionally which variant to send instead, with a reason. Logged on the order. */
@@ -10539,7 +10678,7 @@ function salesChanges(id){
           ${number('Leave out (or replace)','q'+n,c.qty||'',0,'any',false)}
           ${select('Send instead','to'+n,alts.map(v=>[v.id,label(v)]),c.to||'',false,'Nothing (remove)')}
           ${input('Reason','why'+n,c.reason||'',{extra:'list="change-reasons" autocomplete="off" placeholder="e.g. customer already has it"'})}</div>`;}).join('')+
-      `<h4 class="erp-sub-head">Extra parts (sent free with the next delivery of this set)</h4>`+
+      `<h4 class="erp-sub-head">Extra parts (sent free with the next delivery of this set)</h4>`+note('Extra parts are not invoiced by themselves: if the customer pays for them, add them as a line on the sales order instead.')+
       [...(l.changes||[]).filter(c=>c.add),{},{}].slice(0,Math.max(2,(l.changes||[]).filter(c=>c.add).length+1)).map((c,j)=>{extras.push({line:i,j});
         return `<div class="form-grid">${searchable('Extra part','x'+i+'_'+j,pair(skus()),c.sku||'')}${number('Quantity','xq'+i+'_'+j,c.qty||'',0,'any',false)}
           ${input('Reason (optional)','xw'+i+'_'+j,c.reason||'',{extra:'placeholder="e.g. spare bolts for the site"'})}</div>`;}).join('');
@@ -10562,6 +10701,7 @@ function salesChanges(id){
           ...added.filter(x=>x.line===k.i).map(x=>({sku:x.sku,to:'',qty:x.qty,reason:x.reason,add:true}))];
         const before=JSON.stringify(l.changes||[]);
         if(next.length)l.changes=next;else delete l.changes;
+        if(JSON.stringify(l.changes||[])!==before)for(const d of r.plan||[])if(d.printed&&d.lines.some(x=>x.ln===k.i))d.printed.sig+='*';
         if(JSON.stringify(l.changes||[])!==before)log.push({at:now(),by:whoami(),text:labelOf(s,l.sku)+': '+(next.length?next.map(c=>changeText(s,c)).join('; '):'all changes cleared')});
       }
     });
@@ -10677,6 +10817,10 @@ const dplanLeft=(o,ln)=>Math.max(0,roundMeasured(o.lines[ln].qty-o.lines[ln].del
 const dplannedQty=(o,ln)=>(o.plan||[]).reduce((n,d)=>n+d.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
 const dplanSig=d=>JSON.stringify([d.date,d.lines.map(l=>[l.ln,l.qty])]);
 const dplanChanged=d=>!!d.printed&&d.printed.sig!==dplanSig(d);
+/* a trip's packing list: what is on the truck now, to tell when the printed paper is out of date (Rev n, changed after printing) */
+const tripSig=t=>{try{const sale=t.salesId&&get(state,'sales',t.salesId), job=t.jobId&&get(state,'jobs',t.jobId);
+  return JSON.stringify(packingContents(t,job||null,sale||null).lines.map(l=>[l.sku,l.qty]).concat(sale?sale.lines.map(l=>l.changes||[]):[]));}catch{return '';}};
+const tripChanged=t=>!!t?.printed&&tripOpen(t)&&t.printed.sig!==tripSig(t);
 function dplanRows(o){
   const rows=(o.plan||[]).filter(d=>d.lines.length).map(d=>({d,o}));
   const rest=o.lines.map((l,ln)=>({ln,qty:roundMeasured(dplanLeft(o,ln)-dplannedQty(o,ln))})).filter(x=>x.qty>EPS);
@@ -10939,7 +11083,7 @@ function salesView(id){
       ['Draft','Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),o.status)+
     kv([['Status',o.status],['Customer',label(get(state,'customers',o.customerId))],
     ['Project',get(state,'locations',o.siteId)?.name],['Customer PO / reference',o.reference],['Customer PO date',o.referenceDate?fmtDate(o.referenceDate):''],['Order date',fmtDate(o.date)],
-    ['Requested delivery',o.due?fmtDate(o.due):''],['Salesperson',o.salesperson],['Expected month',o.expMonth&&o.status==='Draft'?o.expMonth:''],['Invoice address',o.invoiceAddress],['Delivered',salesProgress(o)+'%'],['Untaxed amount',total?nfmt(total,2)+' AED':''],['VAT 5%',total?nfmt(salesVat(o),2)+' AED':''],
+    ['Requested delivery',o.due?fmtDate(o.due):''],['Salesperson',o.salesperson],['Untreated steel (BARE)',o.bareOk?'Accepted in writing · '+o.bareOk.by+' · '+stamp(o.bareOk.at):''],['Expected month',o.expMonth&&o.status==='Draft'?o.expMonth:''],['Invoice address',o.invoiceAddress],['Delivered',salesProgress(o)+'%'],['Untaxed amount',total?nfmt(total,2)+' AED':''],['VAT 5%',total?nfmt(salesVat(o),2)+' AED':''],
     ['Total (VAT incl.)',total?nfmt(round2(total+salesVat(o)),2)+' AED':''],['Margin',total?marginText(state,o):''],['Invoice status',salesInvoiceStatus(o)],['Notes',o.notes]])+
     textTable(['Item / SKU','Ordered','Delivered','Outstanding','In stock (all locations)','Unit price','Line total'],o.lines.map(l=>{
       const u=item(state,l.sku)?.unit;
@@ -11390,7 +11534,7 @@ async function deliveryNotePDF(kind,id){
   if(remarks.length){
     doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(155,28,28);doc.text('Remarks',40,end);end+=13;
     doc.setFont('helvetica','normal');doc.setTextColor(20);
-    for(const c of remarks){const t=doc.splitTextToSize('• '+labelOf(state,c.line)+': '+changeText(state,c),W-80);doc.text(t,40,end);end+=t.length*11+2;}
+    for(const c of remarks){const t=doc.splitTextToSize('• '+labelOf(state,c.line)+': '+changePaper(state,c),W-80);doc.text(t,40,end);end+=t.length*11+2;}
   }
   PDFR._sig(doc,end+4,['Driver','Received by (customer) · name, signature, stamp']);
   doc.save('AMBS_Delivery_Note_'+String(no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
@@ -11420,6 +11564,9 @@ async function packingListPDF(kind,id){
   // the revision of the scheduled delivery this truck carries, to check the paper against the screen
   const plan=sale&&trip?.planId?(sale.plan||[]).find(d=>d.id===trip.planId):null;
   if(plan?.printed){doc.setFontSize(12);doc.text('Rev '+plan.printed.rev+(dplanChanged(plan)?' (changed since: print again)':''),doc.internal.pageSize.getWidth()-40,84,{align:'right'});doc.setFontSize(16);}
+  else if(trip&&tripOpen(trip)){const rev=!trip.printed?0:tripChanged(trip)?trip.printed.rev+1:trip.printed.rev, sig=tripSig(trip), tid=trip.id;
+    try{await commit(s=>{const t=get(s,'trips',tid);if(t)t.printed={rev,at:now(),by:whoami(),sig};});}catch(e){console.warn(e);}
+    doc.setFontSize(12);doc.text('Rev '+rev,doc.internal.pageSize.getWidth()-40,84,{align:'right'});doc.setFontSize(16);}
   const where=[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'';
   const fromLoc=get(state,'locations',job?.location||trip?.fromLocation||'');
   // the store is shown only as a Google Maps link: the paper never prints its name or address
@@ -11478,7 +11625,7 @@ async function packingListPDF(kind,id){
   const tight=per<40, pad=tight?3:6, picSize=Math.max(14,Math.min(90,Math.floor(per-pad*2-12-2)));
   const rows=lines.length?lines.map((l,i)=>{const it=item(state,l.sku);
       const pic=pics[i]?{content:'',image:pics[i],imageSize:picSize,caption:it?.code||''}:{content:it?.code||'',styles:{fontStyle:'bold'}};
-      return [String(i+1),pic,it?.name||labelOf(state,l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];}):
+      return [String(i+1),pic,paperName(state,l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];}):
     [['1','',trip?.description||trip?.system||'—','','']];
   doc.autoTable({head:[['#','Picture','Item','Qty','Unit']],body:rows,startY:y,widths:[.05,.5,.31,.07,.07],
     margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:tight?8:9.5,cellPadding:pad},headStyles:{fillColor:[31,35,43]},
@@ -12157,6 +12304,9 @@ function validateState(s){
       need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
   }
   need((s.planSnaps||[]).length<=50&&(s.planSnaps||[]).every(x=>x&&typeof x.id==='string'&&x.grid&&Array.isArray(x.grid.rows)),'Invalid planning snapshot.');
+  need((s.pplans||[]).every(p=>typeof p.no==='string'&&!!get(s,'suppliers',p.supplierId)&&['Draft','Confirmed','Ordered'].includes(p.status)&&Number.isSafeInteger(p.months)&&p.months>=1&&p.months<=24&&
+    Array.isArray(p.cols)&&p.cols.every(c=>c&&typeof c.key==='string'&&typeof c.name==='string'&&c.name.length<=80)&&Array.isArray(p.rows)&&
+    p.rows.every(r=>r&&typeof r.sku==='string'&&r.exp&&typeof r.exp==='object'&&Object.values(r.exp).every(q=>Number.isFinite(q)&&q>=0)&&[r.perMonth,r.min,r.ordered??0].every(q=>Number.isFinite(q)&&q>=0))),'Invalid supplier plan.');
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
@@ -13099,7 +13249,8 @@ function tripView(id){
       t.status==='Delivered'&&t.paperStatus!=='Missing'?small('Mark note missing',`tripPapers(${args},'Missing')`):'',
       t.status==='Delivered'&&t.paperStatus&&t.paperStatus!=='Pending'?small('Mark note pending',`tripPapers(${args},'Pending')`):'',
       t.status==='Delivered'&&t.salesId&&(get(state,'sales',t.salesId)?.lines||[]).some((l,ln)=>l.delivered-returnedQty(get(state,'sales',t.salesId),ln)>EPS)?small('Return',`closeModal();returnEdit(${escapeArg(t.salesId)})`):'',
-      t.salesId||t.jobId?button('Print packing list',`packingListPDF('trip',${args})`,'btn-sm','pdf'):'',
+      tripOpen(t)&&t.salesId&&(get(state,'sales',t.salesId)?.lines||[]).some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?small('Remove / replace parts',`closeModal();salesChanges(${escapeArg(t.salesId)})`):'',
+      t.salesId||t.jobId?button(t.printed?(tripChanged(t)?'Changed after printing · print again':'Print packing list again · Rev '+t.printed.rev):'Print packing list',`packingListPDF('trip',${args})`,'btn-sm','pdf'):'',
       t.salesId?small('Delivery note',`deliveryNotePDF('trip',${args})`):'',
       t.status==='Delivered'?small(t.signedCopy?'Replace signed copy':'Attach signed copy',`tripSignedCopy(${args})`):'',
       button('Driver route sheet',`driverSheetPDF(${args})`,'btn-sm','route'),
