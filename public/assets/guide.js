@@ -255,7 +255,7 @@ const CH=[
     {t:'Find the button',at:['btn:^Dropship from vendor$'],say:'Open a released order made by a subcontractor → ⚙ Actions → <b>Dropship from vendor</b>. Press Next.',tip:''}],
    recap:'Material can go from vendor to subcontractor in one move.'},
   {id:'containers',min:3,t:'Containers on the way',
-   why:['For imports, record each <b>container</b> on the purchase: container and BL number, vessel, ETD and ETA, and which lines are on it. The Purchasing page shows <b>Upcoming shipments</b>, with late ones marked.',
+   why:['For imports, record each <b>container</b> on the purchase: container and BL number, vessel, ETD and ETA, and which lines are on it. The Purchasing page shows <b>Upcoming shipments</b>, with late ones marked, as a list or as a <b>sheet</b> (items × containers, plus what is still at the vendor).',
         'When it arrives, <b>Receive</b> from the container fills the receipt for you. If the vendor will not send the rest, cancel the balance.'],
    steps:[go('purchase','Purchasing','Purchase'),
     {t:'Dispatch container',at:'btn:^Dispatch container$',say:'Open an ordered purchase and click <b>Dispatch container</b>. Type the numbers and dates and the quantities on board, then Save.',tip:'On an ordered purchase'}],
@@ -286,7 +286,8 @@ const CH=[
    recap:'Money paid in advance and LCs are tracked until they are used up.'},
   {id:'planning',min:3,t:'Purchase planning',
    why:['<b>Purchase Planning</b> adds up, month by month, what your sales orders and quotations need, against stock and what is on order. Short items are shown in red.',
-        '<b>Ordered → RFQ</b> makes draft purchases for the shortages. <b>Freeze</b> keeps a copy of today’s plan to compare later. Export to CSV for Excel.'],
+        '<b>Ordered → RFQ</b> makes draft purchases for the shortages. <b>Freeze</b> keeps a copy of today’s plan to compare later. Export to CSV for Excel.',
+        'For a supplier with a long lead time, <b>New plan</b> makes a <b>supplier plan</b> (PLAN/0001): its items, expected orders per customer and prospects, per month × months and min stock give <b>To order</b>. <b>Confirm</b> freezes it; type what the supplier confirmed in <b>Ordered</b> and click <b>Create RFQ</b>.'],
    steps:[go('planning','Purchase Planning','Purchase'),
     {t:'Make RFQs',at:'btn:^Ordered → RFQ',say:'Click <b>Ordered → RFQ</b> to make draft purchases for what is short.',tip:'Click here'}],
    recap:'You buy ahead of demand instead of in a rush.'}
