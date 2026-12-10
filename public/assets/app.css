@@ -3232,3 +3232,77 @@ body:not(.cloud-login-mode) #main{background:#eef0f4!important}
 #view .erp-table .tbl{font-size:12.5px!important}
 #view .o-cp .vh-ic.vh-sm{width:34px;height:34px;border-radius:10px;background:#9b1c1c;color:#fff}
 #view .o-cp .vh-ic.vh-sm svg{width:18px;height:18px}
+
+/* ---- Design layer v3 (10 Dec 2026): Geist typeface, smaller type, compact sales list ---- */
+:root{--sans:"Geist","Segoe UI",-apple-system,BlinkMacSystemFont,Helvetica,Arial,sans-serif}
+body{font-feature-settings:"tnum"}
+#view{font-size:12.5px}
+#view .sub,#view small{font-size:11.5px}
+#view .view-head{margin:0 0 16px!important}
+#view .view-head .h1{font-size:21px!important;font-weight:650!important}
+#view .view-head .vh-ic{width:40px;height:40px;border-radius:11px;box-shadow:none}
+#view .view-head .vh-ic svg{width:20px;height:20px}
+#view .mv-acts{gap:12px;margin:0 0 16px}
+#view .mv-act{padding:12px 16px!important;gap:12px;border-radius:12px!important}
+#view .mv-act b{font-size:13.5px}
+#view .mv-act small{font-size:11.5px;line-height:1.4}
+#view .mv-act-ic{width:38px!important;height:38px!important;border-radius:10px!important}
+#view .mv-act-ic svg{width:18px;height:18px}
+#view .card{border-radius:12px!important}
+#view .card-head{padding:12px 16px!important}
+#view .card-title{font-size:14px!important;font-weight:650!important}
+#view .mv-tabs{padding:8px 16px!important}
+#view .mv-tab{padding:5px 12px!important;font-size:12px!important}
+#view .mv-tab b{font-size:11px;line-height:17px}
+#view .tbl{font-size:12px!important}
+#view .tbl thead th{padding:9px 12px!important;font-size:10.5px!important}
+#view .tbl td{padding:9px 12px!important}
+#view .erp-table .tbl{font-size:12px!important}
+#view .chip{font-size:11px!important;padding:2px 9px 2px 7px!important}
+#view .btn-sm{min-height:28px;font-size:12px!important}
+#view input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),#view select{min-height:34px;font-size:12.5px!important}
+#view .db-kpi{padding:16px!important}
+#view .db-kpi b{font-size:26px!important}
+#view .db-todo{padding:11px 16px!important;font-size:13px}
+
+/* sales list: fixed columns, one line per thing, short rows */
+#sal-list .dsp-item{min-width:0!important;gap:9px}
+#sal-list .dsp-txt strong,#sal-list .dsp-txt .sub,#sal-list td:nth-child(2) strong,#sal-list td:nth-child(2) .sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sal-list .co-avatar{width:28px!important;height:28px!important;border-radius:8px!important;font-size:10.5px!important;line-height:28px}
+#sal-list .mv-lines{min-width:0!important}
+#sal-list .mv-lines li{padding:2px 0;border-bottom:0;gap:10px}
+#sal-list .mv-item{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sal-list .mv-more{padding-top:1px;font-size:11px}
+#sal-list .sal-st{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+#sal-list .sal-st small{font-size:10.5px}
+#sal-list .dsp-qty{min-width:0!important}
+#sal-list .dsp-bar{max-width:70px}
+@media(min-width:901px){
+  #sal-list .tbl{table-layout:fixed;width:100%}
+  #sal-list .tbl td{padding-top:8px!important;padding-bottom:8px!important}
+  #sal-list th:nth-child(1){width:92px}
+  #sal-list th:nth-child(2){width:150px}
+  #sal-list th:nth-child(3){width:21%}
+  #sal-list th:nth-child(4){width:auto}
+  #sal-list th:nth-child(5){width:86px}
+  #sal-list th:nth-child(6){width:92px}
+  #sal-list th:nth-child(7){width:96px}
+  #sal-list th:nth-child(8){width:118px}
+  #sal-list th:nth-child(9){width:136px}
+  #sal-list td:nth-child(7),#sal-list th:nth-child(7){text-align:right}
+}
+@media(min-width:901px){
+  #sal-list th:nth-child(1){width:88px}
+  #sal-list th:nth-child(2){width:128px}
+  #sal-list th:nth-child(3){width:19%}
+  #sal-list th:nth-child(5){width:74px}
+  #sal-list th:nth-child(6){width:86px}
+  #sal-list th:nth-child(7){width:92px}
+  #sal-list th:nth-child(8){width:110px}
+  #sal-list th:nth-child(9){width:128px}
+  #sal-list .tbl td,#sal-list .tbl thead th{padding-left:8px!important;padding-right:8px!important}
+  #sal-list .tbl td:first-child,#sal-list .tbl th:first-child{padding-left:16px!important}
+  #sal-list .tbl td:last-child{padding-right:14px!important}
+}
+#sal-list .inv-acts .btn svg{width:14px;height:14px;flex:none}
+@media(min-width:1500px){#sal-list th:nth-child(2){width:170px}#sal-list th:nth-child(3){width:20%}}

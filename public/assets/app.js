@@ -3586,7 +3586,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1313';
+const AMBS_VERSION='2026.12.10-1323';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -8221,7 +8221,7 @@ function eventView(id){
 function itemLinesCell(rows,moreAction='',max=4){
   const lines=rows.map(r=>{const it=item(state,r.sku),unit=it?.unit||'';
     const qty=r.text!=null?r.text:`${r.signed&&r.qty>0?'+':''}${qfmt(r.qty,unit)}`, cls=r.signed?(r.qty<0?'out':r.qty>0?'in':''):'';
-    return `<li${r.lead?' class="mv-lead"':''}><span class="mv-item">${it?.code?`<span class="mv-code">${esc(it.code)}</span>`:''}${esc(it?.name||labelOf(state,r.sku))}</span><b class="mv-qty ${cls}">${esc(qty)}</b></li>`;});
+    return `<li${r.lead?' class="mv-lead"':''}><span class="mv-item" title="${esc(it?.name||labelOf(state,r.sku))}">${it?.code?`<span class="mv-code">${esc(it.code)}</span>`:''}${esc(it?.name||labelOf(state,r.sku))}</span><b class="mv-qty ${cls}">${esc(qty)}</b></li>`;});
   const shown=lines.slice(0,max), more=lines.length-shown.length;
   return `<ul class="mv-lines">${shown.join('')}</ul>`+(more>0?`<button type="button" class="mv-more"${moreAction?` onclick="${moreAction}"`:''}>+ ${more} more item${more===1?'':'s'}</button>`:'');
 }
@@ -11379,10 +11379,10 @@ function salList(){
         trip?button(trip.status,`tripView(${escapeArg(trip.id)})`,'btn-sm','truck'):'';
       return [`<span class="mv-date">${esc(fmtDate(o.date))}</span>`,cell(o.no,o.reference||'')+openBtn(`salesView(${args})`),
         `<div class="dsp-item">${c?companyAvatar(c,''):''}<div class="dsp-txt">${cell(c?.name||'—',site?.name&&site.name!==c?.name?site.name:'')}</div></div>`,
-        itemLinesCell(o.lines.map(l=>({sku:l.sku,qty:l.qty})),`salesView(${args})`),
+        itemLinesCell(o.lines.map(l=>({sku:l.sku,qty:l.qty})),`salesView(${args})`,2),
         o.status==='Draft'||o.status==='Cancelled'&&!pct?'<span class="sub">—</span>':`<div class="dsp-qty"><b>${pct}%</b><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
         o.due?(salLate(o)?`<span class="sales-late">${esc(fmtDate(o.due))}<small> late</small></span>`:esc(fmtDate(o.due))):'<span class="sub">—</span>',
-        total?`<b class="num">${esc(nfmt(total,2))}</b>`:'<span class="sub">—</span>',chip(o.status)+(salesInvoiceStatus(o)==='To invoice'?'<br><small class="sub">To invoice</small>':''),`<div class="inv-acts">${next}</div>`];
+        total?`<b class="num">${esc(nfmt(total,2))}</b>`:'<span class="sub">—</span>',`<div class="sal-st">${chip(o.status)}${salesInvoiceStatus(o)==='To invoice'?'<small class="sub">To invoice</small>':''}</div>`,`<div class="inv-acts">${next}</div>`];
     }),Sal.tab?'No sales orders here.':'No sales orders yet. Click “New sales order” to record a customer order.',
     rows.map(o=>[o.no,o.reference,get(state,'customers',o.customerId)?.name,...o.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
 }
