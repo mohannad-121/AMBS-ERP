@@ -264,6 +264,15 @@ HAND = f"""
 .theme-btn:active svg{{transform:rotate(-25deg) scale(.9)}}
 /* one soft cross-fade when switching (not on page load) */
 html.theme-fade,html.theme-fade *,html.theme-fade *::before,html.theme-fade *::after{{transition:background-color .25s ease,border-color .25s ease,color .2s ease,fill .2s ease!important}}
+/* dashboard hero and week chart keep their brand colours in dark */
+{P} #view .db-hero{{background:linear-gradient(120deg,#6f1414 0%,#8f1c1c 55%,#a32a24 100%)!important;color:#fff}}
+{P} #view .db-qa.main{{background:#fff!important;border-color:#fff!important;color:#8f1a1a!important}}
+{P} #view .db-qa.main:hover{{background:#fdf1f1!important}}
+{P} #view .db-bar i{{background:#a65252!important}}
+{P} #view .db-bar:hover i{{background:#a04a4a!important}}
+{P} #view .db-bar.today i{{background:#e06666!important}}
+{P} #view .db-bar i.zero{{background:#2d333d!important}}
+{P} #view .view-head .vh-ic,{P} #view .o-cp .vh-ic.vh-sm{{background:#b83232!important;color:#fff!important}}
 """
 
 

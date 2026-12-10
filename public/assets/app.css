@@ -3511,3 +3511,71 @@ body{font-feature-settings:"tnum"}
 #view .o-field .o-label{font-weight:500}
 #view .o-field .o-value{font-weight:550;color:#1f2328}
 #view .o-sheet{padding-top:20px}
+
+/* ==========================================================================
+   Dashboard v2 + finishing touches (10 Dec 2026). Flat colour, no images,
+   no blur, no animation loops: nothing here costs render time.
+   ========================================================================== */
+#view .db-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin:0 0 16px;padding:22px 24px;border-radius:16px;
+  background:linear-gradient(120deg,#7f1515 0%,#a31d1d 55%,#b8322a 100%);color:#fff}
+#view .db-hero-t{min-width:0}
+#view .db-hero-t small{display:block;font-size:11.5px;font-weight:500;letter-spacing:.04em;text-transform:uppercase;color:rgba(255,255,255,.72)}
+#view .db-hero .ow-hello{margin:4px 0 4px!important;font-size:24px!important;font-weight:700!important;letter-spacing:-.01em;color:#fff!important}
+#view .db-hero p{margin:0;font-size:13px;color:rgba(255,255,255,.86)}
+#view .db-hero-acts{display:flex;gap:8px;flex-wrap:wrap}
+#view .db-qa{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.10);
+  color:#fff;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+#view .db-qa:hover{background:rgba(255,255,255,.2)}
+#view .db-qa svg{width:16px;height:16px;flex:none}
+#view .db-qa.main{background:#fff;border-color:#fff;color:#8f1a1a}
+#view .db-qa.main:hover{background:#fdf1f1}
+
+#view .db-kpis{gap:12px;margin:0 0 16px}
+#view .db-kpi{position:relative;padding:16px 18px!important;transition:border-color .15s,box-shadow .15s}
+#view .db-kpi::after{content:"→";position:absolute;right:16px;top:14px;font-size:14px;color:#c4c9d0;transition:color .15s,transform .15s}
+#view .db-kpi:hover::after{color:#9b1c1c;transform:translateX(2px)}
+#view .db-kpi b{font-size:28px!important}
+
+#view .ow-grid{gap:16px;margin-bottom:16px;align-items:start}
+#view .db-side{display:flex;flex-direction:column;gap:16px;min-width:0}
+#view .db-side>.card{margin:0}
+#view .db-week .card-head{display:flex;align-items:center;justify-content:space-between}
+#view .db-week-n{font-size:20px;font-weight:700;color:#1f2328;letter-spacing:-.01em}
+#view .db-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;align-items:end;height:132px;padding:14px 20px 12px}
+#view .db-bar{display:grid;grid-template-rows:16px 1fr 18px;justify-items:center;height:100%;min-width:0;cursor:default}
+#view .db-bar-v{font-size:11px;font-weight:600;color:#6b7280;visibility:hidden}
+#view .db-bar:hover .db-bar-v,#view .db-bar.today .db-bar-v{visibility:visible}
+#view .db-bar i{align-self:end;display:block;width:100%;max-width:34px;border-radius:4px 4px 0 0;background:#dba1a1}
+#view .db-bar:hover i{background:#c46f6f}
+#view .db-bar.today i{background:#9b1c1c}
+#view .db-bar i.zero{background:#e6e8ec!important;border-radius:2px}
+#view .db-bar small{align-self:end;font-size:10.5px!important;color:#8b929c;white-space:nowrap}
+#view .db-bar.today small{color:#1f2328;font-weight:600}
+
+#view .db-todo{transition:background .12s}
+#view .db-todo-n{background:#fff4e5;color:#b45309;font-weight:700}
+#view .db-todo.bad .db-todo-n{background:#fdecea;color:#b42318}
+#view .db-todo-a{opacity:.85}
+#view .db-todo:hover .db-todo-a{opacity:1;text-decoration:underline}
+#view .ow-ok,#view .dl-empty{padding:28px 16px;text-align:center;color:#8b929c;font-size:12.5px}
+#view .link-btn{font-weight:600}
+
+/* finishing touches everywhere */
+::selection{background:#f3d6d6;color:#1f2328}
+#main ::-webkit-scrollbar{width:10px;height:10px}
+#main ::-webkit-scrollbar-thumb{background:#cfd4da;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+#main ::-webkit-scrollbar-thumb:hover{background:#aeb5bd;background-clip:padding-box;border:2px solid transparent}
+#main ::-webkit-scrollbar-track{background:transparent}
+#view .btn,#view .mv-tab,#view .mv-act,#view .db-qa{transition:background-color .12s,border-color .12s,box-shadow .12s,color .12s}
+#view .btn:focus-visible,#view .mv-tab:focus-visible,#view .db-qa:focus-visible,#view .db-kpi:focus-visible,#view .mv-act:focus-visible{outline:2px solid #c98a8a;outline-offset:2px}
+#view .btn-primary{box-shadow:0 1px 2px rgba(155,28,28,.25)!important}
+#view .btn-primary:hover{box-shadow:0 3px 8px -2px rgba(155,28,28,.4)!important}
+#view .note{border-radius:10px}
+
+@media(max-width:900px){
+  #view .db-hero{padding:16px;border-radius:14px}
+  #view .db-hero .ow-hello{font-size:20px!important}
+  #view .db-hero-acts{width:100%;display:grid;grid-template-columns:1fr 1fr}
+  #view .db-qa{justify-content:center}
+  #view .db-bars{gap:6px;padding:12px 14px 10px;height:120px}
+}
