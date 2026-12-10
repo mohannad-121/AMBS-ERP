@@ -111,7 +111,16 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals'];
+/* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
+const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
+const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
+  ['1250','Advances to vendors','Asset'],['1300','VAT recoverable (input)','Asset'],['1400','Inventory','Asset'],['1500','Fixed assets','Asset'],
+  ['2000','Accounts payable (vendors)','Liability'],['2050','Goods received, not billed','Liability'],['2100','Accrued expenses','Liability'],['2200','VAT payable (output)','Liability'],['2300','Loans','Liability'],
+  ['3000','Owner’s capital','Equity'],['3100','Owner’s drawings','Equity'],['3900','Opening balance equity','Equity'],
+  ['4000','Sales','Income'],['4100','Sales returns (credit notes)','Income'],['4900','Other income','Income'],
+  ['5000','Purchases of materials and parts','Cost of sales'],['5100','Subcontracting','Cost of sales'],['5200','Freight, customs and landed costs','Cost of sales'],['5900','Change in stock','Cost of sales'],
+  ['6000','Salaries and wages','Expense'],['6100','Rent','Expense'],['6200','Transport and fuel','Expense'],['6300','Utilities','Expense'],['6400','Office and administration','Expense'],['6500','Bank charges','Expense'],['6900','Other expenses','Expense']];
 /* Workspaces saved before a collection existed simply get an empty list. */
 const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
@@ -3579,14 +3588,14 @@ Theme.init();
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
-  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',lcs:'Advances & LCs',employees:'Employees',planning:'Purchase Planning',sheets:'Planning Sheets',
+  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',lcs:'Advances & LCs',accounting:'Accounting',employees:'Employees',planning:'Purchase Planning',sheets:'Planning Sheets',
   sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1513';
+const AMBS_VERSION='2026.12.10-1537';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3594,7 +3603,7 @@ const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLO
    A purchase whose untaxed amount reaches the approval limit goes to "To approve" when a non-manager marks it ordered. */
 const BIZ_ROLES=['Manager','Purchase','Sales','Store','Driver','Accounts'];
 const BIZ_ROLE_TEXT={Manager:'Approves purchases above the limit, sees everything',Purchase:'Makes purchase requests and orders',
-  Sales:'Quotations, sales orders and customers',Store:'Receives, picks and delivers stock',Driver:'Delivery trips',Accounts:'Invoices, bills and payments'};
+  Sales:'Quotations, sales orders and customers',Store:'Receives, picks and delivers stock',Driver:'Delivery trips',Accounts:'Invoices, bills, payments and the Accounting page'};
 const PO_LIMIT_DEFAULT=5000;
 const meKey=()=>String(typeof CLOUD!=='undefined'&&!CLOUD.demo?CLOUD.email||'':SET.currentUser||'').trim().toLowerCase();
 function roleOf(s,person){const r=s?.settings?.roles||{};return Object.keys(r).length?r[String(person||'').trim().toLowerCase()]||'':'Manager';}
@@ -3608,7 +3617,7 @@ const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
 const OWNER_GROUPS=[
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
-  ['View only',[['tracking','route'],['deliveries','truck'],['customers','users'],['suppliers','warehouse']]]
+  ['View only',[['tracking','route'],['deliveries','truck'],['customers','users'],['suppliers','warehouse'],['accounting','money']]]
 ];
 const OWNER_ROUTES=new Set(OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r)));
 /* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
@@ -3624,6 +3633,7 @@ const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
   ['Sales',[['sales','invoice'],['customers','users'],['invoices','invoice']]],
   ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
+  ['Accounting',[['accounting','money']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
   ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['lots','tag']]],
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
@@ -9853,6 +9863,196 @@ function lcsPage(){
       'No advances yet. Open a purchase and click “Pay advance”.',adv.map(p=>[p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`;
 }
 
+/* Accounting (general ledger). Nothing is posted by hand for the daily work: the journal is worked out from the documents
+   every time it is shown, so it can never disagree with them. Confirmed invoices, credit notes, vendor bills, payments,
+   advances, landed costs and the value of stock movements each give one balanced entry. What the documents do not know
+   (capital, salaries, rent, loans, opening balances) is typed as a manual journal entry (s.journals). Stock is valued at
+   today's unit cost (the Stock value report), so Inventory in the balance sheet always equals that report. */
+const accList=s=>[...ACC_BASE.map(([code,name,type])=>({code,name,type,base:true})),...(s.accounts||[])].sort((a,b)=>a.code.localeCompare(b.code));
+const accOf=(s,code)=>accList(s).find(a=>a.code===code);
+const accLabel=(s,code)=>{const a=accOf(s,code);return a?a.code+' · '+a.name:code;};
+const accDebitSide=type=>['Asset','Cost of sales','Expense'].includes(type);
+const canAcc=()=>['Manager','Accounts'].includes(myRole())||canSeeOwner();
+function ledgerEntries(s){
+  const out=[], bank=m=>m==='Cash'?'1000':'1010';
+  const E=(date,no,text,lines,id='')=>{const d=String(date||'').slice(0,10);
+    lines=lines.map(([a,dr,cr])=>[a,round2(dr),round2(cr)]).filter(l=>l[1]||l[2]);
+    if(lines.length&&isoDate(d))out.push({date:d,no,text,lines,id});};
+  for(const o of s.sales){const cu=get(s,'customers',o.customerId)?.name||'Customer';
+    for(const i of (o.invoices||[]).filter(i=>i.status==='Posted')){
+      E(i.date,i.no,'Invoice · '+cu,[['1200',invTotal(i),0],['4000',0,invSub(i)],['2200',0,invVat(i)]]);
+      for(const p of i.payments||[]){
+        const direct=p.method==='Cash'||(!p.pending&&!p.reconciledAt);
+        E(p.date,i.no,'Payment received · '+p.method+' · '+cu,[[direct?bank(p.method):'1150',p.amount,0],['1200',0,p.amount]]);
+        if(!direct&&!p.pending)E(p.reconciledAt,i.no,'Reconciled with the bank · '+cu,[['1010',p.amount,0],['1150',0,p.amount]]);
+      }}
+    for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'&&c.status!=='Cancelled'))
+      E(c.date,c.no,'Credit note · '+cu,[['4100',invSub(c),0],['2200',invVat(c),0],['1200',0,invTotal(c)]]);}
+  for(const p of s.purchases){const v=get(s,'suppliers',p.supplierId)?.name||'Vendor', exp=p.serviceFor?'5100':'5000';
+    for(const b of (p.bills||[]).filter(b=>b.status==='Posted')){const rc=rcVat(s,p,b);
+      E(b.date,b.no,'Vendor bill · '+v,[[exp,invSub(b),0],['1300',invVat(b)+rc,0],['2200',0,rc],['2000',0,invTotal(b)]]);
+      for(const x of b.payments||[])E(x.date,b.no,'Paid · '+x.method+' · '+v,[['2000',x.amount,0],[x.method==='Advance'?'1250':bank(x.method),0,x.amount]]);}
+    for(const x of p.advances||[]){const back=x.type==='Refund';
+      E(x.date,p.no,(back?'Advance refunded · ':'Advance paid · ')+v,[[back?bank(x.method):'1250',x.amount,0],[back?'1250':bank(x.method),0,x.amount]]);}
+    for(const x of p.landed||[])E(x.date,p.no,'Landed cost · '+x.kind+(x.vendor?' · '+x.vendor:''),[['5200',x.amount,0],['2100',0,x.amount]]);
+    if(p.status!=='Cancelled'){const g=round2(toBill(p).reduce((n,l)=>n+l.qty*l.price,0));
+      if(g>0)E(todayISO(),p.no,'Received, not billed yet · '+v,[[exp,g,0],['2050',0,g]]);}
+  }
+  const memo=new Map(), byDay=new Map();
+  for(const e of s.events){let v=0;
+    for(const l of e.lines)if(item(s,l.sku))v+=l.delta*(unitCost(s,l.sku,memo)||0);
+    if(Math.abs(v)>=0.005){const k=String(e.at||'').slice(0,10)+(/opening/i.test(e.type)?'|3900':'|5900');byDay.set(k,(byDay.get(k)||0)+v);}}
+  for(const [k,v] of byDay){const [d,a]=k.split('|');
+    E(d,'STOCK',a==='3900'?'Opening stock':'Stock value change of the day',v>0?[['1400',v,0],[a,0,v]]:[[a,-v,0],['1400',0,-v]]);}
+  for(const j of s.journals||[])E(j.date,j.no,j.memo||'Journal entry',j.lines.map(l=>[l.account,l.debit,l.credit]),j.id);
+  return out.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no)));
+}
+/* per account: balance before the period (open) and the debits and credits inside it; all as debit minus credit */
+function accTotals(s,from,to){
+  const t=new Map(accList(s).map(a=>[a.code,{...a,open:0,dr:0,cr:0}]));
+  for(const e of ledgerEntries(s)){if(to&&e.date>to)continue;
+    for(const [a,dr,cr] of e.lines){const x=t.get(a);if(!x)continue;
+      if(from&&e.date<from)x.open+=dr-cr;else{x.dr+=dr;x.cr+=cr;}}}
+  for(const x of t.values()){x.open=round2(x.open);x.dr=round2(x.dr);x.cr=round2(x.cr);x.move=round2(x.dr-x.cr);x.close=round2(x.open+x.move);}
+  return [...t.values()];
+}
+const accPeriods=()=>{const d=new Date(), y=d.getFullYear(), m=d.getMonth(), iso=(yy,mm,dd)=>yy+'-'+String(mm+1).padStart(2,'0')+'-'+String(dd).padStart(2,'0'), q=Math.floor(m/3)*3;
+  return {month:['This month',iso(y,m,1),todayISO()],quarter:['This quarter',iso(y,q,1),todayISO()],year:['This year',iso(y,0,1),todayISO()],all:['All time','',todayISO()]};};
+const Acc={tab:'pl',from:null,to:null,account:'1010',
+  init(){if(this.to==null)[,this.from,this.to]=accPeriods().year;},
+  set(k,v){this[k]=v;App.render();},
+  period(k){[,this.from,this.to]=accPeriods()[k];App.render();},
+  open(code){this.account=code;this.tab='gl';App.render();scrollTo(0,0);}};
+const ACC_TABS=[['pl','Profit & loss'],['bs','Balance sheet'],['tb','Trial balance'],['gl','General ledger'],['journal','Journal'],['accounts','Accounts']];
+/* one sheet for the screen, the CSV and the PDF: {title, cols, right (number of right-aligned columns), rows:[{c:[…], b (bold), open}]} */
+function accSheet(){
+  Acc.init();
+  const s=state, {from,to}=Acc, T=accTotals(s,from,to), period=(from?fmtDate(from):'Start')+' – '+fmtDate(to), sum=(rows,f)=>round2(rows.reduce((n,x)=>n+f(x),0));
+  const of=type=>T.filter(a=>a.type===type), amt=a=>accDebitSide(a.type)?a.move:-a.move, bal=a=>accDebitSide(a.type)?a.close:-a.close;
+  const profitAll=round2(-sum(T.filter(a=>['Income','Cost of sales','Expense'].includes(a.type)),a=>a.close));
+  if(Acc.tab==='pl'){
+    const sec=(title,type)=>{const rows=of(type).filter(a=>Math.abs(a.move)>=0.005);return [{c:[title,''],b:true},...rows.map(a=>({c:[a.code+' · '+a.name,aed(amt(a))],open:a.code})),{c:['Total '+title.toLowerCase(),aed(sum(rows,amt))],b:true}];};
+    const inc=sum(of('Income'),amt), cos=sum(of('Cost of sales'),amt), ex=sum(of('Expense'),amt);
+    return {title:'Profit & loss · '+period,cols:['Account','Amount (AED)'],right:1,rows:[...sec('Income','Income'),...sec('Cost of sales','Cost of sales'),{c:['Gross profit',aed(inc-cos)],b:true},
+      ...sec('Expenses','Expense'),{c:[inc-cos-ex>=0?'Net profit':'Net loss',aed(inc-cos-ex)],b:true}]};
+  }
+  if(Acc.tab==='bs'){
+    const sec=(title,type,extra=[])=>{const rows=of(type).filter(a=>Math.abs(a.close)>=0.005);
+      return [{c:[title,''],b:true},...rows.map(a=>({c:[a.code+' · '+a.name,aed(bal(a))],open:a.code})),...extra.map(x=>({c:[x[0],x[1]]})),{c:['Total '+title.toLowerCase(),aed(sum(rows,bal)+extra.reduce((n,x)=>n+x[2],0))],b:true}];};
+    const liab=sum(of('Liability'),bal), eq=round2(sum(of('Equity'),bal)+profitAll);
+    return {title:'Balance sheet · as of '+fmtDate(to),cols:['Account','Amount (AED)'],right:1,rows:[...sec('Assets','Asset'),...sec('Liabilities','Liability'),
+      ...sec('Equity','Equity',[['Profit to date (income minus costs)',aed(profitAll),profitAll]]),{c:['Liabilities + equity',aed(liab+eq)],b:true}]};
+  }
+  if(Acc.tab==='tb'){
+    const rows=T.filter(a=>Math.abs(a.open)>=0.005||a.dr||a.cr), side=x=>[x>0?aed(x):'',x<0?aed(-x):''];
+    return {title:'Trial balance · '+period,cols:['Account','Type','Opening','Debit','Credit','Closing debit','Closing credit'],right:5,
+      rows:[...rows.map(a=>({c:[a.code+' · '+a.name,a.type,aed(a.open),aed(a.dr),aed(a.cr),...side(a.close)],open:a.code})),
+        {c:['Total','',aed(sum(rows,a=>a.open)),aed(sum(rows,a=>a.dr)),aed(sum(rows,a=>a.cr)),aed(sum(rows,a=>Math.max(0,a.close))),aed(sum(rows,a=>Math.max(0,-a.close)))],b:true}]};
+  }
+  if(Acc.tab==='gl'){
+    const a=T.find(x=>x.code===Acc.account)||T[0];let run=a.open;
+    const lines=ledgerEntries(s).filter(e=>(!from||e.date>=from)&&e.date<=to).flatMap(e=>e.lines.filter(l=>l[0]===a.code).map(l=>({e,dr:l[1],cr:l[2]})));
+    return {title:'General ledger · '+a.code+' '+a.name+' · '+period,cols:['Date','Entry','Description','Debit','Credit','Balance'],right:3,
+      rows:[{c:['','','Opening balance','','',aed(a.open)],b:true},...lines.map(x=>{run=round2(run+x.dr-x.cr);return {c:[fmtDate(x.e.date),x.e.no,x.e.text,x.dr?aed(x.dr):'',x.cr?aed(x.cr):'',aed(run)],journal:x.e.id};}),
+        {c:['','','Closing balance',aed(a.dr),aed(a.cr),aed(a.close)],b:true}]};
+  }
+  if(Acc.tab==='journal'){
+    const list=ledgerEntries(s).filter(e=>(!from||e.date>=from)&&e.date<=to).reverse();
+    return {title:'Journal · '+period,cols:['Date','Entry','Description','Account','Debit','Credit'],right:2,
+      rows:list.flatMap(e=>e.lines.map((l,i)=>({c:[i?'':fmtDate(e.date),i?'':e.no,i?'':e.text,accLabel(s,l[0]),l[1]?aed(l[1]):'',l[2]?aed(l[2]):''],journal:i?'':e.id,first:!i})))};
+  }
+  return {title:'Chart of accounts · as of '+fmtDate(to),cols:['Code','Account','Type','Balance (AED)'],right:1,
+    rows:T.map(a=>({c:[a.code,a.name+(a.base?'':' (yours)'),a.type,aed(bal(a))],open:a.code,custom:a.base?'':a.id}))};
+}
+function accountingPage(){
+  if(!canAcc())return head('Accounting',TITLES.accounting)+note('Accounting is for the Manager and Accounts roles. Ask an administrator (Settings & Data → Edit users & roles).','warn');
+  Acc.init();
+  const sh=accSheet(), per=accPeriods(), T=accTotals(state,Acc.from,Acc.to), sum=(type,f)=>round2(T.filter(a=>a.type===type).reduce((n,a)=>n+f(a),0));
+  const inc=-sum('Income',a=>a.move), cost=sum('Cost of sales',a=>a.move)+sum('Expense',a=>a.move), cash=round2(T.filter(a=>['1000','1010'].includes(a.code)).reduce((n,a)=>n+a.close,0));
+  const kpi=(icon,value,label,action)=>`<button type="button" class="db-kpi" onclick="${action}"><span class="db-kpi-ic">${ic(icon)}</span><b>${esc(value)}</b><span>${esc(label)}</span></button>`;
+  const cur=Object.entries(per).find(([,p])=>p[1]===Acc.from&&p[2]===Acc.to)?.[0];
+  const rows=sh.rows.slice(0,Acc.tab==='journal'?600:5000).map(r=>r.c.map((x,i)=>{const t=r.b?`<b>${esc(x)}</b>`:esc(x);
+    return !i&&r.custom?t+openBtn(`accountEdit(${escapeArg(r.custom)})`):!i&&r.open&&Acc.tab!=='gl'&&Acc.tab!=='accounts'?t+openBtn(`Acc.open(${escapeArg(r.open)})`):i===1&&r.journal&&r.first!==false?t+openBtn(`journalEdit(${escapeArg(r.journal)})`):t;}));
+  return head('Accounting',TITLES.accounting,isOwner()?'':button('New journal entry','journalEdit()','btn-primary','plus'),button('PDF','accPDF()','btn-sm','pdf'),small('Download sheet','accCSV()'))+
+    `<div class="db-kpis acc-kpis">${kpi('invoice',aed(inc),'Income (AED)',"Acc.set('tab','pl')")}${kpi('cart',aed(cost),'Costs and expenses',"Acc.set('tab','pl')")}
+      ${kpi('chart',aed(inc-cost),inc-cost>=0?'Net profit':'Net loss',"Acc.set('tab','pl')")}${kpi('money',aed(cash),'Cash and bank now',"Acc.open('1010')")}</div>
+    <div class="acc-bar"><div class="mv-tabs">${ACC_TABS.map(([t,l])=>`<button type="button" class="mv-tab${Acc.tab===t?' on':''}" onclick="Acc.set('tab','${t}')">${esc(l)}</button>`).join('')}</div>
+      <div class="acc-period">${Object.entries(per).map(([k,p])=>`<button type="button" class="mv-tab${cur===k?' on':''}" onclick="Acc.period('${k}')">${esc(p[0])}</button>`).join('')}
+        <label>From <input type="date" class="inp" value="${esc(Acc.from||'')}" onchange="Acc.set('from',this.value)"></label>
+        <label>To <input type="date" class="inp" value="${esc(Acc.to)}" onchange="Acc.set('to',this.value||todayISO())"></label></div></div>
+    <section class="card erp-table acc-sheet acc-r${sh.right} no-sbox" id="acc-sheet"><div class="card-head"><div class="card-title">${esc(sh.title)}</div>${
+      Acc.tab==='gl'?`<select class="sel acc-pick" aria-label="Account" onchange="Acc.set('account',this.value)">${accList(state).map(a=>`<option value="${a.code}"${a.code===Acc.account?' selected':''}>${esc(a.code+' · '+a.name)}</option>`).join('')}</select>`:
+      Acc.tab==='accounts'&&!isOwner()?button('New account','accountEdit()','btn-sm btn-primary','plus'):''}</div>
+      ${table(sh.cols,rows,'Nothing in this period yet. Confirmed invoices, vendor bills and payments appear here by themselves.')}</section>`+
+    (Acc.tab==='journal'&&sh.rows.length>600?note('Showing the latest entries. Choose a shorter period or download the sheet to see them all.'):'')+
+    `<p class="sub acc-how">Entries are made by themselves from confirmed invoices, credit notes, vendor bills, payments, advances, landed costs and stock movements. Stock is valued at today’s unit costs, as in Reports › Stock value. Use <b>New journal entry</b> for what AMBS cannot know: opening balances, capital, salaries, rent, loans and paying landed costs.</p>`;
+}
+function accCSV(){const sh=accSheet();csv(sh.cols,sh.rows.map(r=>r.c),'accounting-'+Acc.tab+'-'+(Acc.from||'start')+'-'+Acc.to);}
+async function accPDF(){
+  if(!PDFR._ok())return;await PDFR._prepare();
+  const sh=accSheet(), doc=PDFR._doc(), header=PDFR._hf(doc,'Accounting');header();
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(sh.title.split(' · ')[0].toUpperCase(),40,84);
+  doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text([(SET.company||'')+(SET.trn?' · TRN '+SET.trn:''),sh.title.split(' · ').slice(1).join(' · ')],40,102);
+  const n=sh.cols.length, first=n-sh.right;
+  doc.autoTable({head:[sh.cols],body:sh.rows.map(r=>r.c.map((x,i)=>({content:x,styles:{...(i>=first?{halign:'right'}:{}),...(r.b?{fontStyle:'bold'}:{})}}))),
+    startY:128,margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:n>5?7.5:9,cellPadding:4},headStyles:{fillColor:[31,35,43]},
+    didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
+  doc.save('AMBS_'+sh.title.split(' · ')[0].replace(/[^A-Za-z]+/g,'_')+'_'+Acc.to+'.pdf');
+}
+function journalEdit(id){
+  const old=id?get(state,'journals',id):null;
+  if(id&&!old)return toast('This entry comes from a document: change the invoice, bill or payment itself.','warn');
+  if(isOwner())return;
+  const opts=accList(state).map(a=>[a.code,a.code+' · '+a.name]);
+  const form=formModal(old?'Edit journal entry '+old.no:'New journal entry',`<div class="form-grid">${input('Date','date',old?.date||todayISO(),{type:'date',required:true})}
+    ${input('Description','memo',old?.memo||'',{required:true,extra:'maxlength="200" placeholder="e.g. Salaries for November, Opening balances, Rent"'})}</div><div data-jl data-tbl></div><div class="acc-diff" data-diff></div>`+
+    note('Each line is a debit or a credit on one account, and total debits must equal total credits. Example, paying 12,000 AED rent from the bank: debit 6100 Rent 12,000 and credit 1010 Bank 12,000. Money you put in: debit 1010 Bank, credit 3000 Owner’s capital.')+
+    (old?`<div class="erp-actions">${button('Delete entry',`journalDelete(${escapeArg(id)})`,'btn-sm btn-danger','trash')}</div>`:''),async f=>{
+    const date=valOf(f,'date'), memo=valOf(f,'memo').slice(0,200);need(isoDate(date),'Enter the date.');need(memo,'Type a description.');
+    const lines=rows().map(l=>({account:fieldValue(l,'account'),debit:round2(fieldValue(l,'debit')),credit:round2(fieldValue(l,'credit')),note:fieldValue(l,'note').slice(0,120)})).filter(l=>l.account||l.debit||l.credit);
+    need(lines.length>=2,'An entry needs at least two lines.');
+    for(const l of lines){need(l.account,'Choose the account on every line.');need(l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0),'Type a debit or a credit (not both) on every line.');}
+    const dr=round2(lines.reduce((n,l)=>n+l.debit,0)), cr=round2(lines.reduce((n,l)=>n+l.credit,0));
+    need(Math.abs(dr-cr)<0.005,'Debits ('+aed(dr)+') and credits ('+aed(cr)+') must be equal.');
+    await commit(s=>{const prev=old&&get(s,'journals',id);need(!old||prev,'This entry no longer exists.');
+      for(const l of lines)need(accOf(s,l.account),'Account '+l.account+' no longer exists.');
+      add(s.journals,{...prev,id:id||key(),no:prev?.no||nextDocNo(s.journals.map(j=>j.no),'JV/'+date.slice(0,4)+'/'),date,memo,lines,by:prev?.by||whoami(),at:prev?.at||now(),updated:now()});});
+    Acc.tab='journal';return 'Journal entry saved.';
+  },{text:'Save entry'});
+  const rows=repeat(form,'[data-jl]',(l,n)=>`<legend>Line</legend><div class="form-grid">${select('Account',n+'_account',opts,l.account||'')}${number('Debit',n+'_debit',l.debit||'',0,'0.01',false)}${number('Credit',n+'_credit',l.credit||'',0,'0.01',false)}${input('Note (optional)',n+'_note',l.note||'',{extra:'maxlength="120"'})}</div>`,
+    old?.lines||[{},{}],'Add a line',{min:2,filled:l=>!!(fieldValue(l,'account')||fieldValue(l,'debit')||fieldValue(l,'credit'))});
+  const diff=()=>{const ls=rows(), dr=round2(ls.reduce((n,l)=>n+(+fieldValue(l,'debit')||0),0)), cr=round2(ls.reduce((n,l)=>n+(+fieldValue(l,'credit')||0),0));
+    const box=$('[data-diff]',form);if(box)box.innerHTML=`Debit <b>${esc(aed(dr))}</b> · Credit <b>${esc(aed(cr))}</b>`+(Math.abs(dr-cr)<0.005?(dr?' · <span class="acc-ok">balanced</span>':''):` · <span class="acc-bad">difference ${esc(aed(Math.abs(dr-cr)))}</span>`);};
+  form.addEventListener('input',diff);form.addEventListener('change',diff);diff();
+}
+function journalDelete(id){
+  const j=get(state,'journals',id);if(!j)return;
+  formModal('Delete '+j.no,note('“'+j.memo+'” is removed from the ledger. Use this only to correct a mistake.'),async()=>{
+    await commit(s=>{s.journals=s.journals.filter(x=>x.id!==id);});setTimeout(()=>{if(App.editing)App.leaveForm();},0);return 'Deleted.';},{text:'Delete',danger:true});
+}
+function accountEdit(id){
+  const old=id?(state.accounts||[]).find(a=>a.id===id):null;if(isOwner())return;
+  const used=old&&state.journals.some(j=>j.lines.some(l=>l.account===old.code));
+  formModal(old?'Edit account '+old.code:'New account',`<div class="form-grid">${input('Code (4 digits)','code',old?.code||'',{required:true,extra:'maxlength="4" inputmode="numeric" placeholder="e.g. 6150"'+(used?' readonly':'')})}
+    ${input('Name','name',old?.name||'',{required:true,extra:'maxlength="80" placeholder="e.g. Staff accommodation"'})}${select('Type','type',same(ACC_TYPES),old?.type||'Expense')}</div>`+
+    note('1xxx assets, 2xxx liabilities, 3xxx equity, 4xxx income, 5xxx cost of sales, 6xxx expenses. The built-in accounts cannot be changed.')+
+    (old&&!used?`<div class="erp-actions">${button('Delete account',`accountDelete(${escapeArg(id)})`,'btn-sm btn-danger','trash')}</div>`:''),async f=>{
+    const code=valOf(f,'code'), name=valOf(f,'name').slice(0,80), type=valOf(f,'type');
+    need(/^\d{4}$/.test(code),'The code is 4 digits, e.g. 6150.');need(name,'Type the account name.');need(ACC_TYPES.includes(type),'Choose the type.');
+    await commit(s=>{need(!accList(s).some(a=>a.code===code&&a.id!==id),'Code '+code+' is already used.');
+      const prev=id&&s.accounts.find(a=>a.id===id);need(!id||prev,'This account no longer exists.');
+      if(prev)need(prev.code===code||!s.journals.some(j=>j.lines.some(l=>l.account===prev.code)),'An account with entries keeps its code.');
+      add(s.accounts,{...prev,id:id||key(),code,name,type});});
+    Acc.tab='accounts';return 'Account saved.';
+  },{text:'Save account'});
+}
+function accountDelete(id){
+  const a=(state.accounts||[]).find(x=>x.id===id);if(!a)return;
+  formModal('Delete account '+a.code,note(a.name+' is removed from the chart of accounts.'),async()=>{
+    await commit(s=>{need(!s.journals.some(j=>j.lines.some(l=>l.account===a.code)),'This account has journal entries.');s.accounts=s.accounts.filter(x=>x.id!==id);});
+    setTimeout(()=>{if(App.editing)App.leaveForm();},0);return 'Deleted.';},{text:'Delete',danger:true});
+}
+
 /* Packing and dispatch */
 function dispatchEdit(id){
   const old=get(state,'jobs',id);
@@ -12324,6 +12524,12 @@ function validateState(s){
   need((s.pplans||[]).every(p=>typeof p.no==='string'&&!!get(s,'suppliers',p.supplierId)&&['Draft','Confirmed','Ordered'].includes(p.status)&&Number.isSafeInteger(p.months)&&p.months>=1&&p.months<=24&&
     Array.isArray(p.cols)&&p.cols.every(c=>c&&typeof c.key==='string'&&typeof c.name==='string'&&c.name.length<=80)&&Array.isArray(p.rows)&&
     p.rows.every(r=>r&&typeof r.sku==='string'&&r.exp&&typeof r.exp==='object'&&Object.values(r.exp).every(q=>Number.isFinite(q)&&q>=0)&&[r.perMonth,r.min,r.ordered??0].every(q=>Number.isFinite(q)&&q>=0))),'Invalid supplier plan.');
+  {const base=new Set(ACC_BASE.map(a=>a[0])), codes=new Set([...base,...(s.accounts||[]).map(a=>a.code)]);
+    need((s.accounts||[]).every(a=>/^\d{4}$/.test(a.code)&&!base.has(a.code)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=80&&ACC_TYPES.includes(a.type))&&
+      codes.size===base.size+(s.accounts||[]).length,'Invalid account.');
+    need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&
+      j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
+      Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
@@ -15362,7 +15568,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,employees:employeesPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';

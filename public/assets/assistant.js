@@ -286,7 +286,7 @@
     movement:'inventory stock movements مخزون حركات',dispatch:'dispatch packing delivery توصيل شحن تغليف',
     reports:'reports تقارير',tools:'tools ادوات',settings:'settings data backup اعدادات',
     drivers:'drivers driver سائقين سواقين',deliveries:'deliveries trips delivery trips توصيلات رحلات',tracking:'live tracking tracking track تتبع',
-    invoices:'invoices invoice tax invoice فواتير فاتوره',bills:'vendor bills bills supplier invoices فواتير الموردين',lcs:'advances letters of credit lc advance payments دفعات مقدمه اعتماد',
+    invoices:'invoices invoice tax invoice فواتير فاتوره',bills:'vendor bills bills supplier invoices فواتير الموردين',lcs:'advances letters of credit lc advance payments دفعات مقدمه اعتماد',accounting:'accounting general ledger ledger journal trial balance profit and loss balance sheet محاسبه دفتر الاستاذ',
     planning:'purchase planning planning grid تخطيط المشتريات',sheets:'planning sheets planning sheet شيت التخطيط',employees:'employees staff موظفين',
     inventory:'inventory on hand جرد',lots:'lots serials lot serial certificates دفعات',replenish:'replenishment reorder reordering اعاده الطلب',
     steel:'steel weight calculator حاسبه الوزن',nesting:'nesting cutting قص',prodcalc:'product calculator take off',market:'market sections'

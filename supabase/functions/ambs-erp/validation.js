@@ -1,7 +1,16 @@
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals'];
+/* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
+const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
+const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
+  ['1250','Advances to vendors','Asset'],['1300','VAT recoverable (input)','Asset'],['1400','Inventory','Asset'],['1500','Fixed assets','Asset'],
+  ['2000','Accounts payable (vendors)','Liability'],['2050','Goods received, not billed','Liability'],['2100','Accrued expenses','Liability'],['2200','VAT payable (output)','Liability'],['2300','Loans','Liability'],
+  ['3000','Owner’s capital','Equity'],['3100','Owner’s drawings','Equity'],['3900','Opening balance equity','Equity'],
+  ['4000','Sales','Income'],['4100','Sales returns (credit notes)','Income'],['4900','Other income','Income'],
+  ['5000','Purchases of materials and parts','Cost of sales'],['5100','Subcontracting','Cost of sales'],['5200','Freight, customs and landed costs','Cost of sales'],['5900','Change in stock','Cost of sales'],
+  ['6000','Salaries and wages','Expense'],['6100','Rent','Expense'],['6200','Transport and fuel','Expense'],['6300','Utilities','Expense'],['6400','Office and administration','Expense'],['6500','Bank charges','Expense'],['6900','Other expenses','Expense']];
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
 const UNITS=['PCS','TUBE','SHEET','SET','M','M²','M³','MM','KG','G','T','L','ROLL','BOX','PACK','PAIR','BUNDLE'];
 const validUnit=value=>typeof value==='string'&&/^[A-Z][A-Z0-9²³ _/-]{0,23}$/.test(value);
@@ -285,6 +294,12 @@ function validateState(s){
   need((s.pplans||[]).every(p=>typeof p.no==='string'&&!!get(s,'suppliers',p.supplierId)&&['Draft','Confirmed','Ordered'].includes(p.status)&&Number.isSafeInteger(p.months)&&p.months>=1&&p.months<=24&&
     Array.isArray(p.cols)&&p.cols.every(c=>c&&typeof c.key==='string'&&typeof c.name==='string'&&c.name.length<=80)&&Array.isArray(p.rows)&&
     p.rows.every(r=>r&&typeof r.sku==='string'&&r.exp&&typeof r.exp==='object'&&Object.values(r.exp).every(q=>Number.isFinite(q)&&q>=0)&&[r.perMonth,r.min,r.ordered??0].every(q=>Number.isFinite(q)&&q>=0))),'Invalid supplier plan.');
+  {const base=new Set(ACC_BASE.map(a=>a[0])), codes=new Set([...base,...(s.accounts||[]).map(a=>a.code)]);
+    need((s.accounts||[]).every(a=>/^\d{4}$/.test(a.code)&&!base.has(a.code)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=80&&ACC_TYPES.includes(a.type))&&
+      codes.size===base.size+(s.accounts||[]).length,'Invalid account.');
+    need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&
+      j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
+      Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
