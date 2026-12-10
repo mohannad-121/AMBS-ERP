@@ -3306,3 +3306,72 @@ body{font-feature-settings:"tnum"}
 }
 #sal-list .inv-acts .btn svg{width:14px;height:14px;flex:none}
 @media(min-width:1500px){#sal-list th:nth-child(2){width:170px}#sal-list th:nth-child(3){width:20%}}
+
+/* ---- compact lists everywhere (same pattern as the sales list): one line per thing, short rows ---- */
+@media(min-width:901px){
+  #view .erp-table .tbl td{padding-top:8px!important;padding-bottom:8px!important}
+  #view .erp-table .dsp-item{min-width:0!important;gap:9px}
+  #view .erp-table .dsp-txt{min-width:0;max-width:clamp(170px,17vw,320px)}
+  #view .erp-table .dsp-txt strong,#view .erp-table .dsp-txt .sub,
+  #view .erp-table .tbl td>strong,#view .erp-table .tbl td>.sub{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #view .erp-table .tbl td>strong,#view .erp-table .tbl td>.sub{max-width:clamp(150px,16vw,300px)}
+  #view .erp-table .dsp-item .co-avatar{width:28px!important;height:28px!important;border-radius:8px!important;font-size:10.5px!important;line-height:28px}
+  #view .erp-table .dsp-item .thumb,#view .erp-table .dsp-item .thumb-ph{width:30px!important;height:30px!important}
+  #view .erp-table .mv-lines{min-width:170px!important;max-width:clamp(220px,24vw,420px)}
+  #view .erp-table .mv-lines li{padding:2px 0;border-bottom:0;gap:10px}
+  #view .erp-table .mv-item{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #view .erp-table .mv-more{padding-top:1px;font-size:11px}
+  #view .erp-table .dsp-qty{min-width:56px!important}
+  #view .erp-table .dsp-bar{max-width:70px}
+  #sal-list .dsp-txt,#sal-list .mv-lines,#sal-list .tbl td>strong,#sal-list .tbl td>.sub{max-width:none!important}
+  #sal-list .mv-lines{min-width:0!important}
+}
+@media(min-width:901px){
+  #view .erp-table .dsp-txt{max-width:clamp(140px,13vw,300px)}
+  #view .erp-table .tbl td>strong,#view .erp-table .tbl td>.sub{max-width:clamp(120px,11.5vw,280px)}
+  #view .erp-table .mv-lines{max-width:clamp(200px,20vw,400px)}
+  #prd-list td:nth-child(5),#pur-list td:nth-child(7){white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+  #view .erp-table .tbl td,#view .erp-table .tbl thead th{padding-left:8px!important;padding-right:8px!important}
+  #view .erp-table .tbl td:first-child,#view .erp-table .tbl th:first-child{padding-left:16px!important}
+  #view .erp-table .tbl td:last-child,#view .erp-table .tbl th:last-child{padding-right:14px!important}
+}
+@media(min-width:901px){
+  #pur-list .tbl,#prd-list .tbl{table-layout:fixed;width:100%}
+  #pur-list .dsp-txt,#pur-list .mv-lines,#pur-list .tbl td>strong,#pur-list .tbl td>.sub,
+  #prd-list .dsp-txt,#prd-list .mv-lines,#prd-list .tbl td>strong,#prd-list .tbl td>.sub{max-width:none!important}
+  #pur-list .mv-lines,#prd-list .mv-lines{min-width:0!important}
+  #pur-list td,#prd-list td{overflow:hidden}
+  #pur-list th:nth-child(1),#prd-list th:nth-child(1){width:88px}
+  #pur-list th:nth-child(2){width:15%}
+  #pur-list th:nth-child(3){width:19%}
+  #pur-list th:nth-child(5){width:88px}
+  #pur-list th:nth-child(6){width:78px}
+  #pur-list th:nth-child(7){width:112px}
+  #pur-list th:nth-child(8){width:104px}
+  #pur-list th:nth-child(9){width:128px}
+  #pur-list td:nth-child(7),#prd-list td:nth-child(5){max-width:none}
+  #prd-list th:nth-child(2){width:17%}
+  #prd-list th:nth-child(4){width:96px}
+  #prd-list th:nth-child(5){width:108px}
+  #prd-list th:nth-child(6){width:15%}
+  #prd-list th:nth-child(7){width:13%}
+  #prd-list th:nth-child(8){width:98px}
+  #prd-list th:nth-child(9){width:138px}
+  #prd-list th,#pur-list th{overflow:hidden;text-overflow:ellipsis}
+}
+@media(min-width:901px){
+  #view #sal-list .mv-lines,#view #pur-list .mv-lines,#view #prd-list .mv-lines{min-width:0!important;max-width:none!important}
+  #pur-list th:nth-child(2){width:13%}
+  #pur-list th:nth-child(3){width:17%}
+  #pur-list th:nth-child(5){width:80px}
+  #pur-list th:nth-child(7){width:108px}
+  #pur-list th:nth-child(9){width:122px}
+  #prd-list th:nth-child(2){width:14%}
+  #prd-list th:nth-child(5){width:104px}
+  #prd-list th:nth-child(6){width:13%}
+  #prd-list th:nth-child(7){width:11%}
+  #prd-list th:nth-child(9){width:126px}
+  #view #prd-list .dsp-txt strong{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+  #view .mv-row .mv-item{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(min-width:901px){#pur-list th:nth-child(5){width:98px}#pur-list th:nth-child(7){width:104px}#prd-list th:nth-child(4){width:104px}#prd-list th:nth-child(7){width:12%}}

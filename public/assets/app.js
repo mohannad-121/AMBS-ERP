@@ -3586,7 +3586,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1323';
+const AMBS_VERSION='2026.12.10-1415';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3681,7 +3681,8 @@ const chip=s=>statusChip(['Active','Approved','Complete','Completed','Delivered'
   ['Review required','Partially delivered','Partially received','Reserved','Shortage','Low stock','To approve'].includes(s)?'warn':
   ['Released','Ordered','Open','In progress','In Progress','To Close','Confirmed'].includes(s)?'info':'neutral',s);
 const CODE_RX=/^[A-Z][A-Z0-9]{0,5}[-\/][A-Z0-9][A-Z0-9\/.-]*$/;
-const cell=(main,sub='')=>`<strong${CODE_RX.test(String(main||''))?' class="nw"':''}>${esc(main)}</strong>${sub?`<div class="sub">${esc(sub)}</div>`:''}`;
+const cellTip=t=>String(t||'').length>24?` title="${esc(t)}"`:'';
+const cell=(main,sub='')=>`<strong${CODE_RX.test(String(main||''))?' class="nw"':''}${cellTip(main)}>${esc(main)}</strong>${sub?`<div class="sub"${cellTip(sub)}>${esc(sub)}</div>`:''}`;
 const thumb=(src,alt='',size='')=>validImage(src)?`<img class="thumb ${size}" src="${esc(src)}" alt="${esc(alt)}" loading="lazy">`:'';
 const recordPicture=(row,size='thumb-record')=>thumb(row.image,row.name,size)||
   `<span class="thumb-ph ${size}" aria-label="No image">${ic('box')}</span>`;
@@ -8218,7 +8219,7 @@ function eventView(id){
 }
 /* items as a readable list: code, name and quantity on each line; long lists fold after 4 into a "+ N more" link.
    rows: [{sku, qty, signed?, lead?}] — signed shows +/− in green/red, lead makes the line stand out (e.g. the packed product) */
-function itemLinesCell(rows,moreAction='',max=4){
+function itemLinesCell(rows,moreAction='',max=2){
   const lines=rows.map(r=>{const it=item(state,r.sku),unit=it?.unit||'';
     const qty=r.text!=null?r.text:`${r.signed&&r.qty>0?'+':''}${qfmt(r.qty,unit)}`, cls=r.signed?(r.qty<0?'out':r.qty>0?'in':''):'';
     return `<li${r.lead?' class="mv-lead"':''}><span class="mv-item" title="${esc(it?.name||labelOf(state,r.sku))}">${it?.code?`<span class="mv-code">${esc(it.code)}</span>`:''}${esc(it?.name||labelOf(state,r.sku))}</span><b class="mv-qty ${cls}">${esc(qty)}</b></li>`;});
