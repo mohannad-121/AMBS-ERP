@@ -173,7 +173,8 @@ Keywords: reordering rule, min max, minimum stock, replenishment, reorder, snooz
 - **Horizon**: click it at the top of Replenishment. Sales orders due later than today + that many days don't count in the forecast yet. Empty = every open order counts.
 
 ## Lots and serial numbers (Dec 2026) 🏷️
-Keywords: lot, batch, heat number, serial, serial number, SN, traceability, recall, which customer got
+Keywords: lot, batch, heat number, serial, serial number, SN, traceability, recall, which customer got, lot on delivery note, serial on packing list
+- **On the papers**: the driver's **packing list** prints the lot / serial numbers that left on that trip (before delivery it leaves a blank *Lot: ____* line for tracked items, to write in), and the **delivery note** lists them under *Lots / serial numbers*.
 - Turn it on per item: open a **raw material**, **part** or **product** → Edit → **Tracking**: *No tracking*, *By lot* (e.g. a steel heat number or a paint batch) or *By serial number* (one number per piece, e.g. a pump or a hoist). Part variants follow their part.
 - **Stock coming in** gets a number: the **Vendor Receipt** has a **Lot number** (or **Serial numbers**, one per piece, separated by commas or new lines) under each tracked line; **Receive pieces** on a production order has the same box. Leave it empty and AMBS names it: lots *LOT-YYMMDD-01*, serials *<item code>-00001* and up.
 - **Stock going out** (production, packing, deliveries, transfers, adjustments) uses the **oldest lots first**. To pick one, type or choose it in **Lot / serial number** on the Transfer, Adjustment or Stock Check form (it shows the lots at that place, oldest first). A transfer carries the same lots to the new place.

@@ -3586,7 +3586,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1221';
+const AMBS_VERSION='2026.12.10-1226';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -10657,6 +10657,9 @@ function postShipment(s,r,eventId,ship){
   for(const a of ship.applied){const l=a.ln!=null?r.lines[a.ln]:r.lines.find(x=>x.sku===a.line), c=l?.changes?.find(x=>x.sku===a.sku&&(x.to||'')===a.to&&!!x.add===!!a.add);
     if(c)c.qty=roundMeasured(c.qty-a.qty);if(l?.changes){l.changes=l.changes.filter(x=>x.qty>EPS);if(!l.changes.length)delete l.changes;}}
 }
+/* the lots / serial numbers that left in a delivery, per item: "L1 × 5, L2 × 3" (serials one by one) */
+const lotsOut=(ev,sku)=>{if(!ev)return '';const m=new Map();for(const l of ev.lines)if(l.sku===sku&&l.delta<0&&l.lot)m.set(l.lot,(m.get(l.lot)||0)-l.delta);
+  return [...m].map(([k,q])=>k+(Math.abs(q-1)>EPS?' × '+qfmt(q):'')).join(', ');};
 /* the name the customer sees on the packing list and delivery note: the part's "Name on delivery papers", else its name */
 const paperName=(s,sku)=>{const it=item(s,sku), p=it?.partId?get(s,'parts',it.partId):get(s,'parts',sku);
   return p?.dlvName?p.dlvName+(it?.partId&&it.id!==p.id?' · '+String(it.name||'').replace(p.name,'').replace(/^[\s(·-]+|[)\s]+$/g,''):''):(it?.name||labelOf(s,sku));};
@@ -11536,6 +11539,12 @@ async function deliveryNotePDF(kind,id){
     doc.setFont('helvetica','normal');doc.setTextColor(20);
     for(const c of remarks){const t=doc.splitTextToSize('• '+labelOf(state,c.line)+': '+changePaper(state,c),W-80);doc.text(t,40,end);end+=t.length*11+2;}
   }
+  const lotSkus=ev?[...new Set(ev.lines.filter(l=>l.delta<0&&l.lot).map(l=>l.sku))]:[];
+  if(lotSkus.length){
+    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(30,35,43);doc.text('Lots / serial numbers',40,end);end+=13;
+    doc.setFont('helvetica','normal');doc.setTextColor(20);
+    for(const sku of lotSkus){const t=doc.splitTextToSize('• '+(item(state,sku)?.code||'')+' '+paperName(state,sku)+': '+lotsOut(ev,sku),W-80);doc.text(t,40,end);end+=t.length*11+2;}
+  }
   PDFR._sig(doc,end+4,['Driver','Received by (customer) · name, signature, stamp']);
   doc.save('AMBS_Delivery_Note_'+String(no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
 }
@@ -11551,6 +11560,8 @@ async function packingListPDF(kind,id){
   const site=job?(job.destinationSnapshot||get(state,'locations',job.destination)):sale?get(state,'locations',sale.siteId):null;
   const from=locName(state,job?.location||trip?.fromLocation||'')||trip?.from||'';
   const {count,lines:packed}=packingContents(trip,job,sale);
+  const shipEv=trip&&state.events.find(e=>e.reference===trip.no&&(job?e.jobId===job.id:sale?e.salesId===sale.id:false));
+  const lotLine=sku=>{const t=lotsOut(shipEv,sku);return t?'\n'+(trackingOf(state,sku)==='serial'?'Serial: ':'Lot: ')+t:trackingOf(state,sku)?'\n'+(trackingOf(state,sku)==='serial'?'Serial':'Lot')+': ____________':'';};
   // lines sorted by item code (Part-002 before Part-010)
   const codeOf=l=>item(state,l.sku)?.code||'';
   const lines=packed.slice().sort((a,b)=>codeOf(a).localeCompare(codeOf(b),undefined,{numeric:true,sensitivity:'base'}));
@@ -11625,7 +11636,7 @@ async function packingListPDF(kind,id){
   const tight=per<40, pad=tight?3:6, picSize=Math.max(14,Math.min(90,Math.floor(per-pad*2-12-2)));
   const rows=lines.length?lines.map((l,i)=>{const it=item(state,l.sku);
       const pic=pics[i]?{content:'',image:pics[i],imageSize:picSize,caption:it?.code||''}:{content:it?.code||'',styles:{fontStyle:'bold'}};
-      return [String(i+1),pic,paperName(state,l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];}):
+      return [String(i+1),pic,paperName(state,l.sku)+lotLine(l.sku),{content:qfmt(l.qty,it?.unit).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];}):
     [['1','',trip?.description||trip?.system||'—','','']];
   doc.autoTable({head:[['#','Picture','Item','Qty','Unit']],body:rows,startY:y,widths:[.05,.5,.31,.07,.07],
     margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:tight?8:9.5,cellPadding:pad},headStyles:{fillColor:[31,35,43]},
