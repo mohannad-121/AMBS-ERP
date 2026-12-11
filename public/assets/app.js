@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1611';
+const AMBS_VERSION='2026.12.11-1614';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -14043,11 +14043,11 @@ function assignDelivery(kind,docId,tripId='',planKey=''){
   const planned=l=>{const r=rowOf(valOf(form,'planId')||pick0);return r?Math.min(l.left,r.lines.filter(x=>x.ln===l.i).reduce((n,x)=>n+x.qty,0)):l.left;};
   const choiceText=r=>(r.rest?'Not scheduled':fmtDate(r.date))+' · '+r.lines.map(x=>(item(state,doc.lines[x.ln]?.sku)?.code||'')+' × '+qfmt(x.qty)).join(', ');
   const form=formModal((old?'Delivery '+old.no:'Assign driver')+' · '+doc.no,
-    `<div class="dlv-summary"><div><span>Customer</span><b>${esc(info.customerName||'—')}</b></div>
-      <div><span>Deliver to</span><b>${esc(info.location||'—')}</b> ${mapBtn(info.mapUrl)}</div>
-      <div><span>Items</span><b>${esc(info.description||'—')}</b></div>
-      ${kind==='job'?`<div><span>From</span><b>${esc(locName(state,doc.location))}</b></div>`:''}</div>
+    dlvCard(info,kind==='job'?locName(state,doc.location):'',truck.length?null:info.items)+`
     <div class="inv-form trip-form">
+    ${truck.length?formSection('stack','On this truck','Type how much of each item goes on this truck. Whatever is left stays on the order for the next truck.',
+      ((doc.plan||[]).length&&choices.length?select('Scheduled delivery','planId',choices.map(r=>[r.key,choiceText(r)]),pick0,false):'')+
+      dlvTruck(truck)):''}
     ${formSection('driver','Driver','Who drives and in which vehicle — our own driver or a hired transporter\'s',
       `<div class="field full trip-papers" data-papers></div>`+
       (!old&&shareable().length?select('Same truck as (shared trip)','shareWith',shareable().map(t=>[t.id,t.no+' · '+(get(state,'drivers',t.driverId)?.name||'')+' · '+(t.customerName||'')+' · '+fmtDate(t.date)]),'',false,'No — its own trip'):'')+
@@ -14058,10 +14058,7 @@ function assignDelivery(kind,docId,tripId='',planKey=''){
       input('Distance (km)','km',old?.km||'',{type:'number',extra:'min="0" step="0.1" placeholder="Worked out from the map"'})+
       input('Trip date','date',old?.date||todayISO(),{type:'date'})+
       select('Priority','priority',same(['Normal','Urgent']),old?.priority||'Normal',false)+tripCostFields(old))}
-    ${truck.length?formSection('stack','On this truck','How much goes on this truck. The rest stays on the order for the next truck (backorder). Filled with the next scheduled delivery, up to what is in the store.',
-      ((doc.plan||[]).length&&choices.length?select('Scheduled delivery','planId',choices.map(r=>[r.key,choiceText(r)]),pick0,false):'')+
-      `<p class="full" style="margin:0"><button type="button" class="link-btn" data-tfill>Fill what can leave now</button></p>`+
-      truck.map(l=>number(labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+' · '+qfmt(l.left,item(state,l.sku)?.unit)+' still to deliver','tq'+l.i,'',0,'any',false)).join('')):''}
+
     ${old?formSection('check','Paperwork','',select('Signed delivery note','paperStatus',same(PAPER_STATUS),old.paperStatus||'Pending',false)):''}
     </div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
     const shareWith=valOf(f,'shareWith'), base=shareWith?get(state,'trips',shareWith):null;
@@ -14118,6 +14115,26 @@ function assignDelivery(kind,docId,tripId='',planKey=''){
   form.elements.vehicle.addEventListener('input',e=>delete e.target.dataset.auto);
   autoKm(form,()=>[get(state,'locations',kind==='job'?doc.location:valOf(form,'fromLocation')),info.mapUrl?{url:info.mapUrl}:null],['fromLocation']);
 }
+/* Assign driver: a delivery card (who · where · what) and a clear "on this truck" table. */
+const dlvPic=sku=>{const it=item(state,sku), src=it?.image||get(state,'parts',it?.partId)?.image||get(state,'materials',sku)?.image;
+  return validImage(src)?`<img class="dlv-pic" src="${esc(src)}" alt="" loading="lazy">`:`<span class="dlv-pic">${ic('box')}</span>`;};
+const dlvItem=(sku,extra='')=>{const it=item(state,sku);return `<div class="dlv-it">${dlvPic(sku)}<div><b>${esc(it?.name||labelOf(state,sku))}</b><small>${esc([it?.code,extra].filter(Boolean).join(' · '))}</small></div></div>`;};
+function dlvCard(info,from,items){
+  const nm=info.customerName||'—', ini=nm.split(/\s+/).filter(w=>/^[A-Za-z0-9]/.test(w)).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
+  return `<div class="dlv-card"><div class="dlv-top">
+    <div class="dlv-blk"><span class="dlv-av">${esc(ini)}</span><div><span class="dlv-k">Customer</span><b>${esc(nm)}</b>${info.project&&info.project!==nm?`<small>${esc(info.project)}</small>`:''}</div></div>
+    ${from?`<div class="dlv-blk"><span class="dlv-ico">${APP_ART.inventory||''}</span><div><span class="dlv-k">From</span><b>${esc(from)}</b></div></div>`:''}
+    <div class="dlv-blk"><span class="dlv-ico">${APP_ART.tracking||APP_ART.dispatch||''}</span><div><span class="dlv-k">Deliver to</span><b>${esc(info.location||'—')}</b>${info.mapUrl?`<a class="dlv-map" href="${esc(info.mapUrl)}" target="_blank" rel="noopener">${ic('pin')}Open in Google Maps</a>`:''}</div></div></div>
+    ${items&&items.length?`<div class="dlv-list"><div class="dlv-lh"><span>What is being delivered</span><span>${items.length} item${items.length===1?'':'s'}</span></div>
+      ${items.map(x=>`<div class="dlv-row">${dlvItem(x.sku)}<span class="dlv-qty">${esc(qfmt(x.qty))} <small>${esc(item(state,x.sku)?.unit||'')}</small></span></div>`).join('')}</div>`:''}</div>`;}
+function dlvTruck(truck){
+  return `<div class="field full dlv-truck"><div class="dlv-th"><span>${truck.length} item${truck.length===1?'':'s'} still to deliver on this order</span>
+    <button type="button" class="btn btn-sm" data-tfill>${ic('truck')}Fill what can leave now</button></div>
+    <div class="dlv-tw"><table><thead><tr><th>Item</th><th class="n">Ordered</th><th class="n">Delivered</th><th class="n">Still to deliver</th><th class="n">On this truck</th></tr></thead><tbody>
+    ${truck.map(l=>{const u=item(state,l.sku)?.unit||'';return `<tr><td>${dlvItem(l.sku,l.options||l.multi?optText(state,l):'')}</td>
+      <td class="n" data-l="Ordered">${esc(qfmt(l.qty))}</td><td class="n" data-l="Delivered">${esc(qfmt(l.delivered||0))}</td><td class="n" data-l="Still to deliver"><b>${esc(qfmt(l.left))}</b></td>
+      <td class="n" data-l="On this truck"><label class="dlv-q"><input class="inp" type="number" name="tq${l.i}" min="0" step="any" aria-label="${esc(labelOf(state,l.sku))} on this truck"><span>${esc(u)}</span></label></td></tr>`;}).join('')}
+    </tbody></table></div></div>`;}
 /* The store holding the most of the ordered items is the default "ship from". */
 function bestSource(items){
   const stores=custody();
