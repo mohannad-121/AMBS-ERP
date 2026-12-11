@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1616';
+const AMBS_VERSION='2026.12.11-1628';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3787,7 +3787,7 @@ const SMART_ICON=[[/sales|invoice/i,'invoice'],[/dispatch|packing/i,'box'],[/del
   [/material|item|part|product|bom|supplies|recipe/i,'stack'],[/vendor|customer|contact|driver/i,'users']];
 function makeNotebook(sheet){
   const blocks=[...sheet.children].filter(el=>el.matches('section.card,.co-section')&&el.querySelector('.card-title'));
-  const topBox=()=>{const r=sheet.querySelector(':scope > .co-smart-row');if(r){r.classList.add('o-button-box');sheet.prepend(r);}};   // Odoo: small buttons at the top right
+  const topBox=()=>{const r=sheet.querySelector(':scope > .co-smart-row');if(r){r.classList.add('o-button-box');const h=sheet.querySelector(':scope > .co-hero');if(h){r.classList.add('co-strip');h.after(r);}else sheet.prepend(r);}};   // Odoo: small buttons at the top right
   if(!blocks.length)return topBox();
   const view=sheet.closest('#view')||document, titleOf=b=>b.querySelector('.card-title').textContent.replace(/\s*·.*$/,'').trim();
   let row=sheet.querySelector(':scope > .co-smart-row');
@@ -4164,6 +4164,14 @@ function formTitle(sheet,title){
   const el=document.createElement('div');el.className='o-rec-title o-form-title';
   el.innerHTML=`<div class="ort-kind">${esc(kind)}</div><h2${main==='New'?' class="ort-new"':''}>${esc(main)}</h2>${sub?`<div class="ort-sub">${esc(sub)}</div>`:''}`;
   sheet.prepend(el);}
+/* Customer / vendor / driver pages: one-click contact buttons under the name. */
+function coActions({phone,email,web,map,wa}={}){
+  const tel=String(phone||'').replace(/[^\d+]/g,''), w=phone&&typeof waDigits==='function'?waDigits(phone):'';
+  const art=k=>typeof APP_ART!=='undefined'&&APP_ART[k]||ic('phone');
+  const a=(href,icon,t,cls='')=>`<a class="co-act ${cls}" href="${esc(href)}"${/^https?:/.test(href)?' target="_blank" rel="noopener"':''}>${art(icon)}${esc(t)}</a>`;
+  const list=[tel?a('tel:'+tel,'phone','Call'):'',w?a('https://wa.me/'+w,'send','WhatsApp','wa'):'',email?a('mailto:'+email,'invoices','Email'):'',
+    web&&/^https?:\/\//i.test(web)?a(web,'eye','Website'):'',map?a(map,'tracking','Map'):''].filter(Boolean);
+  return list.length?`<div class="co-acts">${list.join('')}</div>`:'';}
 /* Pop-ups: an icon tile for what it is about, the title, and the record it is about as a grey line under it. */
 function dressModal(back){
   const head=back.querySelector('.modal-head'), h=head?.querySelector('h3');if(!h||head.querySelector('.mh-art'))return;
@@ -4174,6 +4182,11 @@ function dressModal(back){
   if(art){const t=document.createElement('span');t.className='mh-art';t.innerHTML=art;box.before(t);}
   head.classList.add('mh');}
 function recTitle(sheet,title){
+  const hero=sheet?.querySelector(':scope > .co-hero');
+  if(hero&&!hero.querySelector('.ort-kind')){const k=/^BOM ·/.test(title)?'Bill of materials':/^Track ·/.test(title)?'Item tracking':'';
+    if(k)hero.querySelector('.co-hero-main')?.insertAdjacentHTML('afterbegin',`<div class="ort-kind">${esc(k)}</div>`);}
+  if(hero){const box=sheet.querySelector(':scope > .o-button-box,:scope > .co-smart-row');if(box){box.classList.add('co-strip','o-button-box');hero.after(box);}
+    sheet.querySelectorAll('.co-details>div').forEach(d=>{if(d.lastElementChild?.textContent.trim()==='—')d.classList.add('co-empty');});return;}
   if(!sheet||sheet.querySelector('.co-hero,.tv-hero,.o-rec-title'))return;
   const parts=String(title||'').split(' · '), main=parts.shift(), sub=parts.join(' · ');
   const kind=(DOC_KIND.find(([rx])=>rx.test(main))||[])[1]||String(TITLES[App.route]||'').replace(/s$/,'');
@@ -5474,7 +5487,7 @@ function companyView(type,id){
     suppliers:[
       ['cart','Purchases',purchases.length,openPurchases.length+' open','co-purchases'],
       ['download','Receipts',events.filter(e=>e.purchaseId).length,'Goods received','co-moves'],
-      ['stack','Items supplied',new Set(purchases.flatMap(p=>p.lines.map(l=>l.sku))).size,'Distinct SKUs','co-purchases'],
+      ['stack','Items bought',new Set(purchases.flatMap(p=>p.lines.map(l=>l.sku))).size,'Distinct SKUs','co-purchases'],
       ...(orders.length?[['wrench','Production orders',orders.length,openOrders.length+' open','co-orders']]:[])],
     processors:[
       ['wrench','Production orders',orders.length,openOrders.length+' open','co-orders']]
@@ -5517,9 +5530,9 @@ function companyView(type,id){
       [['Lead time',r.leadTime!=null?esc(r.leadTime+' days'):'—']]),
     [type==='customers'?'Account manager':'Buyer / manager',esc(r.manager||'—')]];
   const section=(anchor,html)=>html?`<div id="${anchor}" class="co-section">${html}</div>`:'';
-  infoModal(r.name,`<div class="co-hero">${companyAvatar(r,'co-avatar-lg')}<div class="co-hero-main">
+  infoModal(r.name,`<div class="co-hero">${companyAvatar(r,'co-avatar-lg')}<div class="co-hero-main"><div class="ort-kind">${esc(COMPANY_KIND[type]||'')}</div>
       <div class="co-hero-name">${esc(r.name)}</div>
-      <div class="co-hero-sub">${esc(r.code)} · ${esc(COMPANY_KIND[type])} ${chip(r.active===false?'Archived':'Active')}</div>${tagChips(r.tags)}</div></div>`+
+      <div class="co-hero-sub">${esc(r.code)} · ${esc(COMPANY_KIND[type])} ${chip(r.active===false?'Archived':'Active')}</div>${tagChips(r.tags)}${coActions({phone:r.phone,email:r.email,web:r.website,map:companyMap(type,r)})}</div></div>`+
     (over?note('Open sales orders ('+nfmt(openValue,2)+' AED) are above this customer’s credit limit ('+nfmt(r.creditLimit,2)+' AED).','warn'):'')+
     `<div class="co-smart-row">${smart.map(([icon,labelText,value,sub,target])=>`<button type="button" class="co-smart" data-target="${esc(target)}" onclick="${go(target)}">
       ${ic(icon)}<span><b>${esc(value)}</b><small>${esc(labelText)}</small><em>${esc(sub)}</em></span></button>`).join('')}</div>`+
@@ -13836,7 +13849,7 @@ function driverView(id){
   const liveCard=`<div class="card drv-live-card${onTrip?' drv-live-now':''}" id="drv-live"><div class="card-head"><div class="card-title">${ic('pin')} Live location${onTrip?' · on a trip now':''}</div><span class="drv-live-state" data-live-state>Loading…</span></div>
       <div class="drv-live" data-driver-live="${esc(id)}"></div></div>`;
   infoModal(d.name,`<div class="co-hero">${companyAvatar(d,'co-avatar-lg')}<div class="co-hero-main">
-      <div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.phone||'no phone')} ${papersChip(d)}</div></div></div>`+
+      <div class="ort-kind">Driver${transporterOf(state,d)?' · '+esc(transporterOf(state,d).name):''}</div><div class="co-hero-name">${esc(d.name)}</div><div class="co-hero-sub">${d.code?esc(d.code)+' · ':''}${esc(d.phone||'no phone')} ${papersChip(d)}</div>${coActions({phone:d.phone,wa:true})}</div></div>`+
     (issues.length?note('⛔ Nothing can be delivered with this driver: '+issues.join(' · ')+'.','bad'):'')+details+
     `<div class="co-smart-row">${tiles.map(([icon,l,v,sub])=>`<div class="co-smart">${ic(icon)}<span><b>${esc(v)}</b><small>${esc(l)}</small><em>${esc(sub)}</em></span></div>`).join('')}</div>`+
     panel('Trips · '+trips.length+' ('+trips.filter(t=>t.status==='Delivered').length+' delivered)'+(month?' · '+monthName(month):''),filter+tripTable).replace('<section class="card erp-table"','<section class="card erp-table" data-inline')+
