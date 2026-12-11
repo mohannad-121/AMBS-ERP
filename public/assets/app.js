@@ -3614,7 +3614,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1502';
+const AMBS_VERSION='2026.12.11-1510';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3662,7 +3662,7 @@ const GROUPS=[
 ];
 /* on a phone, the menus of the current app stay in a row at the top of the page */
 const appRow=()=>{const g=GROUPS.find(([,rows])=>rows.some(([x])=>x===App.route));if(!g||g[1].length<2)return '';
-  return `<nav class="m-approw" aria-label="${esc(g[0])} menus">${g[1].map(([r,i])=>`<button type="button" class="${App.route===r?'on':''}" onclick="Mobile.go('${r}')">${ic(i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</button>`).join('')}</nav>`;};
+  return `<nav class="m-approw" aria-label="${esc(g[0])} menus">${g[1].map(([r,i])=>`<button type="button" class="${App.route===r?'on':''}" onclick="Mobile.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</button>`).join('')}</nav>`;};
 /* red count on a menu: something waits for you (Odoo-style). Deliveries ready without transport, items below their
    minimum, confirmed sales orders still to invoice. Worked out once per screen draw. */
 let NAV_COUNTS=null;
@@ -3753,7 +3753,7 @@ function tidyOptional(root){
 }
 let _tidyQ=0;
 if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined')new MutationObserver(()=>{if(!_tidyQ)_tidyQ=requestAnimationFrame(()=>{_tidyQ=0;
-  document.querySelectorAll('#view,.modal').forEach(tidyOptional);});}).observe(document.documentElement,{childList:true,subtree:true});
+  document.querySelectorAll('#view,.modal').forEach(r=>{tidyOptional(r);paintArt(r);});});}).observe(document.documentElement,{childList:true,subtree:true});
 /* Put each totals box just under the lines table that follows it. */
 const placeSummaries=root=>root.querySelectorAll('.o-summary').forEach(s=>{let n=s.nextElementSibling;
   while(n&&!n.matches('.tbl-wrap,section,.o-summary,.card'))n=n.nextElementSibling;if(n&&n.matches('.tbl-wrap'))n.after(s);});
@@ -8416,7 +8416,7 @@ function invStock(){
   const {locs,all}=invData();
   const count=k=>all.filter(id=>!k||skuKind(id)===k).length;
   const tiles=INV_TABS.filter(([k])=>!k||count(k)).map(([k,t,sub])=>`<button type="button" class="dl-step${Inv.kind===k?' on':''}" onclick="Inv.set('kind','${k}')">
-      <span class="dl-step-no">${k?ic(k==='Raw material'?'layers':k==='Product'?'box':k==='Part'?'factory':'grid'):'≡'}</span><span class="dl-step-txt"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${count(k)}</span></button>`).join('');
+      <span class="dl-step-no">${!k?APP_ART.inventory:k?ic(k==='Raw material'?'layers':k==='Product'?'box':k==='Part'?'factory':'grid'):'≡'}</span><span class="dl-step-txt"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${count(k)}</span></button>`).join('');
   const tile=INV_TABS.find(([k])=>k===Inv.kind);
   return `<div id="inv-stock"><div class="dl-steps inv-steps" style="--n:${INV_TABS.filter(([k])=>!k||count(k)).length}">${tiles}</div>
     <section class="card dl-card"><div class="dl-head mv-head"><h3>${ic('layers')} ${esc(tile?.[1]||'All items')} · stock on hand</h3>
@@ -8646,7 +8646,7 @@ function mvSteps(){
   const base=mvBase();
   return `<div class="dl-steps mv-steps">${MV_STEPS.map(([k,t,sub],i)=>{const n=k?base.filter(e=>mvKind(e)===k).length:base.length;
     return `<button type="button" class="dl-step mv-k-${k||'all'}${Mv.kind===k?' on':''}" onclick="Mv.set('kind','${k}')">
-      <span class="dl-step-no">${k?ic(FEED_KIND[Object.keys(FEED_KIND).find(x=>FEED_KIND[x][0]===k)][1]):'≡'}</span><span class="dl-step-txt"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${n}</span></button>`;}).join('')}</div>`;
+      <span class="dl-step-no">${!k?APP_ART.movement:k?ic(FEED_KIND[Object.keys(FEED_KIND).find(x=>FEED_KIND[x][0]===k)][1]):'≡'}</span><span class="dl-step-txt"><b>${esc(t)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${n}</span></button>`;}).join('')}</div>`;
 }
 function mvRows(){
   const q=String(Mv.q||'').split('|').map(searchKey).filter(Boolean);
@@ -15537,12 +15537,38 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   team:`<circle cx="12" cy="17" r="5.5" fill="${c.t}"/><circle cx="36" cy="17" r="5.5" fill="${c.o}"/><path d="M2 36a10 9 0 0 1 20 0zM26 36a10 9 0 0 1 20 0z" fill="${c.d}" opacity=".85"/><circle cx="24" cy="21" r="7" fill="${c.p}"/><path d="M12 43a12 11 0 0 1 24 0z" fill="${c.p}"/>`,
   delivered:`<rect x="5" y="16" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="16" width="6" height="9" fill="${c.o}"/><circle cx="33" cy="17" r="11" fill="${c.g}"/><path d="M28 17l3.5 3.5L38 14" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   profit:`<rect x="7" y="28" width="8" height="13" rx="2.5" fill="${c.p}"/><rect x="19" y="20" width="8" height="21" rx="2.5" fill="${c.r}"/><rect x="31" y="12" width="8" height="29" rx="2.5" fill="${c.y}"/><path d="M7 21L19 12l8 5 13-11" fill="none" stroke="${c.t}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  count:`<rect x="9" y="8" width="30" height="34" rx="5" fill="${c.b}"/><rect x="17" y="4" width="14" height="8" rx="3" fill="${c.p}"/><path d="M15 26l5 5 10-11" fill="none" stroke="${c.y}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><rect x="15" y="35" width="18" height="3" rx="1.5" fill="${c.w}"/>`,
+  adjust:`<circle cx="17" cy="24" r="12" fill="${c.t}"/><circle cx="31" cy="24" r="12" fill="${c.r}" opacity=".92"/><path d="M12 24h10M17 19v10M26 24h10" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/>`,
+  scrap:`<rect x="19" y="5" width="10" height="6" rx="2" fill="${c.d}"/><rect x="7" y="10" width="34" height="6" rx="3" fill="${c.d}"/><path d="M11 18h26l-2.5 24h-21z" fill="${c.r}"/><path d="M19 23v14M29 23v14" stroke="${c.w}" stroke-width="2.6" stroke-linecap="round"/>`,
+  receive:`<rect x="7" y="23" width="34" height="20" rx="3" fill="${c.o}"/><rect x="20" y="23" width="8" height="8" fill="${c.y}"/><path d="M24 4v14" stroke="${c.t}" stroke-width="5" stroke-linecap="round"/><path d="M16 12l8 8 8-8" fill="none" stroke="${c.t}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  alert:`<path d="M21 7.5a3.5 3.5 0 0 1 6 0l16 28A3.5 3.5 0 0 1 40 41H8a3.5 3.5 0 0 1-3-5.5z" fill="${c.y}"/><rect x="21.5" y="16" width="5" height="13" rx="2.5" fill="${c.d}"/><circle cx="24" cy="34.5" r="3" fill="${c.d}"/>`,
+  confirm:`<circle cx="24" cy="24" r="19" fill="${c.g}"/><path d="M15 24.5l6 6 12-13" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
 const appArt=(r,i)=>APP_ART[r]||ic(i);
 /* dashboard and accounting number cards: line-icon name → app drawing */
 const KPI_ART={route:'tracking',truck:'dispatch',ok:'delivered',layers:'inventory',invoice:'sales',cart:'purchase',chart:'profit',money:'accounting',swap:'movement',wrench:'production'};
 const kpiArt=icon=>APP_ART[KPI_ART[icon]]||ic(icon);
+/* Every other icon tile (action cards, category cards, record buttons, tabs) gets the drawing that matches its label.
+   Runs after each render, so pages added later are covered too; a label with no match keeps its line icon. */
+const ART_RULES=[[/out of stock|no bom|needs? review|missing|shortage|blocked/i,'alert'],[/^confirm/i,'confirm'],[/scrap|delete|trash/i,'scrap'],
+  [/production plan/i,'planning'],[/bom|bills? of material|recipe/i,'bom'],[/count/i,'count'],[/correct|adjust/i,'adjust'],[/reset/i,'replenish'],
+  [/invoice|to collect/i,'invoices'],[/bill|to pay/i,'bills'],[/advance|letter|\blcs?\b/i,'lcs'],[/sales|income/i,'sales'],
+  [/receive pieces|production|make parts|work order|manufactur/i,'production'],[/receive|receipt/i,'receive'],[/purchase|rfq|order more|reorder/i,'purchase'],
+  [/raw material|material/i,'materials'],[/variant|attribute/i,'attributes'],[/\bparts?\b/i,'parts'],[/product/i,'products'],
+  [/on the road|\blive\b|tracking/i,'tracking'],[/dispatch|pack|deliver|trip|transport|truck|\bjobs?\b/i,'dispatch'],[/driver/i,'drivers'],[/customer|client/i,'customers'],[/vendor|supplier|subcontract/i,'suppliers'],
+  [/move|movement|transfer/i,'movement'],[/plan/i,'planning'],[/lot|serial/i,'lots'],[/replenish/i,'replenish'],
+  [/stock|inventory|item|balance/i,'inventory'],[/location|site|store|warehouse/i,'stockloc'],[/report|summary|analysis/i,'reports'],
+  [/cash|bank|money|payment|cost|profit|value|aed/i,'accounting'],[/employee|user|team|history|activity/i,'team'],[/work ?cent/i,'workcenters'],[/setting/i,'settings']];
+const artForText=t=>{t=String(t||'').trim();const r=t&&ART_RULES.find(([re])=>re.test(t));return r?APP_ART[r[1]]:'';};
+function paintArt(root){
+  const swap=(svg,texts)=>{if(!svg||svg.classList.contains('app-art'))return;for(const t of texts){const a=artForText(t);if(a){svg.outerHTML=a;return true;}}};
+  for(const el of root.querySelectorAll('.mv-act-ic')){const card=el.closest('.mv-act');
+    if(swap(el.querySelector(':scope>svg'),[card?.querySelector('b')?.textContent,card?.querySelector('small')?.textContent]))el.classList.add('art');}
+  for(const el of root.querySelectorAll('.co-smart')){if(swap(el.querySelector(':scope>svg'),[el.querySelector('small')?.textContent]))el.classList.add('art');}
+  for(const el of root.querySelectorAll('.dl-step-no')){if(swap(el.querySelector(':scope>svg'),[el.parentElement.querySelector('.dl-step-txt b')?.textContent]))el.classList.add('art');}
+  for(const el of root.querySelectorAll('.mv-tab,.inv-view,.dl-head h3,.mv-what')){swap(el.querySelector(':scope>svg'),[el.textContent.replace(/\d+/g,'')]);}
+}
 
 /* ---------------- Home: Odoo-style apps screen after signing in ---------------- */
 function homeGroups(){
