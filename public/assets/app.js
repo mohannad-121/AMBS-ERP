@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1739';
+const AMBS_VERSION='2026.12.11-1745';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -15763,21 +15763,36 @@ async function waJpeg(src){
   x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0);
   return await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
 }
+/* Phones only: the computer's share window (Windows / Mac) sends to chats, has no "My status" and drops the text */
+const waPhone=()=>navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+async function waCopy(text){try{await navigator.clipboard.writeText(text);return true;}catch{
+  const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;opacity:0';document.body.append(t);t.select();
+  let ok=false;try{ok=document.execCommand('copy');}catch{}t.remove();return ok;}}
 async function waPost(id){
   const c=(state.waCards||[]).find(x=>x.id===id);if(!c)return;
-  const file=validImage(c.image)?new File([await waJpeg(c.image)],'ambs-status.jpg',{type:'image/jpeg'}):null;
+  const text=c.text||'', file=validImage(c.image)?new File([await waJpeg(c.image)],'AMBS-status.jpg',{type:'image/jpeg'}):null;
   const count=async()=>{try{await commit(s=>{const x=(s.waCards||[]).find(y=>y.id===id);if(x){x.posts=(x.posts||0)+1;x.postedAt=now();}});App.render();}catch{}};
-  const data=file?{files:[file],text:c.text||''}:{text:c.text||''};
-  if(navigator.share&&(!file||navigator.canShare?.({files:[file]}))){
-    try{await navigator.share(data);await count();toast('Sent to WhatsApp. Choose My status there if you have not yet.','ok');}
+  const copied=text?await waCopy(text):false;
+  if(waPhone()&&navigator.share&&(!file||navigator.canShare?.({files:[file]}))){
+    try{await navigator.share(file?{files:[file],text}:{text});await count();
+      toast('In WhatsApp pick My status (at the top of the list).'+(copied?' The text is copied: if it is not under the picture, tap "Add a caption" and paste.':''),'ok');}
     catch(e){if(e?.name!=='AbortError')toast('Sharing did not open: '+(e?.message||'try again')+'.','warn');}
     return;
   }
-  // a computer: download the picture, copy the text
+  // a computer: download the picture, copy the text, show the steps
   if(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='AMBS-status.jpg';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
-  try{if(c.text)await navigator.clipboard.writeText(c.text);}catch{}
   await count();
-  toast((file?'Picture downloaded':'')+(file&&c.text?' and ':'')+(c.text?'text copied':'')+'. On the phone: WhatsApp → Updates → add status → choose the picture and paste the text. (Open this page on the phone to post in one tap.)','ok');
+  const A=escapeArg(id);
+  infoModal('Post to WhatsApp status',`<div class="wa-how">
+    <div class="wa-how-done">${file?`<span>${ic('check')}Picture downloaded <small>AMBS-status.jpg, in Downloads</small></span>`:''}
+      ${text?`<span>${ic(copied?'check':'x')}${copied?'Text copied':'Text not copied'} <button type="button" class="link-btn" onclick="waCopy(${escapeArg(text)}).then(ok=>toast(ok?'Text copied.':'Copy did not work: select the text below and copy it.',ok?'ok':'warn'))">Copy again</button></span>`:''}</div>
+    <h4>On the phone (easiest)</h4>
+    <ol><li>Open <b>${esc(location.host)}</b> on the phone, go to <b>WhatsApp → Status cards</b>.</li><li>Tap <b>Post to Status</b>, choose <b>WhatsApp</b>, then <b>My status</b> at the top, and send.</li></ol>
+    <h4>On this computer (WhatsApp app)</h4>
+    <ol><li>Open WhatsApp and click <b>Status</b> (the circle icon on the left), then <b>+</b> → <b>Photos &amp; videos</b>.</li>
+      <li>Choose <b>AMBS-status.jpg</b> from Downloads.</li><li>Click the caption box, press <b>Ctrl + V</b> to paste the text, and send.</li></ol>
+    <p class="sub">If your computer's WhatsApp has no + on Status, use the phone. The share window that lists your chats cannot post a status.</p>
+    ${text?`<div class="wa-bubble">${esc(text)}</div>`:''}</div>`);
 }
 /* -- Send a trip to several drivers -- */
 const waKey=q=>q.kind+'|'+q.doc.id+'|'+(q.plan?.key||'');
