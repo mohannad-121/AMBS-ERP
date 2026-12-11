@@ -257,6 +257,7 @@ Keywords: master data, data entry, operations, deliveries, assign driver, to del
 ## Working with records (Nov 2026)
 Keywords: edit, save, discard, status bar, smart buttons, tabs, history, sort, filter, group by, pages, more details
 
+- Pages with an explanation show it folded as **How this page works** under the tabs: click it to read, click again to hide. On **Replenishment** the **Horizon** is the chip at the top of the list (click it to change). On the **Planning sheet**, each order column has its status colour as a stripe on top, and only the cells with a quantity are tinted.
 - **New** and **Edit** open on the page itself (not a pop-up). The top shows the path, e.g. *Customers / Emaar / Edit Customer*, with **Save** and **Discard**.
 - Sales orders, purchases, production orders, plans, dispatch jobs and trips have a **status bar** (e.g. Draft → Confirmed → Delivered) with the next step as a button on the left: Confirm, Assign driver, Mark ordered, Receive, Release, Receive pieces, Start trip, Mark as delivered.
 - **Start trip** is one click. **Mark as delivered** asks once, because it takes the goods out of stock.
