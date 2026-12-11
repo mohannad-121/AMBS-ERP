@@ -3737,3 +3737,14 @@ body{font-feature-settings:"tnum"}
 .tbl tbody tr.tbl-empty>td,.tbl tbody tr:only-child>td[colspan]{text-align:center;padding:36px 16px!important;color:#6b7280;font-size:13px;background:#fff}
 .tbl-empty .te-ic{width:44px;height:44px;margin:0 auto 10px;padding:9px;border-radius:12px;background:#f3f4f6;opacity:.9}
 .tbl-empty .te-ic svg{width:100%;height:100%;display:block}
+/* record pages: document heading */
+.o-rec-title{margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid #eef0f3}
+.o-rec-title .ort-kind{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a929a;margin-bottom:2px}
+.o-rec-title h2{margin:0;font-size:26px;line-height:1.2;font-weight:700;color:#111827;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.o-rec-title .ort-sub{margin-top:3px;font-size:15px;color:#4b5563;font-weight:500}
+.o-sheet>.o-button-box.ort-box{float:right;margin:0 0 8px 16px;max-width:60%}
+.o-sheet>.o-button-box.ort-box+.o-rec-title{min-height:58px}
+.o-sheet>.o-rec-title+*{clear:both}
+.o-field.o-dup{display:none}
+@media(max-width:780px){.o-sheet>.o-button-box.ort-box{float:none;max-width:none;margin:0 0 12px}.o-rec-title h2{font-size:21px}}
+@media(max-width:600px){.o-sheet .record-detail-image{float:none;justify-content:flex-start;min-height:0;margin:0 0 14px}.o-sheet .record-detail-image .thumb-detail,.o-sheet .record-detail-image .thumb-ph.thumb-detail{width:110px!important;height:110px!important}}
