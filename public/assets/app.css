@@ -3748,3 +3748,13 @@ body{font-feature-settings:"tnum"}
 .o-field.o-dup{display:none}
 @media(max-width:780px){.o-sheet>.o-button-box.ort-box{float:none;max-width:none;margin:0 0 12px}.o-rec-title h2{font-size:21px}}
 @media(max-width:600px){.o-sheet .record-detail-image{float:none;justify-content:flex-start;min-height:0;margin:0 0 14px}.o-sheet .record-detail-image .thumb-detail,.o-sheet .record-detail-image .thumb-ph.thumb-detail{width:110px!important;height:110px!important}}
+/* forms */
+.o-form-title{margin-bottom:20px}
+.o-form-title h2.ort-new{color:#9aa1ab;font-weight:600}
+.pg-help.pg-fhelp{grid-column:1/-1;margin:4px 0 14px!important;background:#fafbfc;font-size:12.5px}
+.pg-help.pg-fhelp summary{padding:6px 10px;font-weight:500;color:#6b7280}
+.pg-help.pg-fhelp summary svg{width:16px;height:16px}
+.pg-help.pg-fhelp .pg-help-b{padding:0 12px 10px 34px}
+.erp-form input[type=file]{font:inherit;font-size:12.5px;color:#6b7280;max-width:100%}
+.erp-form input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:12.5px;color:#1f2937;background:#fff;border:1px solid #d9dde3;border-radius:6px;padding:5px 12px;margin-right:10px;cursor:pointer}
+.erp-form input[type=file]::file-selector-button:hover{border-color:#9aa1ab;background:#f7f8fa}
