@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1614';
+const AMBS_VERSION='2026.12.11-1616';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -13542,14 +13542,14 @@ function tripBody(t,d){
   const job=t.jobId&&get(state,'jobs',t.jobId), sale=t.salesId&&get(state,'sales',t.salesId);
   const link=job?small(job.no,`dispatchView(${escapeArg(job.id)})`):sale?small(sale.no,`salesView(${escapeArg(sale.id)})`):'';
   const lines=tripLines(t);
-  const items=lines.length?`<table class="tv-items"><tbody>${lines.map(l=>{const it=item(state,l.sku);
-      return `<tr><td>${esc(labelOf(state,l.sku))}</td><td class="num"><b>${esc(qfmt(l.qty))}</b> ${esc(it?.unit||'')}</td></tr>`;}).join('')}</tbody></table>`:
+  const items=lines.length?`<div class="tv-list">${lines.map(l=>`<div class="dlv-row">${dlvItem(l.sku)}<span class="dlv-qty">${esc(qfmt(l.qty))} <small>${esc(item(state,l.sku)?.unit||'')}</small></span></div>`).join('')}</div>`:
     `<p class="sub">${esc(t.description||'No items listed.')}</p>`;
-  return `<div class="tv-hero"><div class="tv-hero-main"><div class="tv-hero-name">${esc(party||'—')}</div>
-      <div class="tv-hero-sub">${esc([t.project,t.no].filter(Boolean).join(' · '))}</div></div>
+  return `<div class="tv-hero o-rec-title"><div class="tv-hero-main"><div class="ort-kind">${vendor?'Vendor pickup':t.transferId?'Stock move':'Delivery trip'}</div><h2>${esc(t.no||'Trip')}</h2>
+      <div class="ort-sub">${esc([party,t.project].filter(uniqText).join(' · ')||'—')}</div></div>
       <div class="tv-hero-chips">${chip(status)}${t.priority==='Urgent'?' '+statusChip('bad','Urgent'):''}${tripLiveSlot(t)}</div></div>
-    <div class="tv-route"><div><span>From</span><b>${esc(t.from||'—')}</b></div><div class="tv-arrow">${ic('truck')}<small>${esc(t.km?nfmt(t.km,1)+' km':'')}</small></div>
-      <div><span>To</span><b>${esc(t.location||'—')}</b>${t.mapUrl?`<div>${mapBtn(t.mapUrl,'Open in Google Maps')}</div>`:''}</div></div>
+    <div class="tv-route"><div class="tv-end"><span class="dlv-ico">${APP_ART.inventory||''}</span><div><span>From</span><b>${esc(t.from||'—')}</b></div></div>
+      <div class="tv-arrow"><i></i><span class="tv-truck">${APP_ART.dispatch||ic('truck')}</span><small>${esc(t.km?nfmt(t.km,1)+' km':'')}</small><i></i></div>
+      <div class="tv-end"><span class="dlv-ico">${APP_ART.tracking||''}</span><div><span>To</span><b>${esc(t.location||'—')}</b>${t.mapUrl?`<a class="dlv-map" href="${esc(t.mapUrl)}" target="_blank" rel="noopener">${ic('pin')}Open in Google Maps</a>`:''}</div></div></div>
     ${['Next','On the way'].includes(t.status)&&d?`<div class="card drv-live-card tv-live"><div class="card-head"><div class="card-title">${ic('pin')} Where is the driver now</div>
         <span class="drv-live-state" data-live-state>Loading…</span></div>
       <div class="drv-live" data-driver-live="${esc(d.id)}" data-live-trip="${esc(t.id)}"></div>
@@ -13589,7 +13589,7 @@ function tripView(id){
       button('Driver route sheet',`driverSheetPDF(${args})`,'btn-sm','route'),
       t.transferId&&get(state,'events',t.transferId)?small('Stock transfer',`eventView(${escapeArg(t.transferId)})`):'',
       t.purchaseId&&get(state,'purchases',t.purchaseId)?small('Purchase request',`purchaseView(${escapeArg(t.purchaseId)})`):''],
-      ['Next','On the way','Delivered'],t.status)+tripBody(t,d)+note(transportText(t))+
+      ['Next','On the way','Delivered'],t.status)+tripBody(t,d)+(transportText(t)?`<div class="tv-foot">${ic('truck')}<span>${esc(transportText(t))}</span></div>`:'')+
   (t.signedCopy?.data?`<section class="tv-card"><h4>${ic('ok')} Signed copy</h4>${t.signedCopy.type==='image'?thumb(t.signedCopy.data,'Signed copy','trip-photo'):''}
     <div class="sub">${esc(t.signedCopy.name||'')} · ${esc(stamp(t.signedCopy.at))}${t.signedCopy.by?' · '+esc(t.signedCopy.by):''} ${small('Open',`openTripCopy(${args})`)}</div></section>`:'')+
   (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="${esc(id)}"></div>`),
