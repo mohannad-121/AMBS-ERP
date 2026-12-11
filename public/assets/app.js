@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1558';
+const AMBS_VERSION='2026.12.11-1602';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -4147,6 +4147,17 @@ function emptyActions(root){
     const box=document.createElement('div');box.className='empty-cta';box.append(btn);cell.append(box);
   });
 }
+/* Record pages: the document's own heading at the top of the sheet (type · big number · who), like a printed document. */
+const DOC_KIND=[[/^SO-/,'Sales order'],[/^PR-/,'Purchase request'],[/^MO-/,'Production order'],[/^DSP-/,'Dispatch job'],[/^(Trip )?PL\d/,'Delivery trip'],
+  [/^INV/,'Invoice'],[/^(BILL|VB)/,'Vendor bill'],[/^CN/,'Credit note'],[/^RM-/,'Raw material'],[/^P-/,'Part'],[/^K-/,'Product'],[/^LOT|^SN/,'Lot / serial'],[/^(TR|MV|WH)-/,'Transfer']];
+function recTitle(sheet,title){
+  if(!sheet||sheet.querySelector('.co-hero,.tv-hero,.o-rec-title'))return;
+  const parts=String(title||'').split(' · '), main=parts.shift(), sub=parts.join(' · ');
+  const kind=(DOC_KIND.find(([rx])=>rx.test(main))||[])[1]||String(TITLES[App.route]||'').replace(/s$/,'');
+  const el=document.createElement('div');el.className='o-rec-title';
+  el.innerHTML=`${kind?`<div class="ort-kind">${esc(kind)}</div>`:''}<h2>${esc(main)}</h2>${sub?`<div class="ort-sub">${esc(sub)}</div>`:''}`;
+  const box=sheet.querySelector(':scope > .o-button-box');
+  if(box){box.classList.add('ort-box');box.after(el);}else sheet.prepend(el);}
 function infoModal(title,body,footer=''){
   if(typeof App!=='undefined'&&App.recordRendering){
     const view=$('#view');
@@ -4156,6 +4167,8 @@ function infoModal(title,body,footer=''){
       <div class="o-form-wrap"><div class="o-sheet erp-modal-body">${body}</div></div>`;
     const sheet=$('.o-sheet',view), header=$(':scope > .o-form-header',sheet);
     if(header)view.querySelector('.o-form-wrap').before(header);
+    recTitle(sheet,title);
+    if(view.querySelector('.o-statusbar'))sheet.querySelectorAll(':scope > .o-fields .o-field').forEach(f=>{if(/^status$/i.test(f.querySelector('.o-label')?.textContent.trim()))f.classList.add('o-dup');});
     placeSummaries(sheet);
     makeNotebook(sheet);
     gearActions(view);
