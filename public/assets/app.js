@@ -111,7 +111,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -3609,13 +3609,13 @@ Theme.init();
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
   tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',lcs:'Advances & LCs',accounting:'Accounting',employees:'Employees',planning:'Purchase Planning',sheets:'Planning Sheets',
-  sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
+  sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1631';
+const AMBS_VERSION='2026.12.11-1739';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3637,7 +3637,7 @@ const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
 const OWNER_GROUPS=[
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
-  ['View only',[['tracking','route'],['deliveries','truck'],['customers','users'],['suppliers','warehouse'],['accounting','money']]]
+  ['View only',[['tracking','route'],['deliveries','truck'],['customers','users'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
 ];
 const OWNER_ROUTES=new Set(OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r)));
 /* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
@@ -3657,7 +3657,7 @@ const GROUPS=[
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
   ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['lots','tag']]],
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
-  ['Transport',[['tracking','route'],['drivers','driver']]],
+  ['Transport',[['tracking','route'],['drivers','driver'],['whatsapp','phone']]],
   ['Products',[['attributes','list'],['materials','stack'],['parts','nut'],['products','box']]],
   ['System',[['reports','chart'],['tools','calc'],['employees','users'],['settings','gear']]]
 ];
@@ -12660,6 +12660,10 @@ function validateState(s){
   {const base=new Set(ACC_BASE.map(a=>a[0])), codes=new Set([...base,...(s.accounts||[]).map(a=>a.code)]);
     need((s.accounts||[]).every(a=>/^\d{4}$/.test(a.code)&&!base.has(a.code)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=80&&ACC_TYPES.includes(a.type))&&
       codes.size===base.size+(s.accounts||[]).length,'Invalid account.');
+  need((s.waCards||[]).length<=100&&(s.waCards||[]).every(c=>typeof c.text==='string'&&c.text.length<=1000&&(c.title==null||typeof c.title==='string'&&c.title.length<=80)&&
+    (!c.image||validImage(c.image))&&(c.posts==null||Number.isSafeInteger(c.posts)&&c.posts>=0)),'Invalid WhatsApp status card.');
+  need((s.waAsks||[]).length<=500&&(s.waAsks||[]).every(a=>['sale','job'].includes(a.kind)&&typeof a.docId==='string'&&Number.isFinite(a.price)&&a.price>=0&&
+    (a.note==null||typeof a.note==='string'&&a.note.length<=300)&&Array.isArray(a.sent)&&a.sent.length<=300&&a.sent.every(x=>x&&typeof x.driverId==='string'&&typeof x.at==='string')),'Invalid driver trip request.');
     need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
@@ -15609,6 +15613,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   inventory:`<rect x="16" y="6" width="17" height="17" rx="3" fill="${c.p}"/><rect x="6" y="24" width="17" height="17" rx="3" fill="${c.y}"/><rect x="25" y="24" width="17" height="17" rx="3" fill="${c.o}"/><rect x="22.5" y="6" width="4" height="7" fill="${c.w}"/><rect x="12.5" y="24" width="4" height="7" fill="${c.w}"/><rect x="31.5" y="24" width="4" height="7" fill="${c.w}"/>`,
   deliveries:`<path d="M12 34C12 20 36 30 36 16" fill="none" stroke="${c.t}" stroke-width="5" stroke-linecap="round" stroke-dasharray="2.5 7"/><circle cx="12" cy="37" r="6" fill="${c.p}"/><path d="M36 4a9 9 0 0 1 9 9c0 7-9 15-9 15s-9-8-9-15a9 9 0 0 1 9-9z" fill="${c.r}"/><circle cx="36" cy="13" r="3.5" fill="${c.y}"/>`,
   dispatch:`<rect x="3" y="12" width="26" height="21" rx="3" fill="${c.b}"/><path d="M29 18h8l7 8v7H29z" fill="${c.o}"/><rect x="32" y="21" width="5" height="5" rx="1" fill="${c.w}"/><circle cx="12" cy="36" r="5" fill="${c.d}"/><circle cx="36" cy="36" r="5" fill="${c.d}"/>`,
+  whatsapp:`<path d="M24 4a20 20 0 0 0-17.3 30L4 44l10.3-2.7A20 20 0 1 0 24 4z" fill="#25D366"/><path d="M24 8a16 16 0 0 0-13.6 24.4l.4.6-1.6 5.8 6-1.6.6.3A16 16 0 1 0 24 8z" fill="#fff" opacity=".18"/><path d="M17.6 14.6c-.9 0-2.1.4-2.7 1.6-1 1.8-.6 4.4 1.7 7.8 2.6 3.9 6.5 6.6 9.7 7.4 2.1.5 3.7.1 4.7-1 .7-.8.9-1.9.6-2.6l-3.5-1.8c-.5-.2-1 0-1.4.4l-1.1 1.3c-2.4-.9-4.6-3.1-5.7-5.5l1.2-1.1c.4-.4.5-.9.3-1.4l-1.6-3.6c-.3-.7-.9-1.5-1.5-1.5z" fill="#fff"/>`,
   replenish:`<path d="M10 23a14 14 0 0 1 25-8" fill="none" stroke="${c.t}" stroke-width="6" stroke-linecap="round"/><path d="M38 6v12H26z" fill="${c.t}"/><path d="M38 25a14 14 0 0 1-25 8" fill="none" stroke="${c.p}" stroke-width="6" stroke-linecap="round"/><path d="M10 42V30h12z" fill="${c.p}"/>`,
   lots:`<path d="M7 7h17l18 18-17 17L7 24z" fill="${c.y}"/><circle cx="16" cy="16" r="3.5" fill="${c.d}"/><path d="M22 29l7-7M26 33l7-7M30 37l5-5" stroke="${c.p}" stroke-width="3" stroke-linecap="round"/>`,
   stockloc:`<ellipse cx="24" cy="40" rx="16" ry="5" fill="${c.t}" opacity=".55"/><path d="M24 4a12 12 0 0 1 12 12c0 9-12 22-12 22S12 25 12 16A12 12 0 0 1 24 4z" fill="${c.r}"/><circle cx="24" cy="16" r="5" fill="${c.y}"/>`,
@@ -15693,6 +15698,189 @@ function paintArt(root){
 function homeGroups(){
   const groups=isOwner()?OWNER_GROUPS:canSeeOwner()?[...GROUPS,['Owner view',OWNER_GROUPS[0][1]]]:GROUPS;
   return groups.map(([g,rows])=>[g,rows.filter(([r])=>r!=='home')]);
+}
+/* ---- WhatsApp (Dec 2026) ----
+   Status cards: a picture and a text, saved and editable. "Post to Status" hands both to WhatsApp through the phone's
+   share menu (pick "My status"); WhatsApp has no way for a website to post a status by itself. On a computer the
+   picture downloads and the text is copied.
+   Send a trip to drivers: one delivery that waits for a driver, an offered price, and the drivers you tick. Each gets
+   the same trip request on WhatsApp (one tap per driver: WhatsApp opens with the message ready). The answers come back
+   on WhatsApp and the office gives the trip to one of them (the usual Assign driver, filled in). */
+const WA={tab:'status',pick:'',price:'',date:'',vehicle:'',note:'',chosen:new Set(),local:[],
+  set(k,v){this[k]=v;App.render();}};
+const waCards=()=>(state.waCards||[]).slice().sort((a,b)=>String(b.updated||b.at).localeCompare(String(a.updated||a.at)));
+const waAsks=()=>[...(state.waAsks||[]),...WA.local].sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+function whatsappPage(){
+  const tab=(v,l,n)=>`<button type="button" class="mv-tab${WA.tab===v?' on':''}" onclick="WA.set('tab','${v}')">${esc(l)}${n!=null?` <span class="dl-count">${n}</span>`:''}</button>`;
+  const cards=waCards();
+  return head('WhatsApp',TITLES.whatsapp,WA.tab==='status'&&!isOwner()?button('New status card','waCardEdit()','btn-primary','plus'):'')+
+    `<section class="card erp-table wa-page"><div class="mv-tabs">${tab('status','Status cards',cards.length)}${tab('drivers','Send a trip to drivers')}</div>
+    ${WA.tab==='status'?waStatusTab(cards):waDriversTab()}</section>`;
+}
+function waStatusTab(cards){
+  const help=`<details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">
+    Make a status once (a picture and a text) and post it whenever you like. On the phone, <b>Post to Status</b> opens WhatsApp with the picture
+    and the text ready: choose <b>My status</b> and send. On a computer, the picture downloads and the text is copied — open WhatsApp on the phone,
+    add the picture to your status and paste the text. Cards stay here to edit and post again.</div></details>`;
+  if(!cards.length)return help+`<div class="wa-empty"><span class="wa-empty-ic">${APP_ART.whatsapp||''}</span><h4>No status cards yet</h4>
+    <p>Add a picture and a text once, then post it to your WhatsApp status with one tap.</p>${isOwner()?'':button('New status card','waCardEdit()','btn-primary','plus')}</div>`;
+  return help+`<div class="wa-grid">${cards.map(c=>{const A=escapeArg(c.id);
+    return `<article class="wa-card"><div class="wa-shot">${validImage(c.image)?`<img src="${esc(c.image)}" alt="">`:`<div class="wa-shot-text">${esc(c.text||'')}</div>`}</div>
+      <div class="wa-body">${c.title?`<b class="wa-title">${esc(c.title)}</b>`:''}<p class="wa-text">${esc(c.text||'')}</p>
+      <small class="wa-meta">${c.posts?'Posted '+c.posts+' time'+(c.posts===1?'':'s')+(c.postedAt?' · last '+esc(fmtDate(c.postedAt.slice(0,10))):''):'Not posted yet'}</small></div>
+      <div class="wa-acts"><button type="button" class="btn btn-sm btn-primary wa-go" onclick="waPost(${A})">${APP_ART.whatsapp||''}Post to Status</button>
+        ${isOwner()?'':`<button type="button" class="btn btn-sm" onclick="waCardEdit(${A})">Edit</button><button type="button" class="btn btn-sm" title="Delete" aria-label="Delete" onclick="waCardDelete(${A})">${ic('trash')}</button>`}</div></article>`;}).join('')}</div>`;
+}
+function waCardEdit(id=''){
+  const old=id?(state.waCards||[]).find(c=>c.id===id):null;
+  const form=formModal(old?'Edit status card':'New status card',`<div class="wa-edit"><div class="form-grid">
+      ${input('Name (only for you)','title',old?.title||'',{full:true,extra:'maxlength="80" placeholder="e.g. Safety nets offer"'})}
+      ${imageField(old?.image||'','Picture')}
+      <div class="field full"><label>Text under the picture</label><textarea class="inp" name="text" rows="5" maxlength="700" placeholder="e.g. New safety nets in stock — call us on 04 123 4567">${esc(old?.text||'')}</textarea>
+        <small class="sub" data-wa-count></small></div></div>
+    <div class="wa-phone" aria-label="Preview"><div class="wa-phone-in"><div class="wa-phone-pic" data-wa-pic>${validImage(old?.image)?`<img src="${esc(old.image)}" alt="">`:''}</div>
+      <div class="wa-phone-cap" data-wa-cap>${esc(old?.text||'')}</div></div><small>Preview</small></div></div>`,async f=>{
+    const text=valOf(f,'text').trim(), image=await imageValue(f,old?.image||'','photo','removeImage');
+    need(text||image,'Add a picture or a text.');
+    await commit(s=>{s.waCards=s.waCards||[];
+      if(old){const c=s.waCards.find(x=>x.id===old.id);need(c,'This card no longer exists.');Object.assign(c,{title:valOf(f,'title').slice(0,80),text:text.slice(0,700),image,updated:now()});}
+      else{need(s.waCards.length<100,'Up to 100 status cards. Delete an old one first.');s.waCards.push({id:key(),title:valOf(f,'title').slice(0,80),text:text.slice(0,700),image,posts:0,at:now(),by:whoami(),updated:now()});}});
+    WA.tab='status';return old?'Status card saved.':'Status card added.';
+  },{text:'Save',page:true});
+  wireImagePreviews(form);
+  const t=form.elements.text, cap=$('[data-wa-cap]',form), cnt=$('[data-wa-count]',form), pic=$('[data-wa-pic]',form);
+  const upd=()=>{cap.textContent=t.value;cnt.textContent=t.value.length+' / 700';};t.addEventListener('input',upd);upd();
+  form.elements.photo?.addEventListener('change',()=>{const file=form.elements.photo.files[0];if(!file)return;const r=new FileReader();
+    r.onload=()=>{if(validImage(r.result))pic.innerHTML=`<img src="${esc(r.result)}" alt="">`;};r.readAsDataURL(file);});
+}
+function waCardDelete(id){
+  approval('Delete status card','The card is removed from AMBS. Statuses already posted on WhatsApp stay there.',s=>{s.waCards=(s.waCards||[]).filter(c=>c.id!==id);},'Delete');
+}
+/* WhatsApp status takes JPEG/PNG: the saved picture (often WebP) is redrawn as a JPEG before sharing */
+async function waJpeg(src){
+  const img=new Image();img.src=src;await img.decode();
+  const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0);
+  return await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+}
+async function waPost(id){
+  const c=(state.waCards||[]).find(x=>x.id===id);if(!c)return;
+  const file=validImage(c.image)?new File([await waJpeg(c.image)],'ambs-status.jpg',{type:'image/jpeg'}):null;
+  const count=async()=>{try{await commit(s=>{const x=(s.waCards||[]).find(y=>y.id===id);if(x){x.posts=(x.posts||0)+1;x.postedAt=now();}});App.render();}catch{}};
+  const data=file?{files:[file],text:c.text||''}:{text:c.text||''};
+  if(navigator.share&&(!file||navigator.canShare?.({files:[file]}))){
+    try{await navigator.share(data);await count();toast('Sent to WhatsApp. Choose My status there if you have not yet.','ok');}
+    catch(e){if(e?.name!=='AbortError')toast('Sharing did not open: '+(e?.message||'try again')+'.','warn');}
+    return;
+  }
+  // a computer: download the picture, copy the text
+  if(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='AMBS-status.jpg';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+  try{if(c.text)await navigator.clipboard.writeText(c.text);}catch{}
+  await count();
+  toast((file?'Picture downloaded':'')+(file&&c.text?' and ':'')+(c.text?'text copied':'')+'. On the phone: WhatsApp → Updates → add status → choose the picture and paste the text. (Open this page on the phone to post in one tap.)','ok');
+}
+/* -- Send a trip to several drivers -- */
+const waKey=q=>q.kind+'|'+q.doc.id+'|'+(q.plan?.key||'');
+function waEntry(k){return deliveryQueue().find(q=>waKey(q)===k)||null;}
+function waLines(q){return q.kind==='job'?deliveryInfo('job',q.doc).items:q.plan?q.plan.lines.map(x=>({sku:q.doc.lines[x.ln]?.sku,qty:x.qty})):
+  q.doc.lines.map(l=>({sku:l.sku,qty:l.qty-l.delivered})).filter(l=>l.qty>EPS);}
+function waMessage(q,{price,date,vehicle,note}){
+  const i=deliveryInfo(q.kind,q.doc), from=q.kind==='job'?get(state,'locations',q.doc.location):get(state,'locations',bestSource(i.items));
+  const fromMap=from?mapsLink(from):'';
+  return [`*${SET.company||'AMBS'} – Trip request* 🚚`,date?`Date: ${fmtDate(date)}`:'',
+    `From: ${from?locName(state,from.id):'Our store'}`,fromMap,`To: ${i.location||i.customerName||'—'}`,i.mapUrl||'',vehicle?`Vehicle: ${vehicle}`:'',
+    'Load:',...waLines(q).map(l=>`• ${item(state,l.sku)?.name||labelOf(state,l.sku)} × ${qfmt(l.qty)} ${item(state,l.sku)?.unit||''}`.trim()),
+    price!==''&&price!=null?`Price: *${nfmt(+price,2)} AED*`:'',note?`Note: ${note}`:'','','Reply *YES* if you can take this trip.'].filter((x,k,a)=>x!==''||k===a.length-2).join('\n');
+}
+function waDriversTab(){
+  const queue=deliveryQueue(), q=WA.pick?waEntry(WA.pick):null;
+  const help=`<details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">
+    1 Choose a delivery that waits for a driver. 2 Type the price you offer and tick the drivers. 3 <b>Send to the ticked drivers</b>: WhatsApp opens
+    for each driver in turn with the same trip request ready — tap send, then come back for the next one. When a driver answers on WhatsApp,
+    click <b>Give the trip</b> next to them: the usual Assign driver opens, already filled in.</div></details>`;
+  const pickList=queue.length?`<div class="wa-q">${queue.map(x=>{const i=deliveryInfo(x.kind,x.doc), k=waKey(x), on=WA.pick===k;
+      return `<button type="button" class="wa-q-row${on?' on':''}" onclick="WA.set('pick',${escapeArg(on?'':k)})"><span class="wa-radio"></span>
+        <span class="wa-q-main"><b>${esc(x.doc.no)} · ${esc(i.customerName||'—')}</b><small>${esc(i.location||'—')}</small></span>
+        <span class="wa-q-load">${esc(waLines(x).length+' item'+(waLines(x).length===1?'':'s'))}</span></button>`;}).join('')}</div>`:
+    `<div class="wa-empty"><span class="wa-empty-ic">${APP_ART.deliveries||''}</span><h4>Nothing waits for a driver</h4><p>Confirmed orders and dispatch jobs without a trip show here.</p></div>`;
+  let body='';
+  if(q){
+    const drivers=state.drivers.filter(d=>d.active!==false), msg=waMessage(q,{...WA,date:WA.date||todayISO()});
+    const tickRow=d=>{const ok=papersOk(d), on=WA.chosen.has(d.id), tr=transporterOf(state,d);
+      return `<label class="wa-drv${on?' on':''}${ok?'':' bad'}"><input type="checkbox" ${on?'checked':''} ${ok&&waDigits(d.whatsapp||d.phone||'')?'':'disabled'} onchange="waChoose(${escapeArg(d.id)},this.checked)">
+        <span class="wa-drv-av">${esc((d.name||'?').split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span>
+        <span class="wa-drv-main"><b>${esc(d.name)}</b><small>${esc([d.vehicleCat,vehicleLabel(d),tr?tr.name:'Own driver'].filter(Boolean).join(' · '))}</small></span>
+        <span class="wa-drv-st">${!waDigits(d.whatsapp||d.phone||'')?statusChip('bad','No phone'):ok?statusChip('ok','Papers OK'):statusChip('bad','Papers missing')}</span></label>`;};
+    body=`<div class="wa-send">${dlvCard(deliveryInfo(q.kind,q.doc),q.kind==='job'?locName(state,q.doc.location):'',waLines(q))}
+      <div class="wa-cols"><div class="wa-col">
+        <h4 class="wa-h">The offer</h4>
+        <div class="form-grid wa-offer">
+          <div class="field"><label>Price you offer (AED)</label><input class="inp" type="number" min="0" step="0.01" value="${esc(WA.price)}" placeholder="e.g. 250" oninput="WA.price=this.value;waPreview()"></div>
+          <div class="field"><label>Trip date</label><input class="inp" type="date" value="${esc(WA.date||todayISO())}" oninput="WA.date=this.value;waPreview()"></div>
+          <div class="field"><label>Vehicle</label><select class="sel" onchange="WA.vehicle=this.value;waPreview()"><option value="">Any</option>${vehicleCats().map(v=>`<option${v===WA.vehicle?' selected':''}>${esc(v)}</option>`).join('')}</select></div>
+          <div class="field"><label>Note <span class="opt">optional</span></label><input class="inp" maxlength="300" value="${esc(WA.note)}" placeholder="e.g. Loading at 7 am" oninput="WA.note=this.value;waPreview()"></div>
+        </div>
+        <h4 class="wa-h">Drivers <span class="sub">${WA.chosen.size} ticked</span>
+          <button type="button" class="link-btn" onclick="waChooseAll()">${drivers.every(d=>!papersOk(d)||!waDigits(d.whatsapp||d.phone||'')||WA.chosen.has(d.id))?'Untick all':'Tick all'}</button></h4>
+        <div class="wa-drivers">${drivers.map(tickRow).join('')||'<p class="sub">No drivers yet. Add them under Transport → Drivers.</p>'}</div>
+      </div><div class="wa-col">
+        <h4 class="wa-h">The message</h4><div class="wa-bubble" data-wa-msg>${esc(msg)}</div>
+        <button type="button" class="btn btn-primary wa-big" ${WA.chosen.size?'':'disabled'} onclick="waSendAll()">${APP_ART.whatsapp||''}Send to the ${WA.chosen.size||''} ticked driver${WA.chosen.size===1?'':'s'}</button>
+        <small class="sub">One tap per driver: WhatsApp opens with the message ready.</small>
+      </div></div></div>`;
+  }
+  const asks=waAsks().slice(0,20);
+  const log=asks.length?`<h4 class="wa-h wa-logh">Sent requests</h4><div class="wa-log">${asks.map(a=>{
+      const doc=get(state,a.kind==='job'?'jobs':'sales',a.docId), trip=state.trips.find(t=>(a.kind==='job'?t.jobId:t.salesId)===a.docId&&t.status!=='Cancelled'&&String(t.at||'')>=a.at);
+      const open=!trip&&deliveryQueue().some(x=>waKey(x)===a.key);
+      return `<div class="wa-log-row"><div class="wa-log-top"><b>${esc(doc?.no||'—')}</b> · ${esc(doc?deliveryInfo(a.kind,doc).customerName:'')} · ${esc(nfmt(a.price,2))} AED
+          <small class="sub">· ${esc(stamp(a.at))}</small>${trip?` ${statusChip('ok','Given to '+(get(state,'drivers',trip.driverId)?.name||'a driver'))} ${small('Open trip',`tripView(${escapeArg(trip.id)})`)}`:''}</div>
+        <div class="wa-log-drv">${a.sent.map(x=>{const d=get(state,'drivers',x.driverId);return `<span class="wa-log-d">${esc(d?.name||'Driver')}
+          ${open&&!isOwner()?`<button type="button" class="btn btn-sm btn-primary" onclick="waGive(${escapeArg(a.id)},${escapeArg(x.driverId)})">Give the trip</button>`:''}</span>`;}).join('')}</div></div>`;}).join('')}</div>`:'';
+  return help+`<div class="wa-step"><h4 class="wa-h"><span class="wa-n">1</span>Choose the delivery</h4>${pickList}</div>${body}${log}`;
+}
+function waPreview(){const q=waEntry(WA.pick), b=document.querySelector('[data-wa-msg]');if(q&&b)b.textContent=waMessage(q,{...WA,date:WA.date||todayISO()});}
+function waChoose(id,on){if(on)WA.chosen.add(id);else WA.chosen.delete(id);App.render();}
+function waChooseAll(){const ok=state.drivers.filter(d=>d.active!==false&&papersOk(d)&&waDigits(d.whatsapp||d.phone||''));
+  if(ok.every(d=>WA.chosen.has(d.id)))WA.chosen.clear();else ok.forEach(d=>WA.chosen.add(d.id));App.render();}
+async function waSendAll(){
+  const q=waEntry(WA.pick);if(!q)return toast('Choose the delivery first.','warn');
+  const list=[...WA.chosen].map(id=>get(state,'drivers',id)).filter(d=>d&&waDigits(d.whatsapp||d.phone||''));if(!list.length)return;
+  const offer={price:WA.price,date:WA.date||todayISO(),vehicle:WA.vehicle,note:WA.note.trim().slice(0,300)}, msg=waMessage(q,offer);
+  const ask={id:key(),key:waKey(q),kind:q.kind,docId:q.doc.id,planKey:q.plan?.key||'',price:Math.max(0,+offer.price||0),date:offer.date,vehicle:offer.vehicle,note:offer.note,sent:[],at:now(),by:whoami()};
+  let i=0;
+  const step=()=>{const d=list[i];
+    const back=infoModal('Send to driver '+(i+1)+' of '+list.length+' · '+d.name,`<div class="wa-stepper"><div class="wa-dots">${list.map((x,k)=>`<i class="${k<i?'done':k===i?'on':''}"></i>`).join('')}</div>
+      <p>Tap <b>Open WhatsApp</b>, send the message to <b>${esc(d.name)}</b>, then come back here for ${i+1<list.length?'the next driver':'the end'}.</p>
+      <div class="wa-bubble">${esc(msg)}</div></div>`,
+      `<a class="btn btn-primary wa-big" href="https://wa.me/${esc(waDigits(d.whatsapp||d.phone||''))}?text=${esc(encodeURIComponent(msg))}" target="_blank" rel="noopener" data-wa-open>${APP_ART.whatsapp||''}Open WhatsApp</a>
+       <button type="button" class="btn" data-wa-skip>${i+1<list.length?'Skip':'Finish'}</button>`);
+    const next=async sent=>{closeModal(back);
+      if(sent&&!ask.sent.some(x=>x.driverId===d.id)){ask.sent.push({driverId:d.id,at:now()});await waSave(ask);}
+      i++;if(i<list.length)return step();
+      if(!ask.sent.length)return;
+      WA.chosen.clear();App.render();toast('Trip request sent to '+ask.sent.length+' driver'+(ask.sent.length===1?'':'s')+'. Give the trip to whoever answers first.','ok');};
+    back.querySelector('[data-wa-open]').addEventListener('click',()=>{const b=back.querySelector('[data-wa-open]');setTimeout(()=>{b.outerHTML=`<button type="button" class="btn btn-primary" data-wa-next>${i+1<list.length?'Sent — next driver':'Sent — finish'}</button>`;
+      back.querySelector('[data-wa-next]').onclick=()=>next(true);},300);});
+    back.querySelector('[data-wa-skip]').onclick=()=>next(false);
+  };
+  step();
+}
+/* saved after every driver, so closing the window halfway keeps what was sent; the owner (view only) keeps it in this tab */
+async function waSave(ask){
+  const copy=JSON.parse(JSON.stringify(ask));
+  try{await commit(s=>{const all=(s.waAsks||[]).filter(a=>a.id!==copy.id);s.waAsks=[...all,copy].slice(-500);});}
+  catch{if(!WA.local.includes(ask))WA.local.push(ask);}
+}
+/* give the trip to a driver who answered: the usual Assign driver, filled in with the offer */
+function waGive(askId,driverId){
+  const a=waAsks().find(x=>x.id===askId);if(!a)return;
+  assignDelivery(a.kind,a.docId,'',a.planKey||'');
+  setTimeout(()=>{const f=[...document.querySelectorAll('.modal form,form.o-form-page')].pop();if(!f?.elements.driverId)return;
+    f.elements.driverId.value=driverId;f.elements.driverId.dispatchEvent(new Event('change'));
+    if(f.elements.price&&a.price)f.elements.price.value=String(a.price);
+    if(f.elements.date&&a.date)f.elements.date.value=a.date<todayISO()?todayISO():a.date;
+    if(f.elements.vehicleCat&&a.vehicle){f.elements.vehicleCat.value=a.vehicle;f.elements.vehicleCat.dispatchEvent(new Event('change'));}},60);
 }
 function homePage(){
   const apps=homeGroups().flatMap(([g,rows])=>rows.map(([r,i])=>({r,i,g})));
@@ -15820,7 +16008,7 @@ const App={
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
-      dispatch:dispatchPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
+      dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
