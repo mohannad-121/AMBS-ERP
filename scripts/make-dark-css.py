@@ -289,6 +289,16 @@ html.theme-fade,html.theme-fade *,html.theme-fade *::before,html.theme-fade *::a
 {P} #view .db-bar.today i{{background:#e06666!important}}
 {P} #view .db-bar i.zero{{background:#2d333d!important}}
 {P} #view .view-head .vh-ic,{P} #view .o-cp .vh-ic.vh-sm{{background:#b83232!important;color:#fff!important}}
+{P} .pg-help{{background:#1d2025;border-color:#30343c}}{P} .pg-help summary{{color:#c4c9d1}}{P} .pg-help summary:hover{{color:#fff}}{P} .pg-help-b{{color:#a5acb6}}
+{P} .pg-chip{{background:#23262c;border-color:#3a3f48;color:#e5e7eb}}{P} .fc-btn{{color:#e5e7eb;text-decoration-color:#555c66}}{P} .fc-btn.low{{color:#ff8a80}}
+{P} .sh-fig{{background:#1d2025;border-color:#30343c}}{P} .sh-fig b{{color:#f3f4f6}}{P} .sh-fig.alarm{{background:#2e1a1a;border-color:#5a2a28}}{P} .sh-fig.alarm b{{color:#ff8a80}}
+{P} .sheet-legend span{{background:#1d2025;border-color:#30343c;color:#b8bec7}}
+{P} .sh-tbl th,{P} .sh-tbl td{{border-bottom-color:#2a2e35}}{P} .sh-tbl thead th,{P} .sh-tbl thead th[class*=sc-]{{background:#1f2227!important;border-bottom-color:#30343c!important}}
+{P} .sh-hb span{{color:#f3f4f6}}{P} .sh-pn{{color:#e5e7eb}}{P} .sh-tbl td.sh-oc{{background:#17191d}}
+{P} .sh-tbl td.sh-oc.sc-exp{{background:#25282e!important}}{P} .sh-tbl td.sh-oc.sc-blue{{background:#172636!important}}{P} .sh-tbl td.sh-oc.sc-pur{{background:#261f33!important}}
+{P} .sh-tbl td.sh-oc.sc-yel{{background:#2e2914!important}}{P} .sh-tbl td.sh-oc.sc-red{{background:#33191b!important}}{P} .sh-tbl td.sh-oc.sc-green{{background:#16291c!important}}
+{P} .sh-tbl td.sh-oc[class*=sc-]{{color:#f3f4f6}}{P} .sh-tbl tr.sh-grp td{{background:#17191d!important;border-bottom-color:#30343c;color:#9aa1ab}}{P} .sh-tbl tr.sh-grp td b{{color:#d1d5db}}
+{P} .sh-tbl .sh-to,{P} .sh-tbl thead th.sh-to{{background:#14302b!important}}
 """
 
 

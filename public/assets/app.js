@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1538';
+const AMBS_VERSION='2026.12.11-1544';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3752,9 +3752,14 @@ function tidyOptional(root){
       n.nodeValue=before;n.after(tag);if(after)tag.after(document.createTextNode(after));}
   }
 }
+const PGH={o:false};
+/* A card whose only heading repeats the page title adds nothing: hide that heading. */
+function dropDupTitles(){const h=document.querySelector('#view h1')?.textContent.trim().toLowerCase();if(!h)return;
+  document.querySelectorAll('#view .card-head').forEach(ch=>{const t=ch.querySelector('.card-title');
+    if(t&&ch.children.length===1&&t.children.length===0&&t.textContent.trim().toLowerCase()===h)ch.classList.add('dup-title');});}
 let _tidyQ=0;
 if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined')new MutationObserver(()=>{if(!_tidyQ)_tidyQ=requestAnimationFrame(()=>{_tidyQ=0;
-  document.querySelectorAll('#view,.modal').forEach(tidyOptional);paintArt(document.body);});}).observe(document.documentElement,{childList:true,subtree:true});
+  document.querySelectorAll('#view,.modal').forEach(tidyOptional);dropDupTitles();paintArt(document.body);});}).observe(document.documentElement,{childList:true,subtree:true});
 /* Put each totals box just under the lines table that follows it. */
 const placeSummaries=root=>root.querySelectorAll('.o-summary').forEach(s=>{let n=s.nextElementSibling;
   while(n&&!n.matches('.tbl-wrap,section,.o-summary,.card'))n=n.nextElementSibling;if(n&&n.matches('.tbl-wrap'))n.after(s);});
@@ -6933,7 +6938,7 @@ function attributesPage(){
     (typed?`<div class="note info attr-convert"><span>${esc(typed+' variant'+(typed===1?' has':'s have')+' a typed Size or Color. Turn them into attribute values so every part works the same way.')}</span>
       ${button('Convert to attributes','convertTypedVariants()','btn-sm btn-primary')}</div>`:'')+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Attributes</div></div>
-    <p class="sub card-body">An attribute is a choice a part comes in, like Size, Color or Capacity. Tick its values on a part and one variant is created per combination.</p>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">An attribute is a choice a part comes in, like Size, Color or Capacity. Tick its values on a part and one variant is created per combination.</div></details>
     ${table(['Attribute','Display','Variant creation','Values','Used by',''],rows.map(a=>{const n=usedBy(a);return [
       `<b>${esc(a.name)}</b>`+openBtn(`attributeEdit(${escapeArg(a.id)})`),esc(a.display||'Pills'),esc(ATTR_CREATE.find(x=>x[0]===attrCreate(a))[1]),
       `<div class="attr-vals">${a.values.map(v=>`<span class="attr-chip">${swatch(v)}${esc(v.name)}</span>`).join('')}</div>`,
@@ -7127,7 +7132,7 @@ function workcentersPage(){
   const ops=w=>state.recipes.reduce((n,r)=>n+(r.ops||[]).filter(o=>o.workcenterId===w.id).length,0);
   return head('Master Data',TITLES.workcenters,button('New','workcenterEdit()','btn-primary','plus'))+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Work centers</div></div>
-    <p class="sub card-body">A work center is a place or machine where parts are worked on, like the saw, the welding bay or the paint shop. Its hourly rate turns operation time into labour cost. Add operations on a Part BOM.</p>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">A work center is a place or machine where parts are worked on, like the saw, the welding bay or the paint shop. Its hourly rate turns operation time into labour cost. Add operations on a Part BOM.</div></details>
     ${table(['Work center','Rate per hour','Used by',''],rows.map(w=>{const n=ops(w);return [
       `<b>${esc(w.name)}</b>${w.notes?` <small class="sub">· ${esc(w.notes)}</small>`:''}`+openBtn(`workcenterEdit(${escapeArg(w.id)})`),
       esc(nfmt(+w.rate||0,2)+' AED'),esc(n?n+' operation'+(n===1?'':'s'):'—'),n?'':dangerSmall('Delete',`deleteMaster('workcenters',${escapeArg(w.id)})`)];}),
@@ -8017,7 +8022,7 @@ function subBalancePanel(){
   const sites=state.locations.filter(l=>l.stock&&['suppliers','processors'].includes(l.ownerType)).map(l=>({l,rows:subBalance(state,l.id).filter(r=>r.sent>EPS)})).filter(x=>x.rows.length);
   if(!sites.length)return '';
   return `<section class="card erp-table"><div class="card-head"><div class="card-title">Subcontractor balance</div></div>
-    <p class="sub card-body">For every subcontractor: <b>Sent = Used in parts + Returned + Scrapped + Still there</b>. Material still there that no open order needs is an offcut: <b>Scrap offcuts</b> writes it off.</p>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">For every subcontractor: <b>Sent = Used in parts + Returned + Scrapped + Still there</b>. Material still there that no open order needs is an offcut: <b>Scrap offcuts</b> writes it off.</div></details>
     ${sites.map(({l,rows})=>{const off=offcutsAt(state,l.id).length;
       return `<div class="card-body"><b>${esc(locName(state,l.id))}</b> ${off?small('Scrap offcuts',`scrapOffcuts(${escapeArg(l.id)})`):''}</div>`+
       table(['Item','Sent','Used in parts','Returned','Scrapped','Still there'],rows.map(r=>{const it=item(state,r.sku),f=q=>q>EPS?esc(qfmt(q,it?.unit)):'<span class="sub">—</span>';
@@ -8455,7 +8460,7 @@ const trfRoute=(s,t)=>t.kind==='Receipt'?(trfParty(s,t)||'Outside')+' → '+locN
 function transfersList(){
   const rows=state.transfers.slice().sort((a,b)=>({Ready:0,Draft:1,Done:2,Cancelled:3}[a.status]-{Ready:0,Draft:1,Done:2,Cancelled:3}[b.status])||String(b.date).localeCompare(String(a.date))||String(b.no).localeCompare(String(a.no)));
   return `<section class="card erp-table"><div class="card-head"><div class="card-title">Transfers typed by hand</div>${button('New transfer','transferEdit()','btn-sm btn-primary','plus')}</div>
-    <p class="sub card-body">A receipt, delivery or internal move that does not come from a purchase or a sales order. Save it as <b>Draft</b>, click <b>Mark as To Do</b> when it is planned, and <b>Validate</b> when the goods really moved: only then does the stock change.</p>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">A receipt, delivery or internal move that does not come from a purchase or a sales order. Save it as <b>Draft</b>, click <b>Mark as To Do</b> when it is planned, and <b>Validate</b> when the goods really moved: only then does the stock change.</div></details>
     ${table(['Transfer','Type','Route','Items','Date','Status'],rows.map(t=>[`<b>${esc(t.no)}</b>`+openBtn(`transferView(${escapeArg(t.id)})`),esc(TRF_KINDS[t.kind][1]),esc(trfRoute(state,t)),
       esc(t.lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).slice(0,2).join(', ')+(t.lines.length>2?' + '+(t.lines.length-2)+' more':'')),
       esc(fmtDate(t.date)),trfChip(t)]),'No transfers yet. Click New transfer to type a receipt, delivery or internal move.',rows.map(t=>[t.no,t.reference,trfParty(state,t)].join(' ')))}</section>`;
@@ -9300,8 +9305,8 @@ function planningPage(){
       actionGroup(button('Ordered → RFQ ('+shortBuy.length+')','planRFQ()','btn-primary','cart'),small('Freeze','planFreeze()'),small('Download sheet','planCSV()')))+(snap?'':pplansPanel())+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">${snap?esc('Frozen '+stamp(snap.at)+' by '+snap.by+(snap.note?' · '+snap.note:'')):'What open orders need'}</div></div>
     ${snap?'':`<div class="mv-tabs">${tab('by','customer','By customer')}${tab('by','month','By month')}<span style="display:inline-block;width:18px"></span>${tab('quotes',true,'With quotations')}${tab('quotes',false,'Confirmed only')}</div>`}
-    <p class="sub card-body">Need = what is still to deliver on ${g.quotes?'confirmed orders and quotations (expected orders)':'confirmed orders'}, sets counted as their parts. Short = need − on hand − on order.
-      ${(state.planSnaps||[]).length&&!snap?'Frozen: '+state.planSnaps.slice(-6).reverse().map(x=>`<a href="#" onclick="PPlan.set('snap','${esc(x.id)}');return false">${esc(fmtDate(x.at)+(x.note?' '+x.note:''))}</a>`).join(' · '):''}</p>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">Need = what is still to deliver on ${g.quotes?'confirmed orders and quotations (expected orders)':'confirmed orders'}, sets counted as their parts. Short = need − on hand − on order.
+      ${(state.planSnaps||[]).length&&!snap?'Frozen: '+state.planSnaps.slice(-6).reverse().map(x=>`<a href="#" onclick="PPlan.set('snap','${esc(x.id)}');return false">${esc(fmtDate(x.at)+(x.note?' '+x.note:''))}</a>`).join(' · '):''}</div></details>
     ${table(['Item',...g.cols,'Total need','On hand','On order','Short','Vendor'],g.rows.map(r=>[`<b>${esc(r.code)}</b><div class="sub">${esc(r.name)}</div>`,
       ...g.cols.map(c=>n(r.cols instanceof Map?r.cols.get(c):r.cols[c])),`<b>${esc(qfmt(r.total,r.unit))}</b>`,n(r.have),n(r.ord),
       r.short>EPS?statusChip('bad',qfmt(r.short,r.unit)):statusChip('ok','0'),esc(r.make?'Make':r.vendor?.name||'— no vendor')]),'No open orders need anything.',
@@ -9351,7 +9356,7 @@ function pplanCalc(s,p){
 function pplansPanel(){
   const list=(state.pplans||[]).slice().sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.no).localeCompare(String(a.no)));
   return `<section class="card erp-table" id="pplans"><div class="card-head"><div class="card-title">Supplier plans (long lead times)</div>${button('New plan','pplanNew()','btn-sm btn-primary','plus')}</div>
-    <p class="sub card-body">One plan per supplier: its items, the expected orders per customer for the months of its lead time, monthly sales and min stock. <b>Confirm</b> freezes the numbers; type what the supplier confirmed in <b>Ordered</b>, then <b>Create RFQ</b>.</p>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">One plan per supplier: its items, the expected orders per customer for the months of its lead time, monthly sales and min stock. <b>Confirm</b> freezes the numbers; type what the supplier confirmed in <b>Ordered</b>, then <b>Create RFQ</b>.</div></details>
     ${table(['Plan','Supplier','Date','Months','Items','To order','Status'],list.map(p=>{const rows=p.frozen?p.frozen.rows:pplanCalc(state,p);
       return [`<b>${esc(p.no)}</b>`+openBtn(`pplanView(${escapeArg(p.id)})`),esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(fmtDate(p.date)),esc(p.months),esc(p.rows.length),
         esc(rows.filter(r=>r.toOrder>EPS).length+' item(s)'),chip(p.status)];}),'No supplier plan yet. Click New plan.')}</section>`;
@@ -9490,11 +9495,11 @@ function sheetsPage(){
     // the BoM Builder planning sheet: parts down the left, one column per order filled with its status colour
     const th=({o,st})=>{const c=get(state,'customers',o.customerId), when=o.status==='Draft'?o.expMonth||'':(o.due||o.date||'').slice(0,7);
       return `<th class="n sh-col sc-${st}" title="${esc(SHEET_COLORS[st][0])}"><button type="button" class="sh-hb" onclick="salesView(${escapeArg(o.id)})">
-        <small>${esc(o.salesperson||'–')}</small><small>${esc(o.no)}${o.reference?' · '+esc(o.reference):''}</small><span>${esc(c?.short||c?.name||'—')}</span><small>${esc(when)}</small></button></th>`;};
+        <span title="${esc(c?.name||'')}">${esc(c?.short||c?.name||'—')}</span><small title="${esc(o.no+(o.reference?' · '+o.reference:''))}">${esc(o.no)}</small><small>${esc([o.salesperson,when].filter(Boolean).join(' · '))||'&nbsp;'}</small></button></th>`;};
     const num=x=>x>EPS?esc(qfmt(x)):'';
     const pic=r=>{const it=item(state,r.sku), src=it?.image||get(state,'parts',it?.partId)?.image||get(state,'materials',r.sku)?.image;
       return validImage(src)?`<img class="sh-pic" src="${esc(src)}" alt="" loading="lazy">`:`<span class="sh-pic">${ic('box')}</span>`;};
-    const row=r=>`<tr data-search="${esc([r.code,r.name].join(' '))}"><td class="sh-item"><span class="sh-pn" title="${esc(r.code)}">${pic(r)}<span>${esc(r.name||r.code)}</span></span></td>${d.orders.map(({o,st})=>`<td class="n sh-oc sc-${st}">${num(r.by.get(o.id))}</td>`).join('')}
+    const row=r=>`<tr data-search="${esc([r.code,r.name].join(' '))}"><td class="sh-item"><span class="sh-pn" title="${esc(r.code)}">${pic(r)}<span><span class="sh-nm">${esc(r.name||r.code)}</span>${r.name&&r.code?`<small>${esc(r.code)}</small>`:''}</span></span></td>${d.orders.map(({o,st})=>`<td class="n sh-oc${r.by.get(o.id)>EPS?' sc-'+st:''}">${num(r.by.get(o.id))}</td>`).join('')}
       <td class="n"><b>${num(r.expected)||(r.expected>EPS?'':'')}</b></td><td class="n">${num(r.have)}</td><td class="n">${r.promised>EPS?'−'+esc(qfmt(r.promised)):'–'}</td><td class="n">${r.ord>EPS?esc(qfmt(r.ord)):'–'}</td><td class="n">${num(r.min)}</td>
       <td class="n sh-to">${r.toOrder>EPS?`<b>${esc(qfmt(r.toOrder))}</b> <span class="z">${esc(r.unit)}</span>`:'0'}</td></tr>`;
     const cat=r=>item(state,r.sku)?.category||get(state,'parts',item(state,r.sku)?.partId)?.category||'Other', groups=new Map();
@@ -9516,8 +9521,8 @@ function sheetsPage(){
   return head('Operations',TITLES.sheets,small('Download sheet','sheetCSV()'))+
     `<section class="card erp-table"><div class="mv-tabs">${tab('tab','plan','Planning sheet')}${tab('tab','wait','What waiting deliveries need')}
       ${Sheet.tab==='plan'?`<span style="display:inline-block;width:18px"></span>${tab('sets',false,'Parts')}${tab('sets',true,'Sets as sold')}`:''}</div>
-    <p class="sub card-body">${Sheet.tab==='plan'?'Every open order as a column, the way you plan in Excel: quotations show the salesperson, customer short name and expected month; confirmed orders show their delivery status colour. Click a column head to open the order. To order = Expected + Min − (On hand − Promised + On the way).':
-      'What confirmed orders still need (sets as their parts) and where it is now. Missing = Needed − In store − Being made − At subcontractors − On the way.'}</p>${body}</section>`;
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">${Sheet.tab==='plan'?'Every open order as a column, the way you plan in Excel: quotations show the salesperson, customer short name and expected month; confirmed orders show their delivery status colour. Click a column head to open the order. To order = Expected + Min − (On hand − Promised + On the way).':
+      'What confirmed orders still need (sets as their parts) and where it is now. Missing = Needed − In store − Being made − At subcontractors − On the way.'}</div></details>${body}</section>`;
 }
 function sheetCSV(){
   if(Sheet.tab==='plan'){const d=sheetData();
@@ -10616,8 +10621,8 @@ function lotsPage(){
   return head('Operations',TITLES.lots)+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Lots &amp; serial numbers</div>
       <label class="sub"><input type="checkbox" ${Lots.all?'checked':''} onchange="Lots.all=this.checked;App.render()"> Show used and delivered lots</label></div>
-    <p class="sub card-body">Turn on <b>Tracking</b> (by lot or by serial number) on a raw material, part or product. Stock received from then on gets a lot or serial number: type it on the receipt, or leave it empty and AMBS names it. Stock going out uses the oldest lots first unless you choose one. Click a lot to see where it came from and where it went.
-      ${tracked.length?'<br>Tracked now: '+esc(tracked.map(r=>r.name+' ('+(r.tracking==='serial'?'serial':'lot')+')').join(', ')):'<br>No item is tracked yet.'}</p>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">Turn on <b>Tracking</b> (by lot or by serial number) on a raw material, part or product. Stock received from then on gets a lot or serial number: type it on the receipt, or leave it empty and AMBS names it. Stock going out uses the oldest lots first unless you choose one. Click a lot to see where it came from and where it went.
+      ${tracked.length?'<br>Tracked now: '+esc(tracked.map(r=>r.name+' ('+(r.tracking==='serial'?'serial':'lot')+')').join(', ')):'<br>No item is tracked yet.'}</div></details>
     ${table(['Lot / serial','Item','On hand','Where','Received','Certificate'],all.map(lotCells),'No lots yet.',all.map(r=>[r.lot,label(item(state,r.sku))].join(' ')))}</section>`;
 }
 /* Traceability: every movement of one lot or serial, with the related vendor / customer and document. */
@@ -10668,7 +10673,7 @@ function stockLocPage(){
     (places.length?`<div class="mv-acts">${cards}</div>`:'')+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Where every item is</div>
       ${atSubs?`<label class="sub"><input type="checkbox" ${StockLoc.at==='sub'?'checked':''} onchange="StockLoc.set('sub')"> Only items at a vendor / subcontractor</label>`:''}</div>
-    <p class="sub card-body">One column per place that holds stock: your stores first, then vendor and subcontractor sites (material you sent them for cutting, welding, coating…), then customer sites. Click a place above to see only its items, or an item to open it. Material reaches a subcontractor with <b>Send materials</b> on a subcontracted production order, or with Transfer Stock.</p>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">One column per place that holds stock: your stores first, then vendor and subcontractor sites (material you sent them for cutting, welding, coating…), then customer sites. Click a place above to see only its items, or an item to open it. Material reaches a subcontractor with <b>Send materials</b> on a subcontracted production order, or with Transfer Stock.</div></details>
     ${table(['Item',...places.map(l=>locName(state,l.id)),'Total'],skus.map(id=>{const it=item(state,id), total=places.reduce((n,l)=>n+(qty.get(id+'|'+l.id)||0),0);
       return [`<div class="dsp-item">${recordPicture(it,'thumb-sm')}<div class="dsp-txt">${cell(it.name,it.code||'')}</div></div>`+openBtn(`masterView(${escapeArg(kindOf(state,id))},${escapeArg(id)})`),
         ...places.map(l=>{const q=qty.get(id+'|'+l.id)||0;return Math.abs(q)>EPS?`<b>${esc(qfmt(q,it.unit))}</b>`:'<span class="sub">—</span>';}),
@@ -10679,11 +10684,11 @@ function replenishPage(){
   const h=horizonDays(state);
   return head('Operations',TITLES.replenish,due.length?button('Create drafts for '+due.length+' item'+(due.length===1?'':'s'),'replenishOrder()','btn-primary','cart'):'',
     rows.some(x=>x.auto)?button('Run scheduler','replenishRun()','','refresh'):'',rows.length?button('Suggest min / max','replenishSuggest()','','chart'):'')+
-    `<section class="card erp-table"><div class="card-head"><div class="card-title">Replenishment</div></div>
-    <p class="sub card-body">Horizon: <button type="button" class="link-btn" onclick="replenishHorizon()">${h==null?'every open order':h+' day'+(h===1?'':'s')}</button> · <b>Order to max</b> fills up to the maximum even above the minimum · <b>Snooze</b> hides a line for a while · <b>Automate</b> switches a Manual rule to Auto.<br>Items with a reordering rule (set <b>Reorder at</b> / <b>Order up to</b> on a raw material, a part or a part variant; variants without their own rule use their part's rule). Forecast = on hand + being made or bought − what open orders need. Below the minimum, AMBS suggests ordering up to the maximum, rounded up to the rule's <b>Multiple quantity</b> (raw materials also to whole bundles). <b>Manual</b> lines wait here: <b>Order once</b> makes the draft for that item only. <b>Auto</b> lines get their drafts by themselves once a day.</p>
+    `<section class="card erp-table"><div class="pg-bar"><span>Horizon</span><button type="button" class="pg-chip" title="Change the horizon" onclick="replenishHorizon()">${h==null?'Every open order':h+' day'+(h===1?'':'s')}</button></div>
+    <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b"><b>Order to max</b> fills up to the maximum even above the minimum · <b>Snooze</b> hides a line for a while · <b>Automate</b> switches a Manual rule to Auto.<br>Items with a reordering rule (set <b>Reorder at</b> / <b>Order up to</b> on a raw material, a part or a part variant; variants without their own rule use their part's rule). Forecast = on hand + being made or bought − what open orders need. Below the minimum, AMBS suggests ordering up to the maximum, rounded up to the rule's <b>Multiple quantity</b> (raw materials also to whole bundles). <b>Manual</b> lines wait here: <b>Order once</b> makes the draft for that item only. <b>Auto</b> lines get their drafts by themselves once a day.</div></details>
     ${table(['Item','On hand','Forecast','Min / Max','Trigger','To order','How',''],rows.map(x=>[
       `<b>${esc(x.r.name)}</b> <small class="sub">${esc(x.r.code)}</small>`+(x.kind==='variants'?` <span class="o-tag">Variant of ${esc(x.part.name)}</span>`:'')+openBtn(`masterView(${escapeArg(x.kind)},${escapeArg(x.r.id)})`),
-      esc(qfmt(x.onHand,x.r.unit)),`<button type="button" class="link-btn${x.forecast<x.min-EPS?' inv-total low':''}" title="See how the forecast is made" onclick="forecastView(${escapeArg(x.r.id)})">${esc(qfmt(x.forecast,x.r.unit))}</button>`,
+      esc(qfmt(x.onHand,x.r.unit)),`<button type="button" class="fc-btn${x.forecast<x.min-EPS?' low':''}" title="${x.forecast<x.min-EPS?'Below the minimum · ':''}See how the forecast is made" onclick="forecastView(${escapeArg(x.r.id)})">${esc(qfmt(x.forecast,x.r.unit))}</button>`,
       esc(nfmt(x.min,2)+' / '+nfmt(x.max,2))+(x.mult?`<div class="sub">multiple of ${esc(nfmt(x.mult,2))}</div>`:'')+(x.fromPart?'<div class="sub">part rule</div>':''),
       x.auto?'<span class="o-tag">Auto</span>':`<span class="sub">Manual</span>`+(x.toOrder>0?`<div>${small('Automate',`replenishAutomate(${escapeArg(x.r.id)})`)}</div>`:''),
       snoozed(x)?`<span class="sub">Snoozed until ${esc(fmtDate(x.snooze))}</span>`:x.toOrder>0?`<b>${esc(qfmt(x.toOrder,x.r.unit))}</b>`:statusChip('ok','Enough'),

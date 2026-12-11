@@ -3681,3 +3681,50 @@ body{font-feature-settings:"tnum"}
 .po-del .btn-art{width:18px!important;height:18px!important}
 .mini-art{stroke:none!important}
 .inv-view{white-space:nowrap;flex:none}
+
+/* ===== Page format (Dec 2026): folded help, toolbar chips, calmer planning sheet ===== */
+.pg-help{margin:10px 16px 4px;border:1px solid #e6e8ec;border-radius:8px;background:#fafbfc;font-size:13px}
+.pg-help summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 12px;color:#4b5563;font-weight:600;user-select:none}
+.pg-help summary::-webkit-details-marker{display:none}
+.pg-help summary::after{content:'';margin-left:auto;width:7px;height:7px;border-right:2px solid #9aa1ab;border-bottom:2px solid #9aa1ab;transform:rotate(45deg);transition:transform .15s}
+.pg-help[open] summary::after{transform:rotate(-135deg)}
+.pg-help summary svg{width:18px;height:18px;flex:none}
+.pg-help summary:hover{color:#111827}
+.pg-help-b{padding:0 14px 12px 38px;color:#5b6470;line-height:1.6}
+.card-head.dup-title{display:none}
+.pg-bar{display:flex;align-items:center;gap:8px;padding:12px 16px 0;font-size:13px;color:#6b7280}
+.pg-chip{border:1px solid #d9dde3;background:#fff;border-radius:999px;padding:4px 12px;font:inherit;font-weight:600;color:#1f2937;cursor:pointer}
+.pg-chip:hover{border-color:#9aa1ab}
+.fc-btn{border:0;background:none;padding:0;font:inherit;color:#1f2937;cursor:pointer;font-variant-numeric:tabular-nums;white-space:nowrap;text-decoration:underline dotted #b8bec7;text-underline-offset:3px}
+.fc-btn.low{color:#b42318;font-weight:600;text-decoration-color:#f0a8a2}
+/* planning sheet */
+.sh-figs{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:12px 16px}
+.sh-fig{border:1px solid #e6e8ec;border-radius:10px;padding:10px 14px;background:#fff}
+.sh-fig span{font-size:12px;color:#6b7280}
+.sh-fig b{font-size:22px;font-weight:600;color:#111827}
+.sh-fig.alarm{border-color:#f3c3bd;background:#fff6f5}.sh-fig.alarm b{color:#b42318}
+.sheet-legend{gap:6px 8px;margin:0 16px 12px}
+.sheet-legend span{display:inline-flex;align-items:center;border:1px solid #e6e8ec;border-radius:999px;padding:2px 10px 2px 8px;background:#fff;color:#4b5563;font-size:12px}
+.sheet-legend i{width:9px;height:9px;border-radius:50%;margin-right:6px;border:0;vertical-align:0}
+.sheet-legend i.sc-wait{border:1.5px solid #9aa1ab;width:7px;height:7px}
+.sh-tbl th,.sh-tbl td{padding:7px 10px!important;border-bottom:1px solid #eef0f3}
+.sh-tbl thead th,.sh-tbl thead th[class*=sc-]{background:#f7f8fa!important;vertical-align:bottom;border-bottom:1px solid #e2e5ea!important}
+.sh-tbl thead th.sh-col{border-top:4px solid #d0d5dd}
+.sh-tbl thead th.sh-col.sc-exp{border-top-color:#9aa1ab}.sh-tbl thead th.sh-col.sc-wait{border-top-color:#d0d5dd}
+.sh-tbl thead th.sh-col.sc-blue{border-top-color:#2d7fd6}.sh-tbl thead th.sh-col.sc-pur{border-top-color:#8b5cc4}
+.sh-tbl thead th.sh-col.sc-yel{border-top-color:#e0a800}.sh-tbl thead th.sh-col.sc-red{border-top-color:#d6453d}.sh-tbl thead th.sh-col.sc-green{border-top-color:#2b9a52}
+.sh-tbl th.sh-col{width:132px;min-width:132px;max-width:132px}
+.sh-hb{gap:1px}
+.sh-hb span,.sh-hb small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-hb span{font-size:12.5px;font-weight:600;color:#111827}
+.sh-hb small{font-size:11px}
+.sh-tbl td.sh-oc{background:#fff}
+.sh-tbl td.sh-oc.sc-exp{background:#f1f2f4!important}.sh-tbl td.sh-oc.sc-blue{background:#eaf3fd!important}.sh-tbl td.sh-oc.sc-pur{background:#f3edfb!important}
+.sh-tbl td.sh-oc.sc-yel{background:#fff8dc!important}.sh-tbl td.sh-oc.sc-red{background:#fdeceb!important}.sh-tbl td.sh-oc.sc-green{background:#eaf7ee!important}
+.sh-tbl td.sh-oc[class*=sc-]{font-weight:600;color:#111827}
+.sh-pn{text-transform:none;font-weight:500;font-size:13px;color:#111827}
+.sh-pn>span:last-child{display:flex;flex-direction:column;min-width:0}
+.sh-pn small{font-size:11px;color:#8a929a;font-weight:400}
+.sh-tbl tr.sh-grp td{background:#fff!important;padding:14px 10px 6px!important;border-bottom:1px solid #e2e5ea;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280}
+.sh-tbl tr.sh-grp td b{color:#374151;font-weight:700}
+.sh-tbl .sh-to,.sh-tbl thead th.sh-to{background:#f2faf8!important}
