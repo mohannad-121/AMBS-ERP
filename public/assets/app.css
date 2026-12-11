@@ -3728,3 +3728,12 @@ body{font-feature-settings:"tnum"}
 .sh-tbl tr.sh-grp td{background:#fff!important;padding:14px 10px 6px!important;border-bottom:1px solid #e2e5ea;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#6b7280}
 .sh-tbl tr.sh-grp td b{color:#374151;font-weight:700}
 .sh-tbl .sh-to,.sh-tbl thead th.sh-to{background:#f2faf8!important}
+/* page format, all pages */
+.card-title.dup-t{visibility:hidden}
+.pg-help.pg-fold{margin:0 0 14px}
+.card .pg-help.pg-fold,.card-body .pg-help.pg-fold{margin:10px 16px}
+.pg-help-b .pg-folded{margin:0!important;padding:0!important;border:0!important;background:none!important;color:inherit!important;font-size:inherit!important}
+.pg-help-b .pg-folded::before{display:none!important}
+.tbl tbody tr.tbl-empty>td,.tbl tbody tr:only-child>td[colspan]{text-align:center;padding:36px 16px!important;color:#6b7280;font-size:13px;background:#fff}
+.tbl-empty .te-ic{width:44px;height:44px;margin:0 auto 10px;padding:9px;border-radius:12px;background:#f3f4f6;opacity:.9}
+.tbl-empty .te-ic svg{width:100%;height:100%;display:block}

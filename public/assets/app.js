@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1544';
+const AMBS_VERSION='2026.12.11-1558';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3682,7 +3682,7 @@ const NAV_WHY={deliveries:'ready without transport (no driver yet)',replenish:'b
 const navBadge=r=>{const n=navCounts()[r];return n?`<b class="o-badge" title="${esc(n+' '+NAV_WHY[r])}">${n>99?'99+':n}</b>`:'';};
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
 const COMPANIES=['customers','suppliers','processors'];
-const qfmt=(n,u='')=>nfmt(Math.abs(n)<EPS?0:n,6)+(u?' '+u:'');
+const qfmt=(n,u='')=>nfmt(Math.abs(n)<EPS?0:n,3)+(u?' '+u:'');
 const stamp=x=>fmtDate(x)+' '+(x?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'');
 const button=(text,action,style='',icon='')=>`<button type="button" class="btn ${style}" onclick="${action}">${icon?ic(icon):''}${esc(text)}</button>`;
 const small=(text,action)=>button(text,action,'btn-sm');
@@ -3716,7 +3716,7 @@ const numCols=(columns,rows)=>columns.map((c,i)=>{let n=0;
 const money2=(c,h)=>{if(!MONEY_COL.test(h)||NOT_MONEY.test(h))return c;const s=String(c??'').trim(),m=s.match(/^(-?[\d,]+(?:\.\d+)?)( AED)?$/);
   return m?fmt2(+m[1].replace(/,/g,''))+(m[2]||''):c;};
 const table=(columns,rows,empty='No records yet.',searchTerms=[])=>{const heads=columns.map(c=>c&&typeof c==='object'?c.label:c), nums=numCols(heads,rows);
-  return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map((c,i)=>c&&typeof c==='object'?`<th${nums[i]?' class="num"':''} data-studio-k="x:${esc(c.studio)}">${esc(c.label)}</th>`:`<th${nums[i]?' class="num"':''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map((c,j)=>nums[j]?`<td class="num">${money2(c,String(heads[j]||''))??''}</td>`:`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>`;};
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map((c,i)=>c&&typeof c==='object'?`<th${nums[i]?' class="num"':''} data-studio-k="x:${esc(c.studio)}">${esc(c.label)}</th>`:`<th${nums[i]?' class="num"':''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map((c,j)=>nums[j]?`<td class="num">${money2(c,String(heads[j]||''))??''}</td>`:`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr class="tbl-empty"><td colspan="${columns.length}">${typeof APP_ART!=='undefined'&&APP_ART[App.route]?`<div class="te-ic">${APP_ART[App.route]}</div>`:''}${esc(empty)}</td></tr>`}</tbody></table></div>`;};
 const textTable=(columns,rows,empty)=>table(columns,rows.map(r=>r.map(esc)),empty);
 const panel=(name,html)=>`<section class="card erp-table"><div class="card-head"><div class="card-title">${esc(name)}</div></div>${html}</section>`;
 const chip=s=>statusChip(['Active','Approved','Complete','Completed','Delivered','Received','Closed'].includes(s)?'ok':
@@ -3753,13 +3753,21 @@ function tidyOptional(root){
   }
 }
 const PGH={o:false};
-/* A card whose only heading repeats the page title adds nothing: hide that heading. */
-function dropDupTitles(){const h=document.querySelector('#view h1')?.textContent.trim().toLowerCase();if(!h)return;
+/* A card heading that repeats the page title adds nothing: hide it (the whole head when nothing else is in it). */
+const _normT=t=>String(t||'').toLowerCase().replace(/[^a-z]/g,'').replace(/s$/,'');
+function dropDupTitles(){const h=_normT(document.querySelector('#view h1')?.textContent);if(!h)return;
   document.querySelectorAll('#view .card-head').forEach(ch=>{const t=ch.querySelector('.card-title');
-    if(t&&ch.children.length===1&&t.children.length===0&&t.textContent.trim().toLowerCase()===h)ch.classList.add('dup-title');});}
+    if(!t||t.children.length||_normT(t.textContent)!==h)return;
+    if(ch.children.length===1)ch.classList.add('dup-title');else t.classList.add('dup-t');});}
+/* Long explanations (info notes) fold into "How this page works", like the page help. */
+function foldNotes(){document.querySelectorAll('#view .note.info:not(.modal *),#view p.acc-how,#view [data-fold]').forEach(n=>{
+  if(n.closest('details.pg-help')||n.textContent.trim().length<110)return;
+  const d=document.createElement('details');d.className='pg-help pg-fold';d.open=PGH.o;d.addEventListener('toggle',()=>{PGH.o=d.open;});
+  d.innerHTML=`<summary>${ic('help')}How this page works</summary>`;const b=document.createElement('div');b.className='pg-help-b';
+  n.replaceWith(d);b.appendChild(n);d.appendChild(b);n.classList.add('pg-folded');});}
 let _tidyQ=0;
 if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined')new MutationObserver(()=>{if(!_tidyQ)_tidyQ=requestAnimationFrame(()=>{_tidyQ=0;
-  document.querySelectorAll('#view,.modal').forEach(tidyOptional);dropDupTitles();paintArt(document.body);});}).observe(document.documentElement,{childList:true,subtree:true});
+  document.querySelectorAll('#view,.modal').forEach(tidyOptional);dropDupTitles();foldNotes();paintArt(document.body);});}).observe(document.documentElement,{childList:true,subtree:true});
 /* Put each totals box just under the lines table that follows it. */
 const placeSummaries=root=>root.querySelectorAll('.o-summary').forEach(s=>{let n=s.nextElementSibling;
   while(n&&!n.matches('.tbl-wrap,section,.o-summary,.card'))n=n.nextElementSibling;if(n&&n.matches('.tbl-wrap'))n.after(s);});
@@ -14521,7 +14529,7 @@ function trackingPage(){
       ${list&&Object.values(f).some(Boolean)?button('Clear','Trk.reset()','btn-sm','refresh'):''}</div></div>`;
   let body='';
   if(view==='road')body=`<section class="card dl-card"><div class="dl-head"><h3>${ic('truck')} On the road now <span class="dl-count dl-count-live">${moving.length}</span></h3>
-      <p>Trips that are on the way. A trip turns <b>On the way</b> by itself when its driver starts sharing the live location. Click a trip to see the driver on the map.</p></div>
+      <p data-fold>Trips that are on the way. A trip turns <b>On the way</b> by itself when its driver starts sharing the live location. Click a trip to see the driver on the map.</p></div>
     ${moving.length?`<div class="dl-list">${moving.sort((a,b)=>String(b.departedAt||'').localeCompare(String(a.departedAt||''))).map(dlvTripRow).join('')}</div>`:
       `<div class="dl-empty">No driver is on the road right now. ${button('Go to Deliveries',"App.go('deliveries')",'btn-sm')}</div>`}</section>`;
   else if(view==='waiting')body=`<section class="card dl-card"><div class="dl-head"><h3>${ic('alert')} Waiting to be delivered <span class="dl-count">${docs}</span></h3>

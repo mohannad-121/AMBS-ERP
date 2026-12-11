@@ -299,6 +299,7 @@ html.theme-fade,html.theme-fade *,html.theme-fade *::before,html.theme-fade *::a
 {P} .sh-tbl td.sh-oc.sc-yel{{background:#2e2914!important}}{P} .sh-tbl td.sh-oc.sc-red{{background:#33191b!important}}{P} .sh-tbl td.sh-oc.sc-green{{background:#16291c!important}}
 {P} .sh-tbl td.sh-oc[class*=sc-]{{color:#f3f4f6}}{P} .sh-tbl tr.sh-grp td{{background:#17191d!important;border-bottom-color:#30343c;color:#9aa1ab}}{P} .sh-tbl tr.sh-grp td b{{color:#d1d5db}}
 {P} .sh-tbl .sh-to,{P} .sh-tbl thead th.sh-to{{background:#14302b!important}}
+{P} .tbl tbody tr.tbl-empty>td,{P} .tbl tbody tr:only-child>td[colspan]{{background:transparent;color:#9aa1ab}}{P} .tbl-empty .te-ic{{background:#272a31}}
 """
 
 
