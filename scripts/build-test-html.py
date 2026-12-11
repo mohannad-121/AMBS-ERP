@@ -11,7 +11,7 @@ import json, pathlib, re, sys, datetime
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'public' / 'assets'
 OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / 'AMBS_Test.html'
-SCRIPTS = ['config.js', 'jspdf.js', 'catalog.js', 'app.js', 'lightbox.js', 'assistant.js', 'page-theme.js']
+SCRIPTS = ['config.js', 'jspdf.js', 'catalog.js', 'qrcode.js', 'app.js', 'lightbox.js', 'assistant.js', 'page-theme.js']
 
 def read(name):
     return (ASSETS / name).read_text(encoding='utf-8')
