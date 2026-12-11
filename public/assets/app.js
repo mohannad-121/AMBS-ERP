@@ -3172,6 +3172,16 @@ const CLOUD = {
   role: null,
   email: null,
   sessionKey: 'ambs-erp-cloud-session:' + CLOUD_CONFIG.url,
+  // "Keep me signed in on this device": the session also lives in localStorage (all tabs, survives closing), for 30 days
+  keepKey: 'ambs-erp-keep-session:' + CLOUD_CONFIG.url,
+  keep: false,
+  kept() {
+    try { const k=JSON.parse(localStorage.getItem(this.keepKey)||'null');
+      if(!k?.session)return null;
+      if(Date.now()-k.since>30*864e5){localStorage.removeItem(this.keepKey);return null;}
+      return k; } catch { return null; }
+  },
+  forget() { this.session=null; sessionStorage.removeItem(this.sessionKey); try{localStorage.removeItem(this.keepKey);}catch{} },
   async request(path, options = {}, edge = false) {
     const base = edge ? '/functions/v1/ambs-erp' : '/auth/v1';
     const response = await fetch(CLOUD_CONFIG.url.replace(/\/$/,'') + base + path, {
@@ -3192,6 +3202,8 @@ const CLOUD = {
     this.session = { access_token: data.access_token, refresh_token: data.refresh_token,
       expires_at: data.expires_at ?? Math.floor(Date.now()/1000)+data.expires_in };
     sessionStorage.setItem(this.sessionKey, JSON.stringify(this.session));
+    const k=this.kept();
+    try { if(this.keep||k)localStorage.setItem(this.keepKey, JSON.stringify({since:k?.since||Date.now(),session:this.session})); } catch {}
   },
   // The workspace (path '') travels with its pictures moved out to the pictures table; screens always see
   // the full pictures (see PICS). Every other call goes straight through.
@@ -3210,9 +3222,19 @@ const CLOUD = {
     }
     if (!this.session) throw Error('Sign in to AMBS.');
     if (this.session.expires_at <= Date.now()/1000+45) {
+      // another tab on this device may already have refreshed the kept session: use its newer token
+      const shared=this.kept()?.session;
+      if(shared&&shared.expires_at>this.session.expires_at){this.session=shared;sessionStorage.setItem(this.sessionKey,JSON.stringify(shared));}
+    }
+    if (this.session.expires_at <= Date.now()/1000+45) {
+      const used=this.session.refresh_token;
       this.refreshing ||= this.request('/token?grant_type=refresh_token',{
-        method:'POST',body:JSON.stringify({refresh_token:this.session.refresh_token})
-      }).then(next=>this.saveSession(next)).finally(()=>{this.refreshing=null;});
+        method:'POST',body:JSON.stringify({refresh_token:used})
+      }).then(next=>this.saveSession(next)).catch(e=>{
+        const shared=this.kept()?.session;   // lost a race with another tab: its token is the live one
+        if(shared&&shared.refresh_token!==used&&shared.expires_at>Date.now()/1000+45){this.session=shared;sessionStorage.setItem(this.sessionKey,JSON.stringify(shared));return;}
+        throw e;
+      }).finally(()=>{this.refreshing=null;});
       await this.refreshing;
     }
     return this.request(path, {method,headers:{Authorization:'Bearer '+this.session.access_token},
@@ -3242,8 +3264,7 @@ const CLOUD = {
   },
   async signOut() {
     const session=this.session;
-    this.session=null;
-    sessionStorage.removeItem(this.sessionKey);
+    this.forget();
     try {
       if(session)await this.request('/logout?scope=local',{method:'POST',headers:{Authorization:'Bearer '+session.access_token}});
     } catch {} finally {
@@ -3256,6 +3277,7 @@ const CLOUD = {
       <form id="ambs-login">
         ${input('Email','email','',{type:'email',required:true,extra:'autocomplete="username"'})}
         ${input('Password','password','',{type:'password',required:true,extra:'autocomplete="current-password"'})}
+        <label class="keep-signed"><input type="checkbox" name="keep" ${(this.kept()||waPhone())?'checked':''}><span>Keep me signed in on this device <small>for 30 days — untick on a shared computer</small></span></label>
         <p id="ambs-login-status" role="status">${esc(message)}</p>
         <button type="submit" class="btn btn-primary">Sign in</button>
         <button type="button" class="btn" id="ambs-create-account">Create account</button>
@@ -3271,6 +3293,8 @@ const CLOUD = {
       controls.forEach(button=>{button.disabled=true;});
       try {
         const data=await this.request('/token?grant_type=password',{method:'POST',body:JSON.stringify({email,password})});
+        this.keep=!!form.elements.keep?.checked;
+        try{localStorage.removeItem(this.keepKey);}catch{}   // a fresh sign-in starts a fresh 30 days (or none)
         this.saveSession(data);
         await this.connect();
         renderConnectedApp();
@@ -3428,12 +3452,14 @@ const CLOUD = {
     }
     try {
       this.session=JSON.parse(sessionStorage.getItem(this.sessionKey)||'null');
+      const k=this.kept();
+      if(k){this.keep=true;if(!this.session||k.session.expires_at>this.session.expires_at)this.session=k.session;}
       if(!this.session){this.showLogin();return;}
       await this.connect();
       renderConnectedApp();
     }catch(error){
-      this.session=null;
-      sessionStorage.removeItem(this.sessionKey);
+      if(error.status===401||error.status===400||/refresh|token|JWT/i.test(error.message||''))this.forget();
+      else {this.session=null;sessionStorage.removeItem(this.sessionKey);}
       this.showLogin(error.message);
     }
   }
@@ -3616,7 +3642,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1950';
+const AMBS_VERSION='2026.12.11-2052';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
