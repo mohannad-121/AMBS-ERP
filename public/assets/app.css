@@ -3665,3 +3665,12 @@ body{font-feature-settings:"tnum"}
 .dl-head h3 .app-art{width:20px!important;height:20px!important;flex:none;vertical-align:-4px}
 .mv-what .app-art{width:26px!important;height:26px!important;flex:none;padding:3px;border-radius:8px;background:#ffffff!important;border:1px solid #e9ecf0;box-sizing:border-box}
 .m-approw .app-art{width:18px!important;height:18px!important;flex:none}
+/* top bar and phone tab bar: colourful drawings */
+.o-navbar .app-art{width:20px;height:20px;flex:none}
+.o-navbar .o-gs-field .app-art{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px}
+#m-tabbar .m-tab .app-art{width:25px;height:25px}
+/* phone: the red header shows each drawing on a small white round tile so the colours read clearly */
+@media(max-width:780px){
+  #topbar .m-icon .app-art,#topbar .o-nav-right>.o-bell .app-art,#topbar .o-nav-right>.theme-btn .app-art{width:32px!important;height:32px!important;padding:6px;border-radius:50%;background:#ffffff;box-sizing:border-box}
+  #topbar .o-nav-right>.o-bell .o-bell-n{top:3px;right:2px;background:#9b1c1c;color:#fff;box-shadow:0 0 0 2px #fff}
+}
