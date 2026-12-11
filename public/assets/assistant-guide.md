@@ -264,6 +264,8 @@ Keywords: edit, save, discard, status bar, smart buttons, tabs, history, sort, f
 - In lists: click a column header to **sort** (click again to reverse), use the status buttons (**All / Draft / Confirmed …**) to filter, **Group by…** to group rows, and the ‹ › pager when there are more than 80 rows.
 - The raw-material form is split into clear sections: **Material** (name + code, category, unit, dimensions, photo), **Stock** (bundle quantity, opening stock), **Section & rates** (section profile, stock length, AED per kg / per piece) and **Notes & status**. Parts and products use the same sectioned layout.
 - On a phone, list rows show as stacked cards.
+- **Document numbers** (Dec 2026) run in order, one sequence per year: sales orders **SO-2026-0001, SO-2026-0002…**, purchases **PR-2026-0001**, production orders **MO-2026-0001**, dispatch jobs **DSP-2026-0001**, packing **PK-2026-0001**. Records made before this kept their old numbers (like SO-ACC5D0CB), so papers already sent still match. Invoices and bills keep their own sequences (INV/2026/00001, BILL/2026/00001); trips stay PL2026-12-001.
+- Record pages show money with two decimals, number columns on the right, the status as a coloured badge, and **Untaxed / VAT / Total** in a totals box under the lines. In forms, fields you may leave empty carry a small grey **optional** tag.
 
 ## Odoo-style layout (Nov 2026)
 Keywords: menu, top bar, open record, click row, breadcrumb, new button, search

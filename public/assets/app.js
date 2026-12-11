@@ -164,7 +164,15 @@ const add=(list,obj)=>{const i=list.findIndex(x=>x.id===obj.id), t=new Date().to
   obj.editedBy=who;obj.editedAt=t;
   if(i<0)list.push(obj); else list[i]=obj;};
 const escapeArg=x=>esc(JSON.stringify(x));
-function operationNo(prefix){return prefix+'-'+key().slice(0,8).toUpperCase();}
+/* Document numbers run per year: SO-2026-0001, SO-2026-0002 … (same for PR, MO, DSP, PK, WGT). The next number is
+   one above the highest already used, looked up in the workspace being saved (inside commit()) or else the live one.
+   Older records keep the numbers they were given (e.g. SO-ACC5D0CB). */
+let _numData=null;
+function operationNo(prefix){
+  const pre=prefix+'-'+todayISO().slice(0,4)+'-', s=_numData||(typeof state!=='undefined'?state:null), used=[];
+  if(s)for(const v of Object.values(s))if(Array.isArray(v))for(const r of v)if(r&&typeof r.no==='string'&&r.no.startsWith(pre))used.push(r.no);
+  return nextDocNo(used,pre,4);
+}
 function label(row){return row ? [row.code,row.name,...(row.packingQuantities?[row.category]:[row.size,row.color])].filter(Boolean).join(' · ') : '—';}
 function item(s,id){
   return get(s,'materials',id)||get(s,'parts',id)||get(s,'products',id)||get(s,'variants',id);
@@ -3543,6 +3551,7 @@ async function commit(change){
     request.onsuccess=()=>{
       try{
         const data=request.result.data;
+        _numData=data;
         /* the Guide's A to Z journey: everything made while it runs is practice data (example + guide), removable in one click;
            its invoices and bills are numbered in the year 0000 so the real number sequences are not used */
         if(typeof Guide!=='undefined'&&Guide.tagging&&Guide.tagging()){
@@ -3553,9 +3562,10 @@ async function commit(change){
           renum(data.sales.filter(o=>o.guide).flatMap(o=>o.invoices||[]),'INV/0000/');renum(data.purchases.filter(p=>p.guide).flatMap(p=>p.bills||[]),'BILL/0000/');
         }else
         change(data);
+        _numData=null;
         store.put({id:'state',data});
         done(data);
-      }catch(error){abort(error);}
+      }catch(error){_numData=null;abort(error);}
     };
   });
   reflect(next);
@@ -3604,7 +3614,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1339';
+const AMBS_VERSION='2026.12.11-1420';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
