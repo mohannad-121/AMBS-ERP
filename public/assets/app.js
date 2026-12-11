@@ -3614,7 +3614,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1420';
+const AMBS_VERSION='2026.12.11-1426';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -15495,6 +15495,47 @@ const OSearch={
   }
 };
 
+/* ---------------- App artwork: flat, colourful, layered shapes on a neutral tile (own drawings, 48×48) ---------------- */
+const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'#FF6B6B',b:'#2D9CDB',d:'#10627A',g:'#2BB673',k:'rgba(0,0,0,.22)',w:'rgba(255,255,255,.75)'};
+  const gear=(x,y,r,col,w)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${col}" stroke-width="${w}" stroke-dasharray="${(2*Math.PI*r/16).toFixed(2)}"/><circle cx="${x}" cy="${y}" r="${r-w/2+.5}" fill="${col}"/>`;
+  const A={
+  dashboard:`<rect x="7" y="7" width="15" height="19" rx="4" fill="${c.p}"/><rect x="26" y="7" width="15" height="11" rx="4" fill="${c.r}"/><rect x="7" y="30" width="15" height="11" rx="4" fill="${c.b}"/><rect x="26" y="22" width="15" height="19" rx="4" fill="${c.t}"/>`,
+  sales:`<rect x="7" y="8" width="26" height="33" rx="5" fill="${c.p}"/><path d="M12 33l9-9 6 5 14-15" fill="none" stroke="${c.y}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 11h9v9z" fill="${c.y}"/>`,
+  customers:`<circle cx="31" cy="15" r="7" fill="${c.t}"/><path d="M19 40a12 11 0 0 1 24 0z" fill="${c.t}"/><circle cx="19" cy="19" r="7.5" fill="${c.o}"/><path d="M5 43a14 12 0 0 1 28 0z" fill="${c.p}" opacity=".95"/>`,
+  invoices:`<path d="M9 6h24v35l-4-3-4 3-4-3-4 3-4-3-4 3z" fill="${c.b}"/><rect x="14" y="13" width="13" height="3" rx="1.5" fill="${c.w}"/><rect x="14" y="20" width="9" height="3" rx="1.5" fill="${c.w}"/><circle cx="34" cy="32" r="9" fill="${c.y}"/><circle cx="34" cy="32" r="5" fill="none" stroke="${c.o}" stroke-width="2.5"/>`,
+  purchase:`<path d="M13 15h30l-5 16H17z" fill="${c.o}"/><path d="M4 8h6l6 25h22" fill="none" stroke="${c.d}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="39" r="4" fill="${c.p}"/><circle cx="35" cy="39" r="4" fill="${c.p}"/>`,
+  planning:`<rect x="6" y="9" width="36" height="32" rx="6" fill="${c.d}"/><rect x="6" y="9" width="36" height="9" rx="4" fill="${c.r}"/><rect x="11" y="23" width="16" height="5" rx="2.5" fill="${c.y}"/><rect x="18" y="31" width="19" height="5" rx="2.5" fill="${c.t}"/>`,
+  sheets:`<rect x="8" y="6" width="32" height="36" rx="5" fill="${c.g}"/><path d="M8 16h32M8 24h32M8 32h32M20 6v36" stroke="${c.w}" stroke-width="2.2"/><rect x="24" y="19" width="12" height="9" rx="2" fill="${c.y}"/>`,
+  suppliers:`<path d="M5 21L24 8l19 13z" fill="${c.p}"/><rect x="9" y="21" width="30" height="20" fill="${c.o}"/><rect x="18" y="28" width="12" height="13" rx="1.5" fill="${c.d}"/>`,
+  bills:`<path d="M9 6h17l9 9v26H9z" fill="${c.d}"/><path d="M26 6v9h9z" fill="${c.t}"/><rect x="14" y="18" width="12" height="3" rx="1.5" fill="${c.w}"/><circle cx="33" cy="33" r="9" fill="${c.r}"/><path d="M29 33l3 3 5-6" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+  lcs:`<path d="M5 18L24 7l19 11z" fill="${c.y}"/><rect x="9" y="20" width="6" height="16" rx="1.5" fill="${c.t}"/><rect x="21" y="20" width="6" height="16" rx="1.5" fill="${c.t}"/><rect x="33" y="20" width="6" height="16" rx="1.5" fill="${c.t}"/><rect x="6" y="36" width="36" height="6" rx="2" fill="${c.p}"/>`,
+  accounting:`<rect x="6" y="30" width="20" height="7" rx="3.5" fill="${c.y}"/><rect x="6" y="22" width="20" height="7" rx="3.5" fill="${c.o}"/><rect x="6" y="14" width="20" height="7" rx="3.5" fill="${c.y}"/><circle cx="32" cy="29" r="11" fill="${c.t}"/><circle cx="32" cy="29" r="6" fill="none" stroke="${c.d}" stroke-width="2.5"/>`,
+  production:`${gear(19,28,14,c.o,7)}<circle cx="19" cy="28" r="5" fill="${c.d}"/><rect x="29" y="2" width="9" height="30" rx="4.5" fill="${c.p}" transform="rotate(40 33.5 17)"/>`,
+  bom:`<path d="M24 16v8M11 24h26M11 24v8M24 24v8M37 24v8" stroke="${c.d}" stroke-width="3" stroke-linecap="round"/><rect x="16" y="5" width="16" height="12" rx="3.5" fill="${c.p}"/><rect x="5" y="31" width="12" height="11" rx="3" fill="${c.t}"/><rect x="18" y="31" width="12" height="11" rx="3" fill="${c.y}"/><rect x="31" y="31" width="12" height="11" rx="3" fill="${c.r}"/>`,
+  workcenters:`<rect x="34" y="7" width="7" height="14" rx="1.5" fill="${c.p}"/><path d="M5 42V22l11 7v-7l11 7v-7l11 7v-8h5v21z" fill="${c.o}"/><rect x="10" y="33" width="6" height="5" rx="1" fill="${c.d}"/><rect x="21" y="33" width="6" height="5" rx="1" fill="${c.d}"/><rect x="32" y="33" width="6" height="5" rx="1" fill="${c.d}"/>`,
+  inventory:`<rect x="16" y="6" width="17" height="17" rx="3" fill="${c.p}"/><rect x="6" y="24" width="17" height="17" rx="3" fill="${c.y}"/><rect x="25" y="24" width="17" height="17" rx="3" fill="${c.o}"/><rect x="22.5" y="6" width="4" height="7" fill="${c.w}"/><rect x="12.5" y="24" width="4" height="7" fill="${c.w}"/><rect x="31.5" y="24" width="4" height="7" fill="${c.w}"/>`,
+  deliveries:`<path d="M12 34C12 20 36 30 36 16" fill="none" stroke="${c.t}" stroke-width="5" stroke-linecap="round" stroke-dasharray="2.5 7"/><circle cx="12" cy="37" r="6" fill="${c.p}"/><path d="M36 4a9 9 0 0 1 9 9c0 7-9 15-9 15s-9-8-9-15a9 9 0 0 1 9-9z" fill="${c.r}"/><circle cx="36" cy="13" r="3.5" fill="${c.y}"/>`,
+  dispatch:`<rect x="3" y="12" width="26" height="21" rx="3" fill="${c.b}"/><path d="M29 18h8l7 8v7H29z" fill="${c.o}"/><rect x="32" y="21" width="5" height="5" rx="1" fill="${c.w}"/><circle cx="12" cy="36" r="5" fill="${c.d}"/><circle cx="36" cy="36" r="5" fill="${c.d}"/>`,
+  replenish:`<path d="M10 23a14 14 0 0 1 25-8" fill="none" stroke="${c.t}" stroke-width="6" stroke-linecap="round"/><path d="M38 6v12H26z" fill="${c.t}"/><path d="M38 25a14 14 0 0 1-25 8" fill="none" stroke="${c.p}" stroke-width="6" stroke-linecap="round"/><path d="M10 42V30h12z" fill="${c.p}"/>`,
+  lots:`<path d="M7 7h17l18 18-17 17L7 24z" fill="${c.y}"/><circle cx="16" cy="16" r="3.5" fill="${c.d}"/><path d="M22 29l7-7M26 33l7-7M30 37l5-5" stroke="${c.p}" stroke-width="3" stroke-linecap="round"/>`,
+  stockloc:`<ellipse cx="24" cy="40" rx="16" ry="5" fill="${c.t}" opacity=".55"/><path d="M24 4a12 12 0 0 1 12 12c0 9-12 22-12 22S12 25 12 16A12 12 0 0 1 24 4z" fill="${c.r}"/><circle cx="24" cy="16" r="5" fill="${c.y}"/>`,
+  movement:`<path d="M6 12h25V6l11 11-11 11v-6H6z" fill="${c.o}"/><path d="M42 31H17v-6L6 36l11 11v-6h25z" fill="${c.t}" opacity=".95"/>`,
+  tracking:`<circle cx="24" cy="24" r="19" fill="${c.t}" opacity=".22"/><circle cx="24" cy="24" r="12" fill="${c.t}" opacity=".45"/><path d="M24 11a8 8 0 0 1 8 8c0 6-8 14-8 14s-8-8-8-14a8 8 0 0 1 8-8z" fill="${c.r}"/><circle cx="24" cy="19" r="3" fill="${c.y}"/>`,
+  drivers:`<circle cx="24" cy="24" r="16" fill="none" stroke="${c.o}" stroke-width="6"/><path d="M9 22h30M24 24v16" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/><circle cx="24" cy="24" r="6" fill="${c.p}"/>`,
+  attributes:`<rect x="17" y="6" width="13" height="32" rx="4" fill="${c.r}" transform="rotate(-24 23.5 40)"/><rect x="17" y="6" width="13" height="32" rx="4" fill="${c.y}"/><rect x="17" y="6" width="13" height="32" rx="4" fill="${c.t}" transform="rotate(24 23.5 40)"/><circle cx="23.5" cy="33" r="3" fill="${c.d}"/>`,
+  materials:`<circle cx="24" cy="15" r="9" fill="${c.t}"/><circle cx="15" cy="31" r="9" fill="${c.b}"/><circle cx="33" cy="31" r="9" fill="${c.d}"/><circle cx="24" cy="15" r="4" fill="${c.k}"/><circle cx="15" cy="31" r="4" fill="${c.k}"/><circle cx="33" cy="31" r="4" fill="${c.k}"/>`,
+  parts:`<rect x="29" y="2" width="9" height="28" rx="2.5" fill="${c.p}" transform="rotate(35 33.5 16)"/><path d="M21 12l14 8v16l-14 8-14-8V20z" fill="${c.o}"/><circle cx="21" cy="28" r="6" fill="${c.y}"/>`,
+  products:`<path d="M24 6l18 9-18 9-18-9z" fill="${c.p}"/><path d="M6 15l18 9v20L6 35z" fill="${c.o}"/><path d="M42 15l-18 9v20l18-9z" fill="${c.y}"/>`,
+  reports:`<path d="M24 24V5a19 19 0 0 1 19 19z" fill="${c.y}"/><path d="M24 24h19A19 19 0 0 1 24 43z" fill="${c.r}"/><path d="M24 24v19A19 19 0 0 1 5 24z" fill="${c.b}"/><path d="M24 24H5A19 19 0 0 1 24 5z" fill="${c.t}"/>`,
+  tools:`<rect x="9" y="5" width="30" height="38" rx="6" fill="${c.d}"/><rect x="14" y="10" width="20" height="9" rx="2.5" fill="${c.t}"/><circle cx="17" cy="26" r="3" fill="${c.y}"/><circle cx="24" cy="26" r="3" fill="${c.y}"/><circle cx="31" cy="26" r="3" fill="${c.r}"/><circle cx="17" cy="35" r="3" fill="${c.y}"/><circle cx="24" cy="35" r="3" fill="${c.y}"/><circle cx="31" cy="35" r="3" fill="${c.o}"/>`,
+  employees:`<rect x="5" y="10" width="38" height="29" rx="6" fill="${c.b}"/><circle cx="17" cy="21" r="5" fill="${c.y}"/><path d="M9 34a8 7 0 0 1 16 0z" fill="${c.y}"/><rect x="28" y="18" width="10" height="3" rx="1.5" fill="${c.w}"/><rect x="28" y="25" width="7" height="3" rx="1.5" fill="${c.w}"/><rect x="18" y="6" width="12" height="7" rx="3" fill="${c.p}"/>`,
+  settings:`${gear(24,24,15,c.p,7)}<circle cx="24" cy="24" r="7" fill="${c.o}"/><circle cx="24" cy="24" r="3" fill="${c.y}"/>`,
+  owner:`<path d="M8 34L5 13l11 9 8-13 8 13 11-9-3 21z" fill="${c.y}"/><rect x="8" y="36" width="32" height="6" rx="2" fill="${c.o}"/><circle cx="24" cy="25" r="3.5" fill="${c.r}"/>`,
+  team:`<circle cx="12" cy="17" r="5.5" fill="${c.t}"/><circle cx="36" cy="17" r="5.5" fill="${c.o}"/><path d="M2 36a10 9 0 0 1 20 0zM26 36a10 9 0 0 1 20 0z" fill="${c.d}" opacity=".85"/><circle cx="24" cy="21" r="7" fill="${c.p}"/><path d="M12 43a12 11 0 0 1 24 0z" fill="${c.p}"/>`,
+  items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
+  for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
+const appArt=(r,i)=>APP_ART[r]||ic(i);
+
 /* ---------------- Home: Odoo-style apps screen after signing in ---------------- */
 function homeGroups(){
   const groups=isOwner()?OWNER_GROUPS:canSeeOwner()?[...GROUPS,['Owner view',OWNER_GROUPS[0][1]]]:GROUPS;
@@ -15505,7 +15546,7 @@ function homePage(){
   return `<div class="o-home"><div class="o-home-search"><div class="search">${ic('search')}<input id="home-search" class="inp" autocomplete="off" spellcheck="false"
       placeholder="Search apps… (just start typing)" aria-label="Search apps"><div class="o-sdrop o-home-drop" id="home-drop" role="listbox" hidden></div></div></div>
     <div class="o-apps" id="o-apps">${apps.map((a,k)=>`<a href="#/${a.r}" class="o-app" data-k="${k}" data-search="${esc(TITLES[a.r]+' '+a.g)}"
-      onclick="event.preventDefault();App.go('${a.r}')"><span class="o-app-ic">${ic(a.i)}${navBadge(a.r)}</span><span class="o-app-name">${esc(TITLES[a.r])}</span></a>`).join('')}</div>
+      onclick="event.preventDefault();App.go('${a.r}')"><span class="o-app-ic">${appArt(a.r,a.i)}${navBadge(a.r)}</span><span class="o-app-name">${esc(TITLES[a.r])}</span></a>`).join('')}</div>
     <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
 }
 function wireHome(){
@@ -15727,7 +15768,7 @@ const Mobile={
     sheet.innerHTML=`<div class="m-more-head"><span class="o-brand-mark">AM</span><div><b>AMBS</b><small>${esc(SET.company)}</small></div>
         <button type="button" class="m-more-x" aria-label="Close menu" onclick="Mobile.closeMore()">${ic('x')}</button></div>
       <div class="m-more-body">${groups.map(([group,rows])=>`<section><h3>${esc(group)}</h3><div class="m-tiles">${rows.concat(group==='System'?tools.filter(([r])=>!rows.some(x=>x[0]===r)):[]).map(([r,i])=>
-        `<button type="button" class="m-tile${App.route===r?' on':''}" onclick="Mobile.go('${r}')"><span>${ic(i)}${navBadge(r)}</span><em>${esc(TITLES[r])}</em></button>`).join('')}</div></section>`).join('')}
+        `<button type="button" class="m-tile${App.route===r?' on':''}" onclick="Mobile.go('${r}')"><span>${appArt(r,i)}${navBadge(r)}</span><em>${esc(TITLES[r])}</em></button>`).join('')}</div></section>`).join('')}
         <section class="m-more-list">
           ${$('.as-fab')?`<button type="button" onclick="Mobile.closeMore();document.querySelector('.as-fab').click()">💬<span>Ask AMBS — help with any page</span></button>`:''}
           <button type="button" onclick="Mobile.closeMore();refreshCloudWorkspace(true)">${ic('refresh')}<span>Refresh data</span></button>

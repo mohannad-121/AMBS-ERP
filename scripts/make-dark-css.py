@@ -216,6 +216,12 @@ def walk(css):
 
 
 HAND = f"""
+/* ---- hand-tuned: app launcher tiles sit a little lighter than the dotted page ---- */
+{P} .o-home{{background:radial-gradient(circle,#30343c 1px,transparent 1.3px) 0 0/22px 22px,#17191d}}
+{P} .o-apps .o-app .o-app-ic,{P} .m-tile span:has(.app-art){{background:#272a31!important;border-color:#353a43}}
+{P} .o-apps .o-app:hover .o-app-ic{{border-color:#4a505b}}
+{P} .o-app.on .o-app-name{{color:#f08b8b}}
+
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 {P}{{color-scheme:dark;
   --o-accent:#b83232;--o-accent-d:#962525;--o-accent-soft:rgba(230,90,90,.14);--o-link:#f08b8b;--o-link-h:#ffb3b3;

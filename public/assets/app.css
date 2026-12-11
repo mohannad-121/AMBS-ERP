@@ -3624,3 +3624,16 @@ body{font-feature-settings:"tnum"}
 .fsec-head h4 .opt{font-size:10px}
 /* Inventory: give the item name the room (the generic delivery-row grid squeezed it to 116px) */
 @media(min-width:1281px){#view .dl-row.inv-row:not(.dl-q):not(.dsp-row){grid-template-columns:minmax(0,2.2fr) 110px minmax(0,1.4fr) 120px auto}}
+
+/* ---------- App launcher (11 Dec 2026): colourful flat artwork on a neutral tile ---------- */
+.o-home{background:radial-gradient(circle,#dfe3e9 1px,transparent 1.3px) 0 0/22px 22px,#f5f6f8}
+.o-apps{grid-template-columns:repeat(auto-fill,minmax(122px,1fr));gap:30px 12px;max-width:940px}
+.o-apps .o-app .o-app-ic{width:80px;height:80px;border-radius:18px;background:#ffffff!important;border:1px solid #e3e6eb;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.o-apps .o-app .o-app-ic .app-art{width:50px;height:50px}
+.o-apps .o-app:hover .o-app-ic,.o-apps .o-app:focus-visible .o-app-ic,.o-apps .o-app.on .o-app-ic{transform:translateY(-3px);border-color:#cfd4db;box-shadow:0 8px 20px rgba(16,24,40,.10)}
+.o-app-name{font-size:13px;font-weight:600;color:#1f2733}
+.o-app.on{background:transparent}
+.o-app.on .o-app-name{color:#9b1c1c}
+@media(max-width:760px){.o-apps{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 4px}.o-apps .o-app .o-app-ic{width:60px;height:60px;border-radius:15px}.o-apps .o-app .o-app-ic .app-art{width:38px;height:38px}.o-app-name{font-size:11.5px}}
+.m-tile span:has(.app-art){width:48px;height:48px;background:#ffffff;border:1px solid #e3e6eb}
+.m-tile span .app-art{width:32px;height:32px}
