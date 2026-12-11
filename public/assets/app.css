@@ -4011,3 +4011,6 @@ body{font-feature-settings:"tnum"}
   .wa-band{font-size:11.5px;padding:8px 10px}
 }
 .wa-sel svg{opacity:0}.wa-card.wa-on .wa-sel svg{opacity:1;stroke:#fff;color:#fff}
+.keep-signed{display:flex!important;align-items:flex-start;gap:10px;margin:4px 0 6px;cursor:pointer;font-size:13.5px;color:var(--ink);text-align:left}
+.keep-signed input{width:18px;height:18px;flex:none;margin-top:1px;accent-color:var(--red)}
+.keep-signed span{display:flex;flex-direction:column;gap:1px}.keep-signed small{color:var(--muted);font-size:12px}
