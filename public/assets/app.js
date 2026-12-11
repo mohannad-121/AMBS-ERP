@@ -54,7 +54,7 @@ const IP = {
   list:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   phone:'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2'
 };
-function ic(name,cls){return `<svg class="${cls||''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${IP[name]||''}"/></svg>`;}
+function ic(name,cls){return `<svg class="${cls||''}" data-i="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${IP[name]||''}"/></svg>`;}
 
 /* ---------------- Helpers ---------------- */
 const EPS=1e-9;
@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1515';
+const AMBS_VERSION='2026.12.11-1526';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3754,7 +3754,7 @@ function tidyOptional(root){
 }
 let _tidyQ=0;
 if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined')new MutationObserver(()=>{if(!_tidyQ)_tidyQ=requestAnimationFrame(()=>{_tidyQ=0;
-  document.querySelectorAll('#view,.modal').forEach(r=>{tidyOptional(r);paintArt(r);});});}).observe(document.documentElement,{childList:true,subtree:true});
+  document.querySelectorAll('#view,.modal,#topbar,.ntf-panel,.ntf-card').forEach(r=>{tidyOptional(r);paintArt(r);});});}).observe(document.documentElement,{childList:true,subtree:true});
 /* Put each totals box just under the lines table that follows it. */
 const placeSummaries=root=>root.querySelectorAll('.o-summary').forEach(s=>{let n=s.nextElementSibling;
   while(n&&!n.matches('.tbl-wrap,section,.o-summary,.card'))n=n.nextElementSibling;if(n&&n.matches('.tbl-wrap'))n.after(s);});
@@ -15553,6 +15553,12 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   bell:`<rect x="21" y="3" width="6" height="7" rx="3" fill="${c.p}"/><path d="M24 8c-7.7 0-13 5.6-13 13v9l-4 5h34l-4-5v-9c0-7.4-5.3-13-13-13z" fill="${c.y}"/><circle cx="24" cy="40" r="5" fill="${c.o}"/>`,
   history:`<circle cx="24" cy="24" r="19" fill="${c.t}"/><circle cx="24" cy="24" r="14" fill="${c.w}"/><path d="M24 15v10l7 4" fill="none" stroke="${c.d}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
   menu:`<rect x="6" y="9" width="36" height="7" rx="3.5" fill="${c.p}"/><rect x="6" y="21" width="36" height="7" rx="3.5" fill="${c.t}"/><rect x="6" y="33" width="36" height="7" rx="3.5" fill="${c.y}"/>`,
+  download:`<rect x="6" y="31" width="36" height="11" rx="4" fill="${c.b}"/><path d="M24 5v20" stroke="${c.t}" stroke-width="5.5" stroke-linecap="round"/><path d="M15 17l9 9 9-9" fill="none" stroke="${c.t}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="35" cy="36.5" r="2.2" fill="${c.w}"/>`,
+  edit:`<g transform="rotate(40 24 24)"><rect x="19" y="4" width="10" height="8" rx="3" fill="${c.p}"/><rect x="19" y="11" width="10" height="24" fill="${c.y}"/><path d="M19 35h10l-5 9z" fill="${c.o}"/></g><rect x="6" y="40" width="20" height="3.5" rx="1.75" fill="${c.t}"/>`,
+  eye:`<path d="M3 24s8-14 21-14 21 14 21 14-8 14-21 14S3 24 3 24z" fill="${c.b}"/><circle cx="24" cy="24" r="9" fill="${c.w}"/><circle cx="24" cy="24" r="5" fill="${c.d}"/>`,
+  pdf:`<path d="M10 4h20l9 9v31H10z" fill="${c.r}"/><path d="M30 4v9h9z" fill="${c.y}"/><rect x="14" y="24" width="21" height="9" rx="2.5" fill="${c.w}"/><rect x="15" y="16" width="11" height="3" rx="1.5" fill="${c.w}"/>`,
+  plus:`<circle cx="24" cy="24" r="19" fill="${c.g}"/><path d="M24 14v20M14 24h20" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
+  send:`<path d="M4 22L44 5 33 43 22 29z" fill="${c.t}"/><path d="M22 29L44 5 27 33z" fill="${c.d}" opacity=".55"/><path d="M22 29v12l7-7z" fill="${c.p}"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
 const appArt=(r,i)=>APP_ART[r]||ic(i);
@@ -15573,7 +15579,14 @@ const ART_RULES=[[/out of stock|no bom|needs? review|missing|shortage|blocked/i,
   [/stock|inventory|item|balance/i,'inventory'],[/location|site|store|warehouse/i,'stockloc'],[/report|summary|analysis/i,'reports'],
   [/cash|bank|money|payment|cost|profit|value|aed/i,'accounting'],[/employee|user|team|history|activity/i,'team'],[/work ?cent/i,'workcenters'],[/setting/i,'settings']];
 const artForText=t=>{t=String(t||'').trim();const r=t&&ART_RULES.find(([re])=>re.test(t));return r?APP_ART[r[1]]:'';};
+/* button icons by their name (ic() tags each icon with data-i) */
+const BTN_ART={bom:'bom',box:'products',calc:'tools',cart:'purchase',chart:'reports',download:'download',edit:'edit',eye:'eye',gear:'settings',grid:'apps',list:'menu',
+  invoice:'invoices',layers:'inventory',ok:'confirm',check:'confirm',pdf:'pdf',plus:'plus',refresh:'replenish',route:'deliveries',send:'send',swap:'movement',trash:'scrap',
+  truck:'dispatch',wrench:'production',xls:'sheets',pin:'stockloc',users:'customers',money:'accounting',search:'search',history:'history',bell:'bell',help:'help',
+  warehouse:'suppliers',factory:'workcenters',tag:'lots',stack:'materials',nut:'parts',driver:'drivers',plan:'planning',rfq:'purchase',alert:'alert',reset:'replenish',upload:'receive',print:'pdf',copy:'sheets'};
+const BTN_SEL='.btn svg[data-i],.po-del svg[data-i],.o-view-btn svg[data-i],.o-gear-item svg[data-i],.o-pin svg[data-i],.link-btn svg[data-i],.o-gear summary svg[data-i]';
 function paintArt(root){
+  for(const sv of root.querySelectorAll(BTN_SEL)){const a=APP_ART[BTN_ART[sv.dataset.i]];if(a)sv.outerHTML=a.replace('class="app-art"','class="app-art btn-art"');}
   const swap=(svg,texts)=>{if(!svg||svg.classList.contains('app-art'))return;for(const t of texts){const a=artForText(t);if(a){svg.outerHTML=a;return true;}}};
   for(const el of root.querySelectorAll('.mv-act-ic')){const card=el.closest('.mv-act');
     if(swap(el.querySelector(':scope>svg'),[card?.querySelector('b')?.textContent,card?.querySelector('small')?.textContent]))el.classList.add('art');}

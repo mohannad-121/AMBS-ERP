@@ -223,6 +223,7 @@ HAND = f"""
 {P} .o-app.on .o-app-name{{color:#f08b8b}}
 {P} #view .db-kpi .db-kpi-ic.db-art,{P} #view .db-todo-ic{{background:#272a31!important;border-color:#353a43}}
 {P} #view .db-qa-ic{{background:#ffffff!important}}
+{P} .btn-primary .btn-art,{P} .btn-danger .btn-art{{background:#ffffff}}
 @media(max-width:780px){{{P} #topbar .m-icon .app-art,{P} #topbar .o-nav-right>.o-bell .app-art,{P} #topbar .o-nav-right>.theme-btn .app-art{{background:#ffffff}}
 {P} #topbar .o-nav-right>.o-bell .o-bell-n{{background:#9b1c1c;color:#fff}}
 }}

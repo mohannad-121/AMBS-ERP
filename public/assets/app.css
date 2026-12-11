@@ -3674,3 +3674,8 @@ body{font-feature-settings:"tnum"}
   #topbar .m-icon .app-art,#topbar .o-nav-right>.o-bell .app-art,#topbar .o-nav-right>.theme-btn .app-art{width:32px!important;height:32px!important;padding:6px;border-radius:50%;background:#ffffff;box-sizing:border-box}
   #topbar .o-nav-right>.o-bell .o-bell-n{top:3px;right:2px;background:#9b1c1c;color:#fff;box-shadow:0 0 0 2px #fff}
 }
+/* button icons: colourful drawings; on red / danger buttons they sit on a small white tile */
+.btn .btn-art,.link-btn .btn-art,.o-gear-item .btn-art,.o-pin .btn-art{width:17px!important;height:17px!important;flex:none;stroke:none!important;padding:0}
+.o-view-btn .btn-art{width:18px!important;height:18px!important}
+.btn-primary .btn-art,.btn-danger .btn-art,#view .db-qa.main .btn-art{width:20px!important;height:20px!important;padding:2px;border-radius:5px;background:#ffffff;box-sizing:border-box}
+.po-del .btn-art{width:18px!important;height:18px!important}
