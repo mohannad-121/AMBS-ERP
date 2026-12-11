@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1526';
+const AMBS_VERSION='2026.12.11-1538';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3754,7 +3754,7 @@ function tidyOptional(root){
 }
 let _tidyQ=0;
 if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined')new MutationObserver(()=>{if(!_tidyQ)_tidyQ=requestAnimationFrame(()=>{_tidyQ=0;
-  document.querySelectorAll('#view,.modal,#topbar,.ntf-panel,.ntf-card').forEach(r=>{tidyOptional(r);paintArt(r);});});}).observe(document.documentElement,{childList:true,subtree:true});
+  document.querySelectorAll('#view,.modal').forEach(tidyOptional);paintArt(document.body);});}).observe(document.documentElement,{childList:true,subtree:true});
 /* Put each totals box just under the lines table that follows it. */
 const placeSummaries=root=>root.querySelectorAll('.o-summary').forEach(s=>{let n=s.nextElementSibling;
   while(n&&!n.matches('.tbl-wrap,section,.o-summary,.card'))n=n.nextElementSibling;if(n&&n.matches('.tbl-wrap'))n.after(s);});
@@ -15559,6 +15559,8 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   pdf:`<path d="M10 4h20l9 9v31H10z" fill="${c.r}"/><path d="M30 4v9h9z" fill="${c.y}"/><rect x="14" y="24" width="21" height="9" rx="2.5" fill="${c.w}"/><rect x="15" y="16" width="11" height="3" rx="1.5" fill="${c.w}"/>`,
   plus:`<circle cx="24" cy="24" r="19" fill="${c.g}"/><path d="M24 14v20M14 24h20" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
   send:`<path d="M4 22L44 5 33 43 22 29z" fill="${c.t}"/><path d="M22 29L44 5 27 33z" fill="${c.d}" opacity=".55"/><path d="M22 29v12l7-7z" fill="${c.p}"/>`,
+  phone:`<rect x="12" y="3" width="24" height="42" rx="6" fill="${c.d}"/><rect x="15.5" y="8" width="17" height="27" rx="2.5" fill="${c.t}"/><circle cx="24" cy="39.5" r="2.5" fill="${c.y}"/>`,
+  calendar:`<rect x="5" y="8" width="38" height="35" rx="6" fill="${c.b}"/><rect x="5" y="8" width="38" height="11" rx="5" fill="${c.r}"/><rect x="13" y="4" width="5" height="9" rx="2.5" fill="${c.p}"/><rect x="30" y="4" width="5" height="9" rx="2.5" fill="${c.p}"/><rect x="11" y="24" width="8" height="7" rx="2" fill="${c.w}"/><rect x="21" y="24" width="8" height="7" rx="2" fill="${c.w}"/><rect x="31" y="24" width="8" height="7" rx="2" fill="${c.y}"/><rect x="11" y="33" width="8" height="6" rx="2" fill="${c.w}"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
 const appArt=(r,i)=>APP_ART[r]||ic(i);
@@ -15583,7 +15585,7 @@ const artForText=t=>{t=String(t||'').trim();const r=t&&ART_RULES.find(([re])=>re
 const BTN_ART={bom:'bom',box:'products',calc:'tools',cart:'purchase',chart:'reports',download:'download',edit:'edit',eye:'eye',gear:'settings',grid:'apps',list:'menu',
   invoice:'invoices',layers:'inventory',ok:'confirm',check:'confirm',pdf:'pdf',plus:'plus',refresh:'replenish',route:'deliveries',send:'send',swap:'movement',trash:'scrap',
   truck:'dispatch',wrench:'production',xls:'sheets',pin:'stockloc',users:'customers',money:'accounting',search:'search',history:'history',bell:'bell',help:'help',
-  warehouse:'suppliers',factory:'workcenters',tag:'lots',stack:'materials',nut:'parts',driver:'drivers',plan:'planning',rfq:'purchase',alert:'alert',reset:'replenish',upload:'receive',print:'pdf',copy:'sheets'};
+  phone:'phone',cal:'calendar',nut:'parts',driver:'drivers',warehouse:'suppliers',factory:'workcenters',tag:'lots',stack:'materials',nut:'parts',driver:'drivers',plan:'planning',rfq:'purchase',alert:'alert',reset:'replenish',upload:'receive',print:'pdf',copy:'sheets'};
 const BTN_SEL='.btn svg[data-i],.po-del svg[data-i],.o-view-btn svg[data-i],.o-gear-item svg[data-i],.o-pin svg[data-i],.link-btn svg[data-i],.o-gear summary svg[data-i]';
 function paintArt(root){
   for(const sv of root.querySelectorAll(BTN_SEL)){const a=APP_ART[BTN_ART[sv.dataset.i]];if(a)sv.outerHTML=a.replace('class="app-art"','class="app-art btn-art"');}
@@ -15593,6 +15595,9 @@ function paintArt(root){
   for(const el of root.querySelectorAll('.co-smart')){if(swap(el.querySelector(':scope>svg'),[el.querySelector('small')?.textContent]))el.classList.add('art');}
   for(const el of root.querySelectorAll('.dl-step-no')){if(swap(el.querySelector(':scope>svg'),[el.parentElement.querySelector('.dl-step-txt b')?.textContent]))el.classList.add('art');}
   for(const el of root.querySelectorAll('.mv-tab,.inv-view,.dl-head h3,.mv-what')){swap(el.querySelector(':scope>svg'),[el.textContent.replace(/\d+/g,'')]);}
+  /* every other small icon (address pins, phone numbers, dates, search boxes …): same drawings; the phone back arrow stays plain */
+  for(const sv of root.querySelectorAll('svg[data-i]:not(.app-art)')){if(sv.dataset.i==='back'||sv.closest('.m-back'))continue;
+    const a=APP_ART[BTN_ART[sv.dataset.i]];if(a)sv.outerHTML=a.replace('class="app-art"','class="app-art mini-art '+(sv.getAttribute('class')||'')+'"');}
 }
 
 /* ---------------- Home: Odoo-style apps screen after signing in ---------------- */
