@@ -3604,7 +3604,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.10-1613';
+const AMBS_VERSION='2026.12.11-1339';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3692,7 +3692,17 @@ const routeIcon=()=>{const r=typeof App!=='undefined'?App.route:'';for(const [,r
 const cpIcon=()=>{const i=routeIcon();return i?`<span class="vh-ic vh-sm" aria-hidden="true">${ic(i)}</span>`:'';};
 const head=(group,title,...actions)=>{const i=routeIcon();return `${appRow()}<div class="view-head">${i?`<span class="vh-ic" aria-hidden="true">${ic(i)}</span>`:''}<div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;};
 const note=(text,kind='info')=>`<div class="note ${kind}" style="margin-bottom:12px">${esc(text)}</div>`;
-const table=(columns,rows,empty='No records yet.',searchTerms=[])=>`<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map(c=>c&&typeof c==='object'?`<th data-studio-k="x:${esc(c.studio)}">${esc(c.label)}</th>`:`<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map(c=>`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>`;
+/* Number columns sit on the right in even-width digits; money columns always show two decimals (1.5 → 1.50). */
+const fmt2=x=>(Math.abs(x)<0.005?0:+x||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const NUM_RX=/^[-+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?( ?(%|[A-Za-z]{1,5}))?$/;
+const MONEY_COL=/price|amount|aed|cost|value|subtotal|balance|debit|credit|line total|^total$/i, NOT_MONEY=/qty|quantity|kg|weight|count|days|hours|min|%|rate/i;
+const plainCell=c=>String(c??'').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').trim();
+const numCols=(columns,rows)=>columns.map((c,i)=>{let n=0;
+  for(const r of rows){const t=plainCell(r[i]);if(!t||t==='—'||t==='-')continue;if(!NUM_RX.test(t))return false;n++;}return n>0;});
+const money2=(c,h)=>{if(!MONEY_COL.test(h)||NOT_MONEY.test(h))return c;const s=String(c??'').trim(),m=s.match(/^(-?[\d,]+(?:\.\d+)?)( AED)?$/);
+  return m?fmt2(+m[1].replace(/,/g,''))+(m[2]||''):c;};
+const table=(columns,rows,empty='No records yet.',searchTerms=[])=>{const heads=columns.map(c=>c&&typeof c==='object'?c.label:c), nums=numCols(heads,rows);
+  return `<div class="tbl-wrap"><table class="tbl"><thead><tr>${columns.map((c,i)=>c&&typeof c==='object'?`<th${nums[i]?' class="num"':''} data-studio-k="x:${esc(c.studio)}">${esc(c.label)}</th>`:`<th${nums[i]?' class="num"':''}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${searchTerms[i]?` data-search="${esc(searchTerms[i])}"`:''}>${r.map((c,j)=>nums[j]?`<td class="num">${money2(c,String(heads[j]||''))??''}</td>`:`<td>${c??''}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${columns.length}">${esc(empty)}</td></tr>`}</tbody></table></div>`;};
 const textTable=(columns,rows,empty)=>table(columns,rows.map(r=>r.map(esc)),empty);
 const panel=(name,html)=>`<section class="card erp-table"><div class="card-head"><div class="card-title">${esc(name)}</div></div>${html}</section>`;
 const chip=s=>statusChip(['Active','Approved','Complete','Completed','Delivered','Received','Closed'].includes(s)?'ok':
@@ -3706,8 +3716,34 @@ const thumb=(src,alt='',size='')=>validImage(src)?`<img class="thumb ${size}" sr
 const recordPicture=(row,size='thumb-record')=>thumb(row.image,row.name,size)||
   `<span class="thumb-ph ${size}" aria-label="No image">${ic('box')}</span>`;
 /* Two-column label / value fields (Odoo form layout). */
-const kv=rows=>{const r=rows.filter(x=>x[1]!==''&&x[1]!=null);
-  return r.length?`<div class="o-fields">${r.map(([k,v])=>`<div class="o-field"><span class="o-label">${esc(k)}</span><span class="o-value">${esc(v)}</span></div>`).join('')}</div>`:'';};
+/* Status fields show as a coloured badge. Money totals (Untaxed / VAT / Total …) leave the field grid and form a
+   right-aligned totals box, like a printed invoice; record pages move it under the lines table. */
+const KV_CHIP=/^(status|invoice status|payment status|payment)$/i, KV_SUM=/^(untaxed|vat\b|total|amount due|amount paid|paid|balance|residual|due)/i;
+const kvMoney=v=>{const m=String(v).match(/^(-?[\d,]*\.?\d+) AED$/);return m?fmt2(+m[1].replace(/,/g,''))+' AED':null;};
+const kv=rows=>{const r=rows.filter(x=>x[1]!==''&&x[1]!=null), fields=[], sums=[];
+  for(const [k,v] of r){const m=kvMoney(v);(m&&KV_SUM.test(k)?sums:fields).push([k,m||v]);}
+  return (fields.length?`<div class="o-fields">${fields.map(([k,v])=>`<div class="o-field"><span class="o-label">${esc(k)}</span><span class="o-value">${KV_CHIP.test(k)&&typeof v==='string'&&v.length<30?chip(v):esc(v)}</span></div>`).join('')}</div>`:'')+
+    (sums.length?`<div class="o-summary">${sums.map(([k,v])=>`<div${/^total/i.test(k)?' class="tot"':''}><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`:'');};
+/* Form labels: "(optional)" becomes a small grey tag after the label, so labels read cleanly
+   ("Sales price (AED, optional)" → "Sales price (AED)" + tag). Runs on whatever was just drawn. */
+const OPT_RX=/\s*\(([^()]*?)(?:,\s*)?\boptional\b(?:,\s*)?([^()]*)\)/i;
+function tidyOptional(root){
+  for(const el of root.querySelectorAll('label,.o-label,.fsec-head h4,thead th')){
+    if(el.dataset.opt||!/\boptional\)/i.test(el.textContent))continue;el.dataset.opt='1';
+    const w=document.createTreeWalker(el,4), texts=[];while(w.nextNode())texts.push(w.currentNode);
+    for(const n of texts){if(n.parentElement.closest('select,option,textarea'))continue;const m=n.nodeValue.match(OPT_RX);if(!m)continue;
+      const inner=[m[1],m[2]].map(s=>s.replace(/^[\s,]+|[\s,]+$/g,'')).filter(Boolean).join(', ');
+      const tag=document.createElement('span');tag.className='opt';tag.textContent='optional';
+      const before=n.nodeValue.slice(0,m.index)+(inner?' ('+inner+')':''), after=n.nodeValue.slice(m.index+m[0].length);
+      n.nodeValue=before;n.after(tag);if(after)tag.after(document.createTextNode(after));}
+  }
+}
+let _tidyQ=0;
+if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined')new MutationObserver(()=>{if(!_tidyQ)_tidyQ=requestAnimationFrame(()=>{_tidyQ=0;
+  document.querySelectorAll('#view,.modal').forEach(tidyOptional);});}).observe(document.documentElement,{childList:true,subtree:true});
+/* Put each totals box just under the lines table that follows it. */
+const placeSummaries=root=>root.querySelectorAll('.o-summary').forEach(s=>{let n=s.nextElementSibling;
+  while(n&&!n.matches('.tbl-wrap,section,.o-summary,.card'))n=n.nextElementSibling;if(n&&n.matches('.tbl-wrap'))n.after(s);});
 /* Odoo status bar: the record's steps, current one highlighted; actions on the left. */
 function formHeader(actions,steps,current){
   const list=steps.includes(current)?steps:[...steps,current];
@@ -4093,13 +4129,15 @@ function infoModal(title,body,footer=''){
       <div class="o-form-wrap"><div class="o-sheet erp-modal-body">${body}</div></div>`;
     const sheet=$('.o-sheet',view), header=$(':scope > .o-form-header',sheet);
     if(header)view.querySelector('.o-form-wrap').before(header);
+    placeSummaries(sheet);
     makeNotebook(sheet);
     gearActions(view);
     stripWrites(view);
     return view;
   }
-  return openModal(`<div class="modal-head"><h3>${esc(title)}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
+  const back=openModal(`<div class="modal-head"><h3>${esc(title)}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
     <div class="modal-body erp-modal-body">${body}</div><div class="modal-foot">${footer}<button class="btn btn-ghost" onclick="closeModal()">Close</button></div>`,'lg');
+  placeSummaries(back);return back;
 }
 /* Odoo keeps only the next step visible; PDF, Delete, Archive, Cancel and links live under one ⚙ Actions menu. */
 const GEAR=/^(Duplicate|Remove \/ replace parts|Delivery note|Dropship from vendor|Return to store|Scrap material|PDF|Download PDF|Excel|Delete|Archive|Restore|Cancel|Partial delivery|Variants|Driver|Sales order|Dispatch job|View company|Packing list)\b/;

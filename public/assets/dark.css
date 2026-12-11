@@ -1505,6 +1505,11 @@ html[data-theme=dark] .acc-bad{color:#f17f7f}
 html[data-theme=dark] .g-az{border:1px solid #6f2a2a;border-left:4px solid #c40d0d;background:#1c1e24}
 html[data-theme=dark] .g-az-t span{color:#abb1bd}
 html[data-theme=dark] .g-stage{color:#f17f7f}
+html[data-theme=dark] .o-summary>div{color:#abb1bd;border-bottom:1px solid #343842}
+html[data-theme=dark] .o-summary>div b{color:#d1d4db}
+html[data-theme=dark] .o-summary>div.tot{border:0;background:#1d2026;color:#d1d4db}
+html[data-theme=dark] .o-summary>div.tot b{color:#d1d4db}
+html[data-theme=dark] .opt{background:#202329;color:#949cab}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;

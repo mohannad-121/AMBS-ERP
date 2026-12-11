@@ -3605,3 +3605,22 @@ body{font-feature-settings:"tnum"}
 .g-c-f .g-auto{margin-left:auto}
 .g-c-f .g-auto+.btn-primary{margin-left:0}
 .g-c-f .g-auto~.g-c-n,.g-c-f:has(.g-auto) .g-c-n{display:none}
+
+/* ---------- Professional polish (11 Dec 2026): numbers, totals, status badges, quiet "optional" ---------- */
+/* number columns: right-aligned, even-width digits */
+#view .tbl th.num,.modal .tbl th.num{text-align:right!important}
+#view .tbl td.num,.modal .tbl td.num{text-align:right!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* record totals box, like a printed invoice */
+.o-summary{display:grid;gap:0;width:min(340px,100%);margin:12px 0 18px auto;padding:4px 0 0;font-variant-numeric:tabular-nums}
+.o-summary>div{display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding:7px 12px;font-size:13px;color:#5f6b7a;border-bottom:1px solid #eef0f4}
+.o-summary>div b{font-weight:600;color:#1f2733;white-space:nowrap}
+.o-summary>div.tot{margin-top:4px;padding:10px 12px;border:0;border-radius:10px;background:#f6f7f9;font-size:15px;color:#1f2733;font-weight:700}
+.o-summary>div.tot b{font-size:16px;font-weight:700;color:#1f2733}
+.o-summary+.o-summary{margin-top:-8px}
+/* status fields on record pages are badges */
+.o-value .chip{vertical-align:middle}
+/* "optional" is a quiet tag, not part of the label */
+.opt{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#f1f3f6;color:#8a94a3;font-size:10.5px;font-weight:500;line-height:17px;letter-spacing:.02em;vertical-align:1px;text-transform:lowercase}
+.fsec-head h4 .opt{font-size:10px}
+/* Inventory: give the item name the room (the generic delivery-row grid squeezed it to 116px) */
+@media(min-width:1281px){#view .dl-row.inv-row:not(.dl-q):not(.dsp-row){grid-template-columns:minmax(0,2.2fr) 110px minmax(0,1.4fr) 120px auto}}
