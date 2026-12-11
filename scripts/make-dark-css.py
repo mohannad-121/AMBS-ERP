@@ -299,7 +299,7 @@ html.theme-fade,html.theme-fade *,html.theme-fade *::before,html.theme-fade *::a
 {P} .sh-tbl td.sh-oc.sc-yel{{background:#2e2914!important}}{P} .sh-tbl td.sh-oc.sc-red{{background:#33191b!important}}{P} .sh-tbl td.sh-oc.sc-green{{background:#16291c!important}}
 {P} .sh-tbl td.sh-oc[class*=sc-]{{color:#f3f4f6}}{P} .sh-tbl tr.sh-grp td{{background:#17191d!important;border-bottom-color:#30343c;color:#9aa1ab}}{P} .sh-tbl tr.sh-grp td b{{color:#d1d5db}}
 {P} .sh-tbl .sh-to,{P} .sh-tbl thead th.sh-to{{background:#14302b!important}}
-{P} .tbl tbody tr.tbl-empty>td,{P} .tbl tbody tr:only-child>td[colspan]{{background:transparent;color:#9aa1ab}}{P} .tbl-empty .te-ic{{background:#272a31}}{P} .o-rec-title{{border-bottom-color:#2a2e35}}{P} .o-rec-title h2{{color:#f3f4f6}}{P} .o-rec-title .ort-sub{{color:#b8bec7}}
+{P} .tbl tbody tr.tbl-empty>td,{P} .tbl tbody tr:only-child>td[colspan]{{background:transparent;color:#9aa1ab}}{P} .tbl-empty .te-ic{{background:#272a31}}{P} .o-rec-title{{border-bottom-color:#2a2e35}}{P} .o-rec-title h2{{color:#f3f4f6}}{P} .o-rec-title .ort-sub{{color:#b8bec7}}{P} .o-form-title h2.ort-new{{color:#7b828c}}{P} .pg-help.pg-fhelp{{background:#1d2025}}{P} .erp-form input[type=file]{{color:#9aa1ab}}{P} .erp-form input[type=file]::file-selector-button{{background:#23262c;border-color:#3a3f48;color:#e5e7eb}}
 """
 
 

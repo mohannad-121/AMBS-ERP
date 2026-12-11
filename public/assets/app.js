@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1602';
+const AMBS_VERSION='2026.12.11-1607';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3760,10 +3760,11 @@ function dropDupTitles(){const h=_normT(document.querySelector('#view h1')?.text
     if(!t||t.children.length||_normT(t.textContent)!==h)return;
     if(ch.children.length===1)ch.classList.add('dup-title');else t.classList.add('dup-t');});}
 /* Long explanations (info notes) fold into "How this page works", like the page help. */
-function foldNotes(){document.querySelectorAll('#view .note.info:not(.modal *),#view p.acc-how,#view [data-fold]').forEach(n=>{
-  if(n.closest('details.pg-help')||n.textContent.trim().length<110)return;
-  const d=document.createElement('details');d.className='pg-help pg-fold';d.open=PGH.o;d.addEventListener('toggle',()=>{PGH.o=d.open;});
-  d.innerHTML=`<summary>${ic('help')}How this page works</summary>`;const b=document.createElement('div');b.className='pg-help-b';
+function foldNotes(){document.querySelectorAll('#view .note.info:not(.modal *),#view p.acc-how,#view [data-fold],#view .o-sheet-edit .material-help,#view .o-sheet-edit .note:not(.warn):not(.bad)').forEach(n=>{
+  const inForm=!!n.closest('.o-sheet-edit');
+  if(n.closest('details.pg-help')||n.textContent.trim().length<(inForm?150:110))return;
+  const d=document.createElement('details');d.className='pg-help pg-fold'+(inForm?' pg-fhelp':'');d.open=inForm?false:PGH.o;if(!inForm)d.addEventListener('toggle',()=>{PGH.o=d.open;});
+  d.innerHTML=`<summary>${ic('help')}${inForm?'How these fields work':'How this page works'}</summary>`;const b=document.createElement('div');b.className='pg-help-b';
   n.replaceWith(d);b.appendChild(n);d.appendChild(b);n.classList.add('pg-folded');});}
 let _tidyQ=0;
 if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined')new MutationObserver(()=>{if(!_tidyQ)_tidyQ=requestAnimationFrame(()=>{_tidyQ=0;
@@ -4042,6 +4043,7 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page,studi
       <div class="o-sheet o-sheet-edit erp-modal-body">${intro?note(intro):''}<div class="erp-error" role="alert"></div>${body}</div></form>`;
     App.editing=true;document.body.classList.add('o-record');window.scrollTo(0,0);
     form=$('form.o-form-page',view);
+    formTitle($('.o-sheet-edit',form),title);
     Drafts.lastForm=form;
     Mobile.sync();
   }else{
@@ -4150,6 +4152,18 @@ function emptyActions(root){
 /* Record pages: the document's own heading at the top of the sheet (type · big number · who), like a printed document. */
 const DOC_KIND=[[/^SO-/,'Sales order'],[/^PR-/,'Purchase request'],[/^MO-/,'Production order'],[/^DSP-/,'Dispatch job'],[/^(Trip )?PL\d/,'Delivery trip'],
   [/^INV/,'Invoice'],[/^(BILL|VB)/,'Vendor bill'],[/^CN/,'Credit note'],[/^RM-/,'Raw material'],[/^P-/,'Part'],[/^K-/,'Product'],[/^LOT|^SN/,'Lot / serial'],[/^(TR|MV|WH)-/,'Transfer']];
+/* Form pages: the same document heading — "New" for a new record, its number when editing. */
+function formTitle(sheet,title){
+  if(!sheet||sheet.querySelector(':scope > .cf'))return;
+  let kind='',main='',sub='';const t=String(title||'');
+  let m=t.match(/^(?:New|Add|Create)\s+(.+)$/i);
+  if(m){kind=m[1];main='New';}
+  else if((m=t.match(/^Edit\s+([^·]+?)(?:\s+·\s+(.+))?$/i))){kind=m[1];const rec=String(m[2]||App.recordTitle||'').split(' · ');main=rec.shift()||'Edit';sub=rec.join(' · ');}
+  else return;
+  kind=kind.charAt(0).toUpperCase()+kind.slice(1);
+  const el=document.createElement('div');el.className='o-rec-title o-form-title';
+  el.innerHTML=`<div class="ort-kind">${esc(kind)}</div><h2${main==='New'?' class="ort-new"':''}>${esc(main)}</h2>${sub?`<div class="ort-sub">${esc(sub)}</div>`:''}`;
+  sheet.prepend(el);}
 function recTitle(sheet,title){
   if(!sheet||sheet.querySelector('.co-hero,.tv-hero,.o-rec-title'))return;
   const parts=String(title||'').split(' · '), main=parts.shift(), sub=parts.join(' · ');
