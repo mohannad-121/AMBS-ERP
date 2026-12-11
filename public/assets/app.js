@@ -3614,7 +3614,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1432';
+const AMBS_VERSION='2026.12.11-1445';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3699,8 +3699,11 @@ const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}
 /* the page's own menu icon sits in a soft tile before the title */
 const routeIcon=()=>{const r=typeof App!=='undefined'?App.route:'';for(const [,rows] of GROUPS){const x=rows.find(([k])=>k===r);if(x)return x[1];}
   return {steel:'calc',market:'chart',prodcalc:'calc','prodcalc-new':'calc',nesting:'calc',owner:'users',team:'users',items:'box'}[r]||'';};
-const cpIcon=()=>{const i=routeIcon();return i?`<span class="vh-ic vh-sm" aria-hidden="true">${ic(i)}</span>`:'';};
-const head=(group,title,...actions)=>{const i=routeIcon();return `${appRow()}<div class="view-head">${i?`<span class="vh-ic" aria-hidden="true">${ic(i)}</span>`:''}<div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;};
+/* the page's app drawing (same as the home launcher) on a neutral tile; pages without a drawing keep the red tile */
+const vhIcon=(cls='')=>{const r=typeof App!=='undefined'?App.route:'', i=routeIcon(), art=APP_ART[r];
+  return art?`<span class="vh-ic vh-art${cls}" aria-hidden="true">${art}</span>`:i?`<span class="vh-ic${cls}" aria-hidden="true">${ic(i)}</span>`:'';};
+const cpIcon=()=>vhIcon(' vh-sm');
+const head=(group,title,...actions)=>{return `${appRow()}<div class="view-head">${vhIcon()}<div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;};
 const note=(text,kind='info')=>`<div class="note ${kind}" style="margin-bottom:12px">${esc(text)}</div>`;
 /* Number columns sit on the right in even-width digits; money columns always show two decimals (1.5 → 1.50). */
 const fmt2=x=>(Math.abs(x)<0.005?0:+x||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
