@@ -453,6 +453,7 @@ Keywords: start trip, on the way, delivered, mark delivered, finish delivery, cl
 
 1. Open the trip (click its row in **Deliveries**).
 2. **Start trip** (one click) → status **On the way**; Live Tracking and the driver card show it on the road.
+   - You do not have to click it when the trip was sent to the driver: as soon as the driver opens the link and starts sharing the live location, the trip turns **On the way** by itself (an office computer with AMBS open picks it up within seconds). The trip that switches is the one last sent to that driver, even if the driver has older trips waiting. If it cannot switch (e.g. the driver's papers expired), a yellow message says why.
 3. When the customer has the goods → **Mark as delivered** → confirm. (If the driver sent a delivery note photo, **Approve** it from the bell first.)
 4. Attach the customer's signed note with **Attach signed copy**, or click **Mark note signed**.
 

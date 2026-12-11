@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1628';
+const AMBS_VERSION='2026.12.11-1631';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -6182,13 +6182,18 @@ const TripGPS={list:[],at:0,busy:null,timer:null,later:null,points:new Map(),
     if(this.timer||!this.on())return;
     this.timer=setInterval(()=>{if(document.visibilityState==='visible')this.load();},30000);
     window.addEventListener('ambs-driver-moved',()=>this.load());
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')this.load();});
     this.load();
   },
+  /* a trip the office sent to its driver (link sent or request accepted): the one the phone is sharing for */
+  sent(t){return !!(t.linkSentAt||t.acceptedAt||t.offerToken&&TripOffers.list.some(o=>o.token===t.offerToken&&o.status==='accepted'));},
   /* the trip a driver's position belongs to (same rule as the driver's live map) */
   tripFor(driverId){
     const mine=driverTrips(driverId);
-    return mine.find(t=>t.status==='On the way')||mine.filter(t=>t.status==='Next')
-      .sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.no).localeCompare(String(b.no)))[0]||null;
+    const next=mine.filter(t=>t.status==='Next'), at=t=>String(t.acceptedAt||t.linkSentAt||'');
+    // the trip last sent to the driver comes first: that is the one their phone is sharing for
+    return mine.find(t=>t.status==='On the way')||next.filter(t=>this.sent(t)).sort((a,b)=>at(b).localeCompare(at(a)))[0]||
+      next.sort((a,b)=>(a.date||'').localeCompare(b.date||'')||String(a.no).localeCompare(String(b.no)))[0]||null;
   },
   pos(driverId){return this.list.find(p=>p.driverId===driverId)||null;},
   live(p){return !!p&&!p.endedAt&&Date.now()-new Date(p.at).getTime()<=DRIVER_STALE;},
@@ -6218,7 +6223,7 @@ const TripGPS={list:[],at:0,busy:null,timer:null,later:null,points:new Map(),
       if(new Date(p.at).getTime()<created)continue;   // a position from before the trip existed says nothing about it
       const ends=tripEnds(t), here={lat:p.lat,lng:p.lng};
       if(t.status==='Next'){
-        if(t.date&&t.date>todayISO())continue;      // a trip for another day does not start by itself
+        if(t.date&&t.date>todayISO()&&!this.sent(t))continue;   // a trip for another day starts by itself only once it was sent to the driver
         await this.save(t.id,'start',p);            // the driver is sharing: the trip is on the way
       }else if(t.status==='On the way'&&!t.arrivedAt){
         const b=await this.point(ends.to.map);
@@ -6237,7 +6242,11 @@ const TripGPS={list:[],at:0,busy:null,timer:null,later:null,points:new Map(),
         }
         if(kind==='arrive'&&t.status==='On the way'&&!t.arrivedAt){t.arrivedAt=p.at;t.updated=now();no=t.no;}
       });
-    }catch{return;}
+    }catch(e){
+      // say once why the trip could not switch (e.g. the driver's papers), instead of failing silently
+      const k=id+kind;if(!(this.told||(this.told=new Set())).has(k)){this.told.add(k);
+        const t=get(state,'trips',id);toast('Trip '+(t?.no||'')+': the driver is sharing the live location, but the trip could not switch to On the way — '+(e?.message||'please try again')+'.','warn');}
+      return;}
     if(!no)return;
     toast(kind==='start'?'Trip '+no+' is on the way — the driver started sharing the live location.':'Trip '+no+': the driver reached the delivery site.','ok');
     if(!_modalStack&&!App.editing&&!document.activeElement?.matches?.('input,select,textarea')){const y=scrollY;App.render();scrollTo(0,y);}
@@ -6340,6 +6349,7 @@ const TripOffers={list:[],timer:null,busy:false,
           else if(t.status!=='Next')continue;
           else if(o.status==='declined')Object.assign(t,{status:'Cancelled',declinedAt:o.answeredAt||now(),notes:[t.notes,'Declined by the driver.'].filter(Boolean).join('\n'),updated:now()});
           else Object.assign(t,{acceptedAt:o.answeredAt||now(),updated:now()});}});}catch{}
+        TripGPS.load();   // the driver may already be sharing: switch the accepted trip to On the way now
         // a cancel on the road is urgent: everyone online is told; accept / decline goes to whoever made the trip
         const me=whoami(), mine=answered.filter(o=>{const t=get(state,'trips',o.tripId);return o.status==='driver_cancelled'||!t?.by||t.by===me;});
         const line=o=>{const t=get(state,'trips',o.tripId), who=get(state,'drivers',o.driverId)?.name||'The driver';
