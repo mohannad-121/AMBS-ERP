@@ -298,7 +298,7 @@ function validateState(s){
     need((s.accounts||[]).every(a=>/^\d{4}$/.test(a.code)&&!base.has(a.code)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=80&&ACC_TYPES.includes(a.type))&&
       codes.size===base.size+(s.accounts||[]).length,'Invalid account.');
   need((s.waCards||[]).length<=100&&(s.waCards||[]).every(c=>typeof c.text==='string'&&c.text.length<=1000&&(c.title==null||typeof c.title==='string'&&c.title.length<=80)&&
-    (!c.image||validImage(c.image))&&(c.posts==null||Number.isSafeInteger(c.posts)&&c.posts>=0)),'Invalid WhatsApp status card.');
+    (!c.image||validImage(c.image))&&(c.onPic==null||typeof c.onPic==='boolean')&&(c.posts==null||Number.isSafeInteger(c.posts)&&c.posts>=0)),'Invalid WhatsApp status card.');
   need((s.waAsks||[]).length<=500&&(s.waAsks||[]).every(a=>['sale','job'].includes(a.kind)&&typeof a.docId==='string'&&Number.isFinite(a.price)&&a.price>=0&&
     (a.note==null||typeof a.note==='string'&&a.note.length<=300)&&Array.isArray(a.sent)&&a.sent.length<=300&&a.sent.every(x=>x&&typeof x.driverId==='string'&&typeof x.at==='string')),'Invalid driver trip request.');
     need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&

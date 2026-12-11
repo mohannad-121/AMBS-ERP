@@ -3477,7 +3477,8 @@ function renderConnectedApp(){
   $('#app').classList.remove('cloud-login-mode');
   const route=location.hash.slice(2);
   // The owner always starts on his overview — after signing in and after every refresh.
-  if(isOwner())return App.go('owner');
+  if(route.startsWith('wa/'))return waLanding(route);
+  if(isOwner()&&route!=='whatsapp')return App.go('owner');
   if(route.startsWith('trip/')){App.go('deliveries');const t=get(state,'trips',decodeURIComponent(route.slice(5)));if(t)tripView(t.id);return;}
   App.go(TITLES[route]?route:'home');
 }
@@ -3615,7 +3616,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1758';
+const AMBS_VERSION='2026.12.11-1950';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -12661,7 +12662,7 @@ function validateState(s){
     need((s.accounts||[]).every(a=>/^\d{4}$/.test(a.code)&&!base.has(a.code)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=80&&ACC_TYPES.includes(a.type))&&
       codes.size===base.size+(s.accounts||[]).length,'Invalid account.');
   need((s.waCards||[]).length<=100&&(s.waCards||[]).every(c=>typeof c.text==='string'&&c.text.length<=1000&&(c.title==null||typeof c.title==='string'&&c.title.length<=80)&&
-    (!c.image||validImage(c.image))&&(c.posts==null||Number.isSafeInteger(c.posts)&&c.posts>=0)),'Invalid WhatsApp status card.');
+    (!c.image||validImage(c.image))&&(c.onPic==null||typeof c.onPic==='boolean')&&(c.posts==null||Number.isSafeInteger(c.posts)&&c.posts>=0)),'Invalid WhatsApp status card.');
   need((s.waAsks||[]).length<=500&&(s.waAsks||[]).every(a=>['sale','job'].includes(a.kind)&&typeof a.docId==='string'&&Number.isFinite(a.price)&&a.price>=0&&
     (a.note==null||typeof a.note==='string'&&a.note.length<=300)&&Array.isArray(a.sent)&&a.sent.length<=300&&a.sent.every(x=>x&&typeof x.driverId==='string'&&typeof x.at==='string')),'Invalid driver trip request.');
     need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&
@@ -15706,7 +15707,7 @@ function homeGroups(){
    Send a trip to drivers: one delivery that waits for a driver, an offered price, and the drivers you tick. Each gets
    the same trip request on WhatsApp (one tap per driver: WhatsApp opens with the message ready). The answers come back
    on WhatsApp and the office gives the trip to one of them (the usual Assign driver, filled in). */
-const WA={tab:'status',pick:'',price:'',date:'',vehicle:'',note:'',chosen:new Set(),local:[],
+const WA={tab:'status',sel:new Set(),pick:'',price:'',date:'',vehicle:'',note:'',chosen:new Set(),local:[],
   set(k,v){this[k]=v;App.render();}};
 const waCards=()=>(state.waCards||[]).slice().sort((a,b)=>String(b.updated||b.at).localeCompare(String(a.updated||a.at)));
 const waAsks=()=>[...(state.waAsks||[]),...WA.local].sort((a,b)=>String(b.at).localeCompare(String(a.at)));
@@ -15719,80 +15720,129 @@ function whatsappPage(){
 }
 function waStatusTab(cards){
   const help=`<details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">
-    Make a status once (a picture and a text) and post it whenever you like. On the phone, <b>Post to Status</b> opens WhatsApp with the picture
-    and the text ready: choose <b>My status</b> and send. On a computer, the picture downloads and the text is copied — open WhatsApp on the phone,
-    add the picture to your status and paste the text. Cards stay here to edit and post again.</div></details>`;
+    <b>Tap a card to post it.</b> On the phone WhatsApp opens with the picture ready: choose <b>My status</b> and send. On a computer a QR code shows:
+    scan it with the phone and tap once. Tick the ✓ on several cards to post them together. The card's text is written on the picture
+    (switch it off in Edit), so it always shows. Tip: on the phone, open this page and use <b>Add to Home screen</b> — then the AMBS icon
+    (long-press → <b>Status</b>) opens here straight away.</div></details>`;
   if(!cards.length)return help+`<div class="wa-empty"><span class="wa-empty-ic">${APP_ART.whatsapp||''}</span><h4>No status cards yet</h4>
     <p>Add a picture and a text once, then post it to your WhatsApp status with one tap.</p>${isOwner()?'':button('New status card','waCardEdit()','btn-primary','plus')}</div>`;
-  return help+`<div class="wa-grid">${cards.map(c=>{const A=escapeArg(c.id);
-    return `<article class="wa-card"><div class="wa-shot">${validImage(c.image)?`<img src="${esc(c.image)}" alt="">`:`<div class="wa-shot-text">${esc(c.text||'')}</div>`}</div>
-      <div class="wa-body">${c.title?`<b class="wa-title">${esc(c.title)}</b>`:''}<p class="wa-text">${esc(c.text||'')}</p>
-      <small class="wa-meta">${c.posts?'Posted '+c.posts+' time'+(c.posts===1?'':'s')+(c.postedAt?' · last '+esc(fmtDate(c.postedAt.slice(0,10))):''):'Not posted yet'}</small></div>
-      <div class="wa-acts"><button type="button" class="btn btn-sm btn-primary wa-go" onclick="waPost(${A})">${APP_ART.whatsapp||''}Post to Status</button>
-        ${isOwner()?'':`<button type="button" class="btn btn-sm" onclick="waCardEdit(${A})">Edit</button><button type="button" class="btn btn-sm" title="Delete" aria-label="Delete" onclick="waCardDelete(${A})">${ic('trash')}</button>`}</div></article>`;}).join('')}</div>`;
+  for(const id of [...WA.sel])if(!cards.some(c=>c.id===id))WA.sel.delete(id);
+  const n=WA.sel.size;
+  return help+(n?`<div class="wa-selbar"><b>${n} selected</b><button type="button" class="link-btn" onclick="WA.sel.clear();App.render()">Clear</button>
+      <button type="button" class="btn btn-primary wa-go" onclick="waPost([...WA.sel])">${APP_ART.whatsapp||''}Post ${n} to Status</button></div>`:'')+
+    `<div class="wa-grid">${cards.map(c=>{const A=escapeArg(c.id), img=validImage(c.image), band=c.onPic!==false&&(c.text||'').trim(), on=WA.sel.has(c.id);
+    return `<article class="wa-card${on?' wa-on':''}" role="button" tabindex="0" onclick="waPost([${A}])" onkeydown="if(event.key==='Enter')waPost([${A}])">
+      <div class="wa-shot">${img?`<img src="${esc(c.image)}" alt="">`:`<div class="wa-shot-text">${esc(c.text||'')}</div>`}
+        <span class="wa-tap">${APP_ART.whatsapp||''}Tap to post</span>
+        <button type="button" class="wa-sel" title="Select to post several together" aria-label="Select" onclick="event.stopPropagation();waSel(${A})">${ic('check')}</button></div>
+      ${img&&band?`<div class="wa-band">${esc(c.text)}</div>`:''}
+      <div class="wa-body">${c.title?`<b class="wa-title">${esc(c.title)}</b>`:''}${!band&&img&&c.text?`<p class="wa-text">${esc(c.text)}</p>`:''}
+        <small class="wa-meta">${c.posts?'Posted '+c.posts+' time'+(c.posts===1?'':'s')+(c.postedAt?' · last '+esc(fmtDate(c.postedAt.slice(0,10))):''):'Not posted yet'}</small></div>
+      ${isOwner()?'':`<details class="wa-more" onclick="event.stopPropagation()"><summary title="More" aria-label="More">⋯</summary><div class="wa-more-m">
+        <button type="button" onclick="waCardEdit(${A})">${ic('edit')}Edit</button><button type="button" class="danger" onclick="waCardDelete(${A})">${ic('trash')}Delete</button></div></details>`}
+    </article>`;}).join('')}</div>`;
 }
+function waSel(id){if(WA.sel.has(id))WA.sel.delete(id);else WA.sel.add(id);App.render();}
 function waCardEdit(id=''){
-  const old=id?(state.waCards||[]).find(c=>c.id===id):null;
+  const old=id?(state.waCards||[]).find(c=>c.id===id):null, onPic=old?old.onPic!==false:true;
   const form=formModal(old?'Edit status card':'New status card',`<div class="wa-edit"><div class="form-grid">
       ${input('Name (only for you)','title',old?.title||'',{full:true,extra:'maxlength="80" placeholder="e.g. Safety nets offer"'})}
       ${imageField(old?.image||'','Picture')}
-      <div class="field full"><label>Text under the picture</label><textarea class="inp" name="text" rows="5" maxlength="700" placeholder="e.g. New safety nets in stock — call us on 04 123 4567">${esc(old?.text||'')}</textarea>
-        <small class="sub" data-wa-count></small></div></div>
-    <div class="wa-phone" aria-label="Preview"><div class="wa-phone-in"><div class="wa-phone-pic" data-wa-pic>${validImage(old?.image)?`<img src="${esc(old.image)}" alt="">`:''}</div>
-      <div class="wa-phone-cap" data-wa-cap>${esc(old?.text||'')}</div></div><small>Preview</small></div></div>`,async f=>{
-    const text=valOf(f,'text').trim(), image=await imageValue(f,old?.image||'','photo','removeImage');
+      <div class="field full"><label>Text</label><textarea class="inp" name="text" rows="5" maxlength="700" placeholder="e.g. New safety nets in stock — call us on 04 123 4567">${esc(old?.text||'')}</textarea>
+        <small class="sub" data-wa-count></small></div>
+      <label class="field full wa-switch"><input type="checkbox" name="onPic" ${onPic?'checked':''}><span><b>Write the text on the picture</b>
+        <small>Always shows, even when WhatsApp drops the caption. Off: the text goes as the caption.</small></span></label></div>
+    <div class="wa-phone" aria-label="Preview"><div class="wa-phone-in${onPic?' band':''}" data-wa-ph><div class="wa-phone-pic" data-wa-pic>${validImage(old?.image)?`<img src="${esc(old.image)}" alt="">`:''}</div>
+      <div class="wa-phone-cap" data-wa-cap>${esc(old?.text||'')}</div></div><small>How it looks on the status</small></div></div>`,async f=>{
+    const text=valOf(f,'text').trim(), image=await imageValue(f,old?.image||'','photo','removeImage'), on=!!f.elements.onPic.checked;
     need(text||image,'Add a picture or a text.');
+    const data={title:valOf(f,'title').slice(0,80),text:text.slice(0,700),image,onPic:on,updated:now()};
     await commit(s=>{s.waCards=s.waCards||[];
-      if(old){const c=s.waCards.find(x=>x.id===old.id);need(c,'This card no longer exists.');Object.assign(c,{title:valOf(f,'title').slice(0,80),text:text.slice(0,700),image,updated:now()});}
-      else{need(s.waCards.length<100,'Up to 100 status cards. Delete an old one first.');s.waCards.push({id:key(),title:valOf(f,'title').slice(0,80),text:text.slice(0,700),image,posts:0,at:now(),by:whoami(),updated:now()});}});
+      if(old){const c=s.waCards.find(x=>x.id===old.id);need(c,'This card no longer exists.');Object.assign(c,data);}
+      else{need(s.waCards.length<100,'Up to 100 status cards. Delete an old one first.');s.waCards.push({id:key(),...data,posts:0,at:now(),by:whoami()});}});
     WA.tab='status';return old?'Status card saved.':'Status card added.';
   },{text:'Save',page:true});
   wireImagePreviews(form);
-  const t=form.elements.text, cap=$('[data-wa-cap]',form), cnt=$('[data-wa-count]',form), pic=$('[data-wa-pic]',form);
-  const upd=()=>{cap.textContent=t.value;cnt.textContent=t.value.length+' / 700';};t.addEventListener('input',upd);upd();
+  const t=form.elements.text, cap=$('[data-wa-cap]',form), cnt=$('[data-wa-count]',form), pic=$('[data-wa-pic]',form), ph=$('[data-wa-ph]',form);
+  const upd=()=>{cap.textContent=t.value;cnt.textContent=t.value.length+' / 700';ph.classList.toggle('band',form.elements.onPic.checked);ph.classList.toggle('nopic',!pic.querySelector('img'));};
+  t.addEventListener('input',upd);form.elements.onPic.addEventListener('change',upd);upd();
   form.elements.photo?.addEventListener('change',()=>{const file=form.elements.photo.files[0];if(!file)return;const r=new FileReader();
-    r.onload=()=>{if(validImage(r.result))pic.innerHTML=`<img src="${esc(r.result)}" alt="">`;};r.readAsDataURL(file);});
+    r.onload=()=>{if(validImage(r.result))pic.innerHTML=`<img src="${esc(r.result)}" alt="">`;upd();};r.readAsDataURL(file);});
+  form.elements.removeImage?.addEventListener('change',e=>{if(e.target.checked){pic.innerHTML='';upd();}});
 }
 function waCardDelete(id){
   approval('Delete status card','The card is removed from AMBS. Statuses already posted on WhatsApp stay there.',s=>{s.waCards=(s.waCards||[]).filter(c=>c.id!==id);},'Delete');
 }
-/* WhatsApp status takes JPEG/PNG: the saved picture (often WebP) is redrawn as a JPEG before sharing */
-async function waJpeg(src){
-  const img=new Image();img.src=src;await img.decode();
-  const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const x=c.getContext('2d');
-  x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0);
-  return await new Promise(r=>c.toBlob(r,'image/jpeg',.92));
+/* The picture WhatsApp gets: JPEG (status takes JPEG/PNG), 1080 wide, the text written on a dark band under the photo —
+   or, with no photo, the text alone on a brand-coloured picture. */
+function waWrap(x,text,maxW){const out=[];
+  for(const para of String(text).split('\n')){if(!para.trim()){out.push('');continue;}let line='';
+    for(const w of para.split(/\s+/).filter(Boolean)){const t=line?line+' '+w:w;if(x.measureText(t).width>maxW&&line){out.push(line);line=w;}else line=t;}
+    if(line)out.push(line);}
+  return out;}
+async function waCompose(c){
+  const text=(c.text||'').trim(), onPic=c.onPic!==false&&!!text, has=validImage(c.image);
+  if(!has&&!onPic)return null;
+  const cv=document.createElement('canvas'), x=cv.getContext('2d'), W=1080, font=s=>`600 ${s}px Inter, "Segoe UI", Roboto, Arial, sans-serif`;
+  if(!has){
+    const H=1350;cv.width=W;cv.height=H;const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#b3201c');g.addColorStop(1,'#121820');x.fillStyle=g;x.fillRect(0,0,W,H);
+    let size=76,lines;for(;;){x.font=font(size);lines=waWrap(x,text,W-160);if(lines.length*size*1.3<=H-320||size<=34)break;size-=4;}
+    const lh=size*1.3, top=(H-lines.length*lh)/2+size*.8;x.fillStyle='#fff';x.textAlign='center';lines.forEach((l,i)=>x.fillText(l,W/2,top+i*lh));
+    if(SET.company){x.font=font(30);x.fillStyle='rgba(255,255,255,.7)';x.fillText(SET.company,W/2,H-70);}
+  }else{
+    const img=new Image();img.src=c.image;await img.decode();
+    const ih=Math.round(img.naturalHeight*W/img.naturalWidth), size=44, lh=size*1.38;
+    x.font=font(size);const lines=onPic?waWrap(x,text,W-120).slice(0,14):[], band=lines.length?Math.round(lines.length*lh+92):0;
+    cv.width=W;cv.height=ih+band;x.fillStyle='#fff';x.fillRect(0,0,W,ih);x.drawImage(img,0,0,W,ih);
+    if(band){x.fillStyle='#121820';x.fillRect(0,ih,W,band);x.fillStyle='#d00a08';x.fillRect(0,ih,W,8);
+      x.font=font(size);x.fillStyle='#fff';x.textAlign='left';lines.forEach((l,i)=>x.fillText(l,60,ih+46+size*.85+i*lh));}
+  }
+  return await new Promise(r=>cv.toBlob(r,'image/jpeg',.9));
 }
-/* Phones only: the computer's share window (Windows / Mac) sends to chats, has no "My status" and drops the text */
+/* Phones only share: the computer's share window (Windows / Mac) sends to chats and has no "My status" */
 const waPhone=()=>navigator.userAgentData?.mobile===true||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
 async function waCopy(text){try{await navigator.clipboard.writeText(text);return true;}catch{
   const t=document.createElement('textarea');t.value=text;t.style.cssText='position:fixed;opacity:0';document.body.append(t);t.select();
   let ok=false;try{ok=document.execCommand('copy');}catch{}t.remove();return ok;}}
-async function waPost(id){
-  const c=(state.waCards||[]).find(x=>x.id===id);if(!c)return;
-  const text=c.text||'', file=validImage(c.image)?new File([await waJpeg(c.image)],'AMBS-status.jpg',{type:'image/jpeg'}):null;
-  const count=async()=>{try{await commit(s=>{const x=(s.waCards||[]).find(y=>y.id===id);if(x){x.posts=(x.posts||0)+1;x.postedAt=now();}});App.render();}catch{}};
+async function waPost(ids,{direct=false}={}){
+  const cards=ids.map(id=>(state.waCards||[]).find(x=>x.id===id)).filter(Boolean);if(!cards.length)return;
+  if(!waPhone()&&!direct)return waQr(cards.map(c=>c.id));
+  const files=[];let text='';
+  for(const [k,c] of cards.entries()){const b=await waCompose(c);if(b)files.push(new File([b],'AMBS-status-'+(k+1)+'.jpg',{type:'image/jpeg'}));
+    if((c.onPic===false||!b)&&c.text)text+=(text?'\n\n':'')+c.text;}
   const copied=text?await waCopy(text):false;
-  if(waPhone()&&navigator.share&&(!file||navigator.canShare?.({files:[file]}))){
-    try{await navigator.share(file?{files:[file],text}:{text});await count();
-      toast('In WhatsApp pick My status (at the top of the list).'+(copied?' The text is copied: if it is not under the picture, tap "Add a caption" and paste.':''),'ok');}
+  const count=async()=>{WA.sel.clear();try{await commit(s=>{for(const x of s.waCards||[])if(ids.includes(x.id)){x.posts=(x.posts||0)+1;x.postedAt=now();}});}catch{}App.render();};
+  if(waPhone()&&navigator.share&&(!files.length||navigator.canShare?.({files}))){
+    try{await navigator.share(files.length?(text?{files,text}:{files}):{text});await count();
+      toast('In WhatsApp pick My status (top of the list) and send.'+(copied?' The caption is copied in case WhatsApp leaves it out: paste it.':''),'ok');}
     catch(e){if(e?.name!=='AbortError')toast('Sharing did not open: '+(e?.message||'try again')+'.','warn');}
     return;
   }
-  // a computer: download the picture, copy the text, show the steps
-  if(file){const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='AMBS-status.jpg';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+  for(const f of files){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
   await count();
-  const A=escapeArg(id);
-  infoModal('Post to WhatsApp status',`<div class="wa-how">
-    <div class="wa-how-done">${file?`<span>${ic('check')}Picture downloaded <small>AMBS-status.jpg, in Downloads</small></span>`:''}
-      ${text?`<span>${ic(copied?'check':'x')}${copied?'Text copied':'Text not copied'} <button type="button" class="link-btn" onclick="waCopy(${escapeArg(text)}).then(ok=>toast(ok?'Text copied.':'Copy did not work: select the text below and copy it.',ok?'ok':'warn'))">Copy again</button></span>`:''}</div>
-    <h4>On the phone (easiest)</h4>
-    <ol><li>Open <b>${esc(location.host)}</b> on the phone, go to <b>WhatsApp → Status cards</b>.</li><li>Tap <b>Post to Status</b>, choose <b>WhatsApp</b>, then <b>My status</b> at the top, and send.</li></ol>
-    <h4>On this computer (WhatsApp app)</h4>
-    <ol><li>Open WhatsApp and click <b>Status</b> (the circle icon on the left), then <b>+</b> → <b>Photos &amp; videos</b>.</li>
-      <li>Choose <b>AMBS-status.jpg</b> from Downloads.</li><li>Click the caption box, press <b>Ctrl + V</b> to paste the text, and send.</li></ol>
-    <p class="sub">If your computer's WhatsApp has no + on Status, use the phone. The share window that lists your chats cannot post a status.</p>
-    ${text?`<div class="wa-bubble">${esc(text)}</div>`:''}</div>`);
+  toast((files.length?files.length+' picture'+(files.length===1?'':'s')+' downloaded':'')+(copied?(files.length?', ':'')+'text copied':'')+'. In WhatsApp: Status → + → choose the picture'+(copied?' → paste the text':'')+' → send.','ok');
+}
+/* computer: a QR code that opens the same card(s) on the phone, ready to post */
+function waQr(ids){
+  const url=location.origin+'/#/wa/'+ids.map(encodeURIComponent).join(',');
+  let svg='';try{const q=qrcode(0,'M');q.addData(url);q.make();svg=q.createSvgTag(6,8);}catch{}
+  if(!svg)return waPost(ids,{direct:true});
+  const n=ids.length, A=escapeArg(ids);
+  infoModal('Post to WhatsApp status',`<div class="wa-qr"><div class="wa-qr-code">${svg}</div><div class="wa-qr-t">
+    <h4>Scan with your phone camera</h4>
+    <ol><li>Point the phone camera at the code and open the link.</li><li>Tap <b>Post to Status</b>, choose WhatsApp → <b>My status</b> → send.</li></ol>
+    <p class="sub">${n>1?n+' cards go together. ':''}The phone must be signed in to AMBS.</p>
+    <button type="button" class="link-btn" onclick="closeModal();waPost(${A},{direct:true})">${ic('download')}Download the picture${n>1?'s':''} instead</button></div></div>`);
+}
+/* the phone lands here from the QR code: one tap to post (sharing needs a tap) */
+function waLanding(route){
+  const ids=decodeURIComponent(route.slice(3)).split(',').filter(id=>(state.waCards||[]).some(c=>c.id===id));
+  WA.tab='status';App.go('whatsapp');
+  if(!ids.length)return toast('That status card no longer exists.','warn');
+  const cards=ids.map(id=>state.waCards.find(c=>c.id===id)), A=escapeArg(ids);
+  infoModal('Ready to post',`<div class="wa-land">${cards.map(c=>`<div class="wa-land-c">${validImage(c.image)?`<img src="${esc(c.image)}" alt="">`:`<div class="wa-shot-text">${esc(c.text||'')}</div>`}
+    ${validImage(c.image)&&c.onPic!==false&&c.text?`<div class="wa-band">${esc(c.text)}</div>`:''}</div>`).join('')}</div>`,
+    `<button type="button" class="btn btn-primary wa-go wa-big" onclick="closeModal();waPost(${A})">${APP_ART.whatsapp||''}Post to Status</button>`);
 }
 /* -- Send a trip to several drivers -- */
 const waKey=q=>q.kind+'|'+q.doc.id+'|'+(q.plan?.key||'');
@@ -17128,6 +17178,7 @@ document.addEventListener('click',e=>{
 window.addEventListener('DOMContentLoaded',()=>CLOUD.start());
 window.addEventListener('hashchange',()=>{
   const r=location.hash.slice(2);
+  if(state&&r.startsWith('wa/'))return waLanding(r);
   if(state&&r.startsWith('trip/')){const t=get(state,'trips',decodeURIComponent(r.slice(5)));if(t){App.go('deliveries');tripView(t.id);}return;}
   if(state&&TITLES[r]&&App.route!==r)App.go(r);
 });
