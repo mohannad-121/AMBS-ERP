@@ -1532,6 +1532,7 @@ html[data-theme=dark] #topbar .o-nav-right>.o-bell .o-bell-n{background:#9b1c1c;
 }
 html[data-theme=dark] .btn .btn-art,html[data-theme=dark] .link-btn .btn-art,html[data-theme=dark] .o-gear-item .btn-art,html[data-theme=dark] .o-pin .btn-art{stroke:none!important}
 html[data-theme=dark] .btn-primary .btn-art,html[data-theme=dark] .btn-danger .btn-art,html[data-theme=dark] #view .db-qa.main .btn-art{background:#1a1c21}
+html[data-theme=dark] .mini-art{stroke:none!important}
 
 /* ---- hand-tuned: app launcher tiles sit a little lighter than the dotted page ---- */
 html[data-theme=dark] .o-home{background:radial-gradient(circle,#30343c 1px,transparent 1.3px) 0 0/22px 22px,#17191d}

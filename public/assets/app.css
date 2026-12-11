@@ -3679,3 +3679,5 @@ body{font-feature-settings:"tnum"}
 .o-view-btn .btn-art{width:18px!important;height:18px!important}
 .btn-primary .btn-art,.btn-danger .btn-art,#view .db-qa.main .btn-art{width:20px!important;height:20px!important;padding:2px;border-radius:5px;background:#ffffff;box-sizing:border-box}
 .po-del .btn-art{width:18px!important;height:18px!important}
+.mini-art{stroke:none!important}
+.inv-view{white-space:nowrap;flex:none}
