@@ -3653,3 +3653,15 @@ body{font-feature-settings:"tnum"}
 #view .db-qa.main .db-qa-ic{background:#fdf1f1}
 #view .db-todo-ic{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:#ffffff;border:1px solid #e9ecf0}
 #view .db-todo-ic .app-art{width:20px;height:20px}
+/* action cards, category cards, record buttons and tabs: the matching app drawing on a neutral tile */
+#view .mv-act .mv-act-ic.art,#view .mv-act.mv-act-new .mv-act-ic.art,.modal .mv-act .mv-act-ic.art{background:#ffffff!important;border:1px solid #e3e6eb}
+#view .mv-act-ic .app-art{width:28px!important;height:28px!important}
+#view .dl-step .dl-step-no:has(.app-art),#view .dl-step.on .dl-step-no:has(.app-art){width:30px;height:30px;border-radius:8px;background:#ffffff!important;border:1px solid #e3e6eb}
+#view .dl-step-no .app-art{width:20px!important;height:20px!important}
+.co-smart .app-art{flex:0 0 auto;width:26px!important;height:26px!important;padding:0!important;background:none!important;border-radius:0!important}
+.o-button-box .co-smart .app-art{width:22px!important;height:22px!important}
+.mv-tab .app-art{width:17px!important;height:17px!important;flex:none}
+.inv-view .app-art{width:18px!important;height:18px!important;flex:none}
+.dl-head h3 .app-art{width:20px!important;height:20px!important;flex:none;vertical-align:-4px}
+.mv-what .app-art{width:26px!important;height:26px!important;flex:none;padding:3px;border-radius:8px;background:#ffffff!important;border:1px solid #e9ecf0;box-sizing:border-box}
+.m-approw .app-art{width:18px!important;height:18px!important;flex:none}

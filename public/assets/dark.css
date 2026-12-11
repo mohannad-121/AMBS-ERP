@@ -1522,6 +1522,10 @@ html[data-theme=dark] #view .db-kpi .db-kpi-ic.db-art{background:#1a1c21!importa
 html[data-theme=dark] #view .db-qa-ic{background:#1a1c21}
 html[data-theme=dark] #view .db-qa.main .db-qa-ic{background:#1e2127}
 html[data-theme=dark] #view .db-todo-ic{background:#1a1c21;border:1px solid #363b45}
+html[data-theme=dark] #view .mv-act .mv-act-ic.art,html[data-theme=dark] #view .mv-act.mv-act-new .mv-act-ic.art,html[data-theme=dark] .modal .mv-act .mv-act-ic.art{background:#1a1c21!important;border:1px solid #383e48}
+html[data-theme=dark] #view .dl-step .dl-step-no:has(.app-art),html[data-theme=dark] #view .dl-step.on .dl-step-no:has(.app-art){background:#1a1c21!important;border:1px solid #383e48}
+html[data-theme=dark] .co-smart .app-art{background:none!important}
+html[data-theme=dark] .mv-what .app-art{background:#1a1c21!important;border:1px solid #363b45}
 
 /* ---- hand-tuned: app launcher tiles sit a little lighter than the dotted page ---- */
 html[data-theme=dark] .o-home{background:radial-gradient(circle,#30343c 1px,transparent 1.3px) 0 0/22px 22px,#17191d}
@@ -1530,6 +1534,8 @@ html[data-theme=dark] .o-apps .o-app:hover .o-app-ic{border-color:#4a505b}
 html[data-theme=dark] .o-app.on .o-app-name{color:#f08b8b}
 html[data-theme=dark] #view .db-kpi .db-kpi-ic.db-art,html[data-theme=dark] #view .db-todo-ic{background:#272a31!important;border-color:#353a43}
 html[data-theme=dark] #view .db-qa-ic{background:#ffffff!important}
+html[data-theme=dark] .mv-what .app-art{background:#272a31!important;border-color:#353a43}
+html[data-theme=dark] #view .mv-act .mv-act-ic.art,html[data-theme=dark] #view .mv-act.mv-act-new .mv-act-ic.art,html[data-theme=dark] .modal .mv-act .mv-act-ic.art,html[data-theme=dark] #view .dl-step .dl-step-no:has(.app-art),html[data-theme=dark] #view .dl-step.on .dl-step-no:has(.app-art){background:#272a31!important;border-color:#353a43}
 html[data-theme=dark] #view .db-qa.main .db-qa-ic{background:#fdf1f1!important}
 html[data-theme=dark] #view .view-head .vh-ic.vh-art,html[data-theme=dark] #view .o-cp .vh-ic.vh-art.vh-sm{background:#272a31!important;border-color:#353a43}
 
