@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1745';
+const AMBS_VERSION='2026.12.11-1758';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -15841,7 +15841,7 @@ function waDriversTab(){
       </div><div class="wa-col">
         <h4 class="wa-h">The message</h4><div class="wa-bubble" data-wa-msg>${esc(msg)}</div>
         <button type="button" class="btn btn-primary wa-big" ${WA.chosen.size?'':'disabled'} onclick="waSendAll()">${APP_ART.whatsapp||''}Send to the ${WA.chosen.size||''} ticked driver${WA.chosen.size===1?'':'s'}</button>
-        <small class="sub">One tap per driver: WhatsApp opens with the message ready.</small>
+        <small class="sub">${WA.chosen.size>1?`WhatsApp opens its share window: tick the ${WA.chosen.size} drivers there and send once. <button type="button" class="link-btn" onclick="waSendAll(true)">Or send one by one</button>`:'WhatsApp opens with the message ready.'}</small>
       </div></div></div>`;
   }
   const asks=waAsks().slice(0,20);
@@ -15858,11 +15858,21 @@ function waPreview(){const q=waEntry(WA.pick), b=document.querySelector('[data-w
 function waChoose(id,on){if(on)WA.chosen.add(id);else WA.chosen.delete(id);App.render();}
 function waChooseAll(){const ok=state.drivers.filter(d=>d.active!==false&&papersOk(d)&&waDigits(d.whatsapp||d.phone||''));
   if(ok.every(d=>WA.chosen.has(d.id)))WA.chosen.clear();else ok.forEach(d=>WA.chosen.add(d.id));App.render();}
-async function waSendAll(){
+async function waSendAll(oneByOne=false){
   const q=waEntry(WA.pick);if(!q)return toast('Choose the delivery first.','warn');
   const list=[...WA.chosen].map(id=>get(state,'drivers',id)).filter(d=>d&&waDigits(d.whatsapp||d.phone||''));if(!list.length)return;
   const offer={price:WA.price,date:WA.date||todayISO(),vehicle:WA.vehicle,note:WA.note.trim().slice(0,300)}, msg=waMessage(q,offer);
   const ask={id:key(),key:waKey(q),kind:q.kind,docId:q.doc.id,planKey:q.plan?.key||'',price:Math.max(0,+offer.price||0),date:offer.date,vehicle:offer.vehicle,note:offer.note,sent:[],at:now(),by:whoami()};
+  /* all at once: WhatsApp's own share window lets you tick several chats (a website can open only one chat per click) */
+  if(!oneByOne&&list.length>1&&navigator.share&&(!navigator.canShare||navigator.canShare({text:msg}))){
+    const names=list.map(d=>d.name).join(', ');
+    toast('In WhatsApp, tick '+names+' and press send.','ok');
+    try{await navigator.share({text:msg});}
+    catch(e){if(e?.name!=='AbortError')toast('Sharing did not open ('+(e?.message||'try again')+'). Use "one by one" instead.','warn');return;}
+    list.forEach(d=>ask.sent.push({driverId:d.id,at:now()}));await waSave(ask);
+    WA.chosen.clear();App.render();
+    return toast('Trip request shared with '+names+'. Give the trip to whoever answers first.','ok');
+  }
   let i=0;
   const step=()=>{const d=list[i];
     const back=infoModal('Send to driver '+(i+1)+' of '+list.length+' · '+d.name,`<div class="wa-stepper"><div class="wa-dots">${list.map((x,k)=>`<i class="${k<i?'done':k===i?'on':''}"></i>`).join('')}</div>
