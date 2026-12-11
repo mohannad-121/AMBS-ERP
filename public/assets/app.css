@@ -3637,3 +3637,6 @@ body{font-feature-settings:"tnum"}
 @media(max-width:760px){.o-apps{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 4px}.o-apps .o-app .o-app-ic{width:60px;height:60px;border-radius:15px}.o-apps .o-app .o-app-ic .app-art{width:38px;height:38px}.o-app-name{font-size:11.5px}}
 .m-tile span:has(.app-art){width:48px;height:48px;background:#ffffff;border:1px solid #e3e6eb}
 .m-tile span .app-art{width:32px;height:32px}
+/* sidebar uses the same colourful app artwork */
+.o-side-link .app-art{width:22px;height:22px;flex:0 0 22px}
+.o-side-link{gap:11px}
