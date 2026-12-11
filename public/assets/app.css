@@ -3758,3 +3758,16 @@ body{font-feature-settings:"tnum"}
 .erp-form input[type=file]{font:inherit;font-size:12.5px;color:#6b7280;max-width:100%}
 .erp-form input[type=file]::file-selector-button{font:inherit;font-weight:600;font-size:12.5px;color:#1f2937;background:#fff;border:1px solid #d9dde3;border-radius:6px;padding:5px 12px;margin-right:10px;cursor:pointer}
 .erp-form input[type=file]::file-selector-button:hover{border-color:#9aa1ab;background:#f7f8fa}
+/* pop-ups */
+.modal-back{background:rgba(15,23,42,.45)!important}
+.modal-back .modal{border-radius:14px!important;border:1px solid #e6e8ec;box-shadow:0 24px 64px rgba(15,23,42,.28)!important;overflow:hidden}
+.modal-back .modal-head.mh{justify-content:flex-start;gap:12px;padding:16px 20px!important;border-bottom:1px solid #eef0f3;background:#fff}
+.modal-back .modal-head.mh::before{display:none}
+.modal-back .modal-head.mh>div{min-width:0;flex:1}
+.modal-back .modal-head.mh h3{font-size:17px;font-weight:700;letter-spacing:-.01em;color:#111827;margin:0}
+.modal-back .modal-head.mh .msub{font-size:12.5px;color:#6b7280;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modal-back .modal-head.mh .x{margin-left:auto;flex:none}
+.mh-art{flex:none;width:40px;height:40px;padding:7px;border-radius:10px;background:#f3f4f6;display:block}
+.mh-art svg{width:100%;height:100%;display:block}
+.modal-back .modal-body{padding:20px 22px}
+.modal-back .modal-foot{background:#f9fafb;border-top:1px solid #eef0f3;padding:12px 20px}

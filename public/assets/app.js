@@ -81,7 +81,7 @@ let _modalStack=0;
 function openModal(html,size){ const back=document.createElement('div'); back.className='modal-back';
   back.innerHTML=`<div class="modal ${size||''}" role="dialog">${html}</div>`;
   back.addEventListener('mousedown',e=>{ if(e.target===back) closeModal(back); });
-  document.body.appendChild(back); _modalStack++; return back; }
+  document.body.appendChild(back); _modalStack++; if(typeof dressModal==='function')dressModal(back); return back; }
 function closeModal(back){ if(!back){const all=document.querySelectorAll('.modal-back');back=all[all.length-1];}
   if(back){back.remove();_modalStack=Math.max(0,_modalStack-1);} }
 function confirmModal(opts){ // {title,message,confirmText,danger,onConfirm}
@@ -3615,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1607';
+const AMBS_VERSION='2026.12.11-1611';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3761,7 +3761,7 @@ function dropDupTitles(){const h=_normT(document.querySelector('#view h1')?.text
     if(ch.children.length===1)ch.classList.add('dup-title');else t.classList.add('dup-t');});}
 /* Long explanations (info notes) fold into "How this page works", like the page help. */
 function foldNotes(){document.querySelectorAll('#view .note.info:not(.modal *),#view p.acc-how,#view [data-fold],#view .o-sheet-edit .material-help,#view .o-sheet-edit .note:not(.warn):not(.bad)').forEach(n=>{
-  const inForm=!!n.closest('.o-sheet-edit');
+  const inForm=!!n.closest('.o-sheet-edit');if(inForm&&!n.closest('.o-sheet-edit').querySelector('input:not([type=hidden]),select,textarea'))return;
   if(n.closest('details.pg-help')||n.textContent.trim().length<(inForm?150:110))return;
   const d=document.createElement('details');d.className='pg-help pg-fold'+(inForm?' pg-fhelp':'');d.open=inForm?false:PGH.o;if(!inForm)d.addEventListener('toggle',()=>{PGH.o=d.open;});
   d.innerHTML=`<summary>${ic('help')}${inForm?'How these fields work':'How this page works'}</summary>`;const b=document.createElement('div');b.className='pg-help-b';
@@ -4154,7 +4154,7 @@ const DOC_KIND=[[/^SO-/,'Sales order'],[/^PR-/,'Purchase request'],[/^MO-/,'Prod
   [/^INV/,'Invoice'],[/^(BILL|VB)/,'Vendor bill'],[/^CN/,'Credit note'],[/^RM-/,'Raw material'],[/^P-/,'Part'],[/^K-/,'Product'],[/^LOT|^SN/,'Lot / serial'],[/^(TR|MV|WH)-/,'Transfer']];
 /* Form pages: the same document heading — "New" for a new record, its number when editing. */
 function formTitle(sheet,title){
-  if(!sheet||sheet.querySelector(':scope > .cf'))return;
+  if(!sheet||sheet.querySelector(':scope > .cf')||!sheet.querySelector('input:not([type=hidden]),select,textarea'))return;
   let kind='',main='',sub='';const t=String(title||'');
   let m=t.match(/^(?:New|Add|Create)\s+(.+)$/i);
   if(m){kind=m[1];main='New';}
@@ -4164,6 +4164,15 @@ function formTitle(sheet,title){
   const el=document.createElement('div');el.className='o-rec-title o-form-title';
   el.innerHTML=`<div class="ort-kind">${esc(kind)}</div><h2${main==='New'?' class="ort-new"':''}>${esc(main)}</h2>${sub?`<div class="ort-sub">${esc(sub)}</div>`:''}`;
   sheet.prepend(el);}
+/* Pop-ups: an icon tile for what it is about, the title, and the record it is about as a grey line under it. */
+function dressModal(back){
+  const head=back.querySelector('.modal-head'), h=head?.querySelector('h3');if(!h||head.querySelector('.mh-art'))return;
+  const parts=h.textContent.split(' · ');
+  if(parts.length>1&&!head.querySelector('.msub')){h.textContent=parts.shift();const sub=document.createElement('div');sub.className='msub';sub.textContent=parts.join(' · ');h.after(sub);}
+  let box=h.parentElement;if(box===head){box=document.createElement('div');h.before(box);box.append(h,...[...head.querySelectorAll(':scope > .msub')]);}
+  const art=(typeof artForText==='function'&&artForText(h.textContent))||(typeof APP_ART!=='undefined'&&APP_ART[App.route])||'';
+  if(art){const t=document.createElement('span');t.className='mh-art';t.innerHTML=art;box.before(t);}
+  head.classList.add('mh');}
 function recTitle(sheet,title){
   if(!sheet||sheet.querySelector('.co-hero,.tv-hero,.o-rec-title'))return;
   const parts=String(title||'').split(' · '), main=parts.shift(), sub=parts.join(' · ');
