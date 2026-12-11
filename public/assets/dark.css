@@ -1510,6 +1510,19 @@ html[data-theme=dark] .o-summary>div b{color:#d1d4db}
 html[data-theme=dark] .o-summary>div.tot{border:0;background:#1d2026;color:#d1d4db}
 html[data-theme=dark] .o-summary>div.tot b{color:#d1d4db}
 html[data-theme=dark] .opt{background:#202329;color:#949cab}
+html[data-theme=dark] .o-home{background:radial-gradient(circle,#282c33 1px,transparent 1.3px) 0 0/22px 22px,#1e2127}
+html[data-theme=dark] .o-apps .o-app .o-app-ic{background:#1a1c21!important;border:1px solid #383e48;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+html[data-theme=dark] .o-apps .o-app:hover .o-app-ic,html[data-theme=dark] .o-apps .o-app:focus-visible .o-app-ic,html[data-theme=dark] .o-apps .o-app.on .o-app-ic{border-color:#414753;box-shadow:0 8px 20px rgba(16,24,40,.10)}
+html[data-theme=dark] .o-app-name{color:#d1d4db}
+html[data-theme=dark] .o-app.on{background:transparent}
+html[data-theme=dark] .o-app.on .o-app-name{color:#e98484}
+html[data-theme=dark] .m-tile span:has(.app-art){background:#1a1c21;border:1px solid #383e48}
+
+/* ---- hand-tuned: app launcher tiles sit a little lighter than the dotted page ---- */
+html[data-theme=dark] .o-home{background:radial-gradient(circle,#30343c 1px,transparent 1.3px) 0 0/22px 22px,#17191d}
+html[data-theme=dark] .o-apps .o-app .o-app-ic,html[data-theme=dark] .m-tile span:has(.app-art){background:#272a31!important;border-color:#353a43}
+html[data-theme=dark] .o-apps .o-app:hover .o-app-ic{border-color:#4a505b}
+html[data-theme=dark] .o-app.on .o-app-name{color:#f08b8b}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */
 html[data-theme=dark]{color-scheme:dark;
