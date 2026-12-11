@@ -1,7 +1,7 @@
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -297,6 +297,10 @@ function validateState(s){
   {const base=new Set(ACC_BASE.map(a=>a[0])), codes=new Set([...base,...(s.accounts||[]).map(a=>a.code)]);
     need((s.accounts||[]).every(a=>/^\d{4}$/.test(a.code)&&!base.has(a.code)&&typeof a.name==='string'&&a.name.trim()&&a.name.length<=80&&ACC_TYPES.includes(a.type))&&
       codes.size===base.size+(s.accounts||[]).length,'Invalid account.');
+  need((s.waCards||[]).length<=100&&(s.waCards||[]).every(c=>typeof c.text==='string'&&c.text.length<=1000&&(c.title==null||typeof c.title==='string'&&c.title.length<=80)&&
+    (!c.image||validImage(c.image))&&(c.posts==null||Number.isSafeInteger(c.posts)&&c.posts>=0)),'Invalid WhatsApp status card.');
+  need((s.waAsks||[]).length<=500&&(s.waAsks||[]).every(a=>['sale','job'].includes(a.kind)&&typeof a.docId==='string'&&Number.isFinite(a.price)&&a.price>=0&&
+    (a.note==null||typeof a.note==='string'&&a.note.length<=300)&&Array.isArray(a.sent)&&a.sent.length<=300&&a.sent.every(x=>x&&typeof x.driverId==='string'&&typeof x.at==='string')),'Invalid driver trip request.');
     need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
