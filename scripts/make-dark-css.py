@@ -223,6 +223,9 @@ HAND = f"""
 {P} .o-app.on .o-app-name{{color:#f08b8b}}
 {P} #view .db-kpi .db-kpi-ic.db-art,{P} #view .db-todo-ic{{background:#272a31!important;border-color:#353a43}}
 {P} #view .db-qa-ic{{background:#ffffff!important}}
+@media(max-width:780px){{{P} #topbar .m-icon .app-art,{P} #topbar .o-nav-right>.o-bell .app-art,{P} #topbar .o-nav-right>.theme-btn .app-art{{background:#ffffff}}
+{P} #topbar .o-nav-right>.o-bell .o-bell-n{{background:#9b1c1c;color:#fff}}
+}}
 {P} .mv-what .app-art{{background:#272a31!important;border-color:#353a43}}
 {P} #view .mv-act .mv-act-ic.art,{P} #view .mv-act.mv-act-new .mv-act-ic.art,{P} .modal .mv-act .mv-act-ic.art,{P} #view .dl-step .dl-step-no:has(.app-art),{P} #view .dl-step.on .dl-step-no:has(.app-art){{background:#272a31!important;border-color:#353a43}}
 {P} #view .db-qa.main .db-qa-ic{{background:#fdf1f1!important}}

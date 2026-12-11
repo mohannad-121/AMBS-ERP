@@ -793,7 +793,7 @@ window.Guide={
   button(){
     if(typeof isOwner==='function'&&isOwner())return '';
     const fresh=!doneCount()&&!P.cur;
-    return `<button type="button" class="o-nav-btn o-bell o-guide-btn${fresh?' g-new':''}" onclick="Guide.open()" title="Guide: the whole job from A to Z" aria-label="Guide">${typeof ic==='function'?ic('help'):'?'}<span>Guide</span></button>`;
+    return `<button type="button" class="o-nav-btn o-bell o-guide-btn${fresh?' g-new':''}" onclick="Guide.open()" title="Guide: the whole job from A to Z" aria-label="Guide">${typeof APP_ART!=='undefined'?APP_ART.help:typeof ic==='function'?ic('help'):'?'}<span>Guide</span></button>`;
   }
 };
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&drawer&&!drawer.hidden){e.stopPropagation();close();}},true);

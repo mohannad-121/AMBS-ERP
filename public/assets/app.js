@@ -3578,7 +3578,8 @@ const Theme={
   mq:matchMedia('(prefers-color-scheme: dark)'),
   device(){return this.mq.matches?'dark':'light';},
   current(){let t='';try{t=localStorage.getItem(this.KEY)||'';}catch(e){}return t==='dark'||t==='light'?t:this.device();},
-  icon(t){return t==='dark'
+  icon(t){if(typeof APP_ART!=='undefined')return t==='dark'?APP_ART.sun:APP_ART.moon;
+    return t==='dark'
     ?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>'
     :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 019.8 3.5a8.5 8.5 0 1010.7 10.7z"/></svg>';},
   label(t){return t==='dark'?'Switch to light mode':'Switch to dark mode';},
@@ -3614,7 +3615,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1510';
+const AMBS_VERSION='2026.12.11-1515';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -15543,9 +15544,20 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   receive:`<rect x="7" y="23" width="34" height="20" rx="3" fill="${c.o}"/><rect x="20" y="23" width="8" height="8" fill="${c.y}"/><path d="M24 4v14" stroke="${c.t}" stroke-width="5" stroke-linecap="round"/><path d="M16 12l8 8 8-8" fill="none" stroke="${c.t}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`,
   alert:`<path d="M21 7.5a3.5 3.5 0 0 1 6 0l16 28A3.5 3.5 0 0 1 40 41H8a3.5 3.5 0 0 1-3-5.5z" fill="${c.y}"/><rect x="21.5" y="16" width="5" height="13" rx="2.5" fill="${c.d}"/><circle cx="24" cy="34.5" r="3" fill="${c.d}"/>`,
   confirm:`<circle cx="24" cy="24" r="19" fill="${c.g}"/><path d="M15 24.5l6 6 12-13" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+  apps:`<rect x="6" y="6" width="16" height="16" rx="4.5" fill="${c.p}"/><rect x="26" y="6" width="16" height="16" rx="4.5" fill="${c.t}"/><rect x="6" y="26" width="16" height="16" rx="4.5" fill="${c.y}"/><rect x="26" y="26" width="16" height="16" rx="4.5" fill="${c.r}"/>`,
+  home:`<path d="M24 5L4 21h6v20h28V21h6z" fill="${c.o}"/><path d="M24 5L4 21h40z" fill="${c.p}"/><rect x="19" y="28" width="10" height="13" rx="2" fill="${c.d}"/>`,
+  search:`<circle cx="20" cy="20" r="13" fill="${c.t}" opacity=".3"/><circle cx="20" cy="20" r="13" fill="none" stroke="${c.b}" stroke-width="5.5"/><path d="M30 30l11 11" stroke="${c.p}" stroke-width="7" stroke-linecap="round"/>`,
+  help:`<circle cx="24" cy="24" r="19" fill="${c.p}"/><path d="M18 19a6 6 0 1 1 9 5.2c-2 1.2-3 2.3-3 4.3" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="35" r="2.8" fill="${c.y}"/>`,
+  moon:`<path d="M31 5a19 19 0 1 0 12 28A15 15 0 0 1 31 5z" fill="${c.y}"/><circle cx="36" cy="12" r="2.5" fill="${c.t}"/><circle cx="41" cy="21" r="1.8" fill="${c.p}"/>`,
+  sun:`<path d="M24 3v6M24 39v6M3 24h6M39 24h6M9 9l4.2 4.2M34.8 34.8L39 39M9 39l4.2-4.2M34.8 13.2L39 9" stroke="${c.y}" stroke-width="4" stroke-linecap="round"/><circle cx="24" cy="24" r="10" fill="${c.o}"/>`,
+  bell:`<rect x="21" y="3" width="6" height="7" rx="3" fill="${c.p}"/><path d="M24 8c-7.7 0-13 5.6-13 13v9l-4 5h34l-4-5v-9c0-7.4-5.3-13-13-13z" fill="${c.y}"/><circle cx="24" cy="40" r="5" fill="${c.o}"/>`,
+  history:`<circle cx="24" cy="24" r="19" fill="${c.t}"/><circle cx="24" cy="24" r="14" fill="${c.w}"/><path d="M24 15v10l7 4" fill="none" stroke="${c.d}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  menu:`<rect x="6" y="9" width="36" height="7" rx="3.5" fill="${c.p}"/><rect x="6" y="21" width="36" height="7" rx="3.5" fill="${c.t}"/><rect x="6" y="33" width="36" height="7" rx="3.5" fill="${c.y}"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
 const appArt=(r,i)=>APP_ART[r]||ic(i);
+/* phone bottom tabs: Home is a house, Stock the inventory boxes, Deliveries the truck */
+const tabArt=(r,i,l)=>APP_ART[{Home:'home',Stock:'inventory',Deliveries:'dispatch',Overview:'owner'}[l]||r]||ic(i);
 /* dashboard and accounting number cards: line-icon name → app drawing */
 const KPI_ART={route:'tracking',truck:'dispatch',ok:'delivered',layers:'inventory',invoice:'sales',cart:'purchase',chart:'profit',money:'accounting',swap:'movement',wrench:'production'};
 const kpiArt=icon=>APP_ART[KPI_ART[icon]]||ic(icon);
@@ -15668,20 +15680,20 @@ const App={
       <button type="button" class="m-back" aria-label="Back" onclick="Mobile.back()">${ic('back')}</button>
       <button type="button" class="m-logo" aria-label="Home" onclick="Mobile.go('${isOwner()?'owner':'dashboard'}')">AM</button>
       <div class="m-title" id="m-title" aria-live="polite">${esc(TITLES[this.route]||'AMBS')}</div>
-      <button type="button" class="m-icon m-search-btn" aria-label="Search" onclick="Mobile.search(true)">${ic('search')}</button>
-      <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('${isOwner()?'owner':'home'}')">${ic('grid')}</button>
+      <button type="button" class="m-icon m-search-btn" aria-label="Search" onclick="Mobile.search(true)">${APP_ART.search}</button>
+      <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('${isOwner()?'owner':'home'}')">${APP_ART.apps}</button>
       <button type="button" id="nav-toggle" class="o-nav-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"
-        onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${ic('list')}</button>
-      <div class="o-gsearch" role="search"><div class="o-gs-field">${ic('search')}<span class="o-gs-chips" id="o-gs-chips"></span><input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false"
+        onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${APP_ART.menu}</button>
+      <div class="o-gsearch" role="search"><div class="o-gs-field">${APP_ART.search}<span class="o-gs-chips" id="o-gs-chips"></span><input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false"
         placeholder="Search anything… (trips, a customer, a driver, an item…)" aria-label="Search records and menus" aria-controls="o-gs-results">
         <button type="button" class="o-gs-clear" id="o-gs-clear" aria-label="Clear all search chips" title="Clear all">×</button><kbd>/</kbd></div>
         <div class="o-gs-results" id="o-gs-results" role="listbox" hidden></div></div>
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
         ${typeof Guide!=='undefined'?Guide.button():''}${Theme.button()}
-        ${isOwner()?'':`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${ic('bell')}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
-        <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${ic('history')}</button>
-        <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${ic('refresh')}</button>
+        ${isOwner()?'':`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${APP_ART.bell}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
+        <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${APP_ART.history}</button>
+        <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${APP_ART.replenish}</button>
         ${CLOUD.demo?'':'<button class="o-nav-btn" onclick="CLOUD.signOut()">Sign out</button>'}
         <div class="clock" id="clock"></div>
         <div class="avatar" title="${esc(CLOUD.email||'')}">${esc((CLOUD.email||'U').slice(0,1).toUpperCase())}</div>
@@ -15752,8 +15764,8 @@ const Mobile={
     // pages that belong to a tab light that tab up (Dashboard → Home, stock pages → Stock) instead of "More"
     const cur={dashboard:'home',inventory:'tracking'}[App.route]||App.route;
     const tabs=this.tabs(), inTabs=tabs.some(([r])=>r===cur);
-    bar.innerHTML=tabs.map(([r,i,l])=>`<button type="button" class="m-tab${cur===r?' on':''}" onclick="Mobile.go('${r}')"${cur===r?' aria-current="page"':''}>${ic(i)}<span>${esc(l)}</span></button>`).join('')+
-      `<button type="button" class="m-tab${inTabs?'':' on'}" onclick="Mobile.more()">${ic('grid')}<span>More</span></button>`;
+    bar.innerHTML=tabs.map(([r,i,l])=>`<button type="button" class="m-tab${cur===r?' on':''}" onclick="Mobile.go('${r}')"${cur===r?' aria-current="page"':''}>${tabArt(r,i,l)}<span>${esc(l)}</span></button>`).join('')+
+      `<button type="button" class="m-tab${inTabs?'':' on'}" onclick="Mobile.more()">${APP_ART.apps}<span>More</span></button>`;
   },
   go(route){
     this.closeMore();
