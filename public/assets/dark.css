@@ -1575,6 +1575,9 @@ html[data-theme=dark] .sh-pn small{color:#969ead}
 html[data-theme=dark] .sh-tbl tr.sh-grp td{background:#1a1c21!important;border-bottom:1px solid #393e49;color:#a6adb9}
 html[data-theme=dark] .sh-tbl tr.sh-grp td b{color:#c2c6cf}
 html[data-theme=dark] .sh-tbl .sh-to,html[data-theme=dark] .sh-tbl thead th.sh-to{background:#1e2127!important}
+html[data-theme=dark] .pg-help-b .pg-folded{border:0!important;background:none!important;color:inherit!important}
+html[data-theme=dark] .tbl tbody tr.tbl-empty>td,html[data-theme=dark] .tbl tbody tr:only-child>td[colspan]{color:#a6adb9;background:#1a1c21}
+html[data-theme=dark] .tbl-empty .te-ic{background:#1f2228}
 
 /* ---- hand-tuned: app launcher tiles sit a little lighter than the dotted page ---- */
 html[data-theme=dark] .o-home{background:radial-gradient(circle,#30343c 1px,transparent 1.3px) 0 0/22px 22px,#17191d}
@@ -1659,3 +1662,4 @@ html[data-theme=dark] .sh-tbl td.sh-oc.sc-exp{background:#25282e!important}html[
 html[data-theme=dark] .sh-tbl td.sh-oc.sc-yel{background:#2e2914!important}html[data-theme=dark] .sh-tbl td.sh-oc.sc-red{background:#33191b!important}html[data-theme=dark] .sh-tbl td.sh-oc.sc-green{background:#16291c!important}
 html[data-theme=dark] .sh-tbl td.sh-oc[class*=sc-]{color:#f3f4f6}html[data-theme=dark] .sh-tbl tr.sh-grp td{background:#17191d!important;border-bottom-color:#30343c;color:#9aa1ab}html[data-theme=dark] .sh-tbl tr.sh-grp td b{color:#d1d5db}
 html[data-theme=dark] .sh-tbl .sh-to,html[data-theme=dark] .sh-tbl thead th.sh-to{background:#14302b!important}
+html[data-theme=dark] .tbl tbody tr.tbl-empty>td,html[data-theme=dark] .tbl tbody tr:only-child>td[colspan]{background:transparent;color:#9aa1ab}html[data-theme=dark] .tbl-empty .te-ic{background:#272a31}
