@@ -221,6 +221,9 @@ HAND = f"""
 {P} .o-apps .o-app .o-app-ic,{P} .m-tile span:has(.app-art){{background:#272a31!important;border-color:#353a43}}
 {P} .o-apps .o-app:hover .o-app-ic{{border-color:#4a505b}}
 {P} .o-app.on .o-app-name{{color:#f08b8b}}
+{P} #view .db-kpi .db-kpi-ic.db-art,{P} #view .db-todo-ic{{background:#272a31!important;border-color:#353a43}}
+{P} #view .db-qa-ic{{background:#ffffff!important}}
+{P} #view .db-qa.main .db-qa-ic{{background:#fdf1f1!important}}
 {P} #view .view-head .vh-ic.vh-art,{P} #view .o-cp .vh-ic.vh-art.vh-sm{{background:#272a31!important;border-color:#353a43}}
 
 /* ---- hand-tuned: shared colours, page, native controls, maps ---- */

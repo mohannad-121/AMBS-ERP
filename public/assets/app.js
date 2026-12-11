@@ -3614,7 +3614,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-1445';
+const AMBS_VERSION='2026.12.11-1502';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -10029,7 +10029,7 @@ function accountingPage(){
   Acc.init();
   const sh=accSheet(), per=accPeriods(), T=accTotals(state,Acc.from,Acc.to), sum=(type,f)=>round2(T.filter(a=>a.type===type).reduce((n,a)=>n+f(a),0));
   const inc=-sum('Income',a=>a.move), cost=sum('Cost of sales',a=>a.move)+sum('Expense',a=>a.move), cash=round2(T.filter(a=>['1000','1010'].includes(a.code)).reduce((n,a)=>n+a.close,0));
-  const kpi=(icon,value,label,action)=>`<button type="button" class="db-kpi" onclick="${action}"><span class="db-kpi-ic">${ic(icon)}</span><b>${esc(value)}</b><span>${esc(label)}</span></button>`;
+  const kpi=(icon,value,label,action)=>`<button type="button" class="db-kpi" onclick="${action}"><span class="db-kpi-ic db-art">${kpiArt(icon)}</span><b>${esc(value)}</b><span>${esc(label)}</span></button>`;
   const cur=Object.entries(per).find(([,p])=>p[1]===Acc.from&&p[2]===Acc.to)?.[0];
   const rows=sh.rows.slice(0,Acc.tab==='journal'?600:5000).map(r=>r.c.map((x,i)=>{const t=r.b?`<b>${esc(x)}</b>`:esc(x);
     return !i&&r.custom?t+openBtn(`accountEdit(${escapeArg(r.custom)})`):!i&&r.open&&Acc.tab!=='gl'&&Acc.tab!=='accounts'?t+openBtn(`Acc.open(${escapeArg(r.open)})`):i===1&&r.journal&&r.first!==false?t+openBtn(`journalEdit(${escapeArg(r.journal)})`):t;}));
@@ -14872,9 +14872,9 @@ function dashboard(){
   const who=typeof CLOUD!=='undefined'&&CLOUD.name?', '+CLOUD.name.split(' ')[0]:'';
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
-  const kpi=(icon,value,label,go)=>`<button type="button" class="db-kpi" onclick="App.go('${go}')"><span class="db-kpi-ic">${ic(icon)}</span><b>${esc(value)}</b><span>${esc(label)}</span></button>`;
+  const kpi=(icon,value,label,go)=>`<button type="button" class="db-kpi" onclick="App.go('${go}')"><span class="db-kpi-ic db-art">${kpiArt(icon)}</span><b>${esc(value)}</b><span>${esc(label)}</span></button>`;
   const todoRow=([n,text,go,actText,,,bad])=>{const t=Notify.plain(text).replace(/^\d+\s+/,'').replace(/^./,c=>c.toUpperCase());
-    return `<button type="button" class="db-todo${bad?' bad':''}" onclick="App.go('${go}')"><b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(actText)} →</span></button>`;};
+    return `<button type="button" class="db-todo${bad?' bad':''}" onclick="App.go('${go}')">${APP_ART[go]?`<span class="db-todo-ic">${APP_ART[go]}</span>`:''}<b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(actText)} →</span></button>`;};
   const urgent=todo.filter(x=>x[6]), rest=todo.filter(x=>!x[6]), sorted=[...urgent,...rest], SHOW=7;
   const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,6);
   // deliveries per day, last 7 days (today last)
@@ -14884,7 +14884,7 @@ function dashboard(){
   const bars=`<div class="db-bars" role="img" aria-label="Deliveries per day, last 7 days: ${days.map(d=>d.day+' '+d.n).join(', ')}">${days.map((d,i)=>
     `<div class="db-bar${i===6?' today':''}" title="${esc(fmtDate(d.iso))}: ${d.n} deliver${d.n===1?'y':'ies'}"><span class="db-bar-v">${d.n||''}</span><i style="height:${d.n?Math.max(8,Math.round(d.n/dMax*100)):3}%"${d.n?'':' class="zero"'}></i><small>${i===6?'Today':esc(d.day)}</small></div>`).join('')}</div>`;
   const bits=[queue&&`${queue} order${queue===1?'':'s'} waiting for a driver`,moving.length&&`${moving.length} truck${moving.length===1?'':'s'} on the road`,urgent.length&&`${urgent.length} urgent`].filter(Boolean);
-  const qa=(icon,title,action,main)=>`<button type="button" class="db-qa${main?' main':''}" onclick="${action}">${ic(icon)}<span>${esc(title)}</span></button>`;
+  const qa=(icon,title,action,main)=>`<button type="button" class="db-qa${main?' main':''}" onclick="${action}"><span class="db-qa-ic">${kpiArt(icon)}</span><span>${esc(title)}</span></button>`;
   return head('Overview','Dashboard',liveChip())+
     `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
       <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${bits.length?esc(bits.join(' · ')):'Everything is on track. Nothing urgent is waiting.'}</p></div>
@@ -15535,9 +15535,14 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   settings:`${gear(24,24,15,c.p,7)}<circle cx="24" cy="24" r="7" fill="${c.o}"/><circle cx="24" cy="24" r="3" fill="${c.y}"/>`,
   owner:`<path d="M8 34L5 13l11 9 8-13 8 13 11-9-3 21z" fill="${c.y}"/><rect x="8" y="36" width="32" height="6" rx="2" fill="${c.o}"/><circle cx="24" cy="25" r="3.5" fill="${c.r}"/>`,
   team:`<circle cx="12" cy="17" r="5.5" fill="${c.t}"/><circle cx="36" cy="17" r="5.5" fill="${c.o}"/><path d="M2 36a10 9 0 0 1 20 0zM26 36a10 9 0 0 1 20 0z" fill="${c.d}" opacity=".85"/><circle cx="24" cy="21" r="7" fill="${c.p}"/><path d="M12 43a12 11 0 0 1 24 0z" fill="${c.p}"/>`,
+  delivered:`<rect x="5" y="16" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="16" width="6" height="9" fill="${c.o}"/><circle cx="33" cy="17" r="11" fill="${c.g}"/><path d="M28 17l3.5 3.5L38 14" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+  profit:`<rect x="7" y="28" width="8" height="13" rx="2.5" fill="${c.p}"/><rect x="19" y="20" width="8" height="21" rx="2.5" fill="${c.r}"/><rect x="31" y="12" width="8" height="29" rx="2.5" fill="${c.y}"/><path d="M7 21L19 12l8 5 13-11" fill="none" stroke="${c.t}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
 const appArt=(r,i)=>APP_ART[r]||ic(i);
+/* dashboard and accounting number cards: line-icon name → app drawing */
+const KPI_ART={route:'tracking',truck:'dispatch',ok:'delivered',layers:'inventory',invoice:'sales',cart:'purchase',chart:'profit',money:'accounting',swap:'movement',wrench:'production'};
+const kpiArt=icon=>APP_ART[KPI_ART[icon]]||ic(icon);
 
 /* ---------------- Home: Odoo-style apps screen after signing in ---------------- */
 function homeGroups(){
