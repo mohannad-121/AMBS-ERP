@@ -1725,6 +1725,17 @@ html[data-theme=dark] .wa-land-c .wa-shot-text{background:linear-gradient(160deg
 html[data-theme=dark] .wa-card.wa-on .wa-sel svg{stroke:#fff;color:#fff}
 html[data-theme=dark] .keep-signed{color:var(--ink)}
 html[data-theme=dark] .keep-signed small{color:var(--muted)}
+html[data-theme=dark] .ld-stats div{background:#1a1c21;border:1px solid var(--o-border,#3b404b)}
+html[data-theme=dark] .ld-stats b{color:var(--o-text,#d3d7dd)}
+html[data-theme=dark] .ld-stats span{color:var(--o-muted,#a7adba)}
+html[data-theme=dark] .ld-stats .bad b{color:var(--bad)}
+html[data-theme=dark] .ld-col{background:var(--o-bg,#1c1f25);border:1px solid var(--o-border-2,#363b45)}
+html[data-theme=dark] .ld-col-head{border-bottom:2px solid var(--o-accent,#9b1c1c)}
+html[data-theme=dark] .ld-col-head span{color:var(--o-muted,#a7adba)}
+html[data-theme=dark] .ld-next{color:var(--o-text-2,#b7bdc7)}
+html[data-theme=dark] .ld-next.today{color:var(--warn)}
+html[data-theme=dark] .ld-next.late{color:var(--bad)}
+html[data-theme=dark] .ld-empty{color:var(--o-muted,#a7adba)}
 
 /* ---- hand-tuned: app launcher tiles sit a little lighter than the dotted page ---- */
 html[data-theme=dark] .o-home{background:radial-gradient(circle,#30343c 1px,transparent 1.3px) 0 0/22px 22px,#17191d}
