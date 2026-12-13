@@ -91,7 +91,7 @@ Keywords: work center, workcenter, operations, labour, labor, minutes, hourly co
 
 ## Confirm a sales order: AMBS plans what is missing (Dec 2026) 📋
 Keywords: confirm sales order, confirm order, what is missing, plan production, make purchase requests, تأكيد الطلب
-- On a **sales order**, the customer's **PO / LPO number** goes in *Customer PO / reference* and its date in **Customer PO date**. A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add Line** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
+- On a **sales order**, the customer's **PO / LPO number** and its date are typed when you click **Confirm** (the customer sends the PO when they accept the quotation). A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add Line** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
 - **Invoice address (optional)** on the sales order: where the invoice goes when it is not the project (e.g. the customer's accounts department, PO box). A new order for the same customer fills it from their last order. The tax invoice PDF prints it as **Invoice to**; empty = the project address.
 - **Confirm** now shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
   - a **product** that is short is broken down into its parts with the chosen options;
@@ -1228,17 +1228,35 @@ Keywords: sales order, sales orders, customer order, sell, selling, order from c
 
 A sales order can contain **any stock item**: products, parts (for example loose safety nets), variants or raw materials, with several lines per order.
 
+## Customer request → quotation → customer's PO (Dec 2026) 📨
+Keywords: customer request, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer replied, customer declined, lost, customer po, purchase order from customer, lpo, طلب عرض سعر, عرض سعر, تخفيض السعر
+
+Selling goes in this order, and AMBS keeps it all on **one document with one number** (SO-…):
+1. **The customer asks** (usually by email, e.g. "we need 20 safety nets"). Click **New customer request** on Sales Orders. Choose the customer, the **Project**, **Request came by** (Email, Phone, WhatsApp, Visit, Other), the **Customer's reference** (their RFQ or email subject) and a line per item with its quantity. Prices can wait. Status: **Request**.
+2. **Make quotation**: put the unit prices (they fill themselves from the sales price + option extras) and save. Status: **Quotation**.
+3. **Send quotation** (WhatsApp or email): the PDF says **QUOTATION** with **Rev 0**. AMBS keeps exactly what was sent (prices and total). Status: **Quotation sent** (tab *Waiting for customer*). Sending a request without prices is refused: make the quotation first.
+4. **The customer answers**:
+   - **Price too high / wants changes** → click **Customer replied**: what they said, how it came, the total they ask for (optional) and their message. The quotation opens to change the prices; **Send quotation** again sends **Rev 1**, then Rev 2 … Changing a sent quotation's lines or prices also makes it the next revision.
+   - **Accepted** → they send their **PO** (purchase order). Click **Confirm** and type the **Customer PO number** and **PO date**: an order cannot be confirmed without the PO. Confirm then plans what is missing as before.
+   - **Said no** → **Customer declined** with the reason (price too high, chose another supplier, project cancelled or on hold, no answer, other). It closes as **Cancelled (lost)**. **Set to Quotation** opens it again if they come back.
+5. The order's tab **Request and quotations** lists every step: the request, each revision sent with its total, each answer, the acceptance with the PO, or why it was lost.
+
+- **Confirm** also works straight from a request or quotation (e.g. a regular customer sends a PO without asking for a price).
+- The Customer PO boxes are on the form only after the order is confirmed (to correct a typo); before that the PO is asked at **Confirm**.
+- Sales Orders tabs: **Requests**, **Quotations**, **Waiting for customer**. The Dashboard shows requests waiting for a quotation, quotations ready to send and quotations waiting for the customer's answer.
+- Requests and quotations still count as expected orders in Purchase Planning (see *Quotations as expected orders and Purchase Planning*).
+
 ## Create a sales order
 Keywords: new sales order, add sales order, record customer order, create order for customer, quotation, PO from customer, طلبية جديدة, اضافة طلب
 
-1. Open **Sales Orders** (`#/sales`) and click **New**.
-2. Choose the **Customer** and the **Project** (where it is delivered).
-3. Enter the **Customer PO / reference** (LPO) and **Customer PO date**, change the **Order date**, set a **Requested delivery date**, and optionally an **Invoice address**.
+1. Open **Sales Orders** (`#/sales`) and click **New customer request**.
+2. Choose the **Customer** and the **Project** (where it is delivered). **What is it?**: *Customer request* (prices later) or *Quotation* (with prices now); how the request came and the customer's reference.
+3. Change the **Order date**, set a **Requested delivery date**, and optionally an **Invoice address**.
 4. For each line pick the item, choose each **option** (Colour, Finish, Support…), and the **Ordered quantity**; the **Unit price** fills itself (sales price + option extras). Click **Add Line** for another configuration.
 5. The **Order total** appears; the saved order shows the untaxed amount, **VAT 5%**, the total with VAT and the **Margin** (price against cost). Optionally set the **Salesperson** and the **Expected month** (see *Quotations as expected orders and Purchase Planning*).
-6. Click **Save**. The order is a **Draft** (quotation).
+6. Click **Save**. Then **Make quotation** → **Send quotation** (see *Customer request → quotation → customer's PO*).
 
-Then click **Confirm** when the customer's order is final: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
+When the customer accepts, click **Confirm** and type their **PO number** and date: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
 
 ## Deliver a sales order (full or partial)
 Keywords: deliver sales order, ship order, send to customer, partial delivery, give customer, deduct stock, delivery note, تسليم طلبية, تسليم جزئي, شحن للزبون
@@ -1263,11 +1281,11 @@ Errors:
 ## Sales order statuses
 Keywords: sales order status, draft, confirmed, partially delivered, delivered, cancelled, cancel sales order, حالة الطلبية
 
-- **Draft**: just saved. **Confirm**, **Edit**; ⚙ Actions → **Duplicate**, **Cancel order**, **Delete**.
+- **Request / Quotation / Quotation sent** (not confirmed yet, a *Draft*): **Make quotation**, **Send quotation**, **Customer replied**, **Confirm** (asks the customer's PO), **Edit**; ⚙ Actions → **Customer declined**, **Duplicate**, **Delete**.
 - **Confirmed**: ready to ship — it is in **Deliveries → Waiting for a driver**. **Assign driver**, **Create invoice**, **Edit** (until the first delivery, and while no invoice is confirmed); ⚙ Actions → **Partial delivery**, **Packing list**, **Delivery note**, **Remove / replace parts**, **Cancel order**, **Delete** (no deliveries yet).
 - **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or click **Close the rest (no backorder)**. It can no longer be edited, cancelled or deleted.
 - **Delivered**: everything shipped (or the rest closed with no backorder).
-- **Cancelled**: only possible while nothing is delivered and no invoice is confirmed. **Set to Quotation** brings it back to Draft.
+- **Cancelled**: only possible while nothing is delivered and no invoice is confirmed. A quotation the customer declined is Cancelled with the reason (lost). **Set to Quotation** brings it back.
 
 The order page shows each line's ordered, delivered and outstanding quantities, total stock on hand, prices and the delivery history; **PDF** is under **⚙ Actions**. The sales order PDF has the customer, delivery site, dates and status at the top, every line with its **Code** and **Description**, ordered / delivered / outstanding quantities and prices, the order total, a **Deliveries** section (date, trip, store, driver and the items delivered) and signature lines.
 

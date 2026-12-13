@@ -123,6 +123,16 @@ const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payment
   ['6000','Salaries and wages','Expense'],['6100','Rent','Expense'],['6200','Transport and fuel','Expense'],['6300','Utilities','Expense'],['6400','Office and administration','Expense'],['6500','Bank charges','Expense'],['6900','Other expenses','Expense']];
 /* Workspaces saved before a collection existed simply get an empty list. */
 const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
+/* Customer request → quotation → sent → the customer answers (new revision) … → accepted with the customer's PO → Confirmed.
+   The whole talk stays one document (same SO number). While it is a Draft, o.stage says where it is; o.talks keeps every step. */
+const REQ_VIA=['Email','Phone','WhatsApp','Visit','Other'];
+const QUOTE_ANSWERS=[['price','The price is too high'],['change','Wants other items or quantities'],['other','Something else']];
+const QUOTE_STAGES=['Request','Quotation','Sent'];
+const LOST_REASONS=['Price too high','Chose another supplier','Project cancelled or on hold','No answer','Other'];
+const qStage=o=>o?.status==='Draft'?(QUOTE_STAGES.includes(o.stage)?o.stage:'Quotation'):'';
+const qRev=o=>(o?.talks||[]).filter(t=>t.kind==='sent').length; // quotations sent so far; the next one goes out as Rev qRev
+const qLabel=o=>({Request:'Request',Quotation:'Quotation',Sent:'Quotation sent'})[qStage(o)]||o.status;
+const reqOf=o=>(o?.talks||[]).find(t=>t.kind==='request');
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
 const UNITS=['PCS','TUBE','SHEET','SET','M','M²','M³','MM','KG','G','T','L','ROLL','BOX','PACK','PAIR','BUNDLE'];
 const validUnit=value=>typeof value==='string'&&/^[A-Z][A-Z0-9²³ _/-]{0,23}$/.test(value);
@@ -3642,7 +3652,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.11-2052';
+const AMBS_VERSION='2026.12.13-2025';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3668,7 +3678,7 @@ const OWNER_GROUPS=[
 ];
 const OWNER_ROUTES=new Set(OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r)));
 /* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
-const WRITE_ACTION=/^(New|Edit|Delete|Archive|Restore|Assign driver|Start trip|Start|Delivered|Confirm|Cancel|Mark |Receive|Release|Reserve|Close reservation|Partial delivery|Other trip|Variants|Create BOM|Edit BOM|Add |Save|Import|Export Backup|Transfer Stock|Stock Adjustment|Stock Check|Remove|Copy|Duplicate|\+ New)/;
+const WRITE_ACTION=/^(New|Edit|Make quotation|Send quotation|Customer replied|Customer declined|Delete|Archive|Restore|Assign driver|Start trip|Start|Delivered|Confirm|Cancel|Mark |Receive|Release|Reserve|Close reservation|Partial delivery|Other trip|Variants|Create BOM|Edit BOM|Add |Save|Import|Export Backup|Transfer Stock|Stock Adjustment|Stock Check|Remove|Copy|Duplicate|\+ New)/;
 function stripWrites(root){
   if(!isOwner()||!root)return;
   root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(WRITE_ACTION.test(b.textContent.trim()))b.remove();});
@@ -9228,7 +9238,8 @@ function upcomingCSV(){
 const waNumber=p=>{let d=String(p||'').replace(/[^\d]/g,'');if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('0'))d='971'+d.slice(1);return d;};
 function sendInfo(kind,a,b){
   if(kind==='sales'){const o=get(state,'sales',a), c=get(state,'customers',o?.customerId);
-    return o&&{ref:o.no,party:['customers',o.customerId],c,what:'sales order '+o.no+(o.reference?' (your ref. '+o.reference+')':''),pdf:()=>recordPDF('sales',a)};}
+    const rev=qStage(o)==='Sent'?qRev(o)-1:qRev(o), r=reqOf(o);
+    return o&&{ref:o.no,party:['customers',o.customerId],c,what:o.status==='Draft'?'quotation '+o.no+' Rev '+rev+(r?.ref?' for your request '+r.ref:''):'sales order '+o.no+(o.reference?' (your ref. '+o.reference+')':''),pdf:()=>recordPDF('sales',a)};}
   if(kind==='purchases'){const p=get(state,'purchases',a), c=get(state,'suppliers',p?.supplierId);
     return p&&{ref:p.no,party:['suppliers',p.supplierId],c,what:'purchase order '+p.no,pdf:()=>recordPDF('purchases',a)};}
   if(kind==='invoice'){const o=get(state,'sales',a), inv=o?.invoices?.find(i=>i.id===b), c=get(state,'customers',o?.customerId);
@@ -9239,6 +9250,7 @@ function sendInfo(kind,a,b){
 let STMT_RANGE=['',todayISO()];
 function sendDoc(kind,a,b){
   const x=sendInfo(kind,a,b);if(!x)return toast('This document no longer exists.','warn');
+  if(kind==='sales'&&qStage(get(state,'sales',a))==='Request')return toast('Make the quotation first (put the prices), then send it.','warn');
   const hello=(x.c?.short||x.c?.name||'')?'Dear '+(x.c.short||x.c.name)+',':'Hello,';
   const msg=hello+'\n\nPlease find attached our '+x.what+'.\n\nRegards,\n'+whoami()+'\n'+SET.company;
   formModal('Send '+x.ref,`<div class="form-grid">${select('Send by','channel',[['whatsapp','WhatsApp'],['email','Email']],x.c?.phone?'whatsapp':'email')}
@@ -9246,13 +9258,19 @@ function sendDoc(kind,a,b){
     ${area('Message','msg',msg)}</div>`+note('The PDF is downloaded first: attach it in WhatsApp or the email, then press send there. The send is kept in the log of '+x.ref+'.'),async f=>{
     const ch=valOf(f,'channel'), to=valOf(f,'to').trim(), text=valOf(f,'msg');
     need(to,'Enter who to send it to.');
+    if(kind==='sales'&&get(state,'sales',a)?.status==='Draft')need(get(state,'sales',a).lines.every(l=>l.price>0),'Put a price on every line before sending the quotation.');
     if(ch==='whatsapp'){need(waNumber(to).length>=8,'Enter a phone number with the country code, e.g. +971 50 123 4567.');
       window.open('https://wa.me/'+waNumber(to)+'?text='+encodeURIComponent(text),'_blank','noopener');}
     else{need(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to),'Enter a valid email address.');
       location.href='mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent(SET.company+' · '+x.ref)+'&body='+encodeURIComponent(text);}
     try{await x.pdf();}catch{}
     await commit(s=>{s.sendLog=s.sendLog||[];s.sendLog.push({id:key(),doc:kind,ref:x.ref,partyType:x.party[0],partyId:x.party[1],channel:ch,to:to.slice(0,120),at:now(),by:whoami()});
-      if(s.sendLog.length>3000)s.sendLog=s.sendLog.slice(-3000);});
+      if(s.sendLog.length>3000)s.sendLog=s.sendLog.slice(-3000);
+      const o=kind==='sales'&&get(s,'sales',a);
+      if(o&&o.status==='Draft'&&qStage(o)!=='Sent'){ // a quotation went out: keep this revision as it was sent
+        o.talks=[...(o.talks||[]),{kind:'sent',rev:qRev(o),channel:ch,to:to.slice(0,120),total:round2(salesTotal(o)),
+          lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price||0,...(l.options?{options:l.options}:{}),...(l.multi?{multi:l.multi}:{})})),at:now(),by:whoami()}];
+        o.stage='Sent';}});
     return 'Sent log saved.';
   },{text:'Send'});
 }
@@ -10408,15 +10426,16 @@ const salesProgress=o=>{
   return ordered?Math.min(100,Math.round(done/ordered*100)):0;
 };
 const isoDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v);
-function salesEdit(id){
+function salesEdit(id,mode=''){
   const old=get(state,'sales',id);
   if(old&&old.lines.some(l=>l.delivered>0))return toast('Orders with deliveries cannot be edited.','warn');
   if(old&&!['Draft','Confirmed'].includes(old.status))return toast('This sales order is closed.','warn');
-  const form=formModal(old?'Edit Sales Order · '+old.no:'New Sales Order',`<div class="form-grid">
+  const form=formModal(mode==='quote'?'Quotation · '+old.no:old?'Edit '+(old.status==='Draft'?qLabel(old).toLowerCase():'sales order')+' · '+old.no:'New request or quotation',`<div class="form-grid">
     ${searchable('Customer','customer',pair(current(state,'customers')),old?.customerId)}
     ${select('Project (optional)','site',[],'',false,'No project')}
-    ${input('Customer PO / reference (optional)','reference',old?.reference)}
-    ${input('Customer PO date (optional)','referenceDate',old?.referenceDate,{type:'date'})}
+    ${old?'':select('What is it?','stage',[['Request','Customer request: what they asked for (prices later)'],['Quotation','Quotation: our offer with prices']],'Request',true)}
+    ${!old||qStage(old)==='Request'?select('Request came by','reqVia',REQ_VIA.map(v=>[v,v]),reqOf(old)?.via||'Email',true)+input('Customer\'s reference (optional)','reqRef',reqOf(old)?.ref||'',{extra:'maxlength="80"'}):''}
+    ${old&&old.status!=='Draft'?input('Customer PO number','reference',old.reference)+input('Customer PO date (optional)','referenceDate',old.referenceDate,{type:'date'}):''}
     ${input('Order date','date',old?.date||todayISO(),{type:'date',required:true})}
     ${input('Requested delivery date (optional)','due',old?.due,{type:'date'})}
     ${input('Salesperson (optional)','salesperson',old?.salesperson||(state.employees||[]).find(e=>e.active!==false&&e.department==='Sales'&&(e.email===meKey()||e.name.toLowerCase()===meKey()))?.name||'',{extra:'maxlength="80" list="sales-people" autocomplete="off"'})}
@@ -10449,12 +10468,12 @@ function salesEdit(id){
             price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{}),...(Object.keys(l.custom).length?{custom:l.custom}:{})};
         });
         need(!(prev?.invoices||[]).some(i=>i.status!=='Cancelled'),'This order has an invoice. Delete or cancel the invoice before changing the order.');
-        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:valOf(f,'reference'),...(referenceDate?{referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
-          notes:valOf(f,'notes'),...(valOf(f,'salesperson')?{salesperson:valOf(f,'salesperson').slice(0,80)}:{}),...(/^\d{4}-\d{2}$/.test(valOf(f,'expMonth'))?{expMonth:valOf(f,'expMonth')}:{}),...(valOf(f,'invoiceAddress')?{invoiceAddress:valOf(f,'invoiceAddress').slice(0,400)}:{}),lines:orderLines,status:prev?.status||'Draft',at:prev?.at||now()});
+        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:f.elements.namedItem('reference')?valOf(f,'reference'):prev?.reference||'',...(f.elements.namedItem('referenceDate')?(referenceDate?{referenceDate}:{}):prev?.referenceDate?{referenceDate:prev.referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
+          notes:valOf(f,'notes'),...(valOf(f,'salesperson')?{salesperson:valOf(f,'salesperson').slice(0,80)}:{}),...(/^\d{4}-\d{2}$/.test(valOf(f,'expMonth'))?{expMonth:valOf(f,'expMonth')}:{}),...(valOf(f,'invoiceAddress')?{invoiceAddress:valOf(f,'invoiceAddress').slice(0,400)}:{}),lines:orderLines,status:prev?.status||'Draft',...quoteFields(prev,f,orderLines,mode),at:prev?.at||now()});
         {const r=id&&get(s,'sales',id);if(r?.plan)dplanClamp(r);}
       });
-      return old?'Sales order updated.':'Sales order saved.';
-    },{text:'Save Order',studio:'sales',row:old||{}});
+      return mode==='quote'?'Quotation ready. Next: Send quotation.':old?'Saved.':valOf(f,'stage')==='Quotation'?'Quotation saved. Next: Send quotation.':'Request saved. Next: Make quotation.';
+    },{text:mode==='quote'?'Save quotation':old?'Save Order':'Save',studio:'sales',row:old||{}});
   wireCompanySite(form,'customers','customer','site',old?.siteId);
   // invoice address: the one this customer's last order used, until someone types one
   form.elements.customer.addEventListener('change',()=>{const box=form.elements.invoiceAddress;if(!box||box.value&&box.dataset.auto!=='1')return;
@@ -10933,15 +10952,74 @@ function forecastView(sku){
     note('Forecast = '+q(total)+(x?' · rule '+nfmt(x.min,2)+' / '+nfmt(x.max,2)+(x.mult?' · multiple '+nfmt(x.mult,2):'')+(x.auto?' · Auto':' · Manual')+(x.toOrder>0?' · to order '+q(x.toOrder):' · enough'):'')));
 }
 /* Odoo "Set to Quotation": a cancelled order with nothing delivered goes back to Draft, to be edited and confirmed again */
+/* stage and talks of a sales order after its form is saved */
+function quoteFields(prev,f,lines,mode){
+  if(prev&&prev.status!=='Draft')return prev.talks?{talks:prev.talks}:{};
+  const talks=(prev?.talks||[]).map(t=>({...t})), via=valOf(f,'reqVia'), ref=valOf(f,'reqRef').slice(0,80);
+  let stage=prev?qStage(prev):valOf(f,'stage')==='Quotation'?'Quotation':'Request';
+  if(!prev)talks.push({kind:'request',via:REQ_VIA.includes(via)?via:'Other',...(ref?{ref}:{}),at:now(),by:whoami()});
+  else if(f.elements.namedItem('reqVia')){const r=talks.find(t=>t.kind==='request');
+    if(r){r.via=REQ_VIA.includes(via)?via:'Other';if(ref)r.ref=ref;else delete r.ref;}}
+  if(mode==='quote'&&stage==='Request')stage='Quotation';
+  const sig=ls=>JSON.stringify(ls.map(l=>[l.sku,l.qty,l.price||0,l.options||{},l.multi||{},l.custom||{}]));
+  if(stage==='Sent'&&sig(prev.lines)!==sig(lines))stage='Quotation'; // a changed offer goes out again as the next revision
+  return {stage,...(talks.length?{talks}:{})};
+}
+function quoteButtons(o,args){
+  const st=qStage(o), confirm=main=>button('Confirm',`salesStatus(${args},'Confirmed')`,main?'btn-sm btn-primary':'btn-sm');
+  return !st?[]:st==='Request'?[button('Make quotation',`salesEdit(${args},'quote')`,'btn-sm btn-primary'),confirm(false)]:
+    st==='Quotation'?[button('Send quotation',`sendDoc('sales',${args})`,'btn-sm btn-primary'),confirm(false)]:
+    [confirm(true),small('Customer replied',`salesReply(${args})`)];
+}
+function talksPanel(o){
+  const t=o.talks||[];if(!t.length)return '';
+  const by=x=>x.via?' · by '+x.via:'', ans=x=>QUOTE_ANSWERS.find(a=>a[0]===x.answer)?.[1]||'';
+  const what=x=>x.kind==='request'?'Customer request'+by(x)+(x.ref?' · their ref. '+x.ref:''):
+    x.kind==='sent'?'Quotation Rev '+x.rev+' sent'+(x.channel?' by '+(x.channel==='whatsapp'?'WhatsApp':'email'):''):
+    x.kind==='reply'?'Customer replied'+by(x)+': '+ans(x)+(x.target!=null?' · asks for '+nfmt(x.target,2)+' AED':''):
+    x.kind==='accepted'?'Customer accepted · PO '+x.po:x.kind==='lost'?'Customer declined: '+x.reason:x.kind==='reopened'?'Back to quotation':'';
+  return panel('Request and quotations',textTable(['When','Who','What happened','Quotation total (excl. VAT)'],
+    t.slice().reverse().map(x=>[stamp(x.at),x.by||'',what(x)+(x.note?' — '+x.note:''),x.total!=null?nfmt(x.total,2)+' AED':''])));
+}
+/* the customer answered a sent quotation (e.g. the price is high): note it, then change the offer and send the next revision */
+function salesReply(id){
+  const o0=get(state,'sales',id);if(!o0)return;
+  formModal('Customer replied · '+o0.no,`<div class="form-grid">${select('What did the customer say?','answer',QUOTE_ANSWERS,'price',true)}
+    ${select('Came by','via',REQ_VIA.map(v=>[v,v]),'Email',true)}
+    ${input('Total the customer asks for (AED excl. VAT, optional)','target','',{type:'number',extra:'min="0" step="0.01"'})}
+    ${area('Their message (optional)','note','')}</div>`+
+    note('Next you change the prices or lines and send it again: it goes out as Rev '+qRev(o0)+'. Every revision stays in the history.'),async f=>{
+    const answer=valOf(f,'answer'), via=valOf(f,'via'), t=valOf(f,'target'), text=valOf(f,'note').slice(0,400);
+    need(QUOTE_ANSWERS.some(a=>a[0]===answer),'Choose what the customer said.');
+    const target=t===''?null:qty(t,'Total the customer asks for',true);
+    await commit(s=>{const o=get(s,'sales',id);need(o&&o.status==='Draft','This quotation is no longer open.');
+      o.stage='Quotation';o.talks=[...(o.talks||[]),{kind:'reply',answer,via:REQ_VIA.includes(via)?via:'Other',...(target!=null?{target}:{}),...(text?{note:text}:{}),at:now(),by:whoami()}];});
+    setTimeout(()=>salesEdit(id,'quote'),50);
+    return 'Saved. Now change the quotation and send it again.';
+  },{text:'Save and change the quotation'});
+}
+/* the customer said no: the quotation closes as Cancelled with the reason (Set to Quotation brings it back) */
+function salesLost(id){
+  const o0=get(state,'sales',id);if(!o0)return;
+  formModal('Customer declined · '+o0.no,`<div class="form-grid">${select('Why','reason',LOST_REASONS.map(r=>[r,r]),'',true,'Choose…')}${area('Note (optional)','note','')}</div>`+
+    note('The quotation is closed as lost (Cancelled) with the reason. If the customer comes back, Set to Quotation opens it again.'),async f=>{
+    const reason=valOf(f,'reason'), text=valOf(f,'note').slice(0,400);
+    need(LOST_REASONS.includes(reason),'Choose why the customer declined.');
+    await commit(s=>{const o=get(s,'sales',id);need(o&&o.status==='Draft','This quotation is no longer open.');
+      o.status='Cancelled';delete o.stage;o.lost={reason,...(text?{note:text}:{}),at:now(),by:whoami()};
+      o.talks=[...(o.talks||[]),{kind:'lost',reason,...(text?{note:text}:{}),at:now(),by:whoami()}];});
+    return 'Marked as lost: '+reason+'.';
+  },{text:'Mark as lost',danger:true});
+}
 function salesRequote(id){
   approval('Set to Quotation','The order goes back to Draft. Edit it if needed and confirm it again.',s=>{
     const o=get(s,'sales',id);
     need(o&&o.status==='Cancelled'&&o.lines.every(l=>l.delivered===0),'Only a cancelled order with nothing delivered can go back to Draft.');
-    o.status='Draft';
+    o.status='Draft';o.stage='Quotation';delete o.lost;o.talks=[...(o.talks||[]),{kind:'reopened',at:now(),by:whoami()}];
   },'Set to Quotation');
 }
 function salesStatus(id,status){
-  const copy={Confirmed:['Confirm Sales Order','Confirm this order so it can be delivered. It then appears in Operations → Deliveries, ready to assign a driver. Lines can still be edited until the first delivery.','Confirm Order'],
+  const copy={Confirmed:['Customer accepted · confirm the order','The customer accepted the quotation and sent their PO (purchase order). Type its number: the order is then confirmed and appears in Inventory › Deliveries, ready for a driver. Lines can still be edited until the first delivery.','Confirm Order'],
     Cancelled:['Cancel Sales Order','Cancel this order. Possible only while nothing is delivered and no invoice is confirmed. Set to Quotation brings it back.','Cancel Order']}[status];
   const work=s=>{
     const o=get(s,'sales',id);
@@ -10954,7 +11032,7 @@ function salesStatus(id,status){
       for(const t of s.trips)if(t.salesId===id&&['Next','On the way'].includes(t.status))t.status='Cancelled';
     }
     if(status==='Cancelled')for(const t of s.transfers)if(t.salesId===id&&['Draft','Ready'].includes(t.status))t.status='Cancelled';
-    o.status=status;
+    o.status=status;delete o.stage;
     if(status==='Confirmed'){const home=homeLocation(s);
       if(home&&flowSteps(s,home.id,'outSteps')>1){ // pick (Odoo 2-step delivery): Stock → Output, then ship from Output
         const picks=o.lines.flatMap(l=>{const left=l.qty-l.delivered;if(left<=EPS)return [];
@@ -10967,11 +11045,15 @@ function salesStatus(id,status){
   let preview;
   try{preview=replenishText(work(JSON.parse(JSON.stringify(state))));}catch(e){preview=e.message;}
   const so=get(state,'sales',id), bare=so.lines.filter(l=>/\bbare\b/i.test(optText(state,l)||''));
-  formModal(copy[0],note(copy[1])+note('On confirm: '+preview.replace(/^Created/,'AMBS creates'))+
+  formModal(copy[0],note(copy[1])+`<div class="form-grid">${input('Customer PO number','poNo',so.reference||'',{required:true,extra:'maxlength="80"'})}${input('Customer PO date','poDate',so.referenceDate||todayISO(),{type:'date',required:true})}</div>`+note('On confirm: '+preview.replace(/^Created/,'AMBS creates'))+
     (bare.length?note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
       `<label class="tick"><input type="checkbox" name="bareOk" required> The customer accepted untreated steel in writing</label>`:''),async f=>{
     if(bare.length)need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');
-    let result;await commit(s=>{result=work(s);if(bare.length)get(s,'sales',id).bareOk={at:now(),by:whoami()};});
+    const po=valOf(f,'poNo').slice(0,80), poDate=valOf(f,'poDate');
+    need(po,'Type the customer\'s PO number. It is on the purchase order they sent when they accepted.');
+    need(isoDate(poDate),'Enter the date of the customer\'s PO.');
+    let result;await commit(s=>{result=work(s);const o=get(s,'sales',id);if(bare.length)o.bareOk={at:now(),by:whoami()};
+      o.reference=po;o.referenceDate=poDate;o.talks=[...(o.talks||[]),{kind:'accepted',po,at:now(),by:whoami()}];});
     return 'Order confirmed. '+replenishText(result);
   },{text:copy[2]});
 }
@@ -11171,7 +11253,7 @@ function salesDuplicate(id){
         ...(o.referenceDate?{referenceDate:o.referenceDate}:{}),date:todayISO(),due:o.due&&o.due>=todayISO()?o.due:'',notes:o.notes||'',
         ...(o.invoiceAddress?{invoiceAddress:o.invoiceAddress}:{}),
         lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price||0,delivered:0,...(l.options?{options:structuredClone(l.options)}:{}),
-          ...(l.multi?{multi:structuredClone(l.multi)}:{}),...(l.custom?{custom:structuredClone(l.custom)}:{})})),status:'Draft',at:now()});
+          ...(l.multi?{multi:structuredClone(l.multi)}:{}),...(l.custom?{custom:structuredClone(l.custom)}:{})})),status:'Draft',stage:'Quotation',at:now()});
     });
     setTimeout(()=>salesEdit(nid),50);
     return 'Copied as '+get(state,'sales',nid)?.no+'. Pick the other project.';
@@ -11436,7 +11518,7 @@ function salesView(id){
   const o=get(state,'sales',id), total=salesTotal(o);
   const trip=activeTrip('salesId',id), open=['Confirmed','Partially delivered'].includes(o.status), args=escapeArg(id);
   infoModal(o.no+' · '+(get(state,'customers',o.customerId)?.name||''),formHeader([
-      o.status==='Draft'?button('Confirm',`salesStatus(${args},'Confirmed')`,'btn-sm btn-primary'):'',
+      ...quoteButtons(o,args),
       open&&truckRows(o).length?button('Assign driver',`assignDelivery('sale',${args})`,'btn-sm btn-primary'):'',
       ...state.trips.filter(t=>t.salesId===id&&tripOpen(t)).map(t=>button('Trip '+t.no+' · '+t.status,`tripView(${escapeArg(t.id)})`,'btn-sm')),
       open?small('Partial delivery',`salesDeliver(${args})`):'',
@@ -11445,12 +11527,15 @@ function salesView(id){
       salesInvoiceStatus(o)==='To invoice'?button('Create invoice',`invoiceCreate(${args})`,'btn-sm'):'',
       ['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>l.delivered===0)&&!(o.invoices||[]).some(i=>i.status!=='Cancelled')?small('Edit',`salesEdit(${args})`):'',
       o.status==='Cancelled'&&o.lines.every(l=>l.delivered===0)?small('Set to Quotation',`salesRequote(${args})`):'',
-      SALES_OPEN.includes(o.status)&&o.lines.every(l=>l.delivered===0)?small('Cancel order',`salesStatus(${args},'Cancelled')`):'',
+      o.status==='Draft'?small('Customer declined',`salesLost(${args})`):SALES_OPEN.includes(o.status)&&o.lines.every(l=>l.delivered===0)?small('Cancel order',`salesStatus(${args},'Cancelled')`):'',
       small('Duplicate',`salesDuplicate(${args})`),
       o.status==='Partially delivered'?small('Close the rest (no backorder)',`salesCloseRest(${args})`):'',
       open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?small('Remove / replace parts',`salesChanges(${args})`):''],
-      ['Draft','Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),o.status)+
-    kv([['Status',o.status],['Customer',label(get(state,'customers',o.customerId))],
+      [...(o.status==='Draft'?['Request','Quotation','Quotation sent']:['Quotation']),'Confirmed','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||o.status==='Partially delivered'),qLabel(o))+
+    kv([['Status',qLabel(o)],['Customer',label(get(state,'customers',o.customerId))],
+    ['Customer request',(r=>r?[r.via,r.ref?'their ref. '+r.ref:'',stamp(r.at)].filter(Boolean).join(' · '):'')(reqOf(o))],
+    ['Quotation',o.status==='Draft'&&qRev(o)?'Rev '+(qStage(o)==='Sent'?qRev(o)-1:qRev(o))+(qStage(o)==='Sent'?' sent, waiting for the customer':' being changed (Rev '+(qRev(o)-1)+' was sent)'):''],
+    ['Lost',o.lost?o.lost.reason+(o.lost.note?' — '+o.lost.note:''):''],
     ['Project',get(state,'locations',o.siteId)?.name],['Customer PO / reference',o.reference],['Customer PO date',o.referenceDate?fmtDate(o.referenceDate):''],['Order date',fmtDate(o.date)],
     ['Requested delivery',o.due?fmtDate(o.due):''],['Salesperson',o.salesperson],['Untreated steel (BARE)',o.bareOk?'Accepted in writing · '+o.bareOk.by+' · '+stamp(o.bareOk.at):''],['Expected month',o.expMonth&&o.status==='Draft'?o.expMonth:''],['Invoice address',o.invoiceAddress],['Delivered',salesProgress(o)+'%'],['Untaxed amount',total?nfmt(total,2)+' AED':''],['VAT 5%',total?nfmt(salesVat(o),2)+' AED':''],
     ['Total (VAT incl.)',total?nfmt(round2(total+salesVat(o)),2)+' AED':''],['Margin',total?marginText(state,o):''],['Invoice status',salesInvoiceStatus(o)],['Notes',o.notes]])+
@@ -11458,7 +11543,7 @@ function salesView(id){
       const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):'')+(l.dropped?' · No backorder: '+qfmt(l.dropped,u)+' not delivered':''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
         l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
-    }))+dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+sentPanel(o.no)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
+    }))+talksPanel(o)+dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+sentPanel(o.no)+linkedDocsPanel(id)+panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===id)))+
     (o.changeLog?.length?panel('Changes',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):''),
     actionGroup(button('PDF',`recordPDF('sales',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('sales',${escapeArg(id)})`),
       o.status==='Draft'||o.status==='Cancelled'?'':small('Packing list',`packingListPDF('sale',${escapeArg(id)})`),
@@ -11720,12 +11805,12 @@ function invoicesPage(){
     creditDrafts()+invcList();
 }
 /* Sales orders: explained actions, status tabs, one plain row per order with items, delivery progress, value and the next step */
-const SAL_TABS=[['','All'],['Draft','Draft'],['Confirmed','To deliver'],['Partially delivered','Partly delivered'],['Delivered','Delivered'],['Cancelled','Cancelled']];
+const SAL_TABS=[['','All'],['Request','Requests'],['Quotation','Quotations'],['Sent','Waiting for customer'],['Confirmed','To deliver'],['Partially delivered','Partly delivered'],['Delivered','Delivered'],['Cancelled','Cancelled']];
 const Sal={tab:'',set(t){this.tab=t;const box=$('#sal-list');if(box)box.outerHTML=salList();}};
 const salLate=o=>SALES_OPEN.includes(o.status)&&o.due&&o.due<todayISO();
 function salList(){
   const all=state.sales.slice().sort(dateSort);
-  const pick=(o,t)=>t==='late'?salLate(o):t==='inv'?salesInvoiceStatus(o)==='To invoice':o.status===t;
+  const pick=(o,t)=>t==='late'?salLate(o):t==='inv'?salesInvoiceStatus(o)==='To invoice':QUOTE_STAGES.includes(t)?qStage(o)===t:o.status===t;
   const count=t=>t?all.filter(o=>pick(o,t)).length:all.length;
   const tabs=[...SAL_TABS,['inv','To invoice'],['late','Late']].filter(([t])=>!t||count(t)||t===Sal.tab)
     .map(([t,l])=>`<button type="button" class="mv-tab${t==='late'?' mv-tab-bad':''}${Sal.tab===t?' on':''}" onclick="Sal.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
@@ -11735,7 +11820,7 @@ function salList(){
     ${table(['Date','Order','Customer','Items','Delivered','Deliver by','Value (AED)','Status',''],rows.map(o=>{
       const args=escapeArg(o.id), c=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
       const total=salesTotal(o), pct=salesProgress(o), trip=activeTrip('salesId',o.id), open=['Confirmed','Partially delivered'].includes(o.status);
-      const next=o.status==='Draft'?button('Confirm',`salesStatus(${args},'Confirmed')`,'btn-sm'):
+      const next=o.status==='Draft'?quoteButtons(o,args)[0]:
         open&&truckRows(o).length?button('Assign driver',`assignDelivery('sale',${args})`,'btn-sm btn-primary','truck'):
         trip?button(trip.status,`tripView(${escapeArg(trip.id)})`,'btn-sm','truck'):'';
       return [`<span class="mv-date">${esc(fmtDate(o.date))}</span>`,cell(o.no,o.reference||'')+openBtn(`salesView(${args})`),
@@ -11743,8 +11828,8 @@ function salList(){
         itemLinesCell(o.lines.map(l=>({sku:l.sku,qty:l.qty})),`salesView(${args})`,2),
         o.status==='Draft'||o.status==='Cancelled'&&!pct?'<span class="sub">—</span>':`<div class="dsp-qty"><b>${pct}%</b><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
         o.due?(salLate(o)?`<span class="sales-late">${esc(fmtDate(o.due))}<small> late</small></span>`:esc(fmtDate(o.due))):'<span class="sub">—</span>',
-        total?`<b class="num">${esc(nfmt(total,2))}</b>`:'<span class="sub">—</span>',`<div class="sal-st">${chip(o.status)}${salesInvoiceStatus(o)==='To invoice'?'<small class="sub">To invoice</small>':''}</div>`,`<div class="inv-acts">${next}</div>`];
-    }),Sal.tab?'No sales orders here.':'No sales orders yet. Click “New sales order” to record a customer order.',
+        total?`<b class="num">${esc(nfmt(total,2))}</b>`:'<span class="sub">—</span>',`<div class="sal-st">${chip(qLabel(o))}${salesInvoiceStatus(o)==='To invoice'?'<small class="sub">To invoice</small>':''}</div>`,`<div class="inv-acts">${next}</div>`];
+    }),Sal.tab?'No sales orders here.':'No sales orders yet. Click “New customer request” when a customer asks for a price.',
     rows.map(o=>[o.no,o.reference,get(state,'customers',o.customerId)?.name,...o.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
 }
 function salesPage(){
@@ -11753,7 +11838,7 @@ function salesPage(){
   const toDeliver=state.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)).length, late=state.sales.filter(salLate).length;
   const deliveries=state.events.filter(e=>e.type==='Sales delivery');
   return head('Operations',TITLES.sales,Example.button())+
-    `<div class="mv-acts">${act('plus','New sales order','Record what a customer ordered and when they need it.','salesEdit()')}
+    `<div class="mv-acts">${act('plus','New customer request','A customer asked for a price: write what they want, then make and send the quotation.','salesEdit()')}
       ${act('truck','Deliver orders',toDeliver?toDeliver+' order'+(toDeliver===1?' is':'s are')+' waiting to be delivered'+(late?' — '+late+' late':'')+'.':'Nothing is waiting to be delivered.',
         "Sal.set('Confirmed');document.getElementById('sal-list')?.scrollIntoView({behavior:'smooth'})")}
       ${act('users','Customers','Open the customer list to add or edit a customer.',"App.go('customers')")}</div>`+
@@ -12022,15 +12107,15 @@ async function salesOrderPDF(id){
   const customer=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
   const deliveries=state.events.filter(e=>e.salesId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
 
-  const doc=PDFR._doc(), header=PDFR._hf(doc,'Sales order');
+  const quote=o.status==='Draft', doc=PDFR._doc(), header=PDFR._hf(doc,quote?'Quotation':'Sales order');
   header();
   const W=doc.internal.pageSize.getWidth();
-  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('SALES ORDER',40,84);
-  doc.setFontSize(12);doc.text(String(o.no||''),W-40,84,{align:'right'});
-  const meta=[['Customer',customer?customer.name+(customer.code?' · '+customer.code:''):''],['Status',o.status],
-    ['Phone',customer?.phone||''],['Order date',fmtDate(o.date)],
+  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(quote?'QUOTATION':'SALES ORDER',40,84);
+  doc.setFontSize(12);doc.text(String(o.no||'')+(quote?' · Rev '+(qStage(o)==='Sent'?qRev(o)-1:qRev(o)):''),W-40,84,{align:'right'});
+  const meta=[['Customer',customer?customer.name+(customer.code?' · '+customer.code:''):''],['Status',qLabel(o)],
+    ['Phone',customer?.phone||''],[quote?'Date':'Order date',fmtDate(quote?todayISO():o.date)],
     ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')],['Requested delivery',o.due?fmtDate(o.due):''],
-    ['Customer PO',o.reference||''],['Map',site?mapsLink(site):'']];
+    quote?['Your reference',reqOf(o)?.ref||'']:['Customer PO',o.reference||''],['Map',site?mapsLink(site):'']];
   let y=106;doc.setFontSize(9);
   const colW=(W-80)/2;
   for(let i=0;i<meta.length;i+=2){
@@ -12074,7 +12159,7 @@ async function salesOrderPDF(id){
   if(o.notes){doc.setFont('helvetica','italic');doc.setFontSize(8.5);doc.setTextColor(90);
     const t=doc.splitTextToSize('Notes: '+o.notes,W-80);doc.text(t,40,y+4);y+=t.length*11+4;}
   PDFR._sig(doc,y,['Prepared by','Approved by','Customer']);
-  doc.save('AMBS_Sales_Order_'+String(o.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
+  doc.save((quote?'AMBS_Quotation_':'AMBS_Sales_Order_')+String(o.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
 }
 /* the purchase page's "Transport" panel: how each receipt reached us */
 function receiptsTransportPanel(id){
@@ -12695,6 +12780,9 @@ function validateState(s){
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
+  for(const o of s.sales)need((o.stage==null||o.status==='Draft'&&['Request','Quotation','Sent'].includes(o.stage))&&(o.lost==null||o.status==='Cancelled'&&typeof o.lost==='object'&&typeof o.lost.reason==='string')&&
+    (o.talks==null||Array.isArray(o.talks)&&o.talks.length<=300&&o.talks.every(t=>t&&typeof t==='object'&&['request','sent','reply','accepted','lost','reopened'].includes(t.kind)&&typeof t.at==='string'&&JSON.stringify(t).length<=20000)),
+    'Invalid request or quotation history on '+o.no+'.');
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){
@@ -14968,7 +15056,9 @@ function attentionItems(){
     [queue,`🚚 ${plural(queue,'order is','orders are')} waiting for a driver`,'deliveries','Assign driver'],
     [ready.length,`🛻 ${plural(ready.length,'trip is','trips are')} ready to leave`,'deliveries','Start trip'],
     [moving.length,`🛣️ ${plural(moving.length,'delivery is','deliveries are')} on the road`,'deliveries','Open'],
-    [n('sales',o=>o.status==='Draft'),`🧾 ${plural(n('sales',o=>o.status==='Draft'),'sales order is','sales orders are')} still a draft`,'sales','Confirm'],
+    [n('sales',o=>qStage(o)==='Request'),`🧾 ${plural(n('sales',o=>qStage(o)==='Request'),'customer request is','customer requests are')} waiting for a quotation`,'sales','Make quotation'],
+    [n('sales',o=>qStage(o)==='Quotation'),`🧾 ${plural(n('sales',o=>qStage(o)==='Quotation'),'quotation is','quotations are')} ready to send`,'sales','Send'],
+    [n('sales',o=>qStage(o)==='Sent'),`⏳ ${plural(n('sales',o=>qStage(o)==='Sent'),'quotation is','quotations are')} waiting for the customer's answer`,'sales','Open'],
     [n('purchases',x=>x.status==='Draft'),`🛒 ${plural(n('purchases',x=>x.status==='Draft'),'purchase is','purchases are')} not ordered yet`,'purchase','Mark ordered'],
     [canApprove()?n('purchases',x=>x.status==='To approve'):0,`✅ ${plural(n('purchases',x=>x.status==='To approve'),'purchase is','purchases are')} waiting for your approval`,'purchase','Approve'],
     [billsOf(state).filter(x=>x.b.status==='Posted'&&x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length,`💸 ${plural(billsOf(state).filter(x=>x.b.status==='Posted'&&x.b.due&&x.b.due<todayISO()&&invDue(x.b)>0.005).length,'vendor bill is','vendor bills are')} past due`,'bills','Pay'],
