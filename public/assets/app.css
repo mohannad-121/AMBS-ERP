@@ -4014,3 +4014,22 @@ body{font-feature-settings:"tnum"}
 .keep-signed{display:flex!important;align-items:flex-start;gap:10px;margin:4px 0 6px;cursor:pointer;font-size:13.5px;color:var(--ink);text-align:left}
 .keep-signed input{width:18px;height:18px;flex:none;margin-top:1px;accent-color:var(--red)}
 .keep-signed span{display:flex;flex-direction:column;gap:1px}.keep-signed small{color:var(--muted);font-size:12px}
+
+/* ---------- Leads (CRM) board ---------- */
+.ld-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.ld-stats div{background:#fff;border:1px solid var(--o-border,#dee2e6);border-radius:var(--radius);padding:10px 14px}
+.ld-stats b{display:block;font-size:20px;color:var(--o-text,#212529)}
+.ld-stats span{font-size:12px;color:var(--o-muted,#6c757d)}
+.ld-stats .bad b{color:var(--bad)}
+.ld-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:12px}
+.ld-col{background:var(--o-bg,#f9fafb);border:1px solid var(--o-border-2,#e9ecef);border-radius:var(--radius);padding:10px;min-height:140px;display:flex;flex-direction:column;gap:8px}
+.ld-col-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:2px 2px 4px;border-bottom:2px solid var(--o-accent,#9b1c1c)}
+.ld-col-head span{font-size:12px;color:var(--o-muted,#6c757d)}
+.ld-card{flex-direction:column}
+.ld-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:12px}
+.ld-next{color:var(--o-text-2,#4b5563)}
+.ld-next.today{color:var(--warn);font-weight:600}
+.ld-next.late{color:var(--bad);font-weight:600}
+.ld-empty{font-size:12.5px;color:var(--o-muted,#6c757d);padding:10px 4px}
+.ld-empty.big{padding:36px;text-align:center}
+@media(max-width:860px){.ld-board{grid-template-columns:1fr}.ld-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}

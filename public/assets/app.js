@@ -3645,14 +3645,14 @@ Theme.init();
 /* Shared views and editors */
 const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
-  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',lcs:'Advances & LCs',accounting:'Accounting',employees:'Employees',planning:'Purchase Planning',sheets:'Planning Sheets',
+  tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',lcs:'Advances & LCs',accounting:'Accounting',employees:'Employees',leads:'Leads',planning:'Purchase Planning',sheets:'Planning Sheets',
   sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.13-2025';
+const AMBS_VERSION='2026.12.13-2036';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3674,11 +3674,11 @@ const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
 const OWNER_GROUPS=[
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
-  ['View only',[['tracking','route'],['deliveries','truck'],['customers','users'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
+  ['View only',[['tracking','route'],['deliveries','truck'],['leads','chart'],['customers','users'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
 ];
 const OWNER_ROUTES=new Set(OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r)));
 /* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
-const WRITE_ACTION=/^(New|Edit|Make quotation|Send quotation|Customer replied|Customer declined|Delete|Archive|Restore|Assign driver|Start trip|Start|Delivered|Confirm|Cancel|Mark |Receive|Release|Reserve|Close reservation|Partial delivery|Other trip|Variants|Create BOM|Edit BOM|Add |Save|Import|Export Backup|Transfer Stock|Stock Adjustment|Stock Check|Remove|Copy|Duplicate|\+ New)/;
+const WRITE_ACTION=/^(New|Edit|Log call|Got a request|Mark as lost|Reopen|Make quotation|Send quotation|Customer replied|Customer declined|Delete|Archive|Restore|Assign driver|Start trip|Start|Delivered|Confirm|Cancel|Mark |Receive|Release|Reserve|Close reservation|Partial delivery|Other trip|Variants|Create BOM|Edit BOM|Add |Save|Import|Export Backup|Transfer Stock|Stock Adjustment|Stock Check|Remove|Copy|Duplicate|\+ New)/;
 function stripWrites(root){
   if(!isOwner()||!root)return;
   root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(WRITE_ACTION.test(b.textContent.trim()))b.remove();});
@@ -3688,7 +3688,7 @@ function stripWrites(root){
    Tracking and Transport are inside Inventory in Odoo; here they are their own groups so they are one click away. */
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
-  ['Sales',[['sales','invoice'],['customers','users'],['invoices','invoice']]],
+  ['Sales',[['leads','chart'],['sales','invoice'],['customers','users'],['invoices','invoice']]],
   ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
   ['Accounting',[['accounting','money']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
@@ -3711,11 +3711,12 @@ function navCounts(){
     c.deliveries=deliveryQueue().length;
     c.replenish=replenishRows(state).filter(x=>x.toOrder>0&&!snoozed(x)).length;
     c.sales=state.sales.filter(o=>salesInvoiceStatus(o)==='To invoice').length;
+    c.leads=leadsDue().length;
   }}catch(e){console.warn('menu counts',e);}
   NAV_COUNTS=c;setTimeout(()=>{NAV_COUNTS=null;});
   return c;
 }
-const NAV_WHY={deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
+const NAV_WHY={leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
 const navBadge=r=>{const n=navCounts()[r];return n?`<b class="o-badge" title="${esc(n+' '+NAV_WHY[r])}">${n>99?'99+':n}</b>`:'';};
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
 const COMPANIES=['customers','suppliers','processors'];
@@ -9381,6 +9382,154 @@ function employeeEdit(id){
     return old?'Saved.':'Employee added.';
   },{text:'Save'});
 }
+/* Leads (CRM): companies that might buy, before they send a request. New → Contacted → Interested, with a next follow-up date
+   per lead; Got a request turns the lead into a customer (if it is not one yet) and opens a new customer request; the lead is Won
+   when that request is saved. Lost keeps the reason. Kept in s.leads. */
+const LEAD_STAGES=['New','Contacted','Interested'];
+const LEAD_SOURCES=['Visit','Phone call','Email','WhatsApp','Referral','Exhibition','Website','Other'];
+const LEAD_LOST=['Not interested','Price too high','Chose another supplier','No project now','No answer','Other'];
+const leadOf=id=>(state.leads||[]).find(x=>x.id===id);
+const leadsDue=()=>(state?.leads||[]).filter(l=>LEAD_STAGES.includes(l.stage)&&l.next&&l.next<=todayISO());
+const Lead={tab:'open',set(t){this.tab=t;App.render();}};
+function leadsPage(){
+  const all=state.leads||[], today=todayISO(), open=all.filter(l=>LEAD_STAGES.includes(l.stage));
+  const count=t=>t==='open'?open.length:all.filter(l=>l.stage===(t==='won'?'Won':'Lost')).length;
+  const tabs=[['open','Open leads'],['won','Won'],['lost','Lost']].map(([t,l])=>`<button type="button" class="mv-tab${Lead.tab===t?' on':''}" onclick="Lead.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
+  const aed=v=>esc(nfmt(v,0))+' AED', due=open.filter(l=>l.next&&l.next<=today).length, value=open.reduce((n,l)=>n+(l.value||0),0);
+  const card=l=>{const late=l.next&&l.next<today, now=l.next===today;
+    return `<div class="o-card ld-card" role="button" tabindex="0" onclick="leadView(${escapeArg(l.id)})"><div class="o-card-main">
+      <div class="o-card-title">${esc(l.company)}</div>
+      ${l.contact||l.phone?`<div class="o-card-line">${esc([l.contact,l.phone].filter(Boolean).join(' · '))}</div>`:''}
+      ${l.interest?`<div class="o-card-line o-muted">${esc(l.interest)}</div>`:''}
+      <div class="ld-foot">${l.value?`<b>${aed(l.value)}</b>`:'<span></span>'}${l.next?`<span class="ld-next${late?' late':now?' today':''}">${esc(late?'Late · '+fmtDate(l.next):now?'Call today':'Next '+fmtDate(l.next))}</span>`:''}</div>
+      ${l.salesperson?`<div class="o-card-line o-muted">${esc(l.salesperson)}</div>`:''}</div></div>`;};
+  const byNext=(a,b)=>String(a.next||'9999').localeCompare(String(b.next||'9999'));
+  const board=`<div class="ld-board">${LEAD_STAGES.map(st=>{const rows=open.filter(l=>l.stage===st).sort(byNext), v=rows.reduce((n,l)=>n+(l.value||0),0);
+    return `<section class="ld-col"><div class="ld-col-head"><b>${esc(st)}</b><span>${rows.length}${v?' · '+aed(v):''}</span></div>${rows.map(card).join('')||'<div class="ld-empty">No leads here.</div>'}</section>`;}).join('')}</div>`;
+  const closed=all.filter(l=>l.stage===(Lead.tab==='lost'?'Lost':'Won')).sort((a,b)=>String(b.closedAt||b.at).localeCompare(String(a.closedAt||a.at)));
+  const list=table(['Company','Contact','Salesperson','Expected value',Lead.tab==='lost'?'Why lost':'Request','Closed'],closed.map(l=>{const so=l.salesId&&get(state,'sales',l.salesId);
+    return [`<b>${esc(l.company)}</b>`+openBtn(`leadView(${escapeArg(l.id)})`),esc([l.contact,l.phone].filter(Boolean).join(' · ')||'—'),esc(l.salesperson||'—'),l.value?aed(l.value):'—',
+      Lead.tab==='lost'?esc(l.lost?.reason||'—'):so?esc(so.no+' · '+qLabel(so)):'—',esc(l.closedAt?fmtDate(l.closedAt.slice(0,10)):'—')];}),
+    Lead.tab==='lost'?'No lost leads.':'No won leads yet. A lead is won when you click “Got a request” and save the customer request.');
+  return head('Sales',TITLES.leads,button('New lead','leadEdit()','btn-primary','plus'))+
+    note('Leads are companies that might buy from us, before they send a request. Move each one from New to Contacted to Interested with “Log call / visit”, and set the next follow-up date: leads due today or late show on the Dashboard and as a red number on the menu. When the company sends a request, click “Got a request”: it becomes a customer and the new customer request opens. If they are not interested, “Mark as lost” keeps the reason.')+
+    `<div class="ld-stats"><div><b>${open.length}</b><span>open leads</span></div><div><b>${value?aed(value):'—'}</b><span>expected value</span></div><div class="${due?'bad':''}"><b>${due}</b><span>follow-ups due</span></div><div><b>${count('won')}</b><span>won</span></div></div>`+
+    `<section class="card erp-table"><div class="mv-tabs">${tabs}</div>${Lead.tab==='open'?(open.length?board:`<div class="ld-empty big">No open leads. Click “New lead” after a visit or a call with a company that might buy.</div>`):list}</section>`;
+}
+function leadView(id){
+  const l=leadOf(id);if(!l){toast('This lead no longer exists.','warn');return;}
+  const a=escapeArg(id), open=LEAD_STAGES.includes(l.stage), c=l.customerId&&get(state,'customers',l.customerId), so=l.salesId&&get(state,'sales',l.salesId);
+  infoModal(l.company,formHeader([
+      open?button('Log call / visit',`leadLog(${a})`,'btn-sm btn-primary'):'',
+      open?button('Got a request',`leadWin(${a})`,'btn-sm'):'',
+      so?button('Open '+so.no,`salesView(${escapeArg(so.id)})`,'btn-sm'):'',
+      open?small('Edit',`leadEdit(${a})`):'',
+      l.stage==='Lost'?small('Reopen',`leadReopen(${a})`):''],
+    [...LEAD_STAGES,l.stage==='Lost'?'Lost':'Won'],l.stage)+
+    kv([['Stage',l.stage],['Lead',l.no],['Customer',c?label(c):''],['Contact person',l.contact],['Phone',l.phone],['Email',l.email],['How we found them',l.source],
+      ['Salesperson',l.salesperson],['Expected value',l.value?nfmt(l.value,2)+' AED':''],
+      ['Next follow-up',open&&l.next?fmtDate(l.next)+(l.next<todayISO()?' (late)':'')+(l.nextWhat?' · '+l.nextWhat:''):''],
+      ['Request',so?so.no+' · '+qLabel(so):''],['Why lost',l.lost?l.lost.reason+(l.lost.note?' — '+l.lost.note:''):''],
+      ['What they might buy',l.interest],['Notes',l.notes],['Added',stamp(l.at)+(l.by?' · '+l.by:'')]])+
+    (l.log?.length?panel('Calls and visits',textTable(['When','Who','What happened'],l.log.slice().reverse().map(x=>[stamp(x.at),x.by||'',x.text+(x.stage?' → '+x.stage:'')]))):''),
+    actionGroup(open?small('Mark as lost',`leadLost(${a})`):'',dangerSmall('Delete',`leadDelete(${a})`)));
+}
+function leadEdit(id){
+  const old=id?leadOf(id):null, sales=(state.employees||[]).filter(e=>e.active!==false&&e.department==='Sales');
+  const me=sales.find(e=>e.email===meKey()||e.name.toLowerCase()===meKey())?.name||'';
+  const form=formModal(old?'Edit lead · '+old.company:'New lead',`<div class="form-grid">
+    ${input('Company','company',old?.company||'',{required:true,extra:'maxlength="120" placeholder="e.g. Skyline Contracting"'})}
+    ${searchable('Already a customer? (optional)','customer',pair(current(state,'customers')),old?.customerId||'')}
+    ${input('Contact person (optional)','contact',old?.contact||'',{extra:'maxlength="80" placeholder="e.g. Ahmed, site engineer"'})}
+    ${phoneField('Phone (optional)','phone',old?.phone||'')}
+    ${input('Email (optional)','email',old?.email||'',{type:'email'})}
+    ${select('How we found them','source',same(LEAD_SOURCES),old?.source||'Visit',true)}
+    ${old?'':select('Stage','stage',same(LEAD_STAGES),'New',true)}
+    ${input('Expected value (AED, optional)','value',old?.value??'',{type:'number',extra:'min="0" step="1" placeholder="what the order could be worth"'})}
+    ${input('Salesperson (optional)','salesperson',old?.salesperson||me,{extra:'maxlength="80" list="lead-people" autocomplete="off"'})}<datalist id="lead-people">${sales.map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>
+    ${input('Next follow-up (optional)','next',old?.next||'',{type:'date'})}
+    ${input('What to do then (optional)','nextWhat',old?.nextWhat||'',{extra:'maxlength="120" placeholder="e.g. Call to ask about the tower project"'})}
+    ${area('What they might buy (optional)','interest',old?.interest||'')}
+    ${area('Notes (optional)','notes',old?.notes||'')}</div>`,async f=>{
+    const company=valOf(f,'company').slice(0,120), email=valOf(f,'email').toLowerCase(), v=valOf(f,'value'), next=valOf(f,'next');
+    need(company,'Type the company name.');
+    need(!email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email),'Enter a valid email address.');
+    need(!next||isoDate(next),'Enter a valid follow-up date.');
+    const value=v===''?null:qty(v,'Expected value',true), customerId=valOf(f,'customer');
+    await commit(s=>{s.leads=s.leads||[];
+      const i=id?s.leads.findIndex(x=>x.id===id):-1;need(!id||i>=0,'This lead no longer exists.');const cur=i>=0?s.leads[i]:null;
+      if(customerId)live(s,'customers',customerId);
+      const row={...(cur||{}),id:id||key(),no:cur?.no||operationNo('LD'),company,customerId,contact:valOf(f,'contact').slice(0,80),phone:readPhone(f,'phone'),email,
+        source:LEAD_SOURCES.includes(valOf(f,'source'))?valOf(f,'source'):'Other',stage:cur?.stage||(LEAD_STAGES.includes(valOf(f,'stage'))?valOf(f,'stage'):'New'),
+        value,salesperson:valOf(f,'salesperson').slice(0,80),next,nextWhat:valOf(f,'nextWhat').slice(0,120),
+        interest:valOf(f,'interest').slice(0,600),notes:valOf(f,'notes').slice(0,1000),at:cur?.at||now(),by:cur?.by||whoami()};
+      for(const k of ['customerId','contact','phone','email','value','salesperson','next','nextWhat','interest','notes'])if(row[k]===''||row[k]==null)delete row[k];
+      if(i>=0)s.leads[i]=row;else s.leads.push(row);});
+    return old?'Saved.':'Lead added.';
+  },{text:'Save'});
+  // picking an existing customer fills the company, phone and email that are still empty
+  form.elements.customer?.addEventListener('change',()=>{const c=get(state,'customers',form.elements.customer.value);if(!c)return;
+    for(const [n,v] of [['company',c.name],['phone',c.phone],['email',c.email]])if(form.elements[n]&&!form.elements[n].value&&v)form.elements[n].value=v;});
+}
+function leadLog(id){
+  const l0=leadOf(id);if(!l0)return;
+  const week=new Date(Date.parse(todayISO())+7*864e5).toISOString().slice(0,10);
+  formModal('Call or visit · '+l0.company,`<div class="form-grid">${area('What happened','text','')}
+    ${select('Stage now','stage',same(LEAD_STAGES),l0.stage==='New'?'Contacted':l0.stage,true)}
+    ${input('Next follow-up (optional)','next',week,{type:'date'})}${input('What to do then (optional)','nextWhat','',{extra:'maxlength="120" placeholder="e.g. Send the catalogue, visit the site"'})}</div>`+
+    note('Empty the follow-up date when no next call is planned.'),async f=>{
+    const text=valOf(f,'text').slice(0,600), st=valOf(f,'stage'), next=valOf(f,'next'), what=valOf(f,'nextWhat').slice(0,120);
+    need(text,'Write what happened, e.g. “Visited the site, they need safety nets in March.”');
+    need(LEAD_STAGES.includes(st),'Choose the stage.');need(!next||isoDate(next),'Enter a valid follow-up date.');
+    await commit(s=>{const l=(s.leads||[]).find(x=>x.id===id);need(l&&LEAD_STAGES.includes(l.stage),'This lead is closed.');
+      l.log=[...(l.log||[]),{at:now(),by:whoami(),text,...(st!==l.stage?{stage:st}:{})}];l.stage=st;
+      if(next){l.next=next;if(what)l.nextWhat=what;else delete l.nextWhat;}else{delete l.next;delete l.nextWhat;}});
+    return 'Saved.'+(next?' Next follow-up: '+fmtDate(next)+'.':'');
+  },{text:'Save'});
+}
+/* Got a request: the company becomes a customer (unless it is one), then a new customer request opens; saving it wins the lead */
+function leadWin(id){
+  const l=leadOf(id);if(!l)return;
+  const go=cid=>salesEdit('','',{customerId:cid,leadId:id,salesperson:l.salesperson||''});
+  const c=get(state,'customers',l.customerId)||current(state,'customers').find(x=>x.name.trim().toLowerCase()===l.company.trim().toLowerCase());
+  if(c&&c.active!==false)return go(c.id);
+  formModal('Got a request · '+l.company,note(l.company+' becomes a customer (with the phone and email of the lead). Then the new customer request opens: fill in what they asked for and save it. The lead is marked Won when the request is saved.'),async()=>{
+    let cid;
+    await commit(s=>{const L=(s.leads||[]).find(x=>x.id===id);need(L&&LEAD_STAGES.includes(L.stage),'This lead is closed.');
+      cid=key();add(s.customers,{id:cid,name:L.company,code:nextCode(s,'customers'),phone:L.phone||'',email:L.email||'',active:true,address:'',mapUrl:'',at:now()});
+      L.customerId=cid;});
+    setTimeout(()=>go(cid),50);
+    return 'Customer added.';
+  },{text:'Make customer and write the request'});
+}
+function leadWon(s,lid,sid){
+  const L=(s.leads||[]).find(x=>x.id===lid), o=get(s,'sales',sid);if(!L||!o)return;
+  L.stage='Won';L.salesId=sid;L.customerId=o.customerId;L.closedAt=now();delete L.next;delete L.nextWhat;delete L.lost;
+  L.log=[...(L.log||[]),{at:now(),by:whoami(),text:'Got a request: '+o.no,stage:'Won'}];
+}
+function leadLost(id){
+  const l0=leadOf(id);if(!l0)return;
+  formModal('Lost · '+l0.company,`<div class="form-grid">${select('Why','reason',same(LEAD_LOST),'',true,'Choose…')}${area('Note (optional)','note','')}</div>`+
+    note('The lead moves to the Lost tab with the reason. Reopen brings it back.'),async f=>{
+    const reason=valOf(f,'reason'), text=valOf(f,'note').slice(0,400);need(LEAD_LOST.includes(reason),'Choose why the lead is lost.');
+    await commit(s=>{const l=(s.leads||[]).find(x=>x.id===id);need(l&&LEAD_STAGES.includes(l.stage),'This lead is already closed.');
+      l.stage='Lost';l.lost={reason,...(text?{note:text}:{})};l.closedAt=now();delete l.next;delete l.nextWhat;
+      l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Lost: '+reason+(text?' — '+text:''),stage:'Lost'}];});
+    return 'Marked as lost.';
+  },{text:'Mark as lost',danger:true});
+}
+function leadReopen(id){
+  approval('Reopen lead','The lead goes back to Interested. Set the next follow-up with Log call / visit.',s=>{
+    const l=(s.leads||[]).find(x=>x.id===id);need(l&&l.stage==='Lost','This lead is not lost.');
+    l.stage='Interested';delete l.lost;delete l.closedAt;l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Reopened',stage:'Interested'}];},'Reopen');
+}
+function leadDelete(id){
+  formModal('Delete lead',note('The lead and its calls and visits are deleted. A customer or request made from it stays.'),async()=>{
+    await commit(s=>{s.leads=(s.leads||[]).filter(x=>x.id!==id);});
+    setTimeout(()=>{App.record=null;App.go('leads');},30);
+    return 'Deleted.';
+  },{text:'Delete lead',danger:true});
+}
 /* Purchase planning (round 17/18): what open orders need, item by item, spread over customers (short names) or months.
    Confirmed orders count; quotations (draft sales orders, with salesperson and expected month) count as expected orders when
    ticked. A set is counted as its parts. Columns: need per customer / month, total, on hand, on order, short. "Ordered → RFQ"
@@ -10426,19 +10575,19 @@ const salesProgress=o=>{
   return ordered?Math.min(100,Math.round(done/ordered*100)):0;
 };
 const isoDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v);
-function salesEdit(id,mode=''){
+function salesEdit(id,mode='',preset=null){
   const old=get(state,'sales',id);
   if(old&&old.lines.some(l=>l.delivered>0))return toast('Orders with deliveries cannot be edited.','warn');
   if(old&&!['Draft','Confirmed'].includes(old.status))return toast('This sales order is closed.','warn');
   const form=formModal(mode==='quote'?'Quotation · '+old.no:old?'Edit '+(old.status==='Draft'?qLabel(old).toLowerCase():'sales order')+' · '+old.no:'New request or quotation',`<div class="form-grid">
-    ${searchable('Customer','customer',pair(current(state,'customers')),old?.customerId)}
+    ${searchable('Customer','customer',pair(current(state,'customers')),old?.customerId||preset?.customerId||'')}
     ${select('Project (optional)','site',[],'',false,'No project')}
     ${old?'':select('What is it?','stage',[['Request','Customer request: what they asked for (prices later)'],['Quotation','Quotation: our offer with prices']],'Request',true)}
     ${!old||qStage(old)==='Request'?select('Request came by','reqVia',REQ_VIA.map(v=>[v,v]),reqOf(old)?.via||'Email',true)+input('Customer\'s reference (optional)','reqRef',reqOf(old)?.ref||'',{extra:'maxlength="80"'}):''}
     ${old&&old.status!=='Draft'?input('Customer PO number','reference',old.reference)+input('Customer PO date (optional)','referenceDate',old.referenceDate,{type:'date'}):''}
     ${input('Order date','date',old?.date||todayISO(),{type:'date',required:true})}
     ${input('Requested delivery date (optional)','due',old?.due,{type:'date'})}
-    ${input('Salesperson (optional)','salesperson',old?.salesperson||(state.employees||[]).find(e=>e.active!==false&&e.department==='Sales'&&(e.email===meKey()||e.name.toLowerCase()===meKey()))?.name||'',{extra:'maxlength="80" list="sales-people" autocomplete="off"'})}
+    ${input('Salesperson (optional)','salesperson',old?.salesperson||preset?.salesperson||(state.employees||[]).find(e=>e.active!==false&&e.department==='Sales'&&(e.email===meKey()||e.name.toLowerCase()===meKey()))?.name||'',{extra:'maxlength="80" list="sales-people" autocomplete="off"'})}
     ${input('Expected month (quotation)','expMonth',old?.expMonth||'',{type:'month'})}<datalist id="sales-people">${(state.employees||[]).filter(e=>e.active!==false&&e.department==='Sales').map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>
     ${area('Invoice address (optional)','invoiceAddress',old?.invoiceAddress)}
     ${area('Notes','notes',old?.notes)}</div><div data-sales data-tbl></div><div data-sales-total></div>${studioSlot('sales',old||{},'more','grid')}`,async f=>{
@@ -10468,9 +10617,10 @@ function salesEdit(id,mode=''){
             price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{}),...(Object.keys(l.custom).length?{custom:l.custom}:{})};
         });
         need(!(prev?.invoices||[]).some(i=>i.status!=='Cancelled'),'This order has an invoice. Delete or cancel the invoice before changing the order.');
-        add(s.sales,{id:id||key(),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:f.elements.namedItem('reference')?valOf(f,'reference'):prev?.reference||'',...(f.elements.namedItem('referenceDate')?(referenceDate?{referenceDate}:{}):prev?.referenceDate?{referenceDate:prev.referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
+        const nid=id||key();add(s.sales,{id:nid,x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:f.elements.namedItem('reference')?valOf(f,'reference'):prev?.reference||'',...(f.elements.namedItem('referenceDate')?(referenceDate?{referenceDate}:{}):prev?.referenceDate?{referenceDate:prev.referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
           notes:valOf(f,'notes'),...(valOf(f,'salesperson')?{salesperson:valOf(f,'salesperson').slice(0,80)}:{}),...(/^\d{4}-\d{2}$/.test(valOf(f,'expMonth'))?{expMonth:valOf(f,'expMonth')}:{}),...(valOf(f,'invoiceAddress')?{invoiceAddress:valOf(f,'invoiceAddress').slice(0,400)}:{}),lines:orderLines,status:prev?.status||'Draft',...quoteFields(prev,f,orderLines,mode),at:prev?.at||now()});
         {const r=id&&get(s,'sales',id);if(r?.plan)dplanClamp(r);}
+        if(!id&&preset?.leadId)leadWon(s,preset.leadId,nid);
       });
       return mode==='quote'?'Quotation ready. Next: Send quotation.':old?'Saved.':valOf(f,'stage')==='Quotation'?'Quotation saved. Next: Send quotation.':'Request saved. Next: Make quotation.';
     },{text:mode==='quote'?'Save quotation':old?'Save Order':'Save',studio:'sales',row:old||{}});
@@ -12780,6 +12930,9 @@ function validateState(s){
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
+  need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&
+    ['New','Contacted','Interested','Won','Lost'].includes(l.stage)&&(l.value==null||Number.isFinite(l.value)&&l.value>=0)&&(l.next==null||/^\d{4}-\d{2}-\d{2}$/.test(l.next))&&
+    (l.log==null||Array.isArray(l.log)&&l.log.length<=500)&&JSON.stringify(l).length<=60000),'Invalid lead.');
   for(const o of s.sales)need((o.stage==null||o.status==='Draft'&&['Request','Quotation','Sent'].includes(o.stage))&&(o.lost==null||o.status==='Cancelled'&&typeof o.lost==='object'&&typeof o.lost.reason==='string')&&
     (o.talks==null||Array.isArray(o.talks)&&o.talks.length<=300&&o.talks.every(t=>t&&typeof t==='object'&&['request','sent','reply','accepted','lost','reopened'].includes(t.kind)&&typeof t.at==='string'&&JSON.stringify(t).length<=20000)),
     'Invalid request or quotation history on '+o.no+'.');
@@ -15056,6 +15209,7 @@ function attentionItems(){
     [queue,`🚚 ${plural(queue,'order is','orders are')} waiting for a driver`,'deliveries','Assign driver'],
     [ready.length,`🛻 ${plural(ready.length,'trip is','trips are')} ready to leave`,'deliveries','Start trip'],
     [moving.length,`🛣️ ${plural(moving.length,'delivery is','deliveries are')} on the road`,'deliveries','Open'],
+    [leadsDue().length,`📞 ${plural(leadsDue().length,'lead needs','leads need')} a follow-up today`,'leads','Open'],
     [n('sales',o=>qStage(o)==='Request'),`🧾 ${plural(n('sales',o=>qStage(o)==='Request'),'customer request is','customer requests are')} waiting for a quotation`,'sales','Make quotation'],
     [n('sales',o=>qStage(o)==='Quotation'),`🧾 ${plural(n('sales',o=>qStage(o)==='Quotation'),'quotation is','quotations are')} ready to send`,'sales','Send'],
     [n('sales',o=>qStage(o)==='Sent'),`⏳ ${plural(n('sales',o=>qStage(o)==='Sent'),'quotation is','quotations are')} waiting for the customer's answer`,'sales','Open'],
@@ -15743,6 +15897,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   products:`<path d="M24 6l18 9-18 9-18-9z" fill="${c.p}"/><path d="M6 15l18 9v20L6 35z" fill="${c.o}"/><path d="M42 15l-18 9v20l18-9z" fill="${c.y}"/>`,
   reports:`<path d="M24 24V5a19 19 0 0 1 19 19z" fill="${c.y}"/><path d="M24 24h19A19 19 0 0 1 24 43z" fill="${c.r}"/><path d="M24 24v19A19 19 0 0 1 5 24z" fill="${c.b}"/><path d="M24 24H5A19 19 0 0 1 24 5z" fill="${c.t}"/>`,
   tools:`<rect x="9" y="5" width="30" height="38" rx="6" fill="${c.d}"/><rect x="14" y="10" width="20" height="9" rx="2.5" fill="${c.t}"/><circle cx="17" cy="26" r="3" fill="${c.y}"/><circle cx="24" cy="26" r="3" fill="${c.y}"/><circle cx="31" cy="26" r="3" fill="${c.r}"/><circle cx="17" cy="35" r="3" fill="${c.y}"/><circle cx="24" cy="35" r="3" fill="${c.y}"/><circle cx="31" cy="35" r="3" fill="${c.o}"/>`,
+  leads:`<path d="M5 8h38l-14 17v13l-10 5V25z" fill="${c.b}"/><path d="M5 8h38l-5 6H10z" fill="${c.y}"/><circle cx="37" cy="37" r="7" fill="${c.r}"/><path d="M34 37l2 2 4-4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>`,
   employees:`<rect x="5" y="10" width="38" height="29" rx="6" fill="${c.b}"/><circle cx="17" cy="21" r="5" fill="${c.y}"/><path d="M9 34a8 7 0 0 1 16 0z" fill="${c.y}"/><rect x="28" y="18" width="10" height="3" rx="1.5" fill="${c.w}"/><rect x="28" y="25" width="7" height="3" rx="1.5" fill="${c.w}"/><rect x="18" y="6" width="12" height="7" rx="3" fill="${c.p}"/>`,
   settings:`${gear(24,24,15,c.p,7)}<circle cx="24" cy="24" r="7" fill="${c.o}"/><circle cx="24" cy="24" r="3" fill="${c.y}"/>`,
   owner:`<path d="M8 34L5 13l11 9 8-13 8 13 11-9-3 21z" fill="${c.y}"/><rect x="8" y="36" width="32" height="6" rx="2" fill="${c.o}"/><circle cx="24" cy="25" r="3.5" fill="${c.r}"/>`,
@@ -16198,7 +16353,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:leadsPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
@@ -16668,7 +16823,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 /* Views opened from a page become full record pages (breadcrumb back to the list); from inside a dialog they stay dialogs. */
-for(const fn of ['masterView','companyView','driverView','tripView','recipeView','trackItem','salesView','purchaseView','dispatchView',
+for(const fn of ['masterView','companyView','driverView','tripView','recipeView','trackItem','salesView','leadView','purchaseView','dispatchView',
   'orderView','planView','eventView','variantsView','locationView']){
   const orig=window[fn];
   if(typeof orig!=='function')continue;
@@ -16679,7 +16834,7 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
   window[fn].orig=orig;
 }
 /* Odoo-style lists: click anywhere on a row to open it. The row's own "View" button is hidden. */
-const ROW_OPEN=/^(?:closeModal\(\);)?(?:companyAddressBox|projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView|attributeEdit|workcenterEdit)\(/;
+const ROW_OPEN=/^(?:closeModal\(\);)?(?:companyAddressBox|projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|leadView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView|attributeEdit|workcenterEdit)\(/;
 /* any quantity shown on its own as "-2 PCS" / "+5" turns red / green */
 const SIGNED_QTY=/^([+\-−])\s?\d[\d,]*(\.\d+)?(\s?[A-Za-z%²³]{1,8})?$/;
 function signColor(root){

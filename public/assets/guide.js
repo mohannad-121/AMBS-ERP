@@ -19,7 +19,7 @@ function M(){
     route:typeof App!=='undefined'?App.route:'',
     customers:L('customers'),suppliers:L('suppliers'),materials:L('materials'),parts:L('parts'),products:L('products'),
     drivers:L('drivers'),purchases:L('purchases'),orders:L('orders'),jobs:L('jobs'),trips:L('trips'),sales:L('sales'),
-    stores,
+    stores,leads:L('leads'),
     sites:n('locations',l=>l.ownerType==='customers'),
     partBom:n('recipes',r=>r.kind==='part'),prodBom:n('recipes',r=>r.kind==='product'),
     ordered:n('purchases',p=>!['Draft','Cancelled'].includes(p.status)),
@@ -192,6 +192,13 @@ const CH=[
    recap:'The part gained an attribute without losing its stock history.'}
  ]},
  {id:'sell',icon:'🧾',t:'Sell',d:'Sales orders, confirming, planning what is missing, duplicating.',lessons:[
+  {id:'leads',min:4,t:'Leads: companies that might buy',
+   why:['Before a company sends a request, it is a <b>lead</b>: a salesman visited or called them and they might buy. <b>Sales › Leads</b> keeps them on a board: <b>New → Contacted → Interested</b>, with the expected value and the <b>next follow-up</b> date.',
+        'After each call or visit click <b>Log call / visit</b>: what happened, the stage now and when to call again. Leads due today or late show as a red number on the menu and on the Dashboard, so nobody is forgotten.',
+        'When the company sends a request, click <b>Got a request</b>: it becomes a customer and the new customer request opens. Saving it marks the lead <b>Won</b>. If they are not interested, <b>Mark as lost</b> keeps the reason.'],
+   steps:[go('leads','Leads','Sales'),tapNew('lead','leads','New lead'),
+    save('Write the lead','Type the company, the contact person and phone, how you found them, the expected value and the next follow-up date.','leads','Save')],
+   recap:'Every possible customer is on the board with the next call planned.'},
   {id:'salesorder',min:6,t:'Customer request, quotation and the customer’s PO',
    why:['Selling goes in this order: the customer <b>asks</b> (usually by email) → we send a <b>quotation</b> → the customer answers. If the price is too high they ask again, we lower it and send the next revision (<b>Rev 1</b>, <b>Rev 2</b>…). Only when they accept do they send their <b>PO</b> (purchase order). All of it stays one document with one number.',
         'Click <b>New customer request</b>: the customer, the <b>project</b>, how the request came (email, phone…), their reference and one line per item with the quantity. Prices can wait. Then <b>Make quotation</b> (put the prices) → <b>Send quotation</b> (WhatsApp or email, the PDF says QUOTATION Rev 0).',

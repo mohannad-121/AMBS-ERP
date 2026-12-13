@@ -305,6 +305,9 @@ function validateState(s){
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
+  need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&
+    ['New','Contacted','Interested','Won','Lost'].includes(l.stage)&&(l.value==null||Number.isFinite(l.value)&&l.value>=0)&&(l.next==null||/^\d{4}-\d{2}-\d{2}$/.test(l.next))&&
+    (l.log==null||Array.isArray(l.log)&&l.log.length<=500)&&JSON.stringify(l).length<=60000),'Invalid lead.');
   for(const o of s.sales)need((o.stage==null||o.status==='Draft'&&['Request','Quotation','Sent'].includes(o.stage))&&(o.lost==null||o.status==='Cancelled'&&typeof o.lost==='object'&&typeof o.lost.reason==='string')&&
     (o.talks==null||Array.isArray(o.talks)&&o.talks.length<=300&&o.talks.every(t=>t&&typeof t==='object'&&['request','sent','reply','accepted','lost','reopened'].includes(t.kind)&&typeof t.at==='string'&&JSON.stringify(t).length<=20000)),
     'Invalid request or quotation history on '+o.no+'.');

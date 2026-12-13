@@ -6,7 +6,7 @@ The AMBS Production System is the production planning and stock control web app 
 Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigation, القائمة
 - The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
   - **Overview**: Dashboard
-  - **Sales**: Sales Orders, Customers, Invoices
+  - **Sales**: Leads, Sales Orders, Customers, Invoices
   - **Purchase**: Purchasing, Vendors
   - **Manufacturing**: Production, Bills of Materials, Work Centers
   - **Inventory**: Inventory, Deliveries, Packing & Dispatch, Replenishment, Lots & Serials
@@ -1227,6 +1227,18 @@ Keywords: sales order, sales orders, customer order, sell, selling, order from c
 - **Sales deliveries** at the bottom lists every delivery posted from sales orders.
 
 A sales order can contain **any stock item**: products, parts (for example loose safety nets), variants or raw materials, with several lines per order.
+
+## Leads: possible customers and follow-ups (Dec 2026) 🎯
+Keywords: leads, lead, add a lead, add lead, new lead, create a lead, how do I add a lead, sales lead, crm, prospect, prospects, possible customer, potential customer, pipeline, follow up, follow-up, call back, visit, sales visit, won, lost, عميل محتمل, متابعة, زيارة
+
+**Sales › Leads** (`#/leads`) keeps the companies that **might** buy from us, before they send a request (the CRM part).
+- **New lead**: the company (or pick it under *Already a customer?*), contact person, phone, email, **How we found them** (Visit, Phone call, Email, WhatsApp, Referral, Exhibition, Website, Other), the stage, the **Expected value** (AED), the salesperson, the **Next follow-up** date and what to do then, and what they might buy.
+- The page shows a board with three columns: **New → Contacted → Interested**, each with its count and expected value. A card shows the company, contact, value and the next follow-up (**Call today** in orange, **Late** in red). Above it: open leads, expected value, follow-ups due and won.
+- **Log call / visit** (on the lead): write what happened, choose the stage now and the next follow-up date (a week ahead by default; empty it when no call is planned). Every call and visit is kept under **Calls and visits**.
+- **Follow-up reminders**: leads due today or late show as a red number on the **Leads** menu and in **Needs your attention** on the Dashboard.
+- **Got a request**: the company sent a request. If it is not a customer yet, AMBS makes it a customer (with the lead's phone and email), then the **New customer request** form opens with the customer and salesperson filled in. When you save the request the lead is **Won** and linked to it (**Open SO-…** on the lead). Then go on with *Make quotation* (see *Customer request → quotation → customer's PO*).
+- **Mark as lost** (⚙ Actions) with the reason (not interested, price too high, chose another supplier, no project now, no answer, other). **Reopen** brings it back to Interested. **Won** and **Lost** tabs list the closed leads.
+- The owner sees Leads (view only).
 
 ## Customer request → quotation → customer's PO (Dec 2026) 📨
 Keywords: customer request, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer replied, customer declined, lost, customer po, purchase order from customer, lpo, طلب عرض سعر, عرض سعر, تخفيض السعر
