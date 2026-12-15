@@ -1228,6 +1228,21 @@ Keywords: sales order, sales orders, customer order, sell, selling, order from c
 
 A sales order can contain **any stock item**: products, parts (for example loose safety nets), variants or raw materials, with several lines per order.
 
+## Salesmen: private customers, Sleeping and Floating (Dec 2026) 🔒
+Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 180 days, 3 months, 6 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only products, خصوصية, عملاء, مندوب
+
+A user with the business role **Sales** (set by an administrator in **Settings & Data › Users & approvals**) is a **salesman**.
+- **His menu**: Dashboard, **Sales › Leads, Sales Orders, Customers**, and **Products › Raw Materials, Parts, Products**. Nothing else: no drivers, deliveries, purchasing, invoices, accounting or settings.
+- **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
+- **Products, parts and raw materials are view-only** for a salesman: he can open them, but there is no New, Edit or stock button.
+- **Whose is it?** What a salesman adds is his. The office gives a customer to a salesman with the **Salesman** field on the customer form (*Office (no salesman)* takes it back); his leads and orders for that customer move with him. A customer with no salesman belongs to the office and salesmen do not see it. Leads have the same **Salesman** field for the office.
+- **His work** is the normal flow: lead → **Got a request** → **Make quotation** → **Send quotation** → the customer accepts → **Confirm** with the customer's PO / LPO number. Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
+- **Sleeping**: no call, visit, request or quotation for **90 days**. Still private. It is listed on the salesman's Dashboard under *Your sleeping customers*.
+- **Warning**: from day **166** the Dashboard warns that the customer is *about to become visible to every salesman*, and the Customers menu shows a red number.
+- **Floating**: after **180 days** every salesman sees the customer (or open lead). The first salesman who saves a **request** for it (or logs a call on a floating lead) becomes its owner and it is private again. A customer with a confirmed order still being delivered never floats.
+- The office and the owner see a **Salesmen** table at the top of **Sales › Customers**: customers, open leads, requests & quotations, orders, sleeping and floating per salesman.
+- Administrators no longer have the **Owner view** menu; only the owner account (super admin, view-only) has it.
+
 ## Leads: possible customers and follow-ups (Dec 2026) 🎯
 Keywords: leads, lead, add a lead, add lead, new lead, create a lead, how do I add a lead, sales lead, crm, prospect, prospects, possible customer, potential customer, pipeline, follow up, follow-up, call back, visit, sales visit, won, lost, عميل محتمل, متابعة, زيارة
 

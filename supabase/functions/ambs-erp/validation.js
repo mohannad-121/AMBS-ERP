@@ -305,6 +305,8 @@ function validateState(s){
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
+  for(const t of ['customers','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
+  for(const t of ['customers','sales','leads','locations'])need(!(s[t]||[]).some(r=>r&&r.masked),'A private record cannot be saved.');
   need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&
     ['New','Contacted','Interested','Won','Lost'].includes(l.stage)&&(l.value==null||Number.isFinite(l.value)&&l.value>=0)&&(l.next==null||/^\d{4}-\d{2}-\d{2}$/.test(l.next))&&
     (l.log==null||Array.isArray(l.log)&&l.log.length<=500)&&JSON.stringify(l).length<=60000),'Invalid lead.');

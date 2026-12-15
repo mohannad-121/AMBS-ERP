@@ -1,4 +1,6 @@
 import { validateSnapshot } from './validation.js';
+import './privacy.js';
+const PRIVACY = globalThis.AMBS_PRIVACY;
 
 const maximumBytes = 12 * 1024 * 1024;
 const endpoint = Deno.env.get('SUPABASE_URL');
@@ -368,7 +370,12 @@ Deno.serve(async request => {
     }
     const current = await rpc('read', { p_email: email });
     if (!current) return answer({ message: 'This account does not have AMBS access.' }, 403);
-    if (request.method === 'GET') return answer({ ...current, identity: email });
+    // A salesman (business role Sales) receives the other salesmen's customers, leads and sales masked, and his saves
+    // are merged back over the full workspace (see privacy.js). Dates are counted in UAE time.
+    const salesman = current.role === 'staff' && !!current.snapshot?.state && PRIVACY.isSalesman(current.snapshot.state.settings, email);
+    const today = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+    if (request.method === 'GET') return answer({ ...current, identity: email,
+      ...(salesman ? { snapshot: { ...current.snapshot, state: PRIVACY.view(current.snapshot.state, email, today) } } : {}) });
 
     if (current.role === 'owner') return answer({ message: 'The owner account is view-only — nothing can be changed from it.' }, 403);
     let data;
@@ -378,6 +385,11 @@ Deno.serve(async request => {
     const boss = ['admin', 'owner'].includes(current.role);
     if (!current.snapshot && !boss) return answer({ message: 'An administrator needs to initialize AMBS.' }, 403);
     try {
+      if (salesman) {
+        if (!data.snapshot?.state || typeof data.snapshot.state !== 'object') throw new Error('Invalid AMBS workspace.');
+        data.snapshot = { ...data.snapshot, legacy: current.snapshot.legacy,
+          state: PRIVACY.merge(current.snapshot.state, data.snapshot.state, email, today, new Date().toISOString()) };
+      }
       validateSnapshot(data.snapshot);
       // Every picture the save points at must already be stored.
       const refs = new Set();

@@ -170,7 +170,8 @@ function componentQty(value,unit,label='Quantity',zero=false){
 /* The person working now: their name/email in the cloud, the operator name in the browser demo. */
 const whoami=()=>typeof CLOUD!=='undefined'&&!CLOUD.demo?(CLOUD.name||CLOUD.email||'—'):(typeof SET!=='undefined'&&SET.currentUser||'This browser');
 const add=(list,obj)=>{const i=list.findIndex(x=>x.id===obj.id), t=new Date().toISOString(), who=whoami();
-  if(i<0){obj.createdBy??=who;obj.createdAt??=t;} else{obj.createdBy??=list[i].createdBy;obj.createdAt??=list[i].createdAt;}
+  if(i<0){obj.createdBy??=who;obj.createdAt??=t;} else{obj.createdBy??=list[i].createdBy;obj.createdAt??=list[i].createdAt;
+    if(list[i].owner&&obj.owner===undefined){obj.owner=list[i].owner;if(list[i].ownedAt)obj.ownedAt??=list[i].ownedAt;}}   // a record keeps its salesman
   obj.editedBy=who;obj.editedAt=t;
   if(i<0)list.push(obj); else list[i]=obj;};
 const escapeArg=x=>esc(JSON.stringify(x));
@@ -3226,8 +3227,12 @@ const CLOUD = {
   },
   async raw(method = 'GET', data, path = '') {
     if (this.demo) {
-      if (method === 'GET') return { ...await DEMO_STORE.read(), role: 'admin', identity: 'This browser' };
-      if (method === 'PUT') return DEMO_STORE.write(data.revision, data.snapshot);
+      // the local demo follows the same salesman rules as the server (assets/privacy.js)
+      const local = await DEMO_STORE.read(), full = local.snapshot?.state, me = PRIV.lc(full?.settings?.currentUser);
+      const salesman = !path && !!full && PRIV.isSalesman(full.settings, me);
+      if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : {}), role: 'admin', identity: 'This browser' };
+      if (method === 'PUT') return DEMO_STORE.write(data.revision, salesman ? { ...data.snapshot, legacy: local.snapshot.legacy,
+        state: PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) } : data.snapshot);
       throw Error('Unsupported local demo operation.');
     }
     if (!this.session) throw Error('Sign in to AMBS.');
@@ -3652,7 +3657,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.13-2036';
+const AMBS_VERSION='2026.12.15-1109';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3660,7 +3665,7 @@ const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLO
    A purchase whose untaxed amount reaches the approval limit goes to "To approve" when a non-manager marks it ordered. */
 const BIZ_ROLES=['Manager','Purchase','Sales','Store','Driver','Accounts'];
 const BIZ_ROLE_TEXT={Manager:'Approves purchases above the limit, sees everything',Purchase:'Makes purchase requests and orders',
-  Sales:'Quotations, sales orders and customers',Store:'Receives, picks and delivers stock',Driver:'Delivery trips',Accounts:'Invoices, bills, payments and the Accounting page'};
+  Sales:'Salesman: only his own customers, leads, requests and quotations; products view-only',Store:'Receives, picks and delivers stock',Driver:'Delivery trips',Accounts:'Invoices, bills, payments and the Accounting page'};
 const PO_LIMIT_DEFAULT=5000;
 const meKey=()=>String(typeof CLOUD!=='undefined'&&!CLOUD.demo?CLOUD.email||'':SET.currentUser||'').trim().toLowerCase();
 function roleOf(s,person){const r=s?.settings?.roles||{};return Object.keys(r).length?r[String(person||'').trim().toLowerCase()]||'':'Manager';}
@@ -3669,19 +3674,78 @@ function myRole(s=state){
   return roleOf(s,meKey());
 }
 const canApprove=(s=state)=>myRole(s)==='Manager';
+/* Salesmen (business role Sales, not an administrator): each one works on his own customers, leads, requests and quotations.
+   The other salesmen's rows reach him masked from the server (assets/privacy.js) and are left out of every list. He sees
+   products, parts and raw materials but cannot change them, and no other menu. A customer or open lead with no sign of life
+   for 90 days is Sleeping, after 180 days Floating: then every salesman sees it and the first one who gets a request owns it. */
+const PRIV=globalThis.AMBS_PRIVACY;
+const isSalesman=(s=state)=>typeof CLOUD!=='undefined'&&(CLOUD.demo||CLOUD.role==='staff')&&!!s&&PRIV.isSalesman(s.settings,meKey());
+const seen=rows=>(rows||[]).filter(r=>!r?.masked);
+const salesmen=(s=state)=>Object.entries(s?.settings?.roles||{}).filter(([,r])=>r==='Sales').map(([k])=>k);
+const ownerLabel=k=>{k=PRIV.lc(k);if(!k)return '';const e=(state?.employees||[]).find(e=>PRIV.lc(e.email)===k||PRIV.lc(e.name)===k);return e?.name||k.split('@')[0];};
+const mineRow=r=>PRIV.lc(r?.owner)===meKey();
+const SALES_GROUPS=[['Overview',[['dashboard','dashboard']]],['Sales',[['leads','chart'],['sales','invoice'],['customers','users']]],['Products',[['materials','stack'],['parts','nut'],['products','box']]]];
+const SALES_ROUTES=new Set(['home',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
+const SALES_LOOK=['materials','parts','products'];
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:GROUPS;
+const lookOnly=()=>isOwner()||isSalesman()&&SALES_LOOK.includes(App.route);
+let _ages=null;
+function Ages(){if(!_ages||_ages.s!==state||_ages.d!==todayISO())_ages={s:state,d:todayISO(),a:PRIV.ages(state,todayISO())};return _ages.a;}
+function ageChip(a){return a.state==='Active'?'':statusChip(a.state==='Floating'?'neutral':'warn',a.state==='Floating'?'Floating · open to every salesman':a.warn?'Sleeping · floats in '+a.left+' day'+(a.left===1?'':'s'):'Sleeping');}
+function custTags(r){const a=Ages().customer(r);
+  return (r.owner&&!isSalesman()?`<span class="o-tag">${esc(ownerLabel(r.owner))}</span>`:'')+(r.owner&&isSalesman()&&!mineRow(r)?`<span class="o-tag">was ${esc(ownerLabel(r.owner))}'s</span>`:'')+ageChip(a);}
+/* customers and open leads that need their salesman: sleeping (follow up) and about to float */
+function ageRows(who){const A=Ages(), me=PRIV.lc(who), out=[];
+  for(const c of seen(state.customers))if(c.owner&&(!me||PRIV.lc(c.owner)===me)){const a=A.customer(c);if(a.state!=='Active')out.push({kind:'Customer',r:c,name:c.name,a,open:`masterView('customers',${escapeArg(c.id)})`});}
+  for(const l of seen(state.leads))if(l.owner&&(!me||PRIV.lc(l.owner)===me)){const a=A.lead(l);if(a.state!=='Active')out.push({kind:'Lead',r:l,name:l.company,a,open:`leadView(${escapeArg(l.id)})`});}
+  return out.sort((x,y)=>y.a.days-x.a.days);}
+function ageTable(rows,withOwner){
+  return table(['Customer','Kind',...(withOwner?['Salesman']:[]),'No sign of life','Status'],rows.map(x=>[`<b>${esc(x.name)}</b>`+openBtn(x.open),esc(x.kind),...(withOwner?[esc(ownerLabel(x.r.owner))]:[]),esc(x.a.days+' days'),ageChip(x.a)]),'Nobody is sleeping.');}
+/* the owner and the office: one line per salesman */
+function salesTeamPanel(){
+  const people=salesmen();if(!people.length)return '';const A=Ages();
+  const rows=people.map(k=>{const cs=state.customers.filter(c=>PRIV.lc(c.owner)===k), ls=(state.leads||[]).filter(l=>PRIV.lc(l.owner)===k&&LEAD_STAGES.includes(l.stage));
+    const st=n=>cs.filter(c=>A.customer(c).state===n).length+ls.filter(l=>A.lead(l).state===n).length;
+    const so=state.sales.filter(o=>o.owner?PRIV.lc(o.owner)===k:PRIV.lc(get(state,'customers',o.customerId)?.owner)===k);
+    return [`<b>${esc(ownerLabel(k))}</b>`,esc(cs.length),esc(ls.length),esc(so.filter(o=>o.status==='Draft').length),esc(so.filter(o=>['Confirmed','Partially delivered','Delivered'].includes(o.status)).length),esc(st('Sleeping')||'—'),esc(st('Floating')||'—')];});
+  const quiet=ageRows('');
+  return panel('Salesmen',table(['Salesman','Customers','Open leads','Requests & quotations','Orders','Sleeping','Floating'],rows,'')+
+    (quiet.length?`<details class="mv-legacy"><summary>Sleeping and floating (${quiet.length})</summary>${ageTable(quiet,true)}</details>`:''));
+}
+/* the salesman's own home: what waits for him, and who is about to become visible to everyone */
+function salesHome(){
+  const me=meKey(), sales=seen(state.sales), st=n=>sales.filter(o=>qStage(o)===n).length, due=leadsDue().length;
+  const quiet=ageRows(me), warn=quiet.filter(x=>x.a.warn), floating=[...seen(state.customers),...seen(state.leads)].filter(r=>r.owner&&!mineRow(r));
+  const hour=new Date().getHours(), hello=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
+  const who=typeof CLOUD!=='undefined'&&CLOUD.name?', '+CLOUD.name.split(' ')[0]:'';
+  const todo=[[due,'follow-up'+(due===1?'':'s')+' due today or late','leads'],[st('Request'),'customer request'+(st('Request')===1?'':'s')+' waiting for your quotation','sales'],
+    [st('Quotation'),'quotation'+(st('Quotation')===1?'':'s')+' ready to send','sales'],[st('Sent'),'quotation'+(st('Sent')===1?'':'s')+' waiting for the customer','sales'],
+    [quiet.length,'sleeping customer'+(quiet.length===1?'':'s')+': call or visit them','customers'],[floating.length,'floating customer'+(floating.length===1?'':'s')+' open to you','customers']].filter(x=>x[0]);
+  return head('Overview','Dashboard')+
+    `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
+      <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${todo.length?esc(todo.length+' thing'+(todo.length===1?'':'s')+' waiting for you.'):'Nothing is waiting. Visit a customer and save the contact as a lead.'}</p></div>
+      <div class="db-hero-acts">${button('New lead','leadEdit()','btn-primary','plus')}${button('New customer request','salesEdit()','','plus')}</div></section>`+
+    (warn.length?note(warn.length+' of your customers '+(warn.length===1?'is':'are')+' about to become visible to every salesman: '+warn.map(x=>x.name+' (in '+x.a.left+' day'+(x.a.left===1?'':'s')+')').join(', ')+'. A call, a visit or a new request keeps them yours.','warn'):'')+
+    panel('Waiting for you',table(['','What',''],todo.map(([n,t,go])=>[`<b>${esc(n)}</b>`,esc(t),button('Open',`App.go('${go}')`,'btn-sm')]),'Nothing is waiting.'))+
+    panel('Your sleeping customers',ageTable(quiet,false)+note('Sleeping: no call, visit, request or quotation for '+PRIV.SLEEP+' days. After '+PRIV.FLOAT+' days the customer is Floating: every salesman sees it, and the first one who gets a request owns it.'));
+}
 const poLimit=(s=state)=>Number.isFinite(s?.settings?.poLimit)?s.settings.poLimit:PO_LIMIT_DEFAULT;
 const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
 const OWNER_GROUPS=[
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
-  ['View only',[['tracking','route'],['deliveries','truck'],['leads','chart'],['customers','users'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
+  ['View only',[['tracking','route'],['deliveries','truck'],['leads','chart'],['sales','invoice'],['customers','users'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
 ];
 const OWNER_ROUTES=new Set(OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r)));
 /* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
 const WRITE_ACTION=/^(New|Edit|Log call|Got a request|Mark as lost|Reopen|Make quotation|Send quotation|Customer replied|Customer declined|Delete|Archive|Restore|Assign driver|Start trip|Start|Delivered|Confirm|Cancel|Mark |Receive|Release|Reserve|Close reservation|Partial delivery|Other trip|Variants|Create BOM|Edit BOM|Add |Save|Import|Export Backup|Transfer Stock|Stock Adjustment|Stock Check|Remove|Copy|Duplicate|\+ New)/;
+/* a salesman sells: delivering, driving and invoicing belong to the store and to accounts */
+const SALES_HIDE=/^(Load the worked example|Deliver orders|Assign driver|Partial delivery|Change plan|Create invoice|Packing list|Delivery note|Remove \/ replace parts|Other trip|Register payment|Credit note|Return)/i;
 function stripWrites(root){
-  if(!isOwner()||!root)return;
-  root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(WRITE_ACTION.test(b.textContent.trim()))b.remove();});
+  if(root&&!isOwner()&&isSalesman())root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(SALES_HIDE.test(b.textContent.trim()))b.remove();});
+  if(!lookOnly()||!root)return;
+  const more=isOwner()?null:/^(Pack|Correct|Stock|Adjust|Count|Print|Label|Buy|Order|Make|Produce|Move|Send|Request)/;   // a salesman only looks at the items
+  root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{const t=b.textContent.trim();if(WRITE_ACTION.test(t)||more&&(more.test(t)||b.matches('.mv-act,.o-card-act')))b.remove();});
   root.querySelectorAll('details.o-gear').forEach(g=>{g.querySelectorAll('.o-gear-sep').forEach(s=>{if(!s.nextElementSibling)s.remove();});if(!g.querySelector('.o-gear-item'))g.remove();});
 }
 /* The menu is grouped by Odoo app (Sales, Purchase, Manufacturing, Inventory …), with the menus used inside each one.
@@ -3699,7 +3763,7 @@ const GROUPS=[
   ['System',[['reports','chart'],['tools','calc'],['employees','users'],['settings','gear']]]
 ];
 /* on a phone, the menus of the current app stay in a row at the top of the page */
-const appRow=()=>{const g=GROUPS.find(([,rows])=>rows.some(([x])=>x===App.route));if(!g||g[1].length<2)return '';
+const appRow=()=>{const g=navGroups().find(([,rows])=>rows.some(([x])=>x===App.route));if(!g||g[1].length<2)return '';
   return `<nav class="m-approw" aria-label="${esc(g[0])} menus">${g[1].map(([r,i])=>`<button type="button" class="${App.route===r?'on':''}" onclick="Mobile.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</button>`).join('')}</nav>`;};
 /* red count on a menu: something waits for you (Odoo-style). Deliveries ready without transport, items below their
    minimum, confirmed sales orders still to invoice. Worked out once per screen draw. */
@@ -3707,7 +3771,8 @@ let NAV_COUNTS=null;
 function navCounts(){
   if(NAV_COUNTS)return NAV_COUNTS;
   const c={};
-  try{if(state&&!isOwner()){
+  try{if(state&&isSalesman()){c.leads=leadsDue().length;c.customers=ageRows(meKey()).filter(x=>x.a.warn).length;}
+  else if(state&&!isOwner()){
     c.deliveries=deliveryQueue().length;
     c.replenish=replenishRows(state).filter(x=>x.toOrder>0&&!snoozed(x)).length;
     c.sales=state.sales.filter(o=>salesInvoiceStatus(o)==='To invoice').length;
@@ -3716,7 +3781,7 @@ function navCounts(){
   NAV_COUNTS=c;setTimeout(()=>{NAV_COUNTS=null;});
   return c;
 }
-const NAV_WHY={leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
+const NAV_WHY={customers:'about to become visible to every salesman',leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
 const navBadge=r=>{const n=navCounts()[r];return n?`<b class="o-badge" title="${esc(n+' '+NAV_WHY[r])}">${n>99?'99+':n}</b>`:'';};
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
 const COMPANIES=['customers','suppliers','processors'];
@@ -5202,6 +5267,7 @@ function customerEdit(id){
         <div class="cf-row"><label for="cf-web">Website</label><div class="cf-val"><input id="cf-web" name="website" value="${esc(row.website||'')}" placeholder="e.g. https://www.emaar.com" autocomplete="off"></div></div>
         ${cfRow('Short name','cf-short',`<input id="cf-short" name="short" value="${esc(row.short||'')}" maxlength="30" placeholder="e.g. Emaar — used in lists and messages" autocomplete="off">`)}
         ${cfRow('TRN (tax number)','cf-trn',`<input id="cf-trn" name="trn" value="${esc(row.trn||'')}" maxlength="30" placeholder="printed on the tax invoice" autocomplete="off">`)}
+        ${!isSalesman()&&salesmen().length?cfRow('Salesman','cf-owner',`<select id="cf-owner" name="owner"><option value="">Office (no salesman)</option>${salesmen().map(k=>`<option value="${esc(k)}"${PRIV.lc(row.owner)===k?' selected':''}>${esc(ownerLabel(k))}</option>`).join('')}</select>`):''}
         ${studioSlot('customers',row,'right')}
       </div>
     </div>
@@ -5215,11 +5281,16 @@ function customerEdit(id){
     data.short=valOf(f,'short').slice(0,30);if(!data.short)delete data.short;
     data.x=studioRead(f,'customers',old);
     data.image=await imageValue(f,old?.image);
+    const pick=f.elements.namedItem('owner'), owner=pick?PRIV.lc(pick.value):isSalesman()&&!old?meKey():PRIV.lc(old?.owner), moved=owner!==PRIV.lc(old?.owner);
+    if(owner){data.owner=owner;if(moved||!data.ownedAt)data.ownedAt=now();}else{data.owner=null;delete data.ownedAt;}
     await commit(s=>{
       const existing=get(s,'customers',data.id);
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
       codeCheck(s,'customers',data);
       add(s.customers,{...data,at:now()});
+      const saved=get(s,'customers',data.id);if(!owner){delete saved.owner;delete saved.ownedAt;}
+      // the office moved the customer to another salesman: his leads and sales go with him
+      if(old&&moved)for(const t of ['sales','leads'])for(const r of s[t]||[])if(r.customerId===data.id){if(owner){r.owner=owner;if(t==='leads')r.ownedAt=now();}else{delete r.owner;delete r.ownedAt;}}
     });
     return old?'Saved.':'Customer added.';
   },{text:old?'Save changes':'Save customer',studio:'customers',row});
@@ -5619,6 +5690,7 @@ function companyView(type,id){
       dangerSmall('Delete',`closeModal();deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
 }
 function masterEdit(type,id){
+  if(isSalesman()&&type!=='customers')return toast('You can look at this, but only the office changes it.','warn');
   if(COMPANIES.includes(type))return companyEdit(type,id);
   const old=get(state,type,id), company=COMPANIES.includes(type), title=ENTITY[type], row=old||{};
   const product=type==='products', previousRecipe=product?get(state,'recipes',id):null;
@@ -6060,8 +6132,9 @@ function simpleCompanyPage(type){
   const held=r=>{if(!proc)return 0;const ids=new Set(companyLocations(state,type,r.id).map(l=>l.id));return stockRows(state).filter(b=>ids.has(b.location)).length;};
   const noun=proc?'processing companies':vendor?'vendors':'customers';
   const address=r=>r.address||deliverySite(state,type,r.id)?.address||companyLocations(state,type,r.id)[0]?.address||'';
-  const rows=state[type].slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const rows=seen(state[type]).slice().sort((a,b)=>a.name.localeCompare(b.name));
   return head('Contacts',TITLES[type],button('New','masterEdit('+escapeArg(type)+')','btn-primary'))+
+    (type==='customers'?(isSalesman()?note('Only you and the owner see your customers. A customer with no call, visit, request or quotation for '+PRIV.SLEEP+' days is Sleeping; after '+PRIV.FLOAT+' days it is Floating and every salesman sees it.'):salesTeamPanel()):'')+
     kanban(rows.map(r=>{
       const supplies=vendorSupplies(r), open=openCount(r);
       return {key:r.id,open:`masterView(${escapeArg(type)},${escapeArg(r.id)})`,
@@ -6071,7 +6144,7 @@ function simpleCompanyPage(type){
           ${proc&&(r.work||r.details)?`<div class="o-card-line">${ic('wrench')}${esc(r.work||r.details)}</div>`:''}
           ${r.phone?`<div class="o-card-line">${ic('phone')}${esc(r.phone)}</div>`:''}
           ${address(r)?`<div class="o-card-line o-muted">${esc(address(r))}</div>`:''}
-          <div class="o-card-tags">${vendor&&supplies.length?`<span class="o-tag">${supplies.length} item${supplies.length===1?'':'s'} supplied</span>`:''}${held(r)?`<span class="o-tag">${held(r)} item${held(r)===1?'':'s'} here</span>`:''}${open?`<span class="o-tag">${open} open ${vendor?'purchase':proc?'production order':'order'}${open===1?'':'s'}</span>`:''}${r.active===false?'<span class="o-tag">Archived</span>':''}</div></div>`};
+          <div class="o-card-tags">${vendor&&supplies.length?`<span class="o-tag">${supplies.length} item${supplies.length===1?'':'s'} supplied</span>`:''}${held(r)?`<span class="o-tag">${held(r)} item${held(r)===1?'':'s'} here</span>`:''}${type==='customers'?custTags(r):''}${open?`<span class="o-tag">${open} open ${vendor?'purchase':proc?'production order':'order'}${open===1?'':'s'}</span>`:''}${r.active===false?'<span class="o-tag">Archived</span>':''}</div></div>`};
     }),{placeholder:'Search '+noun+' by name, phone or address…',map:{type},studio:STUDIO_SCOPES[type]?type:'',
       noun,empty:'No '+noun+' yet. Click New to add the first one.',
       list:{columns:['Name',...(vendor||proc?[]:['Position']),'Phone',vendor||proc?'Address':'Delivery address','Code',
@@ -9389,10 +9462,10 @@ const LEAD_STAGES=['New','Contacted','Interested'];
 const LEAD_SOURCES=['Visit','Phone call','Email','WhatsApp','Referral','Exhibition','Website','Other'];
 const LEAD_LOST=['Not interested','Price too high','Chose another supplier','No project now','No answer','Other'];
 const leadOf=id=>(state.leads||[]).find(x=>x.id===id);
-const leadsDue=()=>(state?.leads||[]).filter(l=>LEAD_STAGES.includes(l.stage)&&l.next&&l.next<=todayISO());
+const leadsDue=()=>seen(state?.leads).filter(l=>LEAD_STAGES.includes(l.stage)&&l.next&&l.next<=todayISO());
 const Lead={tab:'open',set(t){this.tab=t;App.render();}};
 function leadsPage(){
-  const all=state.leads||[], today=todayISO(), open=all.filter(l=>LEAD_STAGES.includes(l.stage));
+  const all=seen(state.leads), today=todayISO(), open=all.filter(l=>LEAD_STAGES.includes(l.stage));
   const count=t=>t==='open'?open.length:all.filter(l=>l.stage===(t==='won'?'Won':'Lost')).length;
   const tabs=[['open','Open leads'],['won','Won'],['lost','Lost']].map(([t,l])=>`<button type="button" class="mv-tab${Lead.tab===t?' on':''}" onclick="Lead.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
   const aed=v=>esc(nfmt(v,0))+' AED', due=open.filter(l=>l.next&&l.next<=today).length, value=open.reduce((n,l)=>n+(l.value||0),0);
@@ -9402,7 +9475,8 @@ function leadsPage(){
       ${l.contact||l.phone?`<div class="o-card-line">${esc([l.contact,l.phone].filter(Boolean).join(' · '))}</div>`:''}
       ${l.interest?`<div class="o-card-line o-muted">${esc(l.interest)}</div>`:''}
       <div class="ld-foot">${l.value?`<b>${aed(l.value)}</b>`:'<span></span>'}${l.next?`<span class="ld-next${late?' late':now?' today':''}">${esc(late?'Late · '+fmtDate(l.next):now?'Call today':'Next '+fmtDate(l.next))}</span>`:''}</div>
-      ${l.salesperson?`<div class="o-card-line o-muted">${esc(l.salesperson)}</div>`:''}</div></div>`;};
+      ${l.salesperson?`<div class="o-card-line o-muted">${esc(l.salesperson)}</div>`:''}
+      <div class="o-card-tags">${l.owner&&!isSalesman()?`<span class="o-tag">${esc(ownerLabel(l.owner))}</span>`:''}${l.owner&&isSalesman()&&!mineRow(l)?`<span class="o-tag">was ${esc(ownerLabel(l.owner))}'s</span>`:''}${ageChip(Ages().lead(l))}</div></div></div>`;};
   const byNext=(a,b)=>String(a.next||'9999').localeCompare(String(b.next||'9999'));
   const board=`<div class="ld-board">${LEAD_STAGES.map(st=>{const rows=open.filter(l=>l.stage===st).sort(byNext), v=rows.reduce((n,l)=>n+(l.value||0),0);
     return `<section class="ld-col"><div class="ld-col-head"><b>${esc(st)}</b><span>${rows.length}${v?' · '+aed(v):''}</span></div>${rows.map(card).join('')||'<div class="ld-empty">No leads here.</div>'}</section>`;}).join('')}</div>`;
@@ -9446,6 +9520,7 @@ function leadEdit(id){
     ${select('How we found them','source',same(LEAD_SOURCES),old?.source||'Visit',true)}
     ${old?'':select('Stage','stage',same(LEAD_STAGES),'New',true)}
     ${input('Expected value (AED, optional)','value',old?.value??'',{type:'number',extra:'min="0" step="1" placeholder="what the order could be worth"'})}
+    ${!isSalesman()&&salesmen().length?select('Salesman (owns this lead)','owner',salesmen().map(k=>[k,ownerLabel(k)]),PRIV.lc(old?.owner),false,'Office (no salesman)'):''}
     ${input('Salesperson (optional)','salesperson',old?.salesperson||me,{extra:'maxlength="80" list="lead-people" autocomplete="off"'})}<datalist id="lead-people">${sales.map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>
     ${input('Next follow-up (optional)','next',old?.next||'',{type:'date'})}
     ${input('What to do then (optional)','nextWhat',old?.nextWhat||'',{extra:'maxlength="120" placeholder="e.g. Call to ask about the tower project"'})}
@@ -9463,6 +9538,8 @@ function leadEdit(id){
         source:LEAD_SOURCES.includes(valOf(f,'source'))?valOf(f,'source'):'Other',stage:cur?.stage||(LEAD_STAGES.includes(valOf(f,'stage'))?valOf(f,'stage'):'New'),
         value,salesperson:valOf(f,'salesperson').slice(0,80),next,nextWhat:valOf(f,'nextWhat').slice(0,120),
         interest:valOf(f,'interest').slice(0,600),notes:valOf(f,'notes').slice(0,1000),at:cur?.at||now(),by:cur?.by||whoami()};
+      {const pick=f.elements.namedItem('owner'), ow=pick?PRIV.lc(pick.value):isSalesman()&&!cur?meKey():PRIV.lc(cur?.owner);
+        if(ow){if(ow!==PRIV.lc(cur?.owner)||!row.ownedAt)row.ownedAt=now();row.owner=ow;}else{delete row.owner;delete row.ownedAt;}}
       for(const k of ['customerId','contact','phone','email','value','salesperson','next','nextWhat','interest','notes'])if(row[k]===''||row[k]==null)delete row[k];
       if(i>=0)s.leads[i]=row;else s.leads.push(row);});
     return old?'Saved.':'Lead added.';
@@ -9483,6 +9560,7 @@ function leadLog(id){
     need(LEAD_STAGES.includes(st),'Choose the stage.');need(!next||isoDate(next),'Enter a valid follow-up date.');
     await commit(s=>{const l=(s.leads||[]).find(x=>x.id===id);need(l&&LEAD_STAGES.includes(l.stage),'This lead is closed.');
       l.log=[...(l.log||[]),{at:now(),by:whoami(),text,...(st!==l.stage?{stage:st}:{})}];l.stage=st;
+      if(isSalesman()&&!mineRow(l)){l.owner=meKey();l.ownedAt=now();}   // a floating lead belongs to the salesman who works it
       if(next){l.next=next;if(what)l.nextWhat=what;else delete l.nextWhat;}else{delete l.next;delete l.nextWhat;}});
     return 'Saved.'+(next?' Next follow-up: '+fmtDate(next)+'.':'');
   },{text:'Save'});
@@ -9496,7 +9574,7 @@ function leadWin(id){
   formModal('Got a request · '+l.company,note(l.company+' becomes a customer (with the phone and email of the lead). Then the new customer request opens: fill in what they asked for and save it. The lead is marked Won when the request is saved.'),async()=>{
     let cid;
     await commit(s=>{const L=(s.leads||[]).find(x=>x.id===id);need(L&&LEAD_STAGES.includes(L.stage),'This lead is closed.');
-      cid=key();add(s.customers,{id:cid,name:L.company,code:nextCode(s,'customers'),phone:L.phone||'',email:L.email||'',active:true,address:'',mapUrl:'',at:now()});
+      cid=key();add(s.customers,{id:cid,name:L.company,code:nextCode(s,'customers'),phone:L.phone||'',email:L.email||'',active:true,address:'',mapUrl:'',at:now(),...(L.owner||isSalesman()?{owner:isSalesman()?meKey():L.owner,ownedAt:now()}:{})});
       L.customerId=cid;});
     setTimeout(()=>go(cid),50);
     return 'Customer added.';
@@ -10617,7 +10695,9 @@ function salesEdit(id,mode='',preset=null){
             price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{}),...(Object.keys(l.custom).length?{custom:l.custom}:{})};
         });
         need(!(prev?.invoices||[]).some(i=>i.status!=='Cancelled'),'This order has an invoice. Delete or cancel the invoice before changing the order.');
-        const nid=id||key();add(s.sales,{id:nid,x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:f.elements.namedItem('reference')?valOf(f,'reference'):prev?.reference||'',...(f.elements.namedItem('referenceDate')?(referenceDate?{referenceDate}:{}):prev?.referenceDate?{referenceDate:prev.referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
+        const cust=get(s,'customers',customerId), own=prev?prev.owner:isSalesman()?meKey():cust?.owner;
+        if(!prev&&isSalesman()&&!mineRow(cust)){cust.owner=meKey();cust.ownedAt=now();}   // a request from a floating customer makes him yours
+        const nid=id||key();add(s.sales,{id:nid,...(own?{owner:own}:{}),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:f.elements.namedItem('reference')?valOf(f,'reference'):prev?.reference||'',...(f.elements.namedItem('referenceDate')?(referenceDate?{referenceDate}:{}):prev?.referenceDate?{referenceDate:prev.referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
           notes:valOf(f,'notes'),...(valOf(f,'salesperson')?{salesperson:valOf(f,'salesperson').slice(0,80)}:{}),...(/^\d{4}-\d{2}$/.test(valOf(f,'expMonth'))?{expMonth:valOf(f,'expMonth')}:{}),...(valOf(f,'invoiceAddress')?{invoiceAddress:valOf(f,'invoiceAddress').slice(0,400)}:{}),lines:orderLines,status:prev?.status||'Draft',...quoteFields(prev,f,orderLines,mode),at:prev?.at||now()});
         {const r=id&&get(s,'sales',id);if(r?.plan)dplanClamp(r);}
         if(!id&&preset?.leadId)leadWon(s,preset.leadId,nid);
@@ -11959,7 +12039,7 @@ const SAL_TABS=[['','All'],['Request','Requests'],['Quotation','Quotations'],['S
 const Sal={tab:'',set(t){this.tab=t;const box=$('#sal-list');if(box)box.outerHTML=salList();}};
 const salLate=o=>SALES_OPEN.includes(o.status)&&o.due&&o.due<todayISO();
 function salList(){
-  const all=state.sales.slice().sort(dateSort);
+  const all=seen(state.sales).slice().sort(dateSort);
   const pick=(o,t)=>t==='late'?salLate(o):t==='inv'?salesInvoiceStatus(o)==='To invoice':QUOTE_STAGES.includes(t)?qStage(o)===t:o.status===t;
   const count=t=>t?all.filter(o=>pick(o,t)).length:all.length;
   const tabs=[...SAL_TABS,['inv','To invoice'],['late','Late']].filter(([t])=>!t||count(t)||t===Sal.tab)
@@ -11985,14 +12065,14 @@ function salList(){
 function salesPage(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
-  const toDeliver=state.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)).length, late=state.sales.filter(salLate).length;
-  const deliveries=state.events.filter(e=>e.type==='Sales delivery');
+  const toDeliver=seen(state.sales).filter(o=>['Confirmed','Partially delivered'].includes(o.status)).length, late=seen(state.sales).filter(salLate).length;
+  const deliveries=isSalesman()?[]:state.events.filter(e=>e.type==='Sales delivery');
   return head('Operations',TITLES.sales,Example.button())+
     `<div class="mv-acts">${act('plus','New customer request','A customer asked for a price: write what they want, then make and send the quotation.','salesEdit()')}
       ${act('truck','Deliver orders',toDeliver?toDeliver+' order'+(toDeliver===1?' is':'s are')+' waiting to be delivered'+(late?' — '+late+' late':'')+'.':'Nothing is waiting to be delivered.',
         "Sal.set('Confirmed');document.getElementById('sal-list')?.scrollIntoView({behavior:'smooth'})")}
       ${act('users','Customers','Open the customer list to add or edit a customer.',"App.go('customers')")}</div>`+
-    dplanSchedule()+salList()+
+    (isSalesman()?'':dplanSchedule())+salList()+
     (deliveries.length?`<details class="mv-legacy"><summary>Deliveries made for sales orders (${deliveries.length})</summary>${panel('Sales deliveries',eventsTable(deliveries))}</details>`:'');
 }
 
@@ -12930,6 +13010,7 @@ function validateState(s){
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
+  for(const t of ['customers','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
   need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&
     ['New','Contacted','Interested','Won','Lost'].includes(l.stage)&&(l.value==null||Number.isFinite(l.value)&&l.value>=0)&&(l.next==null||/^\d{4}-\d{2}-\d{2}$/.test(l.next))&&
     (l.log==null||Array.isArray(l.log)&&l.log.length<=500)&&JSON.stringify(l).length<=60000),'Invalid lead.');
@@ -15226,6 +15307,7 @@ function attentionItems(){
     [out+warn,`⚠️ ${plural(out+warn,'item is','items are')} out of stock or running low`,'materials','Check']].filter(x=>x[0]).map(x=>[...x,x[2]+':'+x[3]]);
 }
 function dashboard(){
+  if(isSalesman())return salesHome();
   Live.start();
   const balances=stockRows(state), held=new Set(balances.filter(b=>b.qty>EPS).map(b=>b.sku)).size;
   const moving=state.trips.filter(t=>t.status==='On the way'), ready=state.trips.filter(t=>t.status==='Next');
@@ -15305,14 +15387,14 @@ const GS_TYPES=[
 ];
 const GS_OWNER_TYPES=new Set(['customers','suppliers','trips','materials','parts','products']);
 const GS_PICKABLE=new Set(['customers','suppliers','drivers','materials','parts','products']);
-const gsTypes=()=>GS_TYPES.filter(([t])=>!isOwner()||GS_OWNER_TYPES.has(t));
+const GS_SALES_TYPES=new Set(['customers','sales','leads','materials','parts','products']);
+const gsTypes=()=>GS_TYPES.filter(([t])=>(!isOwner()||GS_OWNER_TYPES.has(t))&&(!isSalesman()||GS_SALES_TYPES.has(t)));
 const gsType=t=>GS_TYPES.find(x=>x[0]===t);
 const gsKey=(type,id)=>(['materials','parts','products'].includes(type)?'item':type)+':'+id;
 function searchIndex(){
-  const extra=canSeeOwner()?[[isOwner()?'Super admin':'Owner view',OWNER_GROUPS[0][1]]]:[];
-  const menuGroups=isOwner()?OWNER_GROUPS:[...extra,...GROUPS];
+  const menuGroups=isOwner()?[['Super admin',OWNER_GROUPS[0][1]],...OWNER_GROUPS]:navGroups();
   const menus=menuGroups.flatMap(([group,rows])=>rows.map(([r,i])=>({kind:'menu',icon:i,path:['AMBS',group,TITLES[r]],go:()=>App.go(r)})));
-  if(!isOwner())for(const [r,parent] of TOOL_PAGES)menus.push({kind:'menu',path:['AMBS','System',parent,TITLES[r]],go:()=>App.go(r)});
+  if(!isOwner()&&!isSalesman())for(const [r,parent] of TOOL_PAGES)menus.push({kind:'menu',path:['AMBS','System',parent,TITLES[r]],go:()=>App.go(r)});
   return {menus,records:gsRecords()};
 }
 /* every record the search can find: its words, and the customers / vendors / drivers / items it is linked to */
@@ -15323,7 +15405,7 @@ function gsRecords(){
   const item=id=>id?labelOf(state,id)||'':'';
   const custByName=new Map(state.customers.map(c=>[searchKey(c.name),c.id]));
   const add=(type,r,title,sub,words,links,pic,go)=>{
-    if(!allowed.has(type)||!r)return;
+    if(!allowed.has(type)||!r||r.masked)return;
     out.push({type,id:r.id,self:gsKey(type,r.id),title:String(title||'—'),sub:String(sub||''),
       text:searchKey([title,sub,...words].filter(Boolean).join(' ')),links:links.filter(x=>x&&!/:(undefined|null)?$/.test(x)),pic,go});
   };
@@ -15968,7 +16050,7 @@ function paintArt(root){
 
 /* ---------------- Home: Odoo-style apps screen after signing in ---------------- */
 function homeGroups(){
-  const groups=isOwner()?OWNER_GROUPS:canSeeOwner()?[...GROUPS,['Owner view',OWNER_GROUPS[0][1]]]:GROUPS;
+  const groups=navGroups();
   return groups.map(([g,rows])=>[g,rows.filter(([r])=>r!=='home')]);
 }
 /* ---- WhatsApp (Dec 2026) ----
@@ -16304,7 +16386,7 @@ const App={
   nav(){
     const selected=['market','steel','prodcalc','prodcalc-new','nesting'].includes(this.route)?'tools':this.route;
     const ownerMenu=isOwner();
-    const groups=ownerMenu?OWNER_GROUPS:canSeeOwner()?[...GROUPS,['Owner view',OWNER_GROUPS[0][1]]]:GROUPS;
+    const groups=navGroups();
     return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
       <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows])=>`<div class="o-side-group"><div class="o-side-head">${esc(group)}</div>
         ${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
@@ -16332,7 +16414,7 @@ const App={
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
         ${typeof Guide!=='undefined'?Guide.button():''}${Theme.button()}
-        ${isOwner()?'':`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${APP_ART.bell}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
+        ${isOwner()||isSalesman()?'':`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${APP_ART.bell}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
         <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${APP_ART.history}</button>
         <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${APP_ART.replenish}</button>
         ${CLOUD.demo?'':'<button class="o-nav-btn" onclick="CLOUD.signOut()">Sign out</button>'}
@@ -16356,9 +16438,10 @@ const App={
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:leadsPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
-    if(['owner','team','items'].includes(this.route)&&!canSeeOwner())this.route='dashboard';
+    if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
+    if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
-    document.body.classList.toggle('o-viewonly',isOwner());
+    document.body.classList.toggle('o-viewonly',lookOnly());
     const utilities={steel:Tools,market:Market,prodcalc:PWC,nesting:Nest};
     const utility=utilities[this.route];
     const view=$('#view');
@@ -16397,6 +16480,7 @@ const Mobile={
   on(){return this.query.matches;},
   tabs(){
     return isOwner()?[['owner','grid','Overview'],['team','users','Team'],['items','box','Items'],['tracking','route','Tracking']]:
+      isSalesman()?[['dashboard','grid','Home'],['leads','chart','Leads'],['sales','invoice','Sales'],['customers','users','Customers']]:
       [['home','grid','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
   },
   tabbar(){
@@ -16449,8 +16533,8 @@ const Mobile={
   },
   more(){
     if($('.m-more'))return this.closeMore();
-    const groups=isOwner()?OWNER_GROUPS:canSeeOwner()?[...GROUPS,['Owner view',OWNER_GROUPS[0][1]]]:GROUPS;
-    const tools=isOwner()?[]:[['tools','calc']];
+    const groups=navGroups();
+    const tools=isOwner()||isSalesman()?[]:[['tools','calc']];
     const sheet=document.createElement('div');sheet.className='m-more';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','Menu');
     sheet.innerHTML=`<div class="m-more-head"><span class="o-brand-mark">AM</span><div><b>AMBS</b><small>${esc(SET.company)}</small></div>
         <button type="button" class="m-more-x" aria-label="Close menu" onclick="Mobile.closeMore()">${ic('x')}</button></div>
