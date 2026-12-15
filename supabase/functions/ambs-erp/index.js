@@ -150,6 +150,37 @@ async function mailCheck(address) {
   return (a.Answer || []).some(x => x.type === 1) ? { ok: true, weak: true } : { ok: false, reason: 'nomail' };
 }
 
+/* Open AMBS tabs of members hear this on the private channel and look whether something changed (no data is in it). */
+const shout = event => fetch(endpoint.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'POST',
+  headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
+  body: JSON.stringify({ messages: [{ topic: 'ambs-driver-photos', event, payload: { at: Date.now() }, private: true }] }),
+  signal: AbortSignal.timeout(2500) }).catch(() => {});
+
+/* The street of a check-in. OpenStreetMap gets the rounded coordinates from this server only: no name, no account, no phone. */
+async function placeName(lat, lng) {
+  const ok = (v, m) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m;
+  if (!ok(lat, 90) || !ok(lng, 180)) return '';
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=en&lat=' + lat.toFixed(4) + '&lon=' + lng.toFixed(4),
+      { headers: { 'User-Agent': 'time-clock/1.0' }, signal: AbortSignal.timeout(3500) });
+    if (!r.ok) return '';
+    const a = (await r.json()).address || {};
+    return [...new Set([[a.house_number, a.road || a.pedestrian].filter(Boolean).join(' '), a.neighbourhood || a.suburb || a.quarter || a.city_district || a.industrial, a.city || a.town || a.village || a.state].filter(Boolean))].join(', ').slice(0, 160);
+  } catch { return ''; }
+}
+
+/* The salesman's phone: positions while the shift runs, answered with his new notifications. The token replaces the sign-in, so it works while the phone is locked. */
+async function staffPing(request) {
+  let body;
+  try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
+  const token = typeof body?.token === 'string' && /^[a-f0-9]{64}$/.test(body.token) ? body.token : '';
+  const n = (v, m) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m, list = Array.isArray(body?.points) ? body.points.slice(-500) : [];
+  if (!token) return answer({ message: 'Invalid request.' }, 400);
+  const points = list.filter(p => p && n(p.lat, 90) && n(p.lng, 180) && n(p.at, 8e15)).map(p => ({ at: new Date(p.at).toISOString(), lat: p.lat, lng: p.lng, acc: n(p.acc, 1e5) ? Math.abs(p.acc) : null }));
+  const got = await rpc('staff_ping', { p_token: token, p_points: points, p_after: Number.isSafeInteger(body.after) && body.after >= 0 ? body.after : null });
+  return got ? answer(got) : answer({ message: 'Sign in to AMBS again.' }, 403);
+}
+
 async function verifiedEmailRequired() {
   const response = await fetch(endpoint + '/auth/v1/settings',{ headers: { apikey: publicKey } });
   if (!response.ok) throw Error('Unable to verify the Auth settings.');
@@ -204,6 +235,14 @@ async function crm(request, path, user, email) {
     return ok ? answer({ ok: true }) :
       answer({ message: 'Only the owner can do this, and only for staff accounts.' }, 403);
   }
+  if (path.endsWith('/staff-link')) {
+    try { const token = await rpc('staff_link', { p_email: email, p_renew: body?.renew === true }); return token ? answer({ token }) : answer({ message: 'This account does not have AMBS access.' }, 403); }
+    catch { return answer({ message: 'This part is waiting for the database update.' }, 501); }
+  }
+  // the address of a check-in is looked up here, never taken from the browser
+  if (body && typeof body === 'object') { delete body.place; if (['in', 'out'].includes(body.op)) body.place = await placeName(body.lat, body.lng); }
+  const stored = (Array.isArray(body?.files) ? body.files : []).map(f => f?.file).filter(Boolean);
+  if (body?.op === 'shiftLog' && ((body.files || []).some(f => !f?.file) || stored.length && (await rpc('pictures_missing', { p_ids: stored.map(String) })).length)) return answer({ message: 'A file did not finish uploading. Try again.' }, 422);
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await rpc('read', { p_email: email });
     if (!current?.snapshot) return answer({ message: 'This account does not have AMBS access.' }, 403);
@@ -214,7 +253,12 @@ async function crm(request, path, user, email) {
       validateSnapshot({ ...current.snapshot, state: done.state });
     } catch (error) { return answer({ message: error.message || 'This could not be saved.' }, 422); }
     const revision = await rpc('write', { p_email: email, p_actor: user.id, p_expected: current.revision, p_snapshot: { ...current.snapshot, state: done.state } });
-    if (revision !== null) return answer({ revision, message: done.message });
+    if (revision !== null) {
+      const texts = PRIVACY.news(body, current.snapshot.state, done.state, { email, role: current.role }, stamp);
+      await Promise.all([shout('sales'), ...(['in', 'out'].includes(body.op) ? [rpc('staff_on', { p_email: email, p_on: body.op === 'in' })] : []),
+        ...texts.map(x => rpc('staff_tell', { p_actor: email, p_to: x.to || [], p_boss: !!x.boss, p_text: x.text, p_route: x.route }))].map(p => Promise.resolve(p).catch(() => {})));   // the action itself is saved
+      return answer({ revision, message: done.message });
+    }
   }
   return answer({ message: 'Many people are saving now. Try again.' }, 409);
 }
@@ -224,6 +268,9 @@ async function handle(request) {
   if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/setup')) {
     try { return await setup(request); }
     catch { return answer({ message: 'Account setup is temporarily unavailable.' }, 503); }
+  }
+  if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/staff-ping')) {
+    try { return await staffPing(request); } catch { return answer({ message: 'Not reachable right now.' }, 503); }
   }
   // A driver's phone sends its position with the private link token (drivers do not sign in).
   if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-ping')) {
@@ -324,7 +371,7 @@ async function handle(request) {
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
   const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
-  const crmCall = request.method === 'POST' && /\/(crm|mail-check|vault|people|access)$/.test(new URL(request.url).pathname);
+  const crmCall = request.method === 'POST' && /\/(crm|mail-check|vault|people|access|staff-link)$/.test(new URL(request.url).pathname);
   if (!['GET', 'PUT'].includes(request.method) && !crmCall && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
@@ -342,6 +389,14 @@ async function handle(request) {
     if (/\/(driver-link|driver-review|driver-locations|driver-pending|driver-photo|driver-photos|trip-offer|trip-cancel|trip-offers)$/.test(path) &&
       await isSales(email)) return answer({ message: 'This page is not part of your work.' }, 403);
     if (crmCall) return await crm(request, path, user, email);
+    if (path.endsWith('/staff-route')) {
+      if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
+      const day = new URL(request.url).searchParams.get('day') || '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return answer({ message: 'Choose a day.' }, 400);
+      let routes;
+      try { routes = await rpc('staff_route', { p_email: email, p_day: day }); } catch { return answer({ message: 'This part is waiting for the database update.' }, 501); }
+      return routes === null ? answer({ message: 'This account does not have AMBS access.' }, 403) : answer({ routes });
+    }
     if (path.endsWith('/geo')) {
       if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
       if (!await rpc('member', { p_email: email })) return answer({ message: 'This account does not have AMBS access.' }, 403);

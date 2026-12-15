@@ -29,7 +29,8 @@ async function crmDo(body,text){
 /* where the phone is now; {} when the person does not allow it (the action still works and is marked "no location") */
 function crmPoint(){return new Promise(ok=>{
   if(!navigator.geolocation)return ok({});
-  navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}),()=>ok({}),{enableHighAccuracy:true,timeout:9000,maximumAge:30000});});}
+  const got=p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy}), ask=(fine,timeout,fail)=>navigator.geolocation.getCurrentPosition(got,fail,{enableHighAccuracy:fine,timeout,maximumAge:30000});
+  ask(true,9000,e=>e.code===1?ok({}):ask(false,8000,()=>ok({})));});}   // indoors the satellites may not answer: then the network position
 const crmMapLink=(p,text='Map')=>p?`<a class="co-link" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${esc(text)}</a>`:'';
 const crmTime=x=>x?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
 
@@ -413,7 +414,7 @@ function crmProjectActs(l){
     (l.hold?'':okBtn('Postpone or cancel',`crmHoldAsk('locations',${A})`));
 }
 /* ---- requests ---- */
-const crmReqText=r=>r.type==='edit'?`edit the contact <b>${esc(r.name)}</b>`:`quote the project <b>${esc(r.project)}</b> of <b>${esc(r.company)}</b>`;
+const crmReqText=r=>r.type==='edit'?`edit the contact <b>${esc(r.name)}</b>`:r.type==='time'?`correct the hours of <b>${esc(fmtDate(r.day))}</b> to <b>${esc(r.in)} - ${esc(r.out)}</b>`:r.type==='off'?`have a day off: <b>${esc(fmtDate(r.from)+(r.to===r.from?'':' to '+fmtDate(r.to)))}</b>`:`quote the project <b>${esc(r.project)}</b> of <b>${esc(r.company)}</b>`;
 const crmReqsFor=()=>(state.crmReqs||[]).filter(r=>r.status==='Waiting'&&(crmBoss()||r.type==='project'&&r.by!==meKey()));
 function crmReqCards(list){
   return list.length?`<div class="rq">${list.map(r=>{const A=escapeArg(r.id), pick=r.type==='project'&&!r.siteId&&crmBoss(), w=x=>String(x||'').toLowerCase(), key5=w(r.project).slice(0,5);
@@ -437,17 +438,6 @@ function crmRequestsPage(){
 /* ================= Daily visits and check-in ================= */
 const crmShift=(who=meKey())=>(state.shifts||[]).find(x=>x.by===who&&!x.out&&x.day===todayISO());
 const Vis={day:'',go(d){this.day=d;App.render();},by(n){this.go(new Date(Date.parse(this.day||todayISO())+n*864e5).toISOString().slice(0,10));}};
-async function crmClock(op,btn){
-  btn.disabled=true;btn.textContent='Finding your location…';
-  const at=await crmPoint();
-  if(!await crmDo({op,...at},op==='in'?'Checked in'+(at.lat==null?' without a location.':'.'):'Checked out.'))crmDraw();
-}
-function crmClockCard(){
-  const on=crmShift(), done=(state.shifts||[]).filter(x=>x.by===meKey()&&x.day===todayISO()&&x.out);
-  return `<section class="card ck ${on?'on':''}"><div><small>${on?'Checked in':'Work day'}</small><b>${on?'since '+esc(crmTime(on.in)):done.length?'You checked out at '+esc(crmTime(done[done.length-1].out)):'You are not checked in'}</b>
-    <span>${on?(on.inAt?crmMapLink(on.inAt,'Your check-in place'):'No location was saved'):'Your location is saved when you check in, check out and visit. It is not followed in between.'}</span></div>
-    <button type="button" class="btn ${on?'':'btn-primary'}" onclick="crmClock('${on?'out':'in'}',this)">${on?'Check out':'Check in'}</button></section>`;
-}
 function crmVisitEdit(pre={}){
   const c=pre.customerId&&get(state,'customers',pre.customerId), l=pre.leadId&&crmRow('leads',pre.leadId), site=pre.siteId&&get(state,'locations',pre.siteId);
   const who=[...seen(state.customers).filter(r=>r.active!==false&&!r.partial).map(r=>['c:'+r.id,r.name]),...seen(state.leads).filter(leadOpen).map(r=>['l:'+r.id,r.company+' (lead)'])];
@@ -490,14 +480,12 @@ const crmVisitTable=(rows,who=false)=>table(['Day',...(who?['Salesman']:[]),'Vis
 /* the owner's view of one day: who checked in where, and every visit with its result or reason */
 function crmTeamDay(){
   const T=todayISO(), D=Vis.day||T, people=salesmen(), sh=(state.shifts||[]).filter(x=>x.day===D), vs=(state.visits||[]).filter(v=>v.date===D), hours=x=>x?.out?(Date.parse(x.out)-Date.parse(x.in))/36e5:0;
-  const rows=people.map(k=>{const s=sh.filter(x=>x.by===k), f=s[0], z=s[s.length-1], v=vs.filter(x=>x.by===k), h=s.reduce((n,x)=>n+hours(x),0);
-    return [`<b>${crmWho(k)}</b>`,f?`${esc(crmTime(f.in))} ${f.inAt?crmMapLink(f.inAt):'<span class="sub">no location</span>'}`:statusChip(D===T?'warn':'neutral','Not checked in'),z?.out?`${esc(crmTime(z.out))} ${z.auto?'<span class="sub">forgot: closed by AMBS</span>':z.outAt?crmMapLink(z.outAt):'<span class="sub">no location</span>'}`:f?statusChip('ok','At work'):'—',h?esc(nfmt(h,1))+' h':'—',esc(v.filter(x=>x.status==='Done').length+' of '+v.length),esc(nfmt(crmPot(v),0))+' AED'];});
   const from=crmPlus(-6), wk=people.map(k=>{const v=(state.visits||[]).filter(x=>x.by===k&&x.date>=from&&x.date<=T), s=(state.shifts||[]).filter(x=>x.by===k&&x.day>=from), c=n=>v.filter(x=>x.status===n).length;
     return [`<b>${crmWho(k)}</b>`,esc(new Set(s.map(x=>x.day)).size),esc(nfmt(s.reduce((n,x)=>n+hours(x),0),1)),esc(c('Done')),esc(c('Postponed')),esc(c('Cancelled')),esc(nfmt(crmPot(v),0))];});
   const pts=[...sh.flatMap(x=>[x.inAt&&[x.inAt,ownerLabel(x.by)+' checked in '+crmTime(x.in)],x.outAt&&[x.outAt,ownerLabel(x.by)+' checked out '+crmTime(x.out)]]),...vs.map(v=>(v.startPoint||v.donePoint)&&[v.startPoint||v.donePoint,ownerLabel(v.by)+' at '+v.company+' '+crmTime(v.startAt||v.doneAt)])].filter(Boolean);
   if(pts.length)setTimeout(()=>crmMap(pts));
   return head('Sales',TITLES.visits)+`<div class="zl-by vs-nav"><button type="button" data-ok class="btn btn-sm" aria-label="Day before" onclick="Vis.by(-1)">‹</button><input type="date" class="inp" aria-label="Day" value="${esc(D)}" onchange="if(this.value)Vis.go(this.value)"><button type="button" data-ok class="btn btn-sm" aria-label="Day after" onclick="Vis.by(1)">›</button>${D===T?'':'<button type="button" data-ok class="btn btn-sm" onclick="Vis.go(\'\')">Today</button>'}</div>`+
-    (people.length?panel('Check in and check out',table(['Salesman','In','Out','Hours','Visits done','Potential'],rows))+(pts.length?'<section class="card"><div class="card-head"><div class="card-title">Where they were</div></div><div id="crm-map" class="crm-map"></div></section>':'')+panel('Visits',crmVisitTable(vs,true))+
+    (people.length?(pts.length?'<section class="card"><div class="card-head"><div class="card-title">Where they were</div></div><div id="crm-map" class="crm-map"></div></section>':'')+panel('Visits',crmVisitTable(vs,true))+
       panel('Last 7 days',table(['Salesman','Days at work','Hours','Visits done','Postponed','Cancelled','Potential (AED)'],wk)):note('No salesmen yet. Give a person the role Sales in Settings → Users & approvals.'));
 }
 async function crmMap(pts){
@@ -593,11 +581,11 @@ function crmControlPage(){
   else if(Ctl.tab==='log'){const all=(state.crmLog||[]).slice().reverse(), rows=all.filter(x=>(!Ctl.kind||x.kind===Ctl.kind)&&(!Ctl.who||x.by===Ctl.who));
     body=`<div class="zl-by"><select class="sel" aria-label="Person" onchange="Ctl.set('who',this.value)"><option value="">Everyone</option>${[...new Set(all.map(x=>x.by))].map(k=>`<option value="${esc(k)}"${Ctl.who===k?' selected':''}>${crmWho(k)}</option>`).join('')}</select><select class="sel" aria-label="Kind" onchange="Ctl.set('kind',this.value)"><option value="">Everything important</option>${Object.entries(CTL_KIND).map(([k,l])=>`<option value="${k}"${Ctl.kind===k?' selected':''}>${esc(l)}</option>`).join('')}</select></div>`+
       table(['When','Who','What happened'],rows.slice(0,400).map(x=>[esc(stamp(x.at)),`<b>${crmWho(x.by)}</b>`,esc(x.text)]),'Nothing important yet.');}
-  else body=`<form onsubmit="event.preventDefault();crmTimes(this)"><div class="form-grid">${input('Sleeping after (days without contact)','sleep',t.sleep,{type:'number',extra:'min="1"'})}${input('Floating after (days without contact)','float',t.float,{type:'number',extra:'min="2"'})}${input('Quotation warning after (days without update)','quote',t.quote,{type:'number',extra:'min="1"'})}${input('A salesman can edit a new contact for (hours)','edit',t.edit,{type:'number',extra:'min="1"'})}</div>
+  else body=`<form onsubmit="event.preventDefault();crmTimes(this)"><div class="form-grid">${input('Sleeping after (days without contact)','sleep',t.sleep,{type:'number',extra:'min="1"'})}${input('Floating after (days without contact)','float',t.float,{type:'number',extra:'min="2"'})}${input('Quotation warning after (days without update)','quote',t.quote,{type:'number',extra:'min="1"'})}${input('A salesman can edit a new contact for (hours)','edit',t.edit,{type:'number',extra:'min="1"'})}${input('Work starts at (a later check-in is late)','start',ckHours().start,{type:'time'})}${input('Work ends at','end',ckHours().end,{type:'time'})}</div>
       <button class="btn btn-primary" data-ok type="submit">Save</button></form>`+note('Sleeping: the salesman gets warnings. Floating: every salesman sees the customer, they all get a notification, and the first one who works on it owns it.');
   return head('Super admin',TITLES.control)+`<section class="card"><div class="mv-tabs">${tab('requests','Requests',wait.length)}${tab('contacts','Contact list')}${tab('log','What changed')}${tab('times','Time limits')}</div><div class="ctl">${body}</div></section>`+(Ctl.tab==='contacts'?salesTeamPanel():'');
 }
-async function crmTimes(f){const v=k=>Number(f.elements[k].value);await crmDo({op:'times',sleep:v('sleep'),float:v('float'),quote:v('quote'),edit:v('edit')},'Saved.');}
+async function crmTimes(f){const v=k=>Number(f.elements[k].value);await crmDo({op:'times',sleep:v('sleep'),float:v('float'),quote:v('quote'),edit:v('edit'),start:f.elements.start.value,end:f.elements.end.value},'Saved.');}
 function crmLeaver(){
   const people=Ctl.people?.members||[], last=new Map();for(const x of Ctl.people?.signins||[])if(!last.has(x.email))last.set(x.email,x);
   const vault=Ctl.vault||[], device=a=>/iPhone|iPad/.test(a)?'iPhone':/Android/.test(a)?'Android':/Windows/.test(a)?'Windows':/Mac/.test(a)?'Mac':'';
@@ -691,8 +679,8 @@ function crmHomeTop(){const t=(state.visits||[]).filter(v=>v.date===todayISO()&&
 function crmOwnerPanel(){
   const people=salesmen();if(!people.length)return '';const T=todayISO(), wait=crmReqsFor().length, red=crmQuotes().filter(x=>x.z.zone==='red').length, last=(state.crmLog||[]).slice(-5).reverse();
   const line=(go,html,act)=>`<button type="button" data-ok class="ow-line" onclick="${go}"><span>${html}</span><em>${act}</em></button>`;
-  return `<section class="card"><div class="card-head"><div class="card-title">Sales today</div><button type="button" data-ok class="link-btn" onclick="App.go('visits')">Daily visits →</button></div><div class="ow-list">${wait?line("Ctl.tab='requests';App.go('control')",`<b>${crmN(wait,'request')}</b> waiting for your answer`,'Answer →'):''}${red?line("App.go('pipeline')",`${crmN(red,'quotation')} without update for ${crmN(crmT().quote,'day')}`,'Open →'):''}
-    ${people.map(k=>{const s=(state.shifts||[]).filter(x=>x.by===k&&x.day===T), v=(state.visits||[]).filter(x=>x.by===k&&x.date===T);return line("App.go('visits')",`<b>${crmWho(k)}</b> ${s.length?(s.some(x=>!x.out)?'at work since '+crmTime(s[0].in):'checked out at '+crmTime(s[s.length-1].out)):'not checked in'} · ${v.filter(x=>x.status==='Done').length} of ${crmN(v.length,'visit')} done`,'Open →');}).join('')}
+  return `<section class="card"><div class="card-head"><div class="card-title">Sales today</div><button type="button" data-ok class="link-btn" onclick="App.go('clock')">Time Clock →</button></div><div class="ow-list">${wait?line("Ctl.tab='requests';App.go('control')",`<b>${crmN(wait,'request')}</b> waiting for your answer`,'Answer →'):''}${red?line("App.go('pipeline')",`${crmN(red,'quotation')} without update for ${crmN(crmT().quote,'day')}`,'Open →'):''}
+    ${people.map(k=>{const s=(state.shifts||[]).filter(x=>x.by===k&&x.day===T), v=(state.visits||[]).filter(x=>x.by===k&&x.date===T);return line("App.go('clock')",`<b>${crmWho(k)}</b> ${ckMissing(k)?ckLate(ckMissing(k))+' ':ckLate(s[0]?.late)+' '}${s.length?(s.some(x=>!x.out)?'at work since '+crmTime(s[0].in):'checked out at '+crmTime(s[s.length-1].out)):'not checked in'} · ${v.filter(x=>x.status==='Done').length} of ${crmN(v.length,'visit')} done`,'Open →');}).join('')}
     ${last.map(x=>line("Ctl.tab='log';App.go('control')",`${crmWho(x.by)}: ${esc(x.text)}`,esc(agoText(x.at)))).join('')}</div></section>`;
 }
 /* [count, text, route, action, key] like attentionItems() */
@@ -702,7 +690,9 @@ function crmAttention(){
     const due=[...seen(state.customers).filter(r=>mineRow(r)&&r.next&&r.next<=T),...leadsDue().filter(mineRow)].length, red=crmQuotes(me).filter(x=>x.z.zone==='red').length, warn=ageRows(me).filter(x=>x.a.warn).length;
     const fl=[...seen(state.customers).filter(r=>r.owner&&!r.partial&&Ages().customer(r).state==='Floating'),...seen(state.leads).filter(r=>r.owner&&leadOpen(r)&&Ages().lead(r).state==='Floating')].length, req=crmReqsFor().length;
     const ans=(state.crmReqs||[]).filter(r=>r.by===me&&r.status!=='Waiting'&&r.answeredAt>crmStore.get('req-seen','')).length, vis=(state.visits||[]).filter(v=>v.date<=T&&['Planned','There'].includes(v.status)).length;
-    add(d.getHours()>=9&&d.getHours()<17&&d.getDay()!==0&&!(state.shifts||[]).some(x=>x.by===me&&x.day===T)?1:0,'🕘 You have not checked in today','visits','Check in','in');
+    const late=ckMissing(me), msg=(state.crmMsgs||[]).filter(m=>m.to===me&&m.at>crmStore.get('msg-seen',''));
+    add(late?1:0,`🕘 You are ${PRIV.span(late)} late: check in now`,'clock','Check in','in');
+    add(msg.length,`💬 ${msg.length===1?'Message: '+esc(msg[0].text.slice(0,90)):crmN(msg.length,'new message')}`,'clock','Open','msg');
     add(red,`⚠️ ${crmN(red,'quotation')} had no update for ${crmN(lim.quote,'day')}: edit ${red===1?'it':'them'} or turn ${red===1?'it':'them'} off`,'pipeline','Open','red');
     add(warn,`😴 ${crmN(warn,'customer is','customers are')} sleeping: call or visit, or everybody will see ${warn===1?'it':'them'}`,'customers','Open','sleep');
     add(fl,`🎈 ${crmN(fl,'customer is','customers are')} on the floating list, open to every salesman`,'customers','Open','float');
@@ -710,12 +700,15 @@ function crmAttention(){
     add(req,`🤝 ${crmN(req,'request')} to quote your project`,'requests','Answer','req');
     add(vis,`📍 ${crmN(vis,'visit')} to do or to close`,'visits','Open','vis');add(due,`📞 ${crmN(due,'follow-up is','follow-ups are')} due`,'customers','Open','due');
   }else if(crmBoss()&&salesmen().length){
+    const gone=salesmen().filter(k=>ckMissing(k)>0);add(gone.length,`🕘 ${gone.map(ownerLabel).join(', ')} did not check in by ${ckHours().start}`,'clock','Open','late');
     const req=crmReqsFor().length, red=crmQuotes().filter(x=>x.z.zone==='red'&&salesmen().includes(crmOwnerOf(x.o))).length, fl=ageRows('').filter(x=>x.a.state==='Floating').length;
     add(req,`🙋 ${crmN(req,'request from a salesman waits','requests from the salesmen wait')} for an answer`,'control','Answer','req');add(red,`⚠️ ${crmN(red,'quotation')} without update for ${crmN(lim.quote,'day')}`,'pipeline','Open','red');add(fl,`🎈 ${crmN(fl,'customer is','customers are')} floating`,'customers','Open','float');
   }
   return out;
 }
 /* an open tab of a salesman or the owner looks for changes every 2 minutes (a small question; the workspace is only read when it changed) */
-const CrmWatch={timer:null,start(){if(this.timer||CLOUD.demo||!(isSalesman()||isOwner()))return;this.timer=setInterval(()=>this.look(),120000);},
+const CrmWatch={timer:null,start(){if(this.timer||CLOUD.demo||!(isSalesman()||isOwner()))return;this.timer=setInterval(()=>this.look(),120000);Realtime.connect();},
+  /* something happened in the sales work just now: look at once instead of waiting for the next round */
+  soon(){if(!isSalesman()&&!crmBoss())return;clearTimeout(this.s);this.s=setTimeout(()=>this.look(),900);},
   async look(){if(document.visibilityState!=='visible'||_modalStack||App.editing)return;
     try{const r=await CLOUD.raw('GET',null,'?rev='+(CLOUD.rev||0));if(r?.unchanged||_modalStack||App.editing)return;await refreshCloudWorkspace(false);if(!document.activeElement?.matches?.('input,select,textarea'))crmDraw();}catch(e){console.warn('sales watch',e.message);}}};
