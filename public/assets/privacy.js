@@ -309,6 +309,81 @@
     return s;
   }
 
+  /* ---- demo data: practice contacts for every salesman, all marked demo + example, added and removed by the owner in one click ----
+     Phones are in the unused 000 range and emails end in .example, so nobody real can be called or written to. There are no confirmed
+     orders in it: the stores, purchasing and drivers see nothing of it. */
+  const DEMO_T = ['customers', 'leads', 'locations', 'sales', 'visits', 'crmReqs', 'crmMail', 'crmLog', 'sendLog'];
+  const DEMO = [
+    { c: [
+      ['Blue Harbour Contracting', 'High', ['Safety nets', 'Scaffolding'], 'Site Engineer', 2, [['Harbour View Tower A', 'Dubai Marina', 25.0805, 55.1403, 'Delta Consult'], ['Harbour View Podium', 'Dubai Marina', 25.0772, 55.1335, '']]],
+      ['Golden Dunes Builders', 'Med', ['Safety nets'], 'Procurement Manager', 5, [['Dunes Villas Phase 1', 'Dubai South', 24.8966, 55.1610, 'Arc Studio']]],
+      ['Falcon Crest Construction', 'High', ['Formwork', 'Safety nets'], 'Project Manager', 1, [['Crest Business Centre', 'Business Bay', 25.1857, 55.2727, 'Delta Consult']]],
+      ['Palm Gate Interiors', 'Low', ['Scaffolding'], 'Office Manager', 96, [['Palm Gate Showroom', 'Al Quoz', 25.1411, 55.2290, '']]]],
+      l: [['Sunrise Steel Works', 'Med', 'Initial', 45000, 'Visit', ['Safety nets']], ['Oasis Towers Development', 'High', 'Ongoing', 120000, 'Referral', ['Safety nets', 'Formwork']], ['Metro Facade Systems', 'Low', 'Initial', 18000, 'Phone call', ['Scaffolding']]] },
+    { c: [
+      ['Silver Coast Contracting', 'High', ['Safety nets'], 'Site Manager', 1, [['Coast Residence Block C', 'Jumeirah', 25.2048, 55.2431, 'North Line Consult'], ['Coast Mall Extension', 'Jumeirah', 25.2101, 55.2520, '']]],
+      ['Desert Pearl Engineering', 'Med', ['Formwork'], 'QS Engineer', 4, [['Pearl Logistics Hub', 'Jebel Ali', 24.9857, 55.0273, 'Arc Studio']]],
+      ['Green Oasis Projects', 'Med', ['Scaffolding', 'Safety nets'], 'Project Manager', 3, [['Oasis School Building', 'Al Barsha', 25.1070, 55.1980, 'North Line Consult']]],
+      ['Horizon Bay Developers', 'High', ['Safety nets'], 'Director', 130, [['Horizon Bay Tower 2', 'Business Bay', 25.1820, 55.2650, '']]]],
+      l: [['Summit Tower Builders', 'High', 'Ongoing', 90000, 'Exhibition', ['Safety nets']], ['Crescent Scaffolding Hire', 'Low', 'Initial', 15000, 'Website', ['Scaffolding']], ['Royal Arch Contracting', 'Med', 'Initial', 38000, 'Visit', ['Safety nets']]] }];
+  const demoFile = text => { const b = 'BT /F1 22 Tf 60 760 Td (' + text.replace(/[^\w .-]/g, ' ') + ') Tj ET', parts = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>', '<</Length ' + b.length + '>>stream\n' + b + '\nendstream', '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'];
+    let pdf = '%PDF-1.4\n'; const at = [];
+    parts.forEach((x, i) => { at.push(pdf.length); pdf += (i + 1) + ' 0 obj' + x + 'endobj\n'; });
+    const xref = pdf.length; pdf += 'xref\n0 6\n0000000000 65535 f \n' + at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer<</Size 6/Root 1 0 R>>\nstartxref\n' + xref + '\n%%EOF';
+    return 'data:application/pdf;base64,' + btoa(pdf); };
+  function demoOn(s, me, stamp, today) {
+    must(!(s.customers || []).some(c => c.demo), 'The demo data is already here.');
+    const people = Object.entries(s.settings?.roles || {}).filter(([, r]) => r === 'Sales').map(([k]) => lc(k));
+    must(people.length, 'There is no salesman yet. Give somebody the role Sales first.');
+    const tag = { demo: true, example: true }, ago = (n, h = 9) => { const t = Date.parse(stamp) - n * DAY; return new Date(n ? Math.floor(t / DAY) * DAY + h * 3600000 : t).toISOString(); }, on = n => new Date(day(today) + n * DAY).toISOString().slice(0, 10);
+    const varied = new Set((s.variants || []).map(v => v.partId)), items = [...(s.parts || []), ...(s.materials || [])].filter(x => x.active !== false && !varied.has(x.id) && !x.example && !(x.attrs || []).length).slice(0, 6);
+    for (const t of DEMO_T) s[t] = [...(s[t] || [])];
+    let nc = 0, nl = 0, ns = 0, np = 0; const phone = () => '+971 50 000 ' + String(1000 + ++np).slice(-4);
+    people.forEach((by, pi) => {
+      const set = DEMO[pi % DEMO.length], mine = [];
+      set.c.forEach(([name, priority, interests, position, quiet, projects], i) => {
+        const id = newId(), at = ago(quiet + 12), tel = phone(), mail = name.split(' ')[0].toLowerCase() + '.' + name.split(' ')[1].toLowerCase(), c = { ...tag, id, name: name + ' (Demo)', code: 'DEMO-C' + String(++nc).padStart(2, '0'), phone: tel, email: 'info@' + mail + '.example', active: true, address: projects[0][1] + ', Dubai', mapUrl: '',
+          positions: [{ position, phone: phone() }], priority, interests, owner: by, ownedAt: at, addedAt: at, at,
+          log: [{ at: ago(quiet + 8), by, text: 'First call: they are starting a new project and asked what we stock.' }, { at: ago(quiet, 11), by, text: 'Call with the ' + position.toLowerCase() + ': wants our best price and the delivery time.' }],
+          ...(quiet < 30 ? { next: on(i === 0 ? 0 : i + 1), nextWhat: ['Call about the quotation', 'Send the new offer', 'Visit the site'][i % 3] } : {}) };
+        const sites = projects.map(([pname, area, lat, lng, consultant], k) => ({ ...tag, id: newId(), name: pname, address: area + ', Dubai', city: 'Dubai', url: 'https://maps.google.com/?q=' + lat + ',' + lng, lat, lng, notes: k ? '' : 'Gate 2. Ask for the safety officer.', contactName: position, contactPhone: tel,
+          ...(consultant ? { consultant } : {}), project: true, stock: false, active: true, delivery: true, ownerType: 'customers', ownerId: id, addedAt: at, at,
+          ...(k === 0 && i < 2 ? { drawings: [{ id: newId(), name: pname + ' - drawing.pdf', note: 'Level 1 to 6', data: demoFile('Demo drawing - ' + pname), at, by }], proposals: [{ id: newId(), name: pname + ' - proposal.pdf', note: 'First offer', sent: ago(quiet + 2).slice(0, 10), data: demoFile('Demo proposal - ' + pname), at, by }] } : {}) }));
+        s.customers.push(c); s.locations.push(...sites); mine.push({ c, sites });
+        /* quotation ready, sent (one old enough to be red), asked for a lower price, request, declined */
+        const kinds = [[['Sent', 9], ['Request', 0]], [['Quotation', 1]], [['Reply', 1]], [['Lost', quiet]]][i] || [];
+        for (const [kind, days] of items.length ? kinds : []) {
+          const d = Math.max(days, 0), when = ago(d, 12), asked = ago(d + 3), lines = [items[ns % items.length], items[(ns + 1) % items.length]].filter((x, k, a) => a.indexOf(x) === k).map((x, k) => ({ sku: x.id, qty: 20 + 10 * ((ns + k) % 5), price: kind === 'Request' ? 0 : 45 + 15 * ((ns + k) % 4), delivered: 0 }));
+          const total = Math.round(lines.reduce((n, l) => n + l.qty * l.price, 0) * 105) / 100, sent = { kind: 'sent', rev: 0, channel: 'email', to: c.email, total, lines: lines.map(({ sku, qty, price }) => ({ sku, qty, price })), at: when, by };
+          const talks = [{ kind: 'request', via: 'Email', at: asked, by }, ...(['Sent', 'Reply', 'Lost'].includes(kind) ? [sent] : []), ...(kind === 'Reply' ? [{ kind: 'reply', answer: 'The price is too high', via: 'Phone', target: Math.round(total * 0.9), at: ago(Math.max(0, d - 1), 10), by }] : []), ...(kind === 'Lost' ? [{ kind: 'lost', reason: 'Price too high', at: when, by }] : [])];
+          s.sales.push({ ...tag, id: newId(), no: 'SO-DEMO-' + String(++ns).padStart(2, '0'), customerId: id, siteId: sites[ns % sites.length].id, reference: '', date: asked.slice(0, 10), due: '', notes: 'Demo data', location: (s.locations.find(l => !l.ownerId && !l.parentId && l.stock && l.active !== false) || {}).id || '', lines,
+            status: kind === 'Lost' ? 'Cancelled' : 'Draft', ...(kind === 'Lost' ? { lost: { reason: 'Price too high', at: when, by } } : { stage: kind === 'Reply' ? 'Quotation' : kind }), talks, owner: by, expMonth: on(40).slice(0, 7), at: when, touchedAt: when });
+        }
+      });
+      set.l.forEach(([company, priority, stage, value, source, interests], i) => { const at = ago(6 + i);
+        s.leads.push({ ...tag, id: newId(), no: 'LD-DEMO-' + String(++nl).padStart(2, '0'), company: company + ' (Demo)', contact: ['Site manager', 'Purchasing office', 'Project engineer'][i % 3], phone: phone(), email: '', source, stage, value, priority, interests, next: on(i - 1), nextWhat: 'Call back', expMonth: on(30 + 30 * i).slice(0, 7), notes: '',
+          log: [{ at: ago(3 + i, 10), by, text: 'Met them on site. They will need ' + interests[0].toLowerCase() + ' soon.', stage }], owner: by, ownedAt: at, addedAt: at, at }); });
+      const v = (k, more) => ({ ...tag, id: newId(), by, company: mine[k].c.name, customerId: mine[k].c.id, siteId: mine[k].sites[0].id, level: mine[k].c.priority, at: ago(2), ...more }), p = k => ({ lat: mine[k].sites[0].lat, lng: mine[k].sites[0].lng, acc: 15 });
+      s.visits.push(v(0, { date: on(-1), purpose: 'Show the net samples', value: 60000, status: 'Done', startAt: ago(1, 6), startPoint: p(0), doneAt: ago(1, 7), donePoint: p(0), result: 'They liked the samples and want the price for 500 m2.' }),
+        v(1, { date: on(-1), purpose: 'Follow up the offer', value: 25000, status: 'Cancelled', doneAt: ago(1, 8), reason: 'The manager was travelling.' }),
+        v(2, { date: today, purpose: 'Measure the slab edges', value: 40000, status: 'Planned' }), v(0, { date: on(2), purpose: 'Close the order', value: 60000, status: 'Planned' }));
+      if (pi < 2) s.crmReqs.push({ ...tag, id: newId(), type: 'edit', table: 'customers', id2: mine[1].c.id, name: mine[1].c.name, by, at: ago(0), reason: 'The phone number changed.', status: 'Waiting' });
+      s.crmMail.push({ ...tag, id: newId(), by, at: ago(4), subject: 'New safety nets in stock', via: 'Outlook', to: mine.slice(0, 3).map(x => ['customers', x.c.id]) });
+    });
+    log(s, me, stamp, 'owner', 'Added the demo data');
+  }
+  function demoOff(s, me, stamp) {
+    const cust = new Set((s.customers || []).filter(r => r.demo).map(r => r.id)), sale = new Set((s.sales || []).filter(r => r.demo || cust.has(r.customerId)).map(r => r.id));
+    must(cust.size || (s.leads || []).some(r => r.demo), 'There is no demo data.');
+    // somebody practised further on it: goods that really moved must be undone first, drafts go with it
+    must(!(s.events || []).some(e => sale.has(e.salesId)) && !(s.jobs || []).some(j => cust.has(j.customerId)) && !(s.sales || []).some(o => sale.has(o.id) && ((o.invoices || []).length || (o.lines || []).some(l => l.delivered > 0))), 'A demo order was delivered or invoiced. Cancel that first, then remove the demo data.');
+    const gone = { customers: r => cust.has(r.id), sales: r => sale.has(r.id), leads: r => r.demo || cust.has(r.customerId), locations: r => r.ownerType === 'customers' && cust.has(r.ownerId), visits: r => r.demo || cust.has(r.customerId), crmReqs: r => r.demo || cust.has(r.id2), crmMail: r => r.demo, crmLog: r => r.demo };
+    for (const t in gone) s[t] = (s[t] || []).filter(r => !gone[t](r));
+    for (const t of ['orders', 'purchases', 'transfers', 'trips']) { must(!(s[t] || []).some(r => sale.has(r.salesId) && !['Draft', 'Ready', 'Next', 'Cancelled', 'To approve'].includes(r.status)), 'A demo order already has work in progress. Cancel that first, then remove the demo data.'); if (s[t]) s[t] = s[t].filter(r => !sale.has(r.salesId)); }
+    log(s, me, stamp, 'owner', 'Removed the demo data');
+  }
+
   /* ---- sales actions ---- who = {email, role: 'owner'|'admin'|'staff'}; returns {state, message} ---- */
   const point = o => { const n = (v, m) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m ? Math.round(v * 1e6) / 1e6 : null;
     const lat = n(o?.lat, 90), lng = n(o?.lng, 180); return lat === null || lng === null ? null : { lat, lng, acc: Math.round(n(o?.acc, 1e6) || 0) }; };
@@ -425,6 +500,7 @@
         s.crmMail.push({ id: newId(), by: me, at: stamp, subject, via: ['Gmail', 'Outlook'].includes(op.via) ? op.via : 'Email app', to: to.map(([t, id]) => [t, id]) });
         log(s, me, stamp, 'mail', 'Email “' + subject + '” to ' + (to.length === 1 ? find(to[0][0], to[0][1]).name || find(to[0][0], to[0][1]).company : to.length + ' contacts'));
         break; }
+      case 'demo': need(boss); if (op.on === true) demoOn(s, me, stamp, today); else demoOff(s, me, stamp); break;
       case 'export': log(s, me, stamp, 'security', 'Downloaded ' + txt(op.what, 120)); break;
       default: throw new Error('Unknown action.');
     }
