@@ -522,6 +522,7 @@
         must(text || files.length, 'Write something or attach a file.');
         const [x, i] = pick; must((x.log || []).length < 100, 'The day log is full.');
         s.shifts[i] = { ...x, log: [...(x.log || []), { id: newId(), at: stamp, ...(text ? { text } : {}), ...(files.length ? { files } : {}), ...(at ? { point: at } : {}) }] };
+        log(s, me, stamp, 'time', 'Day log: ' + [text.slice(0, 200), files.length ? files.length + (files.length === 1 ? ' file' : ' files') : ''].filter(Boolean).join(' · '));
         break; }
       case 'askTime': { must(seller, 'Only a salesman needs to ask.');
         must(isDay(op.day) && op.day <= today && day(op.day) >= day(today) - 31 * DAY, 'Choose a day of the last month.'); must(isTime(op.in) && isTime(op.out) && op.out > op.in, 'Enter when you started and ended.');

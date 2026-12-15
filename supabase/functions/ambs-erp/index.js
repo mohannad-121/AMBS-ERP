@@ -150,11 +150,16 @@ async function mailCheck(address) {
   return (a.Answer || []).some(x => x.type === 1) ? { ok: true, weak: true } : { ok: false, reason: 'nomail' };
 }
 
-/* Open AMBS tabs of members hear this on the private channel and look whether something changed (no data is in it). */
+/* Real time: open AMBS pages of members hear this on the private channel and look whether something changed (no data is in it).
+   sales = somebody saved something, anywhere in AMBS · route = a salesman's phone moved · location = a driver's phone moved ·
+   offer = a trip request was sent, answered or cancelled · people = a sign-in was switched on or off */
 const shout = event => fetch(endpoint.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'POST',
   headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
   body: JSON.stringify({ messages: [{ topic: 'ambs-driver-photos', event, payload: { at: Date.now() }, private: true }] }),
   signal: AbortSignal.timeout(2500) }).catch(() => {});
+
+/* finish after the answer is sent, so nobody waits for the signal */
+const later = work => { const done = Promise.resolve(work).catch(() => {}); try { EdgeRuntime.waitUntil(done); } catch { /* older runtime: it just runs on */ } };
 
 /* The street of a check-in. OpenStreetMap gets the rounded coordinates from this server only: no name, no account, no phone. */
 async function placeName(lat, lng) {
@@ -178,6 +183,7 @@ async function staffPing(request) {
   if (!token) return answer({ message: 'Invalid request.' }, 400);
   const points = list.filter(p => p && n(p.lat, 90) && n(p.lng, 180) && n(p.at, 8e15)).map(p => ({ at: new Date(p.at).toISOString(), lat: p.lat, lng: p.lng, acc: n(p.acc, 1e5) ? Math.abs(p.acc) : null }));
   const got = await rpc('staff_ping', { p_token: token, p_points: points, p_after: Number.isSafeInteger(body.after) && body.after >= 0 ? body.after : null });
+  if (got?.on && points.length) later(shout('route'));
   return got ? answer(got) : answer({ message: 'Sign in to AMBS again.' }, 403);
 }
 
@@ -232,6 +238,7 @@ async function crm(request, path, user, email) {
     let ok;
     try { ok = await rpc('access', { p_actor: email, p_email: body.email, p_on: body.on }); }
     catch { return answer({ message: 'This part is waiting for the database update.' }, 501); }
+    if (ok) later(shout('people'));
     return ok ? answer({ ok: true }) :
       answer({ message: 'Only the owner can do this, and only for staff accounts.' }, 403);
   }
@@ -284,10 +291,7 @@ async function handle(request) {
         p_speed: num(body.speed, 0, 200), p_heading: num(body.heading, 0, 360) });
       if (!ok) return answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
       // live: open AMBS tabs hear "location" on the members-only channel and redraw the driver at once (no waiting for the next poll)
-      await fetch(endpoint.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
-        body: JSON.stringify({ messages: [{ topic: 'ambs-driver-photos', event: 'location', payload: { at: Date.now() }, private: true }] }),
-        signal: AbortSignal.timeout(2500) }).catch(() => {});
+      later(shout('location'));
       return answer({ ok: true });
     } catch { return answer({ message: 'Location could not be saved. It will be sent again shortly.' }, 503); }
   }
@@ -305,6 +309,7 @@ async function handle(request) {
       const trip = typeof body.tripId === 'string' && body.tripId.length <= 120 ? body.tripId : '';
       const ok = await rpc('driver_finish', { p_token: link, p_trip: trip, p_photo: photo,
         p_lat: num(body.lat, -90, 90), p_lng: num(body.lng, -180, 180) });
+      if (ok) later(shout('location'));
       return ok ? answer({ ok: true }) : answer({ message: 'This location link is no longer valid. Ask the office for a new one.' }, 403);
     } catch { return answer({ message: 'Could not send. Check the internet and tap again.' }, 503); }
   }
@@ -325,10 +330,7 @@ async function handle(request) {
       const result = await rpc('offer_answer', { p_token: offer, p_accept: body.accept });
       if (!result) return answer({ message: 'This trip request no longer exists. Ask the office.' }, 404);
       // open AMBS tabs hear "offer" and update the trip at once
-      await fetch(endpoint.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
-        body: JSON.stringify({ messages: [{ topic: 'ambs-driver-photos', event: 'offer', payload: { at: Date.now() }, private: true }] }),
-        signal: AbortSignal.timeout(2500) }).catch(() => {});
+      later(shout('offer'));
       return answer(result);
     } catch { return answer({ message: 'Could not send. Check the internet and tap again.' }, 503); }
   }
@@ -343,10 +345,7 @@ async function handle(request) {
       if (!await rpc('trip_driver_cancel', { p_link: link, p_trip: trip, p_reason: reason })) {
         return answer({ message: 'This trip cannot be cancelled from here any more. Call the office.' }, 409);
       }
-      await fetch(endpoint.replace(/\/$/, '') + '/realtime/v1/api/broadcast', { method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
-        body: JSON.stringify({ messages: [{ topic: 'ambs-driver-photos', event: 'offer', payload: { at: Date.now() }, private: true }] }),
-        signal: AbortSignal.timeout(2500) }).catch(() => {});
+      later(shout('offer'));
       return answer({ ok: true });
     } catch { return answer({ message: 'Could not send. Check the internet and try again.' }, 503); }
   }
@@ -426,6 +425,7 @@ async function handle(request) {
         return answer({ message: 'Invalid trip request.' }, 400);
       }
       const token = await rpc('offer_create', { p_email: email, p_trip: trip, p_driver: driver, p_ticket: ticket });
+      if (token) later(shout('offer'));
       return token ? answer({ token }) : answer({ message: 'This account cannot send trips.' }, 403);
     }
     if (new URL(request.url).pathname.endsWith('/trip-cancel')) {
@@ -436,6 +436,7 @@ async function handle(request) {
       const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 300) : '';
       if (!trip || !reason) return answer({ message: 'Choose a reason.' }, 400);
       const ok = await rpc('trip_office_cancel', { p_email: email, p_trip: trip, p_reason: reason });
+      if (ok) later(shout('offer'));
       return ok ? answer({ ok: true }) : answer({ message: 'This account cannot cancel trips.' }, 403);
     }
     if (new URL(request.url).pathname.endsWith('/trip-offers')) {
@@ -575,6 +576,7 @@ async function handle(request) {
     }
     const revision = await rpc('write', { p_email: email, p_actor: user.id, p_expected: data.revision, p_snapshot: data.snapshot });
     if (revision === null) return answer({ message: 'The workspace changed. Reload before saving again.' }, 409);
+    later(shout('sales'));
     return answer({ revision });
   } catch {
     return answer({ message: 'AMBS cloud storage is temporarily unavailable. Try again shortly.' }, 503);

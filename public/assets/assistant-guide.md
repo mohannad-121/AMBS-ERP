@@ -534,6 +534,7 @@ The top bar shows the path of the current page (e.g. *Customers / Emaar*) and th
 
 - **⊞** (apps) goes back to **Home**; the **search bar** (press **/** or **Ctrl+K**) jumps to any page.
 - **Guide** opens the lessons (see *Guide button*); the **moon / sun** switches dark mode; the **bell** shows your drafts and what needs someone.
+- **Live updates (real time)**: everything a colleague saves (a customer, a lead, an attached file, a check-in, a trip, stock) and every location shows on the other screens by itself within a moment, without refreshing. The small light in the top bar is green while AMBS is live and orange while it reconnects (then it checks every 20 seconds). The bell lists the last changes under *Just now*. A form that is open is not disturbed: the changes appear when it is closed. Salesmen still receive only their own customers, leads and sales.
 - **Refresh** reloads the latest saved data and shows "Workspace refreshed." It refuses with "Close the current form before refreshing." while a form is open.
 - In the browser demo a chip reads **Saved in this browser**. On the website a **Sign out** button appears instead.
 - An avatar and the signed-in person appear at the far right.

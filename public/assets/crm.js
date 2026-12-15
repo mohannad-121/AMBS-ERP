@@ -542,6 +542,7 @@ function crmMarketingPage(){
 /* ================= Sales control: the owner's page ================= */
 const Ctl={tab:'requests',kind:'',who:'',people:null,vault:null,err:'',set(k,v){this[k]=v;App.render();},
   async load(){if(CLOUD.demo||this.people||this.err||this.busy)return;this.busy=true;try{[this.people,this.vault]=(await Promise.all(['/people','/vault'].map(p=>CLOUD.raw('POST',{},p)))).map(r=>r.data);}catch(e){this.err=e.message;}this.busy=false;if(App.route==='control'&&this.tab==='contacts'&&!_modalStack)App.render();},
+  renew(){if(!this.people)return;this.people=null;this.load();},   // somebody switched a sign-in on or off
   async access(email,on){try{await CLOUD.raw('POST',{email,on},'/access');this.people=null;await this.load();toast(on?'Sign-in is on again.':'Sign-in is switched off.','ok');}catch(e){toast(e.message,'bad');}},
   saveVault(){const live={customers:new Set(state.customers.map(r=>r.id)),leads:new Set((state.leads||[]).map(r=>r.id)),locations:new Set(state.locations.map(r=>r.id))};
     XLSX.save('AMBS_Contact_vault_'+todayISO(),[{name:'Protected copy',columns:['Kind','Name','Contact','Phone','Email','Salesman','Last change','Still in AMBS'],rows:(this.vault||[]).map(x=>{const d=x.data||{};return [{customers:'Customer',leads:'Lead',locations:'Project'}[x.kind]||x.kind,d.name||d.company||'',d.contact||d.contactName||'',d.phone||d.contactPhone||'',d.email||'',ownerLabel(d.owner)||'',String(x.at).slice(0,16).replace('T',' '),live[x.kind]?.has(x.id)?'yes':'no'];})}]);
@@ -682,9 +683,5 @@ function crmAttention(){
   }
   return out;
 }
-/* an open tab of a salesman or the owner looks for changes every 2 minutes (a small question; the workspace is only read when it changed) */
-const CrmWatch={timer:null,start(){if(this.timer||CLOUD.demo||!(isSalesman()||isOwner()))return;this.timer=setInterval(()=>this.look(),120000);Realtime.connect();},
-  /* something happened in the sales work just now: look at once instead of waiting for the next round */
-  soon(){if(!isSalesman()&&!crmBoss())return;clearTimeout(this.s);this.s=setTimeout(()=>this.look(),900);},
-  async look(){if(document.visibilityState!=='visible'||_modalStack||App.editing||Pipe.drag)return;
-    try{const r=await CLOUD.raw('GET',null,'?rev='+(CLOUD.rev||0));if(r?.unchanged||_modalStack||App.editing||Pipe.drag)return;await refreshCloudWorkspace(false);if(!document.activeElement?.matches?.('input,select,textarea'))crmDraw();}catch(e){console.warn('sales watch',e.message);}}};
+/* the phone app calls this when it comes back to the front */
+const CrmWatch={soon(){Sync.soon(0);}};

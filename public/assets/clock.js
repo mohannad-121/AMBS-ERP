@@ -116,9 +116,10 @@ const Clk={tab:'today',day:'',who:'',f:'',week:0,hide:new Set(),routes:{},rday:'
   pick(k){this.who=this.who===k?'':k;App.render();},eye(k){this.hide.has(k)?this.hide.delete(k):this.hide.add(k);App.render();},
   async load(force){const d=this.day||todayISO();if(this.busy||!force&&this.rday===d)return;this.busy=true;
     try{this.routes=(await CLOUD.raw('GET',null,'/staff-route?day='+d)).routes||{};this.err='';}catch(e){if(this.rday!==d)this.routes={};this.err=e.message;}finally{this.busy=false;this.rday=d;}
-    if(App.route==='clock')ckMap(true);if(d!==(this.day||todayISO()))this.load();}};
-/* the map of today follows the salesmen while the page is open */
-setInterval(()=>{if(typeof App!=='undefined'&&App.route==='clock'&&crmBoss()&&Clk.tab==='today'&&!Clk.day&&document.visibilityState==='visible')Clk.load(true);},15000);
+    if(App.route==='clock')ckMap(true);if(d!==(this.day||todayISO()))this.load();},
+  moved(){if(App.route==='clock'&&crmBoss()&&!this.day&&this.tab==='today'&&document.visibilityState==='visible'){clearTimeout(this.t);this.t=setTimeout(()=>this.load(true),300);}}};
+/* the map of today follows the salesmen the moment their phones send (Clk.moved, see sync.js); this is the backup */
+setInterval(()=>{if(typeof App!=='undefined'&&App.route==='clock'&&crmBoss()&&Clk.tab==='today'&&!Clk.day&&document.visibilityState==='visible')Clk.load(true);},60000);
 
 function clockPage(){return isSalesman()?ckMine():crmBoss()?ckTeam():note('Only the salesmen and the owner use this page.');}
 function ckMine(){
@@ -183,7 +184,9 @@ async function ckMap(again){
   const box=document.getElementById('ck-map');if(!box)return;
   if(again)for(const el of document.querySelectorAll('[data-km]'))el.textContent=ckInfo(el.dataset.km,Clk.day||todayISO());
   if(Clk.map?.box!==box){let L;try{L=await loadLeaflet();}catch{box.innerHTML='<div class="ld-empty">The map could not load.</div>';return;}
-    if(!box.isConnected||box._leaflet_id)return;try{Clk.map?.map.remove();}catch{}
+    if(!box.isConnected||box._leaflet_id)return;
+    if(Clk.map&&Sync.drawn===box.closest('#view')){const was=Clk.map.box;box.replaceWith(was);return ckMap(again);}   // a live update drew the page again: the map keeps its zoom
+    try{Clk.map?.map.remove();}catch{}
     const map=L.map(box).setView([25.2,55.3],10);baseTiles(L,map);Clk.map={box,map,L,layer:L.layerGroup().addTo(map),fit:''};}
   const {L,map,layer}=Clk.map, D=Clk.day||todayISO(), people=Clk.who?[Clk.who]:salesmen().filter(k=>!Clk.hide.has(k)), all=[];layer.clearLayers();
   const tag=(p,html,cls,c)=>L.marker(p,{icon:L.divIcon({className:'',html:`<div class="ckp ${cls}" style="--c:${c}">${html}</div>`,iconSize:[0,0]}),zIndexOffset:cls.startsWith('now')?900:400}).addTo(layer);

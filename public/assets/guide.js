@@ -70,6 +70,7 @@ const CH=[
    recap:'Click to open, next step at the top, everything else under ⚙ Actions.'},
   {id:'alerts',min:2,t:'Bell, reminders, dark mode and your phone',
    why:['The <b>bell</b> counts your unsaved drafts and the things that need someone: orders waiting for a driver, trips ready to leave, purchases to receive, delivery notes to approve. Every 10 minutes one reminder card speaks the most important one.',
+        'AMBS is <b>live</b>: what a colleague saves, a file, a check-in or a location shows on your screen by itself, no refresh needed. The small light in the top bar is green while it is live, and the bell lists it under <b>Just now</b>. A form you are filling in is never disturbed: the changes come when you close it.',
         'The <b>moon</b> icon switches to dark mode. On a phone, AMBS works like an app: install it from the browser with <b>Add to Home Screen</b>.'],
    steps:[{t:'The bell',at:'css:.o-bell:not(.o-guide-btn)',say:'Click the bell to see drafts and things waiting. Click a line to go straight there. <b>Remind me now</b> tests the sound.',tip:'What is waiting'},
     {t:'Dark mode',at:'css:.theme-btn',say:'The moon switches to dark mode, the sun back. PDFs and photos are never darkened. Press Next.',tip:'Light / dark'}],
