@@ -1,4 +1,5 @@
 import { validateSnapshot } from './validation.js';
+import './demo.js';
 import './privacy.js';
 const PRIVACY = globalThis.AMBS_PRIVACY;
 

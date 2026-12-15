@@ -10008,7 +10008,7 @@ const billName=b=>b.no||'Draft bill';
 const purBillStatus=p=>!(p.bills||[]).some(b=>b.status!=='Cancelled')&&!p.lines.some(l=>l.received>0)?'':toBill(p).length?'To bill':'Fully billed';
 function nextBillNo(s,date){
   const pre='BILL/'+String(date||todayISO()).slice(0,4)+'/';
-  const top=billsOf(s).map(x=>x.b.no||'').filter(n=>n.startsWith(pre)).reduce((m,n)=>Math.max(m,+n.slice(pre.length)||0),0);
+  const top=billsOf(s).map(x=>x.b.no||'').filter(n=>n.startsWith(pre)).reduce((m,n)=>Math.max(m,realNo(+n.slice(pre.length)||0)),0);
   return pre+String(top+1).padStart(5,'0');
 }
 const findBill=(s,pid,bid)=>{const p=get(s,'purchases',pid), b=p?.bills?.find(x=>x.id===bid);need(b,'This bill no longer exists.');return {p,b};};
@@ -11782,7 +11782,8 @@ function retParts(s,o,ln,sets){
 }
 const creditedQty=(o,ln)=>(o.credits||[]).reduce((n,c)=>n+c.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
 const creditsOf=s=>s.sales.flatMap(o=>(o.credits||[]).map(c=>({o,c})));
-function nextDocNo(list,pre,width=5){const top=list.filter(n=>String(n||'').startsWith(pre)).reduce((m,n)=>Math.max(m,+String(n).slice(pre.length)||0),0);return pre+String(top+1).padStart(width,'0');}
+const realNo=n=>n>90000&&n<100000?0:n; // 90001 and up are documents of the demo data (demo.js): they do not move the real series
+function nextDocNo(list,pre,width=5){const top=list.filter(n=>String(n||'').startsWith(pre)).reduce((m,n)=>Math.max(m,realNo(+String(n).slice(pre.length)||0)),0);return pre+String(top+1).padStart(width,'0');}
 function sideLoc(s,storeId,flag,name,why){
   const store=get(s,'locations',rootStore(s,storeId).id);
   let l=s.locations.find(x=>x.parentId===store.id&&x[flag]&&x.active!==false);
@@ -11983,7 +11984,7 @@ const salesInvoiceStatus=o=>['Draft','Cancelled'].includes(o.status)?'':toInvoic
 const invoicesOf=s=>s.sales.flatMap(o=>(o.invoices||[]).map(inv=>({o,inv})));
 function nextInvoiceNo(s,date){
   const y=String(date||todayISO()).slice(0,4), pre='INV/'+y+'/';
-  const top=invoicesOf(s).map(x=>x.inv.no||'').filter(n=>n.startsWith(pre)).reduce((m,n)=>Math.max(m,+n.slice(pre.length)||0),0);
+  const top=invoicesOf(s).map(x=>x.inv.no||'').filter(n=>n.startsWith(pre)).reduce((m,n)=>Math.max(m,realNo(+n.slice(pre.length)||0)),0);
   return pre+String(top+1).padStart(5,'0');
 }
 const findInvoice=(s,salesId,invId)=>{const o=get(s,'sales',salesId), inv=o?.invoices?.find(i=>i.id===invId);need(inv,'This invoice no longer exists.');return {o,inv};};
@@ -13456,13 +13457,12 @@ const Sample={
   empty(s){return LIVE.every(n=>n==='parts'?s.parts.every(isDefaultWorkbookPart):!s[n].length);},
   card(){
     if(!this.allowed())return '';
-    const loaded=this.loaded(), mixed=!this.empty(state);
+    const loaded=this.loaded(), demo=Tree.full();
     const where=CLOUD.demo?'this browser workspace':'the shared workspace — everyone signed in will see it';
-    return `<section class="card settings-card"><div class="card-head"><div class="card-title">Sample data &amp; clean start</div></div>
-      <div class="card-body"><p>${loaded?'The sample data is loaded.':'Fill '+where+' with a week of example work — customers, vendors, drivers with photos and documents, locations, purchases, production, deliveries — to explore every page.'+
-        (mixed?' It goes next to your own data: every sample code starts with <b>DEMO-</b>.':'')}</p>
+    return `<section class="card settings-card"><div class="card-head"><div class="card-title">Demo data &amp; clean start</div></div>
+      <div class="card-body"><p>${demo?'The demo data is in. Names end in <b>(Demo)</b> and codes start with <b>DEMO</b>. Totals and reports count it until you remove it.':'Fill '+where+' with four months of practice work: customers, leads, quotations, orders, purchases, production, deliveries, invoices, payments and visits. It goes next to your own data and one click removes it.'}</p>
         <p><b>Clear data</b> deletes everything — customers, vendors, drivers, locations, products, BOMs, orders, stock, trips — and keeps only your <b>parts</b> and <b>raw materials</b>. A backup file is downloaded first.</p>
-        ${actionGroup(loaded?'':button('Load sample data','Sample.load()','btn-primary','download'),button('Clear data (keep parts & raw materials)','Sample.clear()','btn-danger','trash'))}</div></section>`;
+        ${actionGroup(button(demo?'Remove demo data':'Add demo data',`Tree.demo(${!demo})`,demo?'':'btn-primary',demo?'trash':'download'),CLOUD.demo&&!loaded?button('Load the old sample week','Sample.load()','','download'):'',button('Clear data (keep parts & raw materials)','Sample.clear()','btn-danger','trash'))}</div></section>`;
   },
   file(){
     if(window.AMBS_SAMPLE)return Promise.resolve(window.AMBS_SAMPLE);

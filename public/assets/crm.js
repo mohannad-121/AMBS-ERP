@@ -599,7 +599,13 @@ const Tree={who:null,open:'',q:'',more:{},
     if(kind==='customers'){App.go('customers');masterView('customers',id);}else if(kind==='leads'){App.go('leads');leadView(id);}
     else if(kind==='project')projectView(id);else if(kind==='sales'){App.go('sales');salesView(id);}
     else if(kind==='visits'){Vis.day=id;App.go('visits');}else if(kind==='file')fileOpen('locations',id,...id2.split('|'));},
-  async demo(on){if(!on&&!confirm('Remove the demo contacts, projects, quotations and visits?'))return;this.open='';this.who=null;await crmDo({op:'demo',on},on?'The demo data is added for every salesman.':'The demo data is removed.');}
+  /* the demo data of the whole system (demo.js): also the button in Settings & Data */
+  full:()=>state.suppliers.some(r=>r.demo),
+  demo(on){
+    confirmModal(on?{title:'Add demo data for everyone?',message:'Four months of practice work are added next to your real data: customers, leads, quotations, orders, purchases, production, deliveries, invoices, payments and visits. The names end in (Demo) and the codes start with DEMO. <b>Everyone signed in will see it, and the totals and reports count it</b> until you remove it. Your own stock and records do not change.',confirmText:'Add demo data',onConfirm:()=>this.fill(true)}
+      :{title:'Remove the demo data?',message:'All demo records go, with everything made on top of them for practice. Your real records stay.',confirmText:'Remove demo data',onConfirm:()=>this.fill(false)});
+  },
+  async fill(on){this.open='';this.who=null;await crmDo({op:'demo',on,full:true},on?'The demo data is added.':'The demo data is removed.');},
 };
 const treePeople=()=>[...new Set([...salesmen(),...state.customers.map(c=>PRIV.lc(c.owner)),...(state.leads||[]).map(c=>PRIV.lc(c.owner))])].filter(Boolean).concat([...state.customers,...(state.leads||[])].some(r=>!r.owner)?['']:[]);
 const treeText=r=>[r.name,r.company,r.code,r.no,r.phone,r.email,r.contact,...companyPositions(r).flatMap(p=>[p.position,p.phone]),...(r.interests||[]),...(crmIndex().sites.get(r.id)||[]).flatMap(l=>[l.name,l.address,l.contactName,l.contactPhone]),...(crmIndex().sales.get(r.id)||[]).map(o=>o.no)].filter(Boolean).join(' ').toLowerCase();
@@ -642,8 +648,8 @@ function treeHtml(){
 }
 function crmTreePage(){
   if(!crmBoss())return note('Only the owner and the administrator can open this page.');
-  const has=state.customers.some(c=>c.demo)||(state.leads||[]).some(c=>c.demo);
-  return head('Sales',TITLES.tree,salesmen().length?okBtn(has?'Remove demo data':'Add demo data',`Tree.demo(${!has})`,''):'')+
+  const has=Tree.full();
+  return head('Sales',TITLES.tree,crmBoss()?okBtn(has?'Remove demo data':'Add demo data',`Tree.demo(${!has})`,''):'')+
     `<div class="ct-bar"><input class="inp" type="search" aria-label="Search the tree" placeholder="Search a contact, project or phone" value="${esc(Tree.q)}" oninput="Tree.find(this.value)"><span class="sub">Choose a salesman, then click a contact to see what is behind it.</span></div><div class="ct">${treeHtml()}</div>`;
 }
 
