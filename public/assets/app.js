@@ -3680,7 +3680,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Requests',control:'Sales Control',tree:'Contact Tree'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.15-1611';
+const AMBS_VERSION='2026.12.15-1612';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -15896,7 +15896,7 @@ function pageSuggest(q,kinds){
       .sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')))
       .map(t=>({title:t.no+' · '+(t.customerName||''),sub:[t.status,get(state,'drivers',t.driverId)?.name,fmtDate(t.date)].filter(Boolean).join(' · '),pic:ic('truck'),el:go(()=>tripView(t.id))}))),
     order:()=>{const seen=new Set();add('Waiting',pendingDeliveries().filter(p=>!seen.has(p.doc)&&m([p.doc,p.kind,p.to,p.from,labelOf(state,p.sku),item(state,p.sku)?.name].join(' '))&&seen.add(p.doc))
-      .map(p=>({title:p.doc,sub:[p.kind,p.to].filter(Boolean).join(' · '),pic:ic('alert'),el:go(()=>{const b=document.createElement('button');b.setAttribute('onclick',p.open);b.click();})})));},
+      .map(p=>({title:p.doc,sub:[p.kind,p.to].filter(Boolean).join(' · '),pic:ic('alert'),el:go(()=>{const b=document.createElement('div');b.innerHTML=`<button onclick="${p.open}"></button>`;b.firstChild.click();})})));},
     job:()=>add('Dispatch job',state.jobs.filter(j=>m([j.no,j.name,get(state,'customers',j.customerId)?.name,labelOf(state,j.productId),j.status].join(' '))).sort(dateSort)
       .map(j=>({title:j.no+' · '+(get(state,'customers',j.customerId)?.name||''),sub:[j.status,labelOf(state,j.productId),j.delivered+' / '+j.qty].join(' · '),pic:ic('box'),el:go(()=>dispatchView(j.id))}))),
     driver:()=>add('Driver',current(state,'drivers').filter(d=>m([d.name,d.phone,vehicleLabel(d)].join(' ')))
