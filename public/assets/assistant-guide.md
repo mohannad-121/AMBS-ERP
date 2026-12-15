@@ -1273,13 +1273,35 @@ Keywords: tree, contact tree, tree view, see salesman contacts, noman contacts, 
 - **Add demo data** (top right): practice contacts for every salesman, marked *(Demo)*: customers, leads, projects with a drawing and a proposal, quotations, visits, one sleeping and one floating customer, and two requests to approve. No demo order is confirmed, so stock, purchasing and drivers are not affected. The phone numbers and emails are not real.
 - **Remove demo data** takes all of it away, also drafts that were made on demo customers. If a demo order was delivered or invoiced, cancel that first.
 
+## Time Clock, live route and the AMBS Sales app (Dec 2026) ⏱️
+Keywords: time clock, check in, check out, clock in, clock out, timer, late, late check in, 08:45, end shift, start shift, break, day log, attachments, attach photo, live route, route map, where is noman, where is sanoob, timesheet, hours, overtime, correct hours, forgot to check out, day off, time off, message to salesman, apk, android app, phone app, sales app, install app, notification
+
+**Time Clock** (salesman: under Overview; owner: first page of Sales CRM; administrator: under Sales).
+
+**The salesman**
+- **Check in**: the place is saved (location must be on) and the timer runs from 00:00:00. The work day starts at **08:45 UAE time**; a later check-in is *late*, AMBS warns him and asks why. Sundays and approved days off are never late.
+- **Start break / End break**: breaks are not counted in the hours.
+- **Day log**: write what happened and *Attach photo or file* (pictures or PDF, up to 6 MB each). Visits appear in the log by themselves.
+- **End shift**: the timer and the route stop. If he forgets, the shift closes at 18:00 of that day when he checks in next, and it is marked *forgot*.
+- **Correct my hours** and **Ask for a day off** go to the owner.
+
+**The owner**
+- *Today*: who checked in, who is late, not checked in, did not end the shift, day off. Click a number to see only these people; the paper plane next to it sends them a message.
+- *Map*: the route of each salesman with the place and time of check in and end of shift. Today it refreshes by itself every 15 seconds. Click a name for his whole day: route, visits, notes and files.
+- *Timesheets*: hours per day and week, late days, Export to Excel. *Requests*: approve or deny corrections and days off.
+- The work hours are set in **Sales Control › Time limits**.
+
+**Who sees it**: a salesman sees only his own hours and route. The owner and the administrators see everybody. Office staff see none of it. Routes are kept for 90 days.
+
+**AMBS Sales app (Android)**: the same system as an app. Only the app can follow the route while the phone is locked. It reminds at 08:35 and 08:45 and shows notifications (a message, an answered request). Choose *Allow all the time* for Location. In a normal phone browser the route is only followed while AMBS is open on the screen.
+
 ## Daily visits, check in and check out (Dec 2026) 📍
 Keywords: visit, visits, daily visit, plan a visit, daily potential, potential, check in, check-in, check out, check-out, checkin, checkout, attendance, location, gps, map, arrived, postpone visit, cancel visit, reason, where is the salesman, hours worked
 
 **Overview › Daily Visits**.
-- **Check in** at the start of the day and **Check out** at the end. **Plan a visit**: the customer, lead or a new company, the project, the day, the purpose, the potential (HIGH, MED, LOW) and the value. *Potential today* adds the values up.
+- **Check in** at the start of the day and **End shift** at the end (see *Time Clock*). **Plan a visit**: the customer, lead or a new company, the project, the day, the purpose, the potential (HIGH, MED, LOW) and the value. *Potential today* adds the values up.
 - At the customer: **Arrived**, then **Done** with the result. **Postpone** or **Cancel** always needs a written reason.
-- The place is saved only at check in, check out and at a visit, if the phone allows it. It is not followed in between. If the location is refused, the action still works and shows *no location*.
+- The place is saved at check in (location is required), at a visit and at the end of the shift, and the route in between. Nothing is saved before check in or after End shift. A visit without location still works and shows *no location*.
 - The owner and administrators see each salesman's day: in, out, hours, visits done, places on a map, results and reasons.
 
 ## Pipeline, quotation colours, shared projects (Dec 2026) 📊

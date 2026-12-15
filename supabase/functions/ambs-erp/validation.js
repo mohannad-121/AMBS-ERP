@@ -1,7 +1,7 @@
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -314,8 +314,9 @@ function validateState(s){
   // sales rules (privacy.js): lists kept by the server, priorities, postponed / cancelled with a reason, shared projects
   {const str=(v,n)=>v==null||typeof v==='string'&&v.length<=n, lvl=v=>v==null||['High','Med','Low'].includes(v);
   need((s.leads||[]).every(r=>r.expMonth==null||/^\d{4}-\d{2}$/.test(r.expMonth)),'Invalid expected month on a lead.');
-  need((s.crmReqs||[]).every(r=>['edit','project'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
-  need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)),'Invalid check-in.');
+  need((s.crmReqs||[]).every(r=>['edit','project','time','off'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
+  need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)&&(r.log==null||Array.isArray(r.log)&&r.log.length<=400)),'Invalid check-in.');
+  need((s.crmMsgs||[]).every(r=>typeof r.by==='string'&&typeof r.to==='string'&&str(r.text,500)),'Invalid message.');
   need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
   need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
   for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&

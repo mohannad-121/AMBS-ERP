@@ -111,7 +111,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -3235,6 +3235,8 @@ const CLOUD = {
         await DEMO_STORE.write(local.revision, { ...local.snapshot, state: done.state });
         return { message: done.message };
       }
+      if (path === '/staff-link') return { token: '' };
+      if (path.startsWith('/staff-route')) { const all = JSON.parse(localStorage.getItem('ambs-demo-routes') || '{}')[path.slice(-10)] || {}; return { routes: salesman ? { [me]: all[me] || [] } : all }; }   // practice routes of the local copy
       if (path === '/mail-check') return { ok: !/\.(test|invalid)$/i.test(data.email), reason: 'domain' };
       if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : {}), role: this.role === 'owner' ? 'owner' : 'admin', identity: 'This browser' };
       if (method === 'PUT') return DEMO_STORE.write(data.revision, full && data.snapshot?.state ? { ...data.snapshot, ...(salesman ? { legacy: local.snapshot.legacy } : {}),
@@ -3284,6 +3286,7 @@ const CLOUD = {
     await refreshCloudWorkspace();
   },
   async signOut() {
+    Track.out();
     const session=this.session;
     this.forget();
     try {
@@ -3677,10 +3680,10 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing',
-  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Requests',control:'Sales Control',tree:'Contact Tree'};
+  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Requests',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.15-1612';
+const AMBS_VERSION='2026.12.15-1647';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3708,10 +3711,10 @@ const seen=rows=>(rows||[]).filter(r=>!r?.masked);
 const salesmen=(s=state)=>Object.entries(s?.settings?.roles||{}).filter(([,r])=>r==='Sales').map(([k])=>k);
 const ownerLabel=k=>{k=PRIV.lc(k);if(!k)return '';const e=(state?.employees||[]).find(e=>PRIV.lc(e.email)===k||PRIV.lc(e.name)===k);return e?.name||k.split('@')[0];};
 const mineRow=r=>PRIV.lc(r?.owner)===meKey();
-const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['visits','pin']]],['Sales',[['leads','chart'],['customers','users'],['pipeline','chart'],['sales','invoice'],['requests','ok'],['marketing','send']]],['Stock',[['inventory','layers']]]];
+const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['clock','clock'],['visits','pin']]],['Sales',[['leads','chart'],['customers','users'],['pipeline','chart'],['sales','invoice'],['requests','ok'],['marketing','send']]],['Stock',[['inventory','layers']]]];
 const SALES_ROUTES=new Set(['home',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree'].includes(x))]);
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock'].includes(x))]);
 const lookOnly=()=>isOwner()||isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
 function Ages(){if(!_ages||_ages.s!==state||_ages.d!==todayISO())_ages={s:state,d:todayISO(),a:PRIV.ages(state,todayISO())};return _ages.a;}
@@ -3758,7 +3761,7 @@ const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
 /* the owner starts with the sales system: the same folders and pages the salesmen use, with everybody's work in them */
 const OWNER_GROUPS=[
-  ['Sales CRM',[['tree','tree'],['customers','users'],['leads','chart'],['pipeline','chart'],['sales','invoice'],['visits','pin'],['marketing','send'],['control','ok']]],
+  ['Sales CRM',[['clock','clock'],['tree','tree'],['customers','users'],['leads','chart'],['pipeline','chart'],['sales','invoice'],['visits','pin'],['marketing','send'],['control','ok']]],
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
   ['View only',[['tracking','route'],['deliveries','truck'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
 ];
@@ -3778,7 +3781,7 @@ function stripWrites(root){
    Tracking and Transport are inside Inventory in Odoo; here they are their own groups so they are one click away. */
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
-  ['Sales',[['leads','chart'],['customers','users'],['tree','tree'],['pipeline','chart'],['sales','invoice'],['visits','pin'],['marketing','send'],['control','ok'],['invoices','invoice']]],
+  ['Sales',[['leads','chart'],['customers','users'],['tree','tree'],['pipeline','chart'],['sales','invoice'],['clock','clock'],['visits','pin'],['marketing','send'],['control','ok'],['invoices','invoice']]],
   ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
   ['Accounting',[['accounting','money']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
@@ -3809,7 +3812,7 @@ function navCounts(){
   NAV_COUNTS=c;setTimeout(()=>{NAV_COUNTS=null;});
   return c;
 }
-const NAV_WHY={customers:'need your attention',visits:'to do today',pipeline:'without update',requests:'to look at',control:'requests waiting for an answer',leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
+const NAV_WHY={customers:'need your attention',visits:'to do today',clock:'to look at',pipeline:'without update',requests:'to look at',control:'requests waiting for an answer',leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
 const navBadge=r=>{const n=navCounts()[r];return n?`<b class="o-badge" title="${esc(n+' '+NAV_WHY[r])}">${n>99?'99+':n}</b>`:'';};
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
 const COMPANIES=['customers','suppliers','processors'];
@@ -3826,7 +3829,7 @@ const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
   if(['steel','market','prodcalc','prodcalc-new','nesting'].includes(r))return 'System / Tools';
   if(['owner','team','items'].includes(r))return isOwner()?'Super admin':'Owner view';
   if(isOwner()&&OWNER_ROUTES.has(r))return OWNER_GROUPS.find(([,rows])=>rows.some(([x])=>x===r))[0];
-  if(isSalesman()&&r==='visits')return 'Overview';
+  if(isSalesman()&&['visits','clock'].includes(r))return 'Overview';
   return GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';};
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
 /* the page's own menu icon sits in a soft tile before the title */
@@ -13153,8 +13156,9 @@ function validateState(s){
   // sales rules (privacy.js): lists kept by the server, priorities, postponed / cancelled with a reason, shared projects
   {const str=(v,n)=>v==null||typeof v==='string'&&v.length<=n, lvl=v=>v==null||['High','Med','Low'].includes(v);
   need((s.leads||[]).every(r=>r.expMonth==null||/^\d{4}-\d{2}$/.test(r.expMonth)),'Invalid expected month on a lead.');
-  need((s.crmReqs||[]).every(r=>['edit','project'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
-  need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)),'Invalid check-in.');
+  need((s.crmReqs||[]).every(r=>['edit','project','time','off'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
+  need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)&&(r.log==null||Array.isArray(r.log)&&r.log.length<=400)),'Invalid check-in.');
+  need((s.crmMsgs||[]).every(r=>typeof r.by==='string'&&typeof r.to==='string'&&str(r.text,500)),'Invalid message.');
   need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
   need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
   for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
@@ -14188,6 +14192,7 @@ const Realtime={ws:null,ref:0,hb:null,retry:0,token:'',topic:'realtime:ambs-driv
       if(m.event==='phx_reply'&&m.payload?.status==='ok'&&m.topic===this.topic)this.retry=0;
       if(m.event==='broadcast'&&m.payload?.event==='photo')PhotoReview.poll(true);
       if(m.event==='broadcast'&&m.payload?.event==='location')window.dispatchEvent(new Event('ambs-driver-moved'));   // a driver's phone just sent a position
+      if(m.event==='broadcast'&&m.payload?.event==='sales')CrmWatch.soon();   // a check in, a request, an answer, a message
       if(m.event==='broadcast'&&m.payload?.event==='offer')TripOffers.poll();   // a driver accepted or declined a trip request
     };
     ws.onclose=()=>{
@@ -16165,6 +16170,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   send:`<path d="M4 22L44 5 33 43 22 29z" fill="${c.t}"/><path d="M22 29L44 5 27 33z" fill="${c.d}" opacity=".55"/><path d="M22 29v12l7-7z" fill="${c.p}"/>`,
   phone:`<rect x="12" y="3" width="24" height="42" rx="6" fill="${c.d}"/><rect x="15.5" y="8" width="17" height="27" rx="2.5" fill="${c.t}"/><circle cx="24" cy="39.5" r="2.5" fill="${c.y}"/>`,
   calendar:`<rect x="5" y="8" width="38" height="35" rx="6" fill="${c.b}"/><rect x="5" y="8" width="38" height="11" rx="5" fill="${c.r}"/><rect x="13" y="4" width="5" height="9" rx="2.5" fill="${c.p}"/><rect x="30" y="4" width="5" height="9" rx="2.5" fill="${c.p}"/><rect x="11" y="24" width="8" height="7" rx="2" fill="${c.w}"/><rect x="21" y="24" width="8" height="7" rx="2" fill="${c.w}"/><rect x="31" y="24" width="8" height="7" rx="2" fill="${c.y}"/><rect x="11" y="33" width="8" height="6" rx="2" fill="${c.w}"/>`,
+  clock:`<circle cx="24" cy="26" r="18" fill="${c.b}"/><circle cx="24" cy="26" r="13" fill="${c.w}"/><path d="M24 18v8l6 4" fill="none" stroke="${c.r}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="20" y="2" width="8" height="6" rx="2" fill="${c.d}"/>`,
   visits:`<path d="M24 4a14 14 0 0 1 14 14c0 10-14 25-14 25S10 28 10 18A14 14 0 0 1 24 4z" fill="${c.r}"/><circle cx="24" cy="18" r="8" fill="${c.w}"/><path d="M20 18l3 3 5-6" fill="none" stroke="${c.g}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
   pipeline:`<rect x="5" y="8" width="10" height="32" rx="3.5" fill="${c.t}"/><rect x="19" y="8" width="10" height="23" rx="3.5" fill="${c.y}"/><rect x="33" y="8" width="10" height="14" rx="3.5" fill="${c.o}"/>`,
   marketing:`<path d="M6 19v10l8 1 3 11h6l-3-11 18 8V10L14 18z" fill="${c.p}"/><path d="M14 18v12l-8-1V19z" fill="${c.y}"/><path d="M41 20a6 6 0 0 1 0 9" fill="none" stroke="${c.o}" stroke-width="3.5" stroke-linecap="round"/>`,
@@ -16607,11 +16613,11 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
-    if(['control','requests','tree'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
+    if(['control','requests','tree','clock'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
     document.body.classList.toggle('o-viewonly',lookOnly());
@@ -16627,7 +16633,7 @@ const App={
       try{window[this.record.fn].orig.apply(null,this.record.args);}catch(e){this.record=null;view.innerHTML=ENTITY[this.route]?masterPage(this.route):(screens[this.route]||dashboard)();}
       finally{this.recordRendering=false;}
     }
-    CRMR.after(this.record);CrmWatch.start();
+    CRMR.after(this.record);CrmWatch.start();Track.sync();
     document.body.classList.toggle('o-record',!!this.record);
     document.body.classList.toggle('o-home-on',this.route==='home'&&!this.record);
     if(this.route==='home'&&!this.record)wireHome();
@@ -16653,8 +16659,8 @@ const Mobile={
   query:matchMedia('(max-width:760px)'),
   on(){return this.query.matches;},
   tabs(){
-    return isOwner()?[['owner','grid','Overview'],['tree','tree','Contacts'],['pipeline','chart','Pipeline'],['visits','pin','Visits']]:
-      isSalesman()?[['dashboard','grid','Home'],['visits','pin','Visits'],['customers','users','Customers'],['leads','chart','Leads']]:
+    return isOwner()?[['owner','grid','Overview'],['clock','clock','Time Clock'],['tree','tree','Contacts'],['pipeline','chart','Pipeline']]:
+      isSalesman()?[['clock','clock','Time Clock'],['visits','pin','Visits'],['customers','users','Customers'],['leads','chart','Leads']]:
       [['home','grid','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
   },
   tabbar(){

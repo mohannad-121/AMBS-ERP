@@ -11,15 +11,16 @@
              contacts and leads are never deleted)
    finish()  after anybody's save: server-kept lists cannot be edited, and important changes are written to the owner's log
    act()     the sales actions: ask / approve, share a project, check in and out, visits, postpone or cancel with a reason,
-             move contacts between salesmen, the owner's time limits
+             move contacts between salesmen, the owner's time limits, work hours, breaks, day log, messages
+   news()    the short notification for the phones after an action
    Times (days, owner's choice in settings.crm): no sign of life for `sleep` days = Sleeping (still private, he is warned),
    `float` days = Floating (every salesman sees it and may take it). A customer with a running order never floats. */
 (function (root) {
   const DAY = 86400000;
   const DEFAULTS = { sleep: 90, float: 104, quote: 7, edit: 24 };   // days, days, days, hours
   const ITEMS = ['materials', 'parts', 'products', 'variants', 'attributes', 'recipes'];
-  const KEPT = ['crmReqs', 'shifts', 'visits', 'crmLog', 'crmMail'];           // written only by act() and finish()
-  const CAP = { crmReqs: 2000, shifts: 6000, visits: 12000, crmLog: 8000, crmMail: 500 };
+  const KEPT = ['crmReqs', 'shifts', 'visits', 'crmLog', 'crmMail', 'crmMsgs'];         // written only by act() and finish()
+  const CAP = { crmReqs: 2000, shifts: 6000, visits: 12000, crmLog: 8000, crmMail: 500, crmMsgs: 2000 };
   const OPEN_LEAD = ['Initial', 'Ongoing', 'New', 'Contacted', 'Interested'];   // the last three: leads saved before Dec 2026
   const LEVELS = ['High', 'Med', 'Low'];
   const lc = v => String(v || '').trim().toLowerCase();
@@ -33,6 +34,19 @@
     for (const k in t) if (Number.isInteger(c[k]) && c[k] > 0) t[k] = c[k];
     if (t.float <= t.sleep) t.float = t.sleep + 1;
     return t; };
+
+  /* the work day (UAE time, UTC+4 all year): a check-in after `start` is late; `off` = days of the week without work (0 = Sunday) */
+  const CLOCK = { start: '08:45', end: '18:00' }, OFF = [0], UAE = 4 * 3600000;
+  const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || ''));
+  const hours = s => { const c = s?.settings?.crm || {}; return { start: isTime(c.start) ? c.start : CLOCK.start, end: isTime(c.end) ? c.end : CLOCK.end, off: OFF }; };
+  const atTime = (d, hm) => new Date(Date.parse(d + 'T' + hm + ':00.000Z') - UAE).toISOString();
+  const offOn = (s, who, d) => (s.crmReqs || []).some(r => r.type === 'off' && r.status === 'Approved' && r.by === lc(who) && r.from <= d && r.to >= d);
+  const workDay = (s, who, d) => !OFF.includes(new Date(d + 'T00:00:00Z').getUTCDay()) && !offOn(s, who, d);
+  /* whole minutes after the start of the work day; 0 = in time, a day off, or not the first check-in of that day */
+  const lateBy = (s, who, d, at) => !workDay(s, who, d) || (s.shifts || []).some(x => x.by === lc(who) && x.day === d && x.in < at) ? 0 : Math.max(0, Math.floor((Date.parse(at) - Date.parse(atTime(d, hours(s).start))) / 60000));
+  /* a shift nobody ended closes at the end of that work day */
+  const shut = (s, x) => { const end = atTime(x.day, hours(s).end), out = end > x.in ? end : x.in; return { ...x, out, auto: true, ...(x.breaks ? { breaks: x.breaks.map(b => b.to ? b : { ...b, to: out > b.from ? out : b.from }) } : {}) }; };
+  const worked = (x, now) => { const end = Date.parse(x.out || now), rest = (x.breaks || []).reduce((n, b) => n + Math.max(0, Math.min(end, Date.parse(b.to || now)) - Date.parse(b.from)), 0); return Math.max(0, end - Date.parse(x.in) - rest); };
 
   /* last sign of life per customer and per lead (ms): owned since, sales and conversation, calls, visits, "postponed until" */
   function touches(s) {
@@ -159,12 +173,13 @@
     out.shifts = (s.shifts || []).filter(r => r.by === me);
     out.visits = (s.visits || []).filter(r => r.by === me);
     out.crmMail = (s.crmMail || []).filter(r => r.by === me);
+    out.crmMsgs = (s.crmMsgs || []).filter(r => r.to === me);
     out.crmReqs = (s.crmReqs || []).filter(r => r.by === me || r.type === 'project' && r.to === me).map(r => pubReq(r, me));
     return out;
   }
 
   /* office staff receive everything except who checked in where and the owner's log */
-  const staffView = (s, me) => ({ ...s, crmLog: [], shifts: (s.shifts || []).filter(r => r.by === lc(me)) });
+  const staffView = (s, me) => ({ ...s, crmLog: [], crmMsgs: [], crmReqs: (s.crmReqs || []).filter(r => !['time', 'off'].includes(r.type)), shifts: (s.shifts || []).filter(r => r.by === lc(me)) });
 
   /* ---- the one-day rule: after `edit` hours a salesman needs the owner's permission to change a contact ---- */
   const FREE = ['noMail', 'priority', 'interests', 'tags', 'next', 'nextWhat', 'log', 'notes', 'owner', 'ownedAt', 'addedAt', 'hold', 'at', 'masked', 'partial'];
@@ -405,8 +420,9 @@
         const t = {}, lim = { sleep: [1, 1000, 'Sleeping'], float: [2, 2000, 'Floating'], quote: [1, 365, 'Quotation reminder'], edit: [1, 8760, 'Edit window'] };
         for (const k in lim) { const v = Number(op[k]); must(Number.isInteger(v) && v >= lim[k][0] && v <= lim[k][1], lim[k][2] + ': enter a whole number from ' + lim[k][0] + ' to ' + lim[k][1] + '.'); t[k] = v; }
         must(t.float > t.sleep, 'Floating must come after Sleeping.');
+        const h = hours(s); for (const k of ['start', 'end']) { t[k] = op[k] === undefined ? h[k] : op[k]; must(isTime(t[k]), 'Enter the work hours like 08:45.'); } must(t.end > t.start, 'The work day must end after it starts.');
         s.settings = { ...s.settings, crm: t };
-        log(s, me, stamp, 'owner', 'Time limits: sleeping ' + t.sleep + ' days, floating ' + t.float + ' days, quotation reminder ' + t.quote + ' days, edit window ' + t.edit + ' hours');
+        log(s, me, stamp, 'owner', 'Time limits: sleeping ' + t.sleep + ' days, floating ' + t.float + ' days, quotation reminder ' + t.quote + ' days, edit window ' + t.edit + ' hours, work day ' + t.start + ' to ' + t.end);
         return { state: s, message: 'Saved.' }; }
       case 'ask': { must(seller, 'Only a salesman needs to ask.');
         must(['customers', 'leads', 'locations'].includes(op.table), 'Choose a contact.');
@@ -431,8 +447,13 @@
         if (yes && r.type === 'project') { const id = r.siteId || (boss ? op.siteId : ''); const site = id && find('locations', id);
           must(site && site.ownerType === 'customers', 'Choose which project to share.'); n.siteId = id;
           edit('locations', id, l => { l.sharedWith = [...new Set([...(l.sharedWith || []), r.by])]; }); }
+        if (yes && r.type === 'time') { const list = s.shifts.map((x, k) => [x, k]).filter(([x]) => x.by === r.by && x.day === r.day), from = atTime(r.day, r.in), to = atTime(r.day, r.out);
+          const first = list[0]?.[0], keep = first ? { ...first, log: list.flatMap(([x]) => x.log || []), was: { in: first.in, out: list[list.length - 1][0].out || '' } } : { id: newId(), by: r.by, day: r.day };
+          if (!keep.log?.length) delete keep.log; delete keep.auto; delete keep.late; delete keep.breaks;
+          const gone = new Set(list.map(([, k]) => k)); s.shifts = s.shifts.filter((_, k) => !gone.has(k));
+          const late = lateBy(s, r.by, r.day, from); s.shifts.push({ ...keep, in: from, out: to, fixed: true, ...(late ? { late } : {}) }); }
         s.crmReqs[i] = n;
-        log(s, me, stamp, 'owner', (yes ? 'Approved' : 'Denied') + ': ' + r.by + ' · ' + (r.type === 'edit' ? 'edit ' + r.name : 'quote ' + r.project + ' · ' + r.company));
+        log(s, me, stamp, 'owner', (yes ? 'Approved' : 'Denied') + ': ' + r.by + ' · ' + ({ edit: 'edit ' + r.name, time: 'hours of ' + r.day + ' ' + r.in + ' - ' + r.out, off: 'days off ' + r.from + (r.to === r.from ? '' : ' to ' + r.to) }[r.type] || 'quote ' + r.project + ' · ' + r.company));
         break; }
       case 'share': { const l = visible('locations', op.siteId); must(l.ownerType === 'customers', 'Choose a project.');
         const owner = lc(custOf(l)?.owner), to = lc(op.to); must(boss || owner === me, 'Only the salesman of this customer can share it.');
@@ -462,15 +483,49 @@
         log(s, me, stamp, 'hold', (r.name || r.company) + ': ' + (st ? st + (until ? ' until ' + until : '') + ' · ' + why : 'active again'), [t, r.id]);
         break; }
       case 'in': { const at = point(op);
+        must(at || !seller, 'Your location is needed to check in. Switch on Location on the phone, allow it for AMBS and try again.');
         const open = s.shifts.findIndex(x => x.by === me && !x.out);
-        if (open >= 0) { const x = s.shifts[open]; must(x.day !== today, 'You are already checked in.');
-          s.shifts[open] = { ...x, out: x.day + 'T14:00:00.000Z', auto: true }; }   // forgot to check out: closed at 18:00 that day, and marked
-        s.shifts.push({ id: newId(), by: me, day: today, in: stamp, ...(at ? { inAt: at } : {}), ...(txt(op.note, 200) ? { note: txt(op.note, 200) } : {}) });
-        log(s, me, stamp, 'time', 'Checked in' + (at ? '' : ' (no location)'));
+        if (open >= 0) { const x = s.shifts[open]; must(x.day !== today, 'You are already checked in.'); s.shifts[open] = shut(s, x); }   // yesterday was never ended
+        const late = lateBy(s, me, today, stamp), place = txt(op.place, 160);
+        s.shifts.push({ id: newId(), by: me, day: today, in: stamp, ...(at ? { inAt: at } : {}), ...(place ? { inPlace: place } : {}), ...(late ? { late } : {}), ...(txt(op.note, 200) ? { note: txt(op.note, 200) } : {}) });
+        log(s, me, stamp, 'time', 'Checked in' + (late ? ' ' + span(late) + ' late' + (txt(op.note, 200) ? ': ' + txt(op.note, 200) : '') : '') + (at ? '' : ' (no location)'));
         break; }
       case 'out': { const i = s.shifts.findIndex(x => x.by === me && !x.out); must(i >= 0, 'You are not checked in.');
-        const at = point(op); s.shifts[i] = { ...s.shifts[i], out: stamp, ...(at ? { outAt: at } : {}), ...(txt(op.note, 400) ? { outNote: txt(op.note, 400) } : {}) };
-        log(s, me, stamp, 'time', 'Checked out' + (at ? '' : ' (no location)'));
+        const at = point(op), x = s.shifts[i], place = txt(op.place, 160);
+        if (x.day !== today) { s.shifts[i] = shut(s, x); log(s, me, stamp, 'time', 'Forgot to end the shift of ' + x.day); break; }
+        s.shifts[i] = { ...x, out: stamp, ...(x.breaks ? { breaks: x.breaks.map(b => b.to ? b : { ...b, to: stamp }) } : {}), ...(at ? { outAt: at } : {}), ...(place ? { outPlace: place } : {}), ...(txt(op.note, 400) ? { outNote: txt(op.note, 400) } : {}) };
+        log(s, me, stamp, 'time', 'Ended the shift after ' + span(Math.floor(worked(s.shifts[i], stamp) / 60000)) + (at ? '' : ' (no location)'));
+        break; }
+      case 'break': { const i = s.shifts.findIndex(x => x.by === me && !x.out && x.day === today); must(i >= 0, 'You are not checked in.');
+        const x = s.shifts[i], list = x.breaks || [], on = list.length && !list[list.length - 1].to;
+        must(!!on !== (op.on === true), on ? 'Your break is already running.' : 'You are not on a break.'); must(op.on !== true || list.length < 20, 'That is too many breaks for one day.');
+        s.shifts[i] = { ...x, breaks: op.on === true ? [...list, { from: stamp }] : list.map((b, k) => k === list.length - 1 ? { ...b, to: stamp } : b) };
+        break; }
+      /* a line in the day log, with photos or papers (the files are in the pictures table, only their ids are here) */
+      case 'shiftLog': { const own = s.shifts.map((x, i) => [x, i]).filter(([x]) => x.by === me && x.day === today), pick = own.find(([x]) => !x.out) || own[own.length - 1]; must(pick, 'Check in first.');
+        const text = txt(op.text, 600), at = point(op), files = (Array.isArray(op.files) ? op.files : []).slice(0, 10).map(f => {
+          const okId = /^[0-9a-f]{64}$/.test(f?.file || ''), okData = typeof f?.data === 'string' && f.data.length < 9000000 && /^data:(image\/(png|jpeg|jpg|webp|gif)|application\/pdf);base64,/.test(f.data);
+          must(okId || okData, 'A file could not be read. Attach it again.');
+          return { id: newId(), name: txt(f.name, 200) || 'File', size: Math.max(0, Math.round(Number(f.size)) || 0), kind: /\.pdf$/i.test(txt(f.name, 200)) ? 'pdf' : 'image', ...(okId ? { file: f.file } : { data: f.data }) }; });
+        must(text || files.length, 'Write something or attach a file.');
+        const [x, i] = pick; must((x.log || []).length < 100, 'The day log is full.');
+        s.shifts[i] = { ...x, log: [...(x.log || []), { id: newId(), at: stamp, ...(text ? { text } : {}), ...(files.length ? { files } : {}), ...(at ? { point: at } : {}) }] };
+        break; }
+      case 'askTime': { must(seller, 'Only a salesman needs to ask.');
+        must(isDay(op.day) && op.day <= today && day(op.day) >= day(today) - 31 * DAY, 'Choose a day of the last month.'); must(isTime(op.in) && isTime(op.out) && op.out > op.in, 'Enter when you started and ended.');
+        must(op.day < today || atTime(op.day, op.out) <= stamp, 'This time is not over yet.');
+        must(!s.crmReqs.some(x => x.type === 'time' && x.by === me && x.day === op.day && x.status === 'Waiting'), 'You already asked for this day. Wait for the answer.');
+        s.crmReqs.push({ id: newId(), type: 'time', day: op.day, in: op.in, out: op.out, by: me, at: stamp, reason: reason(op.reason), status: 'Waiting' });
+        log(s, me, stamp, 'ask', 'Asked to correct the hours of ' + op.day + ' to ' + op.in + ' - ' + op.out);
+        break; }
+      case 'askOff': { must(seller, 'Only a salesman needs to ask.');
+        const to = op.to || op.from; must(isDay(op.from) && isDay(to) && to >= op.from && day(to) - day(op.from) <= 60 * DAY && day(op.from) >= day(today) - 7 * DAY && day(op.from) <= day(today) + 366 * DAY, 'Choose the first and the last day off.');
+        must(!s.crmReqs.some(x => x.type === 'off' && x.by === me && x.status !== 'Denied' && x.from <= to && x.to >= op.from), 'You already asked for these days.');
+        s.crmReqs.push({ id: newId(), type: 'off', from: op.from, to, by: me, at: stamp, reason: reason(op.reason), status: 'Waiting' });
+        log(s, me, stamp, 'ask', 'Asked for days off: ' + op.from + (to === op.from ? '' : ' to ' + to));
+        break; }
+      case 'tell': { need(boss); const text = txt(op.text, 500), to = [...new Set((Array.isArray(op.to) ? op.to : []).map(lc))].filter(isSeller); must(text, 'Write the message.'); must(to.length, 'Choose who gets the message.');
+        for (const k of to) s.crmMsgs.push({ id: newId(), by: me, to: k, at: stamp, text });
         break; }
       case 'visitAdd': { const c = op.customerId ? visible('customers', op.customerId) : null, l = op.leadId ? visible('leads', op.leadId) : null;
         const company = txt(c?.name || l?.company || op.company, 120); must(company, 'Choose who you will visit.');
@@ -507,6 +562,21 @@
     for (const t of KEPT) if (s[t].length > CAP[t]) s[t] = s[t].slice(-CAP[t]);
     return { state: s, message: 'Saved.' };
   }
+  const span = m => m >= 60 ? Math.floor(m / 60) + ' h ' + m % 60 + ' min' : m + ' min';
+  /* short texts for the phones after an action: [{to:[emails]} or {boss:true}, text, route}]. They can show on a locked phone, so no customer, price or project is named. */
+  function news(op, before, after, who, stamp) {
+    const me = lc(who.email), name = k => { const e = (after.employees || []).find(x => lc(x.email) === lc(k)); return e?.name || lc(k).split('@')[0].replace(/^./, c => c.toUpperCase()); };
+    const seller = (after.settings?.roles || {})[me] === 'Sales' && who.role === 'staff', hm = new Date(Date.parse(stamp) + UAE).toISOString().slice(11, 16), mine = (after.shifts || []).filter(x => x.by === me), last = mine[mine.length - 1];
+    const ask = { ask: 'asks to edit a contact', askProject: 'asks for a project', askTime: 'asks to correct the hours', askOff: 'asks for days off' }[op.op];
+    if (seller && op.op === 'in') return [{ boss: true, text: name(me) + ' checked in at ' + hm + (last?.late ? ' · ' + span(last.late) + ' late' : ''), route: 'clock' }];
+    if (seller && op.op === 'out') return [{ boss: true, text: name(me) + ' ended the shift at ' + hm, route: 'clock' }];
+    if (ask) { const r = (after.crmReqs || [])[(after.crmReqs || []).length - 1]; return [{ boss: true, ...(r?.to ? { to: [r.to] } : {}), text: name(me) + ' ' + ask, route: 'control' }]; }
+    if (op.op === 'decide') { const r = (after.crmReqs || []).find(x => x.id === op.id); return r ? [{ to: [r.by], text: 'Your request was ' + (r.status === 'Approved' ? 'approved' : 'not approved'), route: r.type === 'time' || r.type === 'off' ? 'clock' : 'requests' }] : []; }
+    if (op.op === 'tell') return [{ to: op.to.map(lc), text: 'Message: ' + txt(op.text, 200), route: 'clock' }];
+    if (op.op === 'share' && op.on !== false && op.to) return [{ to: [lc(op.to)], text: 'A project was assigned to you', route: 'customers' }];
+    if (['move', 'handover'].includes(op.op) && op.to) return [{ to: [lc(op.to)], text: 'You have a new contact', route: 'customers' }];
+    return [];
+  }
   const isSalesman = (settings, person) => { const r = settings?.roles || {}; return r[lc(person)] === 'Sales'; };
-  root.AMBS_PRIVACY = { KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, lc };
+  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, lc };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
