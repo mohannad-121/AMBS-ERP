@@ -9,7 +9,7 @@
 (function (root) {
   const DAY = 86400000, SLEEP = 90, WARN = 166, FLOAT = 180;
   const ITEMS = ['materials', 'parts', 'products', 'variants', 'attributes', 'recipes'];
-  const OPEN_LEAD = ['New', 'Contacted', 'Interested'];
+  const OPEN_LEAD = ['Initial', 'Ongoing', 'New', 'Contacted', 'Interested'];   // the last three: leads saved before Dec 2026
   const lc = v => String(v || '').trim().toLowerCase();
   const day = v => { const t = Date.parse(String(v || '').slice(0, 10)); return Number.isFinite(t) ? t : 0; };
 
@@ -62,9 +62,10 @@
     return { hidden, a };
   }
   const LINKED = ['trips', 'transfers', 'jobs', 'plans', 'orders'];
+  const OFFICE = ['pplans', 'planSnaps'];   // purchase planning names every customer: not sent to salesmen
   const GUARDED = ['customers', 'locations', 'sales', 'leads', 'sendLog', ...LINKED];
   const TEXT_KEYS = ['notes', 'note', 'address', 'address2', 'phone', 'email', 'contact', 'reference', 'mapUrl', 'url',
-    'remarks', 'customerName', 'receiver', 'receiverPhone', 'lat', 'lng'];
+    'remarks', 'customerName', 'project', 'description', 'system', 'toLocation', 'receiver', 'receiverPhone', 'lat', 'lng'];
   function mask(table, r) {
     if (table === 'customers') return { id: r.id, code: r.code, name: 'Private customer', phone: '', email: '', address: '', mapUrl: '', active: false, masked: true, at: r.at };
     if (table === 'leads') return { id: r.id, no: r.no, company: 'Private lead', source: 'Other', stage: r.stage, masked: true, at: r.at };
@@ -78,17 +79,21 @@
     }
     if (table === 'locations') {
       const o = { ...r, name: 'Private site', address: '', city: '', url: '', notes: '', lat: null, lng: null, masked: true };
-      for (const k of ['phone', 'contact', 'receiver', 'receiverPhone']) delete o[k];
+      for (const k of ['phone', 'contact', 'contactName', 'contactPhone', 'consultant', 'receiver', 'receiverPhone', 'x']) delete o[k];
       return o;
     }
     if (table === 'sendLog') return { ...r, to: '' };
     const o = { ...r };
+    delete o.x; delete o.signedCopy;
+    if (table === 'jobs' && typeof o.name === 'string') o.name = 'Private';
+    if (o.destinationSnapshot) o.destinationSnapshot = { name: 'Private site', address: '', city: '', url: '', lat: null, lng: null };
     for (const k of TEXT_KEYS) if (k in o) { if (typeof o[k] === 'string') o[k] = ''; else delete o[k]; }
     return o;
   }
   /* the workspace as salesman `me` receives it */
   function view(s, me, today) {
     const p = plan(s, me, today), out = { ...s };
+    for (const table of OFFICE) if (Array.isArray(s[table])) out[table] = [];
     for (const table of GUARDED) if (Array.isArray(s[table])) out[table] = s[table].map(r => p.hidden(table, r) ? mask(table, r) : r);
     return out;
   }
@@ -98,6 +103,7 @@
     me = lc(me);
     const p = plan(cur, me, today), out = { ...cand };
     for (const table of ITEMS) if (cur[table] !== undefined) out[table] = cur[table];
+    for (const table of OFFICE) if (cur[table] !== undefined) out[table] = cur[table]; else delete out[table];
     out.settings = cur.settings;
     for (const table of GUARDED) {
       if (!Array.isArray(cur[table]) && !Array.isArray(cand[table])) continue;
