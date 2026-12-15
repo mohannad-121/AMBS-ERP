@@ -3657,7 +3657,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.15-1305';
+const AMBS_VERSION='2026.12.15-1316';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -5445,17 +5445,20 @@ function projectEdit(customerId,siteId=''){
     ${input('Google Maps URL','url',old?.url||'',{full:true,extra:ph('e.g. https://maps.app.goo.gl/…')})}
     ${input('Contact person name','contactName',old?.contactName||'',{extra:ph('e.g. Ahmed · Store Keeper')})}
     ${phoneField('Phone number','contactPhone',old?.contactPhone||'')}
-    ${input('Consultant name (optional)','consultant',old?.consultant||'',{full:true,extra:'maxlength="120" '+ph('e.g. the consultant company or engineer on this project')})}</div>${mapHelp()}`,async f=>{
+    ${input('Consultant name (optional)','consultant',old?.consultant||'',{full:true,extra:'maxlength="120" '+ph('e.g. the consultant company or engineer on this project')})}
+    ${area('Notes (optional)','notes',old?.notes||'')}
+    ${old?'':`<div class="field full"><label>Project drawings (optional)</label><input class="inp" name="files" type="file" multiple accept="${DRAW_ACCEPT}" aria-label="Project drawings"><div class="sub">PDF or picture, up to 6 MB each. You can add more later on the project.</div></div>`}</div>${mapHelp()}`,async f=>{
     const name=valOf(f,'name').slice(0,90), address=valOf(f,'address');
     need(name,'Enter the project name.');need(address,'Enter the delivery address.');
     let url=valOf(f,'url');try{url=mapText(url);}catch(e){need(false,e.message);}
-    const contactName=valOf(f,'contactName'), contactPhone=readPhone(f,'contactPhone'), consultant=valOf(f,'consultant').slice(0,120);
+    const contactName=valOf(f,'contactName'), contactPhone=readPhone(f,'contactPhone'), consultant=valOf(f,'consultant').slice(0,120), notes=valOf(f,'notes').slice(0,4000);
+    const drawings=await readFiles(f);
     await commit(s=>{
       need(get(s,'customers',customerId),'This customer no longer exists.');
       const prior=siteId?get(s,'locations',siteId):null;
       need(!siteId||prior&&prior.ownerType==='customers'&&prior.ownerId===customerId,'This project no longer exists.');
       need(!customerProjects(s,customerId).some(l=>l.id!==siteId&&l.name.trim().toLowerCase()===name.toLowerCase()),'This customer already has a project with this name.');
-      add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,id:siteId||key(),name,address,url,contactName,contactPhone,consultant,
+      add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,id:siteId||key(),name,address,url,contactName,contactPhone,consultant,notes,...(drawings.length?{drawings}:{}),
         project:true,active:true,delivery:true,ownerType:'customers',ownerId:customerId,at:now()});
       const row=get(s,'customers',customerId);
       if(!row.address){row.address=address;row.mapUrl=url;}
@@ -5464,34 +5467,83 @@ function projectEdit(customerId,siteId=''){
   },{text:old?'Save project':'Add project',page:false});
 }
 /* a project with any order, job, trip or stock stays: its history must remain readable */
-const projectBusy=id=>{const r=projectRecords(id);return locationUsed(state,id)||r.sales.length||r.jobs.length||r.trips.length||r.orders.length||r.stock.length;};
+const projectBusy=id=>{const r=projectRecords(id), l=get(state,'locations',id);return l?.drawings?.length||l?.proposals?.length||locationUsed(state,id)||r.sales.length||r.jobs.length||r.trips.length||r.orders.length||r.stock.length;};
 function projectRemove(siteId){
   const l=get(state,'locations',siteId);if(!l)return;
-  if(projectBusy(siteId))return toast('This project has orders, deliveries or stock, so it cannot be removed.','warn');
+  if(projectBusy(siteId))return toast('This project has files, orders, deliveries or stock, so it cannot be removed.','warn');
   confirmModal({title:'Remove project “'+l.name+'”?',message:'It disappears from this customer and from the project lists.',confirmText:'Remove project',danger:true,
     onConfirm:async()=>{await commit(s=>{const x=get(s,'locations',siteId);if(x)x.active=false;});closeModal();App.render();toast('Project removed.','ok');}});
 }
+/* Files kept on the project itself: l.drawings (the project's drawings) and l.proposals (the offers the salesman sent), stored like
+   the drawings of an order. The page also lists the drawings attached to its requests and every quotation sent from AMBS. */
+async function readFiles(f){const rows=[];for(const x of f.elements.namedItem('files')?.files||[])rows.push(await drawingRead(x));return rows;}
+const FILE_WORD={drawings:'drawing',proposals:'proposal'};
+function projectFilesAdd(siteId,list){
+  const l=get(state,'locations',siteId);if(!l)return;const prop=list==='proposals';
+  formModal((prop?'Add proposal · ':'Add drawings · ')+l.name,`<div class="form-grid"><div class="field full"><label>${prop?'Proposal file':'Drawings'}</label><input class="inp" name="files" type="file" multiple accept="${DRAW_ACCEPT}" aria-label="${prop?'Proposal file':'Drawings'}"></div>
+    ${prop?input('Sent to the customer on','sent',todayISO(),{type:'date'}):''}${input('Note (optional)','note','',{full:true,extra:'maxlength="500" placeholder="'+(prop?'e.g. the price offered, what the customer said':'e.g. 3rd floor, revision B')+'"'})}</div>`+
+    note('PDF or picture, up to 6 MB each. '+(prop?'Save a Word or Excel proposal as PDF first.':'Export AutoCAD (DWG) files as PDF first.')),async f=>{
+    const text=valOf(f,'note').slice(0,500), sent=prop?valOf(f,'sent'):'';
+    const rows=(await readFiles(f)).map(r=>({...r,...(text?{note:text}:{}),...(sent?{sent}:{})}));
+    need(rows.length,prop?'Choose the proposal file.':'Choose the drawings.');
+    await commit(s=>{const x=get(s,'locations',siteId);need(x,'This project no longer exists.');
+      need((x[list]||[]).length+rows.length<=100,'A project can have 100 '+list+' at most.');x[list]=[...(x[list]||[]),...rows];});
+    projectReload(siteId);
+    return prop?'Proposal saved on the project.':rows.length+' drawing'+(rows.length===1?'':'s')+' added.';
+  },{text:prop?'Add proposal':'Add drawings',page:false});
+}
+function projectFileRemove(siteId,list,did){
+  const d=(get(state,'locations',siteId)?.[list]||[]).find(x=>x.id===did);if(!d)return;
+  confirmModal({title:'Remove '+FILE_WORD[list]+'?',message:esc(d.name)+' is taken off this project.',confirmText:'Remove',danger:true,onConfirm:async()=>{
+    await commit(s=>{const x=get(s,'locations',siteId), left=(x?.[list]||[]).filter(y=>y.id!==did);if(x){if(left.length)x[list]=left;else delete x[list];}});
+    projectReload(siteId);toast('Removed.','ok');}});
+}
+/* the project popup again with what was just saved */
+function projectReload(siteId){setTimeout(()=>{document.querySelectorAll('.modal-back[data-project]').forEach(b=>closeModal(b));projectView(siteId);},0);}
+function projectFilesPanels(l,sales){
+  const S=escapeArg(l.id), edit=!isOwner();
+  const acts=(list,d)=>`<div class="inv-acts">${small('Open',`fileOpen('locations',${S},'${list}',${escapeArg(d.id)})`)}${edit?small('Remove',`projectFileRemove(${S},'${list}',${escapeArg(d.id)})`):''}</div>`;
+  const order=o=>small('Open '+o.no,`closeModal();salesView(${escapeArg(o.id)})`), name=d=>`<b>${esc(d.name)}</b>${d.note?`<div class="sub">${esc(d.note)}</div>`:''}`;
+  const foot=(list,text)=>edit?`<div class="inv-acts" style="padding:10px 16px">${button(text,`projectFilesAdd(${S},'${list}')`,'btn-sm','plus')}</div>`:'';
+  const drawings=[...(l.drawings||[]).map(d=>({at:d.at,row:[name(d),esc([stamp(d.at),d.by].filter(Boolean).join(' · ')),acts('drawings',d)]})),
+    ...sales.flatMap(o=>(o.drawings||[]).map(d=>({at:d.at,row:[name(d)+`<div class="sub">from ${esc(o.no)}</div>`,esc([stamp(d.at),d.by].filter(Boolean).join(' · ')),
+      `<div class="inv-acts">${small('Open',`drawingOpen(${escapeArg(o.id)},${escapeArg(d.id)})`)}</div>`]})))];
+  // what the customer said to a quotation: the first answer after it was sent
+  const answer=(talks,i)=>{const t=talks.slice(i+1).find(x=>['sent','reply','accepted','lost'].includes(x.kind));
+    return !t||t.kind==='sent'?(t?'Replaced by Rev '+t.rev:'Waiting for the customer'):t.kind==='accepted'?'Accepted · PO '+t.po:t.kind==='lost'?'Declined: '+t.reason:
+      (QUOTE_ANSWERS.find(a=>a[0]===t.answer)?.[1]||'Replied')+(t.target!=null?' · asks for '+nfmt(t.target,2)+' AED':'')+(t.note?' — '+t.note:'');};
+  const proposals=[...(l.proposals||[]).map(d=>({at:d.sent&&d.sent!==String(d.at).slice(0,10)?d.sent:d.at,row:[name(d),esc([fmtDate(String(d.sent||d.at).slice(0,10)),d.by].filter(Boolean).join(' · ')),'—','—',acts('proposals',d)]})),
+    ...sales.flatMap(o=>(o.talks||[]).map((t,i)=>t.kind!=='sent'?null:{at:t.at,row:[`<b>Quotation ${esc(o.no)} · Rev ${esc(t.rev)}</b>`,esc([fmtDate(String(t.at).slice(0,10)),t.by].filter(Boolean).join(' · ')),
+      esc(t.total?nfmt(t.total,2):'Materials only'),esc(answer(o.talks,i)),`<div class="inv-acts">${order(o)}</div>`]}).filter(Boolean))];
+  const rows=list=>list.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))).map(x=>x.row);
+  return panel('Project drawings',table(['Drawing','Added',''],rows(drawings),'No drawings yet.')+foot('drawings','Add drawings'))+
+    panel('Proposals sent',table(['Proposal','Sent','Value (AED)','Customer\'s answer',''],rows(proposals),'No proposals yet. Quotations sent from AMBS show here by themselves.')+foot('proposals','Add proposal'));
+}
 function projectView(siteId){
   const l=get(state,'locations',siteId);if(!l)return;
-  const c=get(state,'customers',l.ownerId), r=projectRecords(siteId), S=escapeArg(siteId);
+  const c=get(state,'customers',l.ownerId), r=projectRecords(siteId), S=escapeArg(siteId), sm=isSalesman();   // drivers and dispatch are not a salesman's work
+  r.sales=seen(r.sales);
   const tel=p=>p?`<a class="co-link" href="tel:${esc(p.replace(/[^\d+]/g,''))}">${esc(p)}</a>`:'—';
   const delivered=r.trips.filter(t=>t.status==='Delivered').length, km=tripKm(r.trips.filter(t=>t.status!=='Cancelled'));
-  infoModal(l.name+' · '+(c?.name||''),
+  const back=infoModal(l.name+' · '+(c?.name||''),
     kv([['Customer',c?.name||'—'],['Project',l.name],['Location (Delivery address)',l.address||'—'],
-      ['Contact person',l.contactName||'—'],['Phone number',l.contactPhone||'—'],['Consultant',l.consultant||'—']])+
+      ['Contact person',l.contactName||'—'],['Phone number',l.contactPhone||'—'],['Consultant',l.consultant||'—'],['Notes',l.notes||'']])+
     `<div class="proj-links">${mapBtn(l.url||mapsLink(l)||'','Open in Google Maps')} ${l.contactPhone?tel(l.contactPhone):''}</div>`+
-    `<div class="co-smart-row">${[['invoice','Sales orders',r.sales.length],['box','Dispatch jobs',r.jobs.length],['truck','Trips',r.trips.length],
-      ['check','Delivered',delivered],['route','Km driven',km?nfmt(km,1):'0'],['layers','Items on site',r.stock.length]]
+    `<div class="co-smart-row">${[['invoice','Requests and orders',r.sales.length],...(sm?[]:[['box','Dispatch jobs',r.jobs.length]]),['truck',sm?'Deliveries':'Trips',r.trips.length],
+      ['check','Delivered',delivered],...(sm?[]:[['route','Km driven',km?nfmt(km,1):'0'],['layers','Items on site',r.stock.length]])]
       .map(([i,t,v])=>`<div class="co-smart">${ic(i)}<span><b>${esc(v)}</b><small>${esc(t)}</small></span></div>`).join('')}</div>`+
-    panel('Sales orders',table(['Order','Date','Delivered','Value (AED)','Status'],r.sales.map(o=>[cell(o.no,o.reference)+openBtn(`closeModal();salesView(${escapeArg(o.id)})`),
-      esc(fmtDate(o.date)),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(o.status)]),'No sales orders for this project yet.'))+
+    projectFilesPanels(l,r.sales)+
+    panel('Requests, quotations and orders',table(['Order','Date','Delivered','Value (AED)','Status'],r.sales.map(o=>[cell(o.no,o.reference)+openBtn(`closeModal();salesView(${escapeArg(o.id)})`),
+      esc(fmtDate(o.date)),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(qLabel(o))]),'No requests or orders for this project yet.'))+
+    (sm?panel('Deliveries',table(['Trip','Date','Status'],r.trips.map(t=>[esc(t.no),esc(fmtDate(t.date)),tripChip(t)]),'No deliveries to this project yet.')):
     panel('Dispatch jobs',table(['Job','Item','Delivered','Status'],r.jobs.map(j=>[cell(j.no,j.name)+openBtn(`closeModal();dispatchView(${escapeArg(j.id)})`),
       esc(labelOf(state,j.productId)),esc(j.delivered+' / '+j.qty),chip(j.status)]),'No dispatch jobs for this project yet.'))+
     panel('Trips',table(['Trip','Date','Driver','Vehicle','Km','Status'],r.trips.map(t=>[cell(t.no,t.description)+openBtn(`closeModal();tripView(${escapeArg(t.id)})`),
-      esc(fmtDate(t.date)),esc(get(state,'drivers',t.driverId)?.name||'—'),esc(t.vehicle||'—'),esc(t.km?nfmt(t.km,1):'—'),tripChip(t)]),'No trips to this project yet.'))+
-    (r.stock.length?panel('Stock left on site',textTable(['Item','Quantity'],r.stock.map(b=>[labelOf(state,b.sku),qfmt(b.qty,item(state,b.sku)?.unit)]))):''),
+      esc(fmtDate(t.date)),esc(get(state,'drivers',t.driverId)?.name||'—'),esc(t.vehicle||'—'),esc(t.km?nfmt(t.km,1):'—'),tripChip(t)]),'No trips to this project yet.')))+
+    (r.stock.length&&!sm?panel('Stock left on site',textTable(['Item','Quantity'],r.stock.map(b=>[labelOf(state,b.sku),qfmt(b.qty,item(state,b.sku)?.unit)]))):''),
     button('Edit project',`closeModal();projectEdit(${escapeArg(l.ownerId)},${S})`,'btn-sm btn-primary')+
       (projectBusy(siteId)?'':dangerSmall('Remove project',`projectRemove(${S})`)));
+  if(back?.dataset)back.dataset.project=siteId;
 }
 /* Vendor (and processing company) locations: factories and sites, with their map and whether AMBS stock is kept there. */
 /* the company's own address as a small box (vendors page → Locations → Company address) */
@@ -5519,14 +5571,14 @@ function companyLocationsPanel(type,id){
 function projectsPanel(customerId){
   const list=customerProjects(state,customerId), C=escapeArg(customerId);
   const rows=list.map(l=>{const r=projectRecords(l.id);
-    return [`<button type="button" class="link-btn" onclick="projectView(${escapeArg(l.id)})"><b>${esc(l.name)}</b></button>`+openBtn(`projectView(${escapeArg(l.id)})`),
+    return [`<button type="button" class="link-btn" onclick="projectView(${escapeArg(l.id)})"><b>${esc(l.name)}</b></button>`+openBtn(`projectView(${escapeArg(l.id)})`)+(n=>n.length?`<div class="sub">${esc(n.join(' · '))}</div>`:'')([['drawing',l.drawings],['proposal',l.proposals]].filter(([,x])=>x?.length).map(([w,x])=>x.length+' '+w+(x.length===1?'':'s'))),
       `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,esc(l.contactName||'—')+(l.consultant?'<div class="sub">Consultant: '+esc(l.consultant)+'</div>':''),
       l.contactPhone?`<a class="co-link" href="tel:${esc(l.contactPhone.replace(/[^\d+]/g,''))}">${esc(l.contactPhone)}</a>`:'—',
       esc(r.sales.length+r.jobs.length),esc(r.trips.length),
       `<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
   return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Projects</div></div>
     <div class="toolbar proj-bar"><button type="button" class="btn btn-sm btn-primary proj-add" title="Add a project" aria-label="Add a project" onclick="projectEdit(${C})">${ic('plus')} Project</button>
-    <span class="pill-legend">Click a project to see its orders, trips and stock</span></div>
+    <span class="pill-legend">Open a project to see its drawings, proposals, orders and deliveries</span></div>
     ${table(['Project','Location (Delivery address)','Contact person','Phone','Orders','Trips',''],rows,'No projects yet. Click + Project to add the first one.')}</section>`;
 }
 /* Quick add / edit of one delivery (customer) or factory (vendor) address, or one contact person,
@@ -11222,11 +11274,12 @@ async function drawingRead(file){
   const id=await PICS.hash(data);await PICS.send({add:[{id,data}]});
   return {...row,file:id};
 }
-async function drawingOpen(sid,did){
-  const d=(get(state,'sales',sid)?.drawings||[]).find(x=>x.id===did);if(!d)return;
+const drawingOpen=(sid,did)=>fileOpen('sales',sid,'drawings',did);
+async function fileOpen(type,id,list,did){
+  const d=(get(state,type,id)?.[list]||[]).find(x=>x.id===did);if(!d)return;
   const w=window.open('','_blank');
   try{
-    const data=d.data||(await PICS.send({get:[d.file]}))[d.file];need(data,'This drawing could not be found.');
+    const data=d.data||(await PICS.send({get:[d.file]}))[d.file];need(data,'This file could not be found.');
     const url=URL.createObjectURL(await (await fetch(data)).blob());
     if(w)w.location=url;else location.href=url;
   }catch(e){w?.close();toast(e.message,'bad');}
@@ -11837,7 +11890,7 @@ function salesView(id){
     ['Lost',o.lost?o.lost.reason+(o.lost.note?' — '+o.lost.note:''):''],
     ['Project',get(state,'locations',o.siteId)?.name],['Customer PO / reference',o.reference],['Customer PO date',o.referenceDate?fmtDate(o.referenceDate):''],['Order date',fmtDate(o.date)],
     ['Requested delivery',o.due?fmtDate(o.due):''],['Salesperson',o.salesperson],['Untreated steel (BARE)',o.bareOk?'Accepted in writing · '+o.bareOk.by+' · '+stamp(o.bareOk.at):''],['Expected month',o.expMonth&&o.status==='Draft'?o.expMonth:''],['Invoice address',o.invoiceAddress],['Delivered',salesProgress(o)+'%'],['Untaxed amount',total?nfmt(total,2)+' AED':''],['VAT 5%',total?nfmt(salesVat(o),2)+' AED':''],
-    ['Total (VAT incl.)',total?nfmt(round2(total+salesVat(o)),2)+' AED':''],['Margin',total?marginText(state,o):''],['Invoice status',salesInvoiceStatus(o)],['Notes',o.notes]])+
+    ['Total (VAT incl.)',total?nfmt(round2(total+salesVat(o)),2)+' AED':''],['Margin',total&&!isSalesman()?marginText(state,o):''],['Invoice status',salesInvoiceStatus(o)],['Notes',o.notes]])+
     textTable(['Item / SKU','Ordered','Delivered','Outstanding','In stock (all locations)','Unit price','Line total'],o.lines.map(l=>{
       const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):'')+(l.changes?.length?' · '+l.changes.map(c=>changeText(state,c)).join('; '):'')+(l.dropped?' · No backorder: '+qfmt(l.dropped,u)+' not delivered':''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(Math.max(0,l.qty-l.delivered),u),isKit(state,l.sku)?'Set of parts':qfmt(physical(state,l.sku),u),
@@ -13080,8 +13133,11 @@ function validateState(s){
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
-  for(const o of s.sales)need(o.drawings==null||Array.isArray(o.drawings)&&o.drawings.length<=40&&o.drawings.every(d=>d&&typeof d.id==='string'&&typeof d.name==='string'&&d.name.length<=200&&
-    (typeof d.file==='string'&&/^[0-9a-f]{64}$/.test(d.file)||typeof d.data==='string'&&d.data!=='')),'Invalid drawing on '+o.no+'.');
+  const filesOk=(list,max)=>list==null||Array.isArray(list)&&list.length<=max&&list.every(d=>d&&typeof d.id==='string'&&typeof d.name==='string'&&d.name.length<=200&&
+    (d.note==null||typeof d.note==='string'&&d.note.length<=500)&&(d.sent==null||/^\d{4}-\d{2}-\d{2}$/.test(d.sent))&&
+    (typeof d.file==='string'&&/^[0-9a-f]{64}$/.test(d.file)||typeof d.data==='string'&&d.data!==''));
+  for(const o of s.sales)need(filesOk(o.drawings,40),'Invalid drawing on '+o.no+'.');
+  for(const l of s.locations)need(filesOk(l.drawings,100)&&filesOk(l.proposals,100),'Invalid drawing or proposal on '+l.name+'.');
   for(const l of s.locations)need(l.consultant==null||typeof l.consultant==='string'&&l.consultant.length<=120,'Invalid consultant name on '+l.name+'.');
   for(const t of ['customers','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
   need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&
