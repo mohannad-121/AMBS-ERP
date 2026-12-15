@@ -1264,6 +1264,15 @@ Keywords: filter customers, filter leads, filter contacts, sort, columns, board,
 - A contact's page has the **Related list**, **Log call / visit**, the next action and the **Timeline** (notes, visits, emails, files, sales, changes; newest first).
 - A contact **email** is checked when it is saved: typing mistakes such as *gmial.com* and domains that take no mail are refused. Whether one mailbox exists inside a correct domain cannot be known without writing to it.
 
+## Contact tree and demo data (Dec 2026) 🌳
+Keywords: tree, contact tree, tree view, see salesman contacts, noman contacts, sanoob contacts, contact list as a tree, hierarchy, demo, demo data, add demo data, remove demo data, practice data, test data, example contacts
+
+**Sales CRM › Contact Tree** (owner; administrators find it under **Sales**): company → salesman → Customers / Leads → contact → projects, quotations, files, contact people and the last visits.
+- **Click a card** to open the customer, lead, project, quotation, file or visit day; a phone number starts a call. **Click the round number** to open or close that branch.
+- **Open all / Close all**, a search (name, project, phone, order number), and a tab for each salesman. *Office* holds the contacts without a salesman.
+- **Add demo data** (top right): practice contacts for every salesman, marked *(Demo)*: customers, leads, projects with a drawing and a proposal, quotations, visits, one sleeping and one floating customer, and two requests to approve. No demo order is confirmed, so stock, purchasing and drivers are not affected. The phone numbers and emails are not real.
+- **Remove demo data** takes all of it away, also drafts that were made on demo customers. If a demo order was delivered or invoiced, cancel that first.
+
 ## Daily visits, check in and check out (Dec 2026) 📍
 Keywords: visit, visits, daily visit, plan a visit, daily potential, potential, check in, check-in, check out, check-out, checkin, checkout, attendance, location, gps, map, arrived, postpone visit, cancel visit, reason, where is the salesman, hours worked
 

@@ -613,6 +613,77 @@ function crmHandover(){
     const to=valOf(f,'to'), from=valOf(f,'from');need(from,'Choose from whom.');need(to,'Choose to whom.');await crmAct({op:'handover',from,to:to==='-'?'':to});return 'Everything was moved.';},{text:'Move everything',page:false});
 }
 
+/* ================= Contact tree (owner and administrators) =================
+   Company → salesman → customers / leads → contact → projects, quotations, people, files, visits. A click on a card opens it,
+   the round button opens or closes its branch. Only open branches are drawn, so a long list stays quick. */
+const TREE_COLORS=[['#e5484d','#ff8f6b'],['#3b82f6','#5cc8ff'],['#8b5cf6','#d08bff'],['#10a37f','#6fe0b0'],['#f08c00','#ffc857']];
+const TREE_IC={
+  building:'<path d="M4 21V6l8-3v18M12 9l8 3v9M7 9h2M7 13h2M7 17h2M15.500 14h1.500M15.500 17.500h1.500M2 21h20"/>',
+  lead:'<path d="M4 5h16l-6 8v6l-4 2v-8z"/>',pin:'<path d="M12 21s7-6.300 7-11.500a7 7 0 10-14 0C5 14.700 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
+  doc:'<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',file:'<path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2z"/>',
+  person:'<circle cx="12" cy="8" r="4"/><path d="M4.500 20a7.500 7.500 0 0115 0"/>',visit:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>',
+  group:'<circle cx="9" cy="9" r="3.500"/><path d="M2.500 19a6.500 6.500 0 0113 0M16 6a3.500 3.500 0 010 6.500M18 14.500a6 6 0 013.500 4.500"/>'};
+const treeIc=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TREE_IC[k]||TREE_IC.doc}</svg>`;
+const Tree={open:null,q:'',who:'',more:{},
+  start(){if(!this.open)this.open=new Set(['root',...treePeople().flatMap(k=>['s:'+k,'c:'+k,'l:'+k])]);},
+  toggle(k){this.open.has(k)?this.open.delete(k):this.open.add(k);this.draw(k);},
+  all(){const keys=treeKeys(), full=keys.every(k=>this.open.has(k));this.open=full?new Set(['root',...treePeople().map(k=>'s:'+k)]):new Set(keys);App.render();},
+  set(k){this.who=k;App.render();},find(v){this.q=v;this.draw();},
+  draw(k){const box=document.querySelector('.tr-wrap');if(!box)return;const x=box.scrollLeft, y=box.scrollTop;box.innerHTML=treeHtml();box.scrollTo({left:x,top:y,behavior:'instant'});
+    const b=k&&[...box.querySelectorAll('[data-k]')].find(e=>e.dataset.k===k);b?.querySelector('.tr-tg')?.focus({preventScroll:true});
+    clearTimeout(this.t);if(b?.nextElementSibling)this.t=setTimeout(()=>{const over=b.nextElementSibling.getBoundingClientRect().right-box.getBoundingClientRect().right+30;if(over>0)box.scrollTo({left:box.scrollLeft+over,behavior:'smooth'});},300);},
+  go(kind,id,id2){
+    if(kind==='customers'){App.go('customers');masterView('customers',id);}else if(kind==='leads'){App.go('leads');leadView(id);}
+    else if(kind==='project')projectView(id);else if(kind==='sales'){App.go('sales');salesView(id);}
+    else if(kind==='visits'){Vis.day=id;App.go('visits');}else if(kind==='file')fileOpen('locations',id,...id2.split('|'));},
+  async demo(on){if(!on&&!confirm('Remove the demo contacts, projects, quotations and visits?'))return;this.open=null;await crmDo({op:'demo',on},on?'The demo data is added for every salesman.':'The demo data is removed.');}
+};
+const treePeople=()=>[...new Set([...salesmen(),...state.customers.map(c=>PRIV.lc(c.owner)),...(state.leads||[]).map(c=>PRIV.lc(c.owner))])].filter(Boolean).concat([...state.customers,...(state.leads||[])].some(r=>!r.owner)?['']:[]);
+const treeText=r=>[r.name,r.company,r.code,r.no,r.phone,r.email,r.contact,...companyPositions(r).flatMap(p=>[p.position,p.phone]),...(r.interests||[]),...(crmIndex().sites.get(r.id)||[]).flatMap(l=>[l.name,l.address,l.contactName,l.contactPhone]),...(crmIndex().sales.get(r.id)||[]).map(o=>o.no)].filter(Boolean).join(' ').toLowerCase();
+function treeContacts(kind,who){const q=Tree.q.trim().toLowerCase();
+  return (kind==='c'?state.customers.filter(r=>r.active!==false):(state.leads||[]).filter(l=>leadOpen(l))).filter(r=>PRIV.lc(r.owner)===who&&(!q||treeText(r).includes(q))).sort((a,b)=>String(crmName(kind==='c'?'customers':'leads',a)).localeCompare(String(crmName(kind==='c'?'customers':'leads',b))));}
+const treeKeys=()=>['root',...treePeople().flatMap(k=>['s:'+k,'c:'+k,'l:'+k]),...state.customers.map(c=>'r:'+c.id),...(state.leads||[]).map(c=>'r:'+c.id),...state.locations.filter(l=>l.ownerType==='customers').map(l=>'p:'+l.id)];
+/* one card: {k key, cls, icon or face, title, sub, tags, n children, act} */
+function treeNode(x,kids){
+  const open=kids&&(Tree.open.has(x.k)||!!Tree.q&&/^(root|[scl]:)/.test(x.k)), more=!!kids;
+  const inner=`<span class="tr-f">${x.face?esc(x.face):treeIc(x.icon)}</span><span class="tr-t"><b>${esc(x.title)}</b>${x.sub?`<small>${esc(x.sub)}</small>`:''}${x.tags?`<span class="tr-g">${x.tags}</span>`:''}</span>`;
+  const act=x.act||(more?`Tree.toggle(${escapeArg(x.k)})`:'');
+  return `<li class="${open?'is-open':''}"${x.color?` style="--t1:${x.color[0]};--t2:${x.color[1]}"`:''}><div class="tr-n ${x.cls||''}" data-k="${esc(x.k)}">${x.tel?`<a class="tr-b" href="tel:${esc(x.tel.replace(/[^\d+]/g,''))}">${inner}</a>`:`<button type="button" data-ok class="tr-b" onclick="${act}">${inner}</button>`}${more?`<button type="button" data-ok class="tr-tg" aria-expanded="${open}" aria-label="${open?'Close':'Open'} ${esc(x.title)}" onclick="Tree.toggle(${escapeArg(x.k)})"><span>${x.n}</span></button>`:''}</div>${open?`<ul>${kids()}</ul>`:''}</li>`;
+}
+const treeNone=t=>`<li><div class="tr-n tr-no">${esc(t)}</div></li>`;
+function treeSale(o){const z=crmZone(o);return treeNode({k:'o:'+o.id,cls:'tr-s',icon:'doc',title:o.no,sub:qLabel(o)+(salesTotal(o)?' · '+nfmt(salesTotal(o),0)+' AED':''),tags:z&&z.zone!=='green'?crmZoneTag(z):'',act:`Tree.go('sales',${escapeArg(o.id)})`});}
+function treeProject(l,sales){
+  const mine=sales.filter(o=>o.siteId===l.id), files=[['proposals','Proposal'],['drawings','Drawing']].flatMap(([k,w])=>(l[k]||[]).map(d=>({k,w,d}))), n=mine.length+files.length+(l.contactPhone?1:0);
+  return treeNode({k:'p:'+l.id,cls:'tr-s',icon:'pin',title:l.name,sub:l.address||'Project',tags:(l.sharedWith||[]).map(k=>`<span class="o-tag">shared with ${crmWho(k)}</span>`).join('')+(l.hold?statusChip('warn',l.hold.state):''),n,act:`Tree.go('project',${escapeArg(l.id)})`},
+    n?()=>mine.map(treeSale).join('')+files.map(f=>treeNode({k:'f:'+f.d.id,cls:'tr-s',icon:'file',title:f.d.name,sub:f.w,act:`Tree.go('file',${escapeArg(l.id)},${escapeArg(f.k+'|'+f.d.id)})`})).join('')+
+      (l.contactPhone?treeNode({k:'t:'+l.id,cls:'tr-s',icon:'person',title:l.contactName||'Contact person',sub:l.contactPhone,tel:l.contactPhone}):''):null);
+}
+function treeContact(kind,r){
+  const cust=kind==='c', t=cust?'customers':'leads', ix=crmIndex(), sites=cust?ix.sites.get(r.id)||[]:[], sales=(cust?ix.sales.get(r.id)||[]:[]), ids=new Set(sites.map(l=>l.id)), loose=sales.filter(o=>!ids.has(o.siteId));
+  const people=cust?companyPositions(r).filter(p=>p.phone).map(p=>({n:p.position||'Contact',p:p.phone})):r.phone?[{n:r.contact||'Contact person',p:r.phone}]:[];
+  const visits=(ix.visits.get(r.id)||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3), a=cust?Ages().customer(r):Ages().lead(r), n=sites.length+loose.length+people.length+visits.length;
+  const sub=cust?[sites.length?crmN(sites.length,'project'):'',sales.length?crmN(sales.length,'quotation or order','quotations and orders'):''].filter(Boolean).join(' · ')||r.phone||'No project yet':[leadStage(r.stage),r.value?nfmt(r.value,0)+' AED':''].filter(Boolean).join(' · ');
+  return treeNode({k:'r:'+r.id,cls:'tr-c',face:initials(crmName(t,r)),title:crmName(t,r),sub,tags:crmLevel(r.priority)+(a.state==='Active'?'':statusChip(a.state==='Floating'?'neutral':'warn',a.state))+(r.hold?statusChip('warn',r.hold.state):''),n,act:`Tree.go('${t}',${escapeArg(r.id)})`},
+    n?()=>sites.map(l=>treeProject(l,sales)).join('')+loose.map(treeSale).join('')+people.map((p,i)=>treeNode({k:'t:'+r.id+i,cls:'tr-s',icon:'person',title:p.n,sub:p.p,tel:p.p})).join('')+
+      visits.map(v=>treeNode({k:'v:'+v.id,cls:'tr-s',icon:'visit',title:'Visit '+fmtDate(v.date),sub:v.result||v.reason||v.purpose||v.status,tags:crmVisitChip(v),act:`Tree.go('visits',${escapeArg(v.date)})`})).join(''):null);
+}
+function treeHtml(){
+  Tree.start();const people=treePeople().filter(k=>!Tree.who||k===(Tree.who==='-'?'':Tree.who));
+  const group=(kind,k)=>{const l=treeContacts(kind,k), max=Tree.more[kind+k]||40, key=kind+':'+k;
+    return treeNode({k:key,cls:'tr-d',icon:kind==='c'?'building':'lead',title:kind==='c'?'Customers':'Leads',n:l.length},l.length?()=>l.slice(0,max).map(r=>treeContact(kind,r)).join('')+(l.length>max?`<li><div class="tr-n tr-s"><button type="button" data-ok class="tr-b" onclick="Tree.more[${escapeArg(kind+k)}]=${max+100};Tree.draw()"><span class="tr-t"><b>Show ${l.length-max} more</b></span></button></div></li>`:''):null);};
+  const shown=people.map(k=>({k,n:treeContacts('c',k).length+treeContacts('l',k).length})).filter(x=>!Tree.q||x.n), order=treePeople();
+  const branch=({k,n})=>{const open=crmQuotes(k).reduce((t,x)=>t+salesTotal(x.o),0);
+    return treeNode({k:'s:'+k,cls:'tr-m',color:TREE_COLORS[order.indexOf(k)%TREE_COLORS.length],face:initials(k?ownerLabel(k):'Office'),title:k?ownerLabel(k):'Office',sub:crmN(n,'contact')+(open&&k?' · '+nfmt(open,0)+' AED quoted':''),n:2},()=>group('c',k)+group('l',k));};
+  return `<ul class="tr">${treeNode({k:'root',cls:'tr-r',face:'AM',title:SET.company||'AM Building Solutions',sub:'Contact list',n:shown.length},()=>shown.map(branch).join('')||treeNone(Tree.q?'Nothing matches “'+Tree.q+'”':'No contacts yet'))}</ul>`;
+}
+function crmTreePage(){
+  if(!crmBoss())return note('Only the owner and the administrator can open this page.');
+  Tree.start();const has=state.customers.some(c=>c.demo)||(state.leads||[]).some(c=>c.demo), people=treePeople(), full=treeKeys().every(k=>Tree.open.has(k));
+  const tab=(k,l)=>`<button type="button" data-ok class="mv-tab${Tree.who===k?' on':''}" onclick="Tree.set(${escapeArg(k)})">${esc(l)}</button>`;
+  return head('Sales',TITLES.tree,salesmen().length?okBtn(has?'Remove demo data':'Add demo data',`Tree.demo(${!has})`,''):'')+
+    `<section class="card tr-card"><div class="tr-bar"><input class="inp" type="search" aria-label="Search the tree" placeholder="Search a contact, project, phone…" value="${esc(Tree.q)}" oninput="Tree.find(this.value)"><div class="mv-tabs">${tab('','Everyone')}${people.map(k=>tab(k||'-',k?ownerLabel(k):'Office')).join('')}</div>${okBtn(full?'Close all':'Open all','Tree.all()')}</div><div class="tr-wrap">${treeHtml()}</div></section>`;
+}
+
 /* ================= Home and notifications ================= */
 function crmHomeTop(){const t=(state.visits||[]).filter(v=>v.date===todayISO()&&['Planned','There'].includes(v.status));
   return crmClockCard()+(t.length?panel('Visits today',t.map(crmVisitCard).join('')):'');}

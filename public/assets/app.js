@@ -3677,10 +3677,10 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing',
-  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Requests',control:'Sales Control'};
+  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Requests',control:'Sales Control',tree:'Contact Tree'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.15-1530';
+const AMBS_VERSION='2026.12.15-1609';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3711,7 +3711,7 @@ const mineRow=r=>PRIV.lc(r?.owner)===meKey();
 const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['visits','pin']]],['Sales',[['leads','chart'],['customers','users'],['pipeline','chart'],['sales','invoice'],['requests','ok'],['marketing','send']]],['Stock',[['inventory','layers']]]];
 const SALES_ROUTES=new Set(['home',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits'].includes(x))]);
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree'].includes(x))]);
 const lookOnly=()=>isOwner()||isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
 function Ages(){if(!_ages||_ages.s!==state||_ages.d!==todayISO())_ages={s:state,d:todayISO(),a:PRIV.ages(state,todayISO())};return _ages.a;}
@@ -3756,9 +3756,10 @@ function salesHome(){
 const poLimit=(s=state)=>Number.isFinite(s?.settings?.poLimit)?s.settings.poLimit:PO_LIMIT_DEFAULT;
 const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
+/* the owner starts with the sales system: the same folders and pages the salesmen use, with everybody's work in them */
 const OWNER_GROUPS=[
-  ['Super admin',[['owner','chart'],['control','ok'],['team','users'],['items','box']]],
-  ['Sales',[['customers','users'],['leads','chart'],['pipeline','chart'],['visits','pin'],['sales','invoice'],['marketing','send']]],
+  ['Sales CRM',[['tree','tree'],['customers','users'],['leads','chart'],['pipeline','chart'],['sales','invoice'],['visits','pin'],['marketing','send'],['control','ok']]],
+  ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
   ['View only',[['tracking','route'],['deliveries','truck'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
 ];
 const OWNER_ROUTES=new Set(OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r)));
@@ -3777,7 +3778,7 @@ function stripWrites(root){
    Tracking and Transport are inside Inventory in Odoo; here they are their own groups so they are one click away. */
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
-  ['Sales',[['leads','chart'],['customers','users'],['pipeline','chart'],['sales','invoice'],['visits','pin'],['marketing','send'],['control','ok'],['invoices','invoice']]],
+  ['Sales',[['leads','chart'],['customers','users'],['tree','tree'],['pipeline','chart'],['sales','invoice'],['visits','pin'],['marketing','send'],['control','ok'],['invoices','invoice']]],
   ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
   ['Accounting',[['accounting','money']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
@@ -13323,7 +13324,7 @@ function nativeBackup(d){
    example: Remove example deletes them all and the stock goes back to exactly what it was. */
 const Example={
   NAME:'DEMO Example Contracting (fictional)',
-  loaded(s=state){return s.customers.some(c=>c.example&&!c.guide);},
+  loaded(s=state){return s.customers.some(c=>c.example&&!c.guide&&!c.demo);},
   product(s=state){return s.products.find(p=>p.active!==false&&/SAFETY NET SYSTEM/i.test(p.name)&&isKit(s,p.id)&&configCombos(s,p).length);},
   allowed(){return !isOwner()&&(CLOUD.demo||CLOUD.role==='admin');},
   button(){
@@ -13427,8 +13428,8 @@ const Example={
   remove(){
     approval('Remove example','Deletes '+this.NAME+' with all its orders, purchases, production orders, stock moves, trip and invoice. The stock goes back to exactly what it was. Load the worked example brings it back.',s=>{
       need(this.loaded(s),'The worked example is not loaded.');
-      const ids=new Set(s.sales.filter(o=>o.example).map(o=>o.id));
-      for(const n of LIVE)if(Array.isArray(s[n]))s[n]=s[n].filter(r=>!r.example&&!(r.salesId&&ids.has(r.salesId)&&(n==='orders'||n==='purchases'||n==='trips'||n==='events')));
+      const ids=new Set(s.sales.filter(o=>o.example&&!o.demo).map(o=>o.id));
+      for(const n of LIVE)if(Array.isArray(s[n]))s[n]=s[n].filter(r=>(!r.example||r.demo)&&!(r.salesId&&ids.has(r.salesId)&&(n==='orders'||n==='purchases'||n==='trips'||n==='events')));
       const orders=new Set(s.orders.map(o=>o.id));
       s.events=s.events.filter(e=>!e.orderId||orders.has(e.orderId));
     },'Remove example');
@@ -15545,7 +15546,7 @@ const gsTypes=()=>GS_TYPES.filter(([t])=>(!isOwner()||GS_OWNER_TYPES.has(t))&&(!
 const gsType=t=>GS_TYPES.find(x=>x[0]===t);
 const gsKey=(type,id)=>(['materials','parts','products'].includes(type)?'item':type)+':'+id;
 function searchIndex(){
-  const menuGroups=isOwner()?[['Super admin',OWNER_GROUPS[0][1]],...OWNER_GROUPS]:navGroups();
+  const menuGroups=navGroups();
   const menus=menuGroups.flatMap(([group,rows])=>rows.map(([r,i])=>({kind:'menu',icon:i,path:['AMBS',group,TITLES[r]],go:()=>App.go(r)})));
   if(!isOwner()&&!isSalesman())for(const [r,parent] of TOOL_PAGES)menus.push({kind:'menu',path:['AMBS','System',parent,TITLES[r]],go:()=>App.go(r)});
   return {menus,records:gsRecords()};
@@ -15992,11 +15993,13 @@ const OSearch={
       const drop=document.createElement('div');drop.className='o-sdrop';drop.hidden=true;drop.setAttribute('role','listbox');box.append(drop);
       const key=(input.getAttribute('aria-label')||'')+'|'+(input.getAttribute('placeholder')||'')+'|'+[...document.querySelectorAll('#view .search input.inp')].indexOf(input);
       const keep=!!input.closest('#view'), ls=listState(card);ls.facets=(keep&&this.restore(key))||ls.facets||[];
+      // the page's own filter runs on a spare box: the security rules allow handlers but not code made from text
+      const own=document.createElement('input');if(custom)own.setAttribute('oninput',hook);
       let active=0, options=[];
       const refresh=()=>{
         if(!custom)return this.apply(card);
         const words=[...ls.facets.flatMap(f=>f.values),...(ls.live?[ls.live]:[])];
-        try{new Function('value',hook.replace(/this\.value/g,'value'))(words.join('|'));}catch(e){console.error(e);}
+        own.value=words.join('|');own.dispatchEvent(new Event('input'));
       };
       const draw=()=>{
         const q=input.value.trim();
@@ -16166,6 +16169,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   pipeline:`<rect x="5" y="8" width="10" height="32" rx="3.5" fill="${c.t}"/><rect x="19" y="8" width="10" height="23" rx="3.5" fill="${c.y}"/><rect x="33" y="8" width="10" height="14" rx="3.5" fill="${c.o}"/>`,
   marketing:`<path d="M6 19v10l8 1 3 11h6l-3-11 18 8V10L14 18z" fill="${c.p}"/><path d="M14 18v12l-8-1V19z" fill="${c.y}"/><path d="M41 20a6 6 0 0 1 0 9" fill="none" stroke="${c.o}" stroke-width="3.5" stroke-linecap="round"/>`,
   requests:`<path d="M6 8h36v25H22l-9 8v-8H6z" fill="${c.b}"/><path d="M16 21l5 5 11-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  tree:`<rect x="3" y="18" width="13" height="12" rx="4" fill="${c.r}"/><path d="M16 24h7M23 10v28M23 10h6M23 24h6M23 38h6" fill="none" stroke="${c.d}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="29" y="4" width="16" height="11" rx="4" fill="${c.b}"/><rect x="29" y="18.5" width="16" height="11" rx="4" fill="${c.t}"/><rect x="29" y="33" width="16" height="11" rx="4" fill="${c.y}"/>`,
   control:`<path d="M24 4l17 6v13c0 11-8 18-17 21C15 41 7 34 7 23V10z" fill="${c.d}"/><path d="M16 23l6 6 11-12" fill="none" stroke="${c.y}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
@@ -16603,11 +16607,11 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
-    if(['control','requests'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
+    if(['control','requests','tree'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
     document.body.classList.toggle('o-viewonly',lookOnly());
@@ -16649,7 +16653,7 @@ const Mobile={
   query:matchMedia('(max-width:760px)'),
   on(){return this.query.matches;},
   tabs(){
-    return isOwner()?[['owner','grid','Overview'],['team','users','Team'],['items','box','Items'],['tracking','route','Tracking']]:
+    return isOwner()?[['owner','grid','Overview'],['tree','tree','Contacts'],['pipeline','chart','Pipeline'],['visits','pin','Visits']]:
       isSalesman()?[['dashboard','grid','Home'],['visits','pin','Visits'],['customers','users','Customers'],['leads','chart','Leads']]:
       [['home','grid','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
   },
