@@ -11,4 +11,7 @@ Build a new APK (from this folder):
 
     EAS_NO_VCS=1 EAS_PROJECT_ROOT=. npx eas-cli build -p android --profile apk
 
-Raise `version` in `app.json` first. The old app is updated in place, because the signing key stays on Expo.
+Raise `version` and `versionCode` in `app.json` first. The old app is updated in place, because the signing key stays on Expo.
+
+Keep `enableMinifyInReleaseBuilds: false`. SDK 58 shrinks release builds by default, and that removed the constructor of
+`androidx.work.impl.WorkDatabase_Impl`: version 1.0.0 crashed every time it was opened.
