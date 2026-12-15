@@ -1268,8 +1268,9 @@ Keywords: filter customers, filter leads, filter contacts, sort, columns, board,
 Keywords: tree, contact tree, tree view, see salesman contacts, noman contacts, sanoob contacts, contact list as a tree, hierarchy, demo, demo data, add demo data, remove demo data, practice data, test data, example contacts
 
 **Sales CRM › Contact Tree** (owner; administrators find it under **Sales**): company → salesman → Customers / Leads → contact → projects, quotations, files, contact people and the last visits.
-- **Click a card** to open the customer, lead, project, quotation, file or visit day; a phone number starts a call. **Click the round number** to open or close that branch.
-- **Open all / Close all**, a search (name, project, phone, order number), and a tab for each salesman. *Office* holds the contacts without a salesman.
+- It reads from top to bottom: the company, the salesmen, then the customers and leads of the chosen salesman. **Click a salesman** to see his contacts; click the company to see everyone. *Office* holds the contacts without a salesman.
+- **Click a contact** to open its branch under it: projects with their quotations and files, other quotations, people (a phone number starts a call) and the last visits. Click any line to open it, or **Open customer** / **Open lead** for the full page. One contact is open at a time.
+- **Search** (name, project, phone, order number) looks in all salesmen.
 - **Add demo data** (top right): practice contacts for every salesman, marked *(Demo)*: customers, leads, projects with a drawing and a proposal, quotations, visits, one sleeping and one floating customer, and two requests to approve. No demo order is confirmed, so stock, purchasing and drivers are not affected. The phone numbers and emails are not real.
 - **Remove demo data** takes all of it away, also drafts that were made on demo customers. If a demo order was delivered or invoiced, cancel that first.
 
@@ -1305,9 +1306,15 @@ Keywords: visit, visits, daily visit, plan a visit, daily potential, potential, 
 - The owner and administrators see each salesman's day: in, out, hours, visits done, places on a map, results and reasons.
 
 ## Pipeline, quotation colours, shared projects (Dec 2026) 📊
-Keywords: pipeline, forecast, expected project, expected projects, chance, probability, opportunity, zone, zones, green, amber, red, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
+Keywords: pipeline, drag, drag and drop, pull card, move card, kanban, board, ask why, question to salesman, log activity, reschedule, forecast, expected project, expected projects, chance, probability, opportunity, zone, zones, green, amber, red, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
 
 **Sales › Pipeline** shows every expected project by step: New contact 10%, Negotiating 30%, Customer request 40%, Quotation ready 50%, Quotation sent 60%, Won this month. **Forecast** = value × chance, also by month.
+- **Pull a card** (drag and drop) to any open column, at any place in it: salesmen with their own cards, the office and the owner with all. On a phone hold the card for a moment first, or pull the six dots. **Move** on the card does the same. Escape puts it back.
+- Pulling changes only the **place on the board**. The quotation itself moves on with Make quotation, Send quotation and Confirm, and then the card follows it. It does not count as an update of the quotation. A lead between New contact and Negotiating does change its stage.
+- **Won** fills itself with the confirmed orders of this month. Dropping a quotation on Won opens Confirm, where the customer's PO number is needed. The owner cannot confirm.
+- **Click a card** to open it at the side: contact, value, next action, **Log activity** (what happened and the next date), **Reschedule**, Close as lost, and the **History** with a search.
+- **Ask** (owner, administrator): a question about one card. The salesman gets a notification and answers on the card. Only he, the owner and the administrators see it.
+- **+** on a column adds a lead or a request. **List** shows the same projects as a table. The lists on top filter by salesman and priority.
 - **Quotation colours**: green = fresh, amber = getting old, **red = no update for 7 days**. The salesman gets a warning for a red one: change it, log what the customer said, or **turn it off** with the reason.
 - **Assign** (on the project's page) shares the project with the other salesman. Both see its drawings, quotations and orders. The customer's other projects stay private.
 - **Ask for a project** (Customers or Requests): write the project and why. The salesman of that project or the owner approves; then it is shared. The page never shows who the customer belongs to.

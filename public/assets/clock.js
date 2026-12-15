@@ -122,7 +122,7 @@ setInterval(()=>{if(typeof App!=='undefined'&&App.route==='clock'&&crmBoss()&&Cl
 
 function clockPage(){return isSalesman()?ckMine():crmBoss()?ckTeam():note('Only the salesmen and the owner use this page.');}
 function ckMine(){
-  const T=todayISO(), me=meKey(), on=crmShift(), msgs=(state.crmMsgs||[]).filter(m=>m.to===me).slice(-5).reverse(), ask=(state.crmReqs||[]).filter(r=>r.by===me&&['time','off'].includes(r.type)).slice(-8);
+  const T=todayISO(), me=meKey(), on=crmShift(), msgs=(state.crmMsgs||[]).filter(m=>m.to===me&&!m.ref).slice(-5).reverse(), ask=(state.crmReqs||[]).filter(r=>r.by===me&&['time','off'].includes(r.type)).slice(-8);
   if(msgs.length)crmStore.set('msg-seen',msgs[0].at);
   return head('Overview',TITLES.clock)+crmClockCard()+Track.hint()+(msgs.length?panel('Messages from the office',`<div class="ck-msgs">${msgs.map(m=>`<div><p>${esc(m.text)}</p><small>${crmWho(m.by)} · ${esc(stamp(m.at))}</small></div>`).join('')}</div>`):'')+
     panel('Day log',(on||ckDayShifts(me,T).length?CkBox.html():'')+ckLog(me,T,'Your day log is empty. It starts when you check in.'))+
