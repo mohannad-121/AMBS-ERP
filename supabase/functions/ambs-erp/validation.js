@@ -316,7 +316,8 @@ function validateState(s){
   need((s.leads||[]).every(r=>r.expMonth==null||/^\d{4}-\d{2}$/.test(r.expMonth)),'Invalid expected month on a lead.');
   need((s.crmReqs||[]).every(r=>['edit','project','time','off'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
   need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)&&(r.log==null||Array.isArray(r.log)&&r.log.length<=400)),'Invalid check-in.');
-  need((s.crmMsgs||[]).every(r=>typeof r.by==='string'&&typeof r.to==='string'&&str(r.text,500)),'Invalid message.');
+  need((s.crmMsgs||[]).every(r=>typeof r.by==='string'&&typeof r.to==='string'&&str(r.text,500)&&(r.ref==null||Array.isArray(r.ref)&&r.ref.length===2&&r.ref.every(x=>typeof x==='string'))&&(r.answer==null||typeof r.answer.at==='string'&&str(r.answer.text,500))),'Invalid message.');
+  need([...(s.leads||[]),...(s.sales||[])].every(({pipe:p})=>{const at=['Initial','Ongoing','Request','Quotation','Sent'];return p==null||typeof p==='object'&&!Array.isArray(p)&&(p.st===undefined||at.includes(p.st))&&at.includes(p.from)&&(p.n===undefined||Number.isFinite(p.n))&&JSON.stringify(p).length<400;}),'Invalid place on the pipeline board.');
   need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
   need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
   for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&

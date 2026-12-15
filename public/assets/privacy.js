@@ -88,6 +88,18 @@
   }
   const sharedWith = (l, me) => (l?.sharedWith || []).includes(me);
 
+  /* ---- the pipeline board: a card can be put in any open column and in any place of it ----
+     r.pipe = {from: the stage of the record itself when the card was moved, st: the column chosen (when it is another one), n: its place, at, by}.
+     It is only a place on the board: when the record moves on by itself (a quotation is made, sent …) the card follows the record again. */
+  const BOARD = Object.assign(Object.create(null), { Initial: 'New contact', Ongoing: 'Negotiating', Request: 'Customer request', Quotation: 'Quotation ready', Sent: 'Quotation sent' });
+  const realStage = (table, r) => table === 'leads' ? !OPEN_LEAD.includes(r?.stage) ? '' : ['Initial', 'New'].includes(r.stage) ? 'Initial' : 'Ongoing' :
+    r?.status !== 'Draft' ? '' : ['Request', 'Sent'].includes(r.stage) ? r.stage : 'Quotation';
+  function board(table, r) {
+    const real = realStage(table, r), p = real && r.pipe?.from === real ? r.pipe : null;
+    return { real, stage: p && BOARD[p.st] ? p.st : real, n: Number.isFinite(p?.n) ? p.n : null, at: p?.at || '', by: p?.by || '' };
+  }
+  const pipeOk = p => p == null || typeof p === 'object' && !Array.isArray(p) && (p.st === undefined || !!BOARD[p.st]) && !!BOARD[p.from] && (p.n === undefined || Number.isFinite(p.n)) && JSON.stringify(p).length < 400;
+
   /* what salesman `me` may see of the workspace */
   function plan(s, me, today) {
     me = lc(me);
@@ -527,6 +539,28 @@
       case 'tell': { need(boss); const text = txt(op.text, 500), to = [...new Set((Array.isArray(op.to) ? op.to : []).map(lc))].filter(isSeller); must(text, 'Write the message.'); must(to.length, 'Choose who gets the message.');
         for (const k of to) s.crmMsgs.push({ id: newId(), by: me, to: k, at: stamp, text });
         break; }
+      /* a card of the pipeline board is moved; this is not a contact with the customer, so no clock starts again */
+      case 'pipe': { const t = op.table; must(['leads', 'sales'].includes(t), 'Choose a card.');
+        const r = visible(t, op.id), now = board(t, r); must(now.real, 'This card is closed, so it stays where it is.');
+        must(!seller || t !== 'leads' || lc(r.owner) === me, 'Nobody owns this lead now. Log a call to take it first.');
+        must(BOARD[op.to], 'Choose a column.'); must(Number.isFinite(op.n) && Math.abs(op.n) < 1e13, 'This place could not be saved.');
+        edit(t, r.id, x => { if (t === 'leads' && ['Initial', 'Ongoing'].includes(op.to)) x.stage = op.to;
+          const real = realStage(t, x), same = op.to === now.stage;
+          x.pipe = { from: real, ...(op.to !== real ? { st: op.to } : {}), n: op.n, ...(same ? (now.at ? { at: now.at, by: now.by } : {}) : { at: stamp, by: me }) }; });
+        if (op.to !== now.stage) log(s, me, stamp, 'stage', (t === 'leads' ? r.company : r.no + ' · ' + (find('customers', r.customerId)?.name || '')) + ': ' + BOARD[now.stage] + ' → ' + BOARD[op.to], [t, r.id]);
+        break; }
+      /* the owner asks the salesman about one card; the salesman answers there */
+      case 'pipeAsk': { need(boss); const t = op.table; must(['leads', 'sales'].includes(t), 'Choose a card.');
+        const r = visible(t, op.id), to = lc(r.owner || t === 'sales' && find('customers', r.customerId)?.owner), text = txt(op.text, 500);
+        must(isSeller(to), 'This card has no salesman to ask.'); must(text.length >= 3, 'Write the question.');
+        must(!s.crmMsgs.some(m => m.ref?.[1] === r.id && m.to === to && !m.answer), 'A question about this card is already waiting for the answer.');
+        s.crmMsgs.push({ id: newId(), by: me, to, at: stamp, text, ref: [t, r.id] });
+        log(s, me, stamp, 'owner', 'Asked ' + to + ' about ' + (r.company || r.no) + ': ' + txt(text, 250), [t, r.id]);
+        break; }
+      case 'pipeAnswer': { const i = s.crmMsgs.findIndex(m => m.id === op.id && m.to === me && m.ref); must(i >= 0 && !s.crmMsgs[i].answer, 'This question is already answered.');
+        const text = txt(op.text, 500); must(text.length >= 2, 'Write the answer.');
+        s.crmMsgs[i] = { ...s.crmMsgs[i], answer: { at: stamp, text } };
+        break; }
       case 'visitAdd': { const c = op.customerId ? visible('customers', op.customerId) : null, l = op.leadId ? visible('leads', op.leadId) : null;
         const company = txt(c?.name || l?.company || op.company, 120); must(company, 'Choose who you will visit.');
         must(isDay(op.date) && day(op.date) >= day(today) - 7 * DAY, 'Choose the day of the visit.');
@@ -573,10 +607,12 @@
     if (ask) { const r = (after.crmReqs || [])[(after.crmReqs || []).length - 1]; return [{ boss: true, ...(r?.to ? { to: [r.to] } : {}), text: name(me) + ' ' + ask, route: 'control' }]; }
     if (op.op === 'decide') { const r = (after.crmReqs || []).find(x => x.id === op.id); return r ? [{ to: [r.by], text: 'Your request was ' + (r.status === 'Approved' ? 'approved' : 'not approved'), route: r.type === 'time' || r.type === 'off' ? 'clock' : 'requests' }] : []; }
     if (op.op === 'tell') return [{ to: op.to.map(lc), text: 'Message: ' + txt(op.text, 200), route: 'clock' }];
+    if (op.op === 'pipeAsk') { const m = (after.crmMsgs || [])[(after.crmMsgs || []).length - 1]; return m ? [{ to: [m.to], text: 'You have a question about one of your cards', route: 'pipeline' }] : []; }
+    if (op.op === 'pipeAnswer') return [{ boss: true, text: name(me) + ' answered your question', route: 'pipeline' }];
     if (op.op === 'share' && op.on !== false && op.to) return [{ to: [lc(op.to)], text: 'A project was assigned to you', route: 'customers' }];
     if (['move', 'handover'].includes(op.op) && op.to) return [{ to: [lc(op.to)], text: 'You have a new contact', route: 'customers' }];
     return [];
   }
   const isSalesman = (settings, person) => { const r = settings?.roles || {}; return r[lc(person)] === 'Sales'; };
-  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, lc };
+  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, lc };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -3683,7 +3683,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Requests',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.15-1647';
+const AMBS_VERSION='2026.12.15-1754';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -10788,7 +10788,7 @@ function salesEdit(id,mode='',preset=null){
         need(!(prev?.invoices||[]).some(i=>i.status!=='Cancelled'),'This order has an invoice. Delete or cancel the invoice before changing the order.');
         const cust=get(s,'customers',customerId), own=prev?prev.owner:isSalesman()?meKey():cust?.owner;
         if(!prev&&isSalesman()&&!mineRow(cust)){cust.owner=meKey();cust.ownedAt=now();}   // a request from a floating customer makes him yours
-        const nid=id||key();add(s.sales,{id:nid,...(own?{owner:own}:{}),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:f.elements.namedItem('reference')?valOf(f,'reference'):prev?.reference||'',...(f.elements.namedItem('referenceDate')?(referenceDate?{referenceDate}:{}):prev?.referenceDate?{referenceDate:prev.referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
+        const nid=id||key();add(s.sales,{id:nid,...(own?{owner:own}:{}),...(prev?.pipe?{pipe:prev.pipe}:{}),x:studioX,no:prev?.no||operationNo('SO'),customerId,siteId,reference:f.elements.namedItem('reference')?valOf(f,'reference'):prev?.reference||'',...(f.elements.namedItem('referenceDate')?(referenceDate?{referenceDate}:{}):prev?.referenceDate?{referenceDate:prev.referenceDate}:{}),...(prev?.invoices?{invoices:prev.invoices}:{}),...(prev?.plan&&prev.lines.length===orderLines.length&&prev.lines.every((l,i)=>l.sku===orderLines[i].sku)?{plan:prev.plan}:{}),date,due,
           notes:valOf(f,'notes'),...(valOf(f,'salesperson')?{salesperson:valOf(f,'salesperson').slice(0,80)}:{}),...(/^\d{4}-\d{2}$/.test(expMonth)?{expMonth}:{}),...(invoiceAddress?{invoiceAddress:invoiceAddress.slice(0,400)}:{}),...(prev?.drawings?.length||drawings.length?{drawings:[...(prev?.drawings||[]),...drawings].slice(0,40)}:{}),lines:orderLines,status:prev?.status||'Draft',...quoteFields(prev,f,orderLines,mode),at:prev?.at||now()});
         {const r=id&&get(s,'sales',id);if(r?.plan)dplanClamp(r);}
         if(!id&&preset?.leadId)leadWon(s,preset.leadId,nid);
@@ -13158,7 +13158,8 @@ function validateState(s){
   need((s.leads||[]).every(r=>r.expMonth==null||/^\d{4}-\d{2}$/.test(r.expMonth)),'Invalid expected month on a lead.');
   need((s.crmReqs||[]).every(r=>['edit','project','time','off'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
   need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)&&(r.log==null||Array.isArray(r.log)&&r.log.length<=400)),'Invalid check-in.');
-  need((s.crmMsgs||[]).every(r=>typeof r.by==='string'&&typeof r.to==='string'&&str(r.text,500)),'Invalid message.');
+  need((s.crmMsgs||[]).every(r=>typeof r.by==='string'&&typeof r.to==='string'&&str(r.text,500)&&(r.ref==null||Array.isArray(r.ref)&&r.ref.length===2&&r.ref.every(x=>typeof x==='string'))&&(r.answer==null||typeof r.answer.at==='string'&&str(r.answer.text,500))),'Invalid message.');
+  need([...(s.leads||[]),...(s.sales||[])].every(r=>PRIV.pipeOk(r.pipe)),'Invalid place on the pipeline board.');
   need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
   need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
   for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
