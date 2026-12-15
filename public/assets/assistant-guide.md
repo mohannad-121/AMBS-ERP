@@ -1229,12 +1229,13 @@ Keywords: sales order, sales orders, customer order, sell, selling, order from c
 A sales order can contain **any stock item**: products, parts (for example loose safety nets), variants or raw materials, with several lines per order.
 
 ## Salesmen: private customers, Sleeping and Floating (Dec 2026) 🔒
-Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 180 days, 3 months, 6 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only products, خصوصية, عملاء, مندوب
+Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 180 days, 3 months, 6 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only stock, salesman stock, خصوصية, عملاء, مندوب
 
 A user with the business role **Sales** (set by an administrator in **Settings & Data › Users & approvals**) is a **salesman**.
-- **His menu**: Dashboard, **Sales › Leads, Sales Orders, Customers**, and **Products › Raw Materials, Parts, Products**. Nothing else: no drivers, deliveries, purchasing, invoices, accounting or settings.
+- **His menu**: Dashboard, **Sales › Leads, Sales Orders, Customers**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
 - **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
-- **Products, parts and raw materials are view-only** for a salesman: he can open them, but there is no New, Edit or stock button.
+- **Stock is view-only** for a salesman: one list with the item, its code and how much is in our stores. There are no movements and no add, edit or delete button.
+- **Short form**: on a new request or quotation a salesman does not see *Customer's reference, Order date, Requested delivery date, Expected month* or *Invoice address*. The office still sees them and can fill them in.
 - **Whose is it?** What a salesman adds is his. The office gives a customer to a salesman with the **Salesman** field on the customer form (*Office (no salesman)* takes it back); his leads and orders for that customer move with him. A customer with no salesman belongs to the office and salesmen do not see it. Leads have the same **Salesman** field for the office.
 - **His work** is the normal flow: lead → **Got a request** → **Make quotation** → **Send quotation** → the customer accepts → **Confirm** with the customer's PO / LPO number. Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
 - **Sleeping**: no call, visit, request or quotation for **90 days**. Still private. It is listed on the salesman's Dashboard under *Your sleeping customers*.
@@ -1244,30 +1245,32 @@ A user with the business role **Sales** (set by an administrator in **Settings &
 - Administrators no longer have the **Owner view** menu; only the owner account (super admin, view-only) has it.
 
 ## Leads: possible customers and follow-ups (Dec 2026) 🎯
-Keywords: leads, lead, add a lead, add lead, new lead, create a lead, how do I add a lead, sales lead, crm, prospect, prospects, possible customer, potential customer, pipeline, follow up, follow-up, call back, visit, sales visit, won, lost, عميل محتمل, متابعة, زيارة
+Keywords: leads, lead, initial, ongoing, on going, initial customer, existing customer, negotiating, lead stages, add a lead, add lead, new lead, create a lead, how do I add a lead, sales lead, crm, prospect, prospects, possible customer, potential customer, pipeline, follow up, follow-up, call back, visit, sales visit, won, lost, عميل محتمل, متابعة, زيارة
 
 **Sales › Leads** (`#/leads`) keeps the companies that **might** buy from us, before they send a request (the CRM part).
 - **New lead**: the company (or pick it under *Already a customer?*), contact person, phone, email, **How we found them** (Visit, Phone call, Email, WhatsApp, Referral, Exhibition, Website, Other), the stage, the **Expected value** (AED), the salesperson, the **Next follow-up** date and what to do then, and what they might buy.
-- The page shows a board with three columns: **New → Contacted → Interested**, each with its count and expected value. A card shows the company, contact, value and the next follow-up (**Call today** in orange, **Late** in red). Above it: open leads, expected value, follow-ups due and won.
+- The page shows a board with two stages: **Initial** (a new contact) and **Ongoing** (a customer we are already negotiating with; picking an existing customer sets it), each with its count and expected value. The stage can be changed on the lead's form or when logging a call. A card shows the company, contact, value and the next follow-up (**Call today** in orange, **Late** in red). Above it: open leads, expected value, follow-ups due and won.
 - **Log call / visit** (on the lead): write what happened, choose the stage now and the next follow-up date (a week ahead by default; empty it when no call is planned). Every call and visit is kept under **Calls and visits**.
 - **Follow-up reminders**: leads due today or late show as a red number on the **Leads** menu and in **Needs your attention** on the Dashboard.
 - **Got a request**: the company sent a request. If it is not a customer yet, AMBS makes it a customer (with the lead's phone and email), then the **New customer request** form opens with the customer and salesperson filled in. When you save the request the lead is **Won** and linked to it (**Open SO-…** on the lead). Then go on with *Make quotation* (see *Customer request → quotation → customer's PO*).
-- **Mark as lost** (⚙ Actions) with the reason (not interested, price too high, chose another supplier, no project now, no answer, other). **Reopen** brings it back to Interested. **Won** and **Lost** tabs list the closed leads.
+- **Mark as lost** (⚙ Actions) with the reason (not interested, price too high, chose another supplier, no project now, no answer, other). **Reopen** brings it back to Ongoing. **Won** and **Lost** tabs list the closed leads.
 - The owner sees Leads (view only).
 
 ## Customer request → quotation → customer's PO (Dec 2026) 📨
-Keywords: customer request, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer replied, customer declined, lost, customer po, purchase order from customer, lpo, طلب عرض سعر, عرض سعر, تخفيض السعر
+Keywords: customer request, drawing, drawings, upload drawing, attach drawing, quantity from drawing, materials only, without price, no price, price optional, consultant, consulter, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer replied, customer declined, lost, customer po, purchase order from customer, lpo, طلب عرض سعر, عرض سعر, تخفيض السعر
 
 Selling goes in this order, and AMBS keeps it all on **one document with one number** (SO-…):
-1. **The customer asks** (usually by email, e.g. "we need 20 safety nets"). Click **New customer request** on Sales Orders. Choose the customer, the **Project**, **Request came by** (Email, Phone, WhatsApp, Visit, Other), the **Customer's reference** (their RFQ or email subject) and a line per item with its quantity. Prices can wait. Status: **Request**.
+1. **The customer asks** (usually by email, e.g. "we need 20 safety nets"). Click **New customer request** on Sales Orders. Choose the customer, the **Project**, **Request came by** (Email, Phone, WhatsApp, Visit, Other), the customer's **Drawings** (PDF or picture, up to 6 MB each) and a line per item with its quantity. The office also sees **Customer's reference**. Prices can wait. If the quantities are not known yet, save the request with the drawings only and add the items after studying them. Status: **Request**.
 2. **Make quotation**: put the unit prices (they fill themselves from the sales price + option extras) and save. Status: **Quotation**.
-3. **Send quotation** (WhatsApp or email): the PDF says **QUOTATION** with **Rev 0**. AMBS keeps exactly what was sent (prices and total). Status: **Quotation sent** (tab *Waiting for customer*). Sending a request without prices is refused: make the quotation first.
+3. **Send quotation** (WhatsApp or email): the PDF says **QUOTATION** with **Rev 0**. AMBS keeps exactly what was sent (prices and total). Status: **Quotation sent** (tab *Waiting for customer*). **The price is optional**: tick **Materials only: this customer does not need prices** and the PDF shows only code, description and quantity. Either every line has a price or none has; a half-priced quotation is refused.
 4. **The customer answers**:
    - **Price too high / wants changes** → click **Customer replied**: what they said, how it came, the total they ask for (optional) and their message. The quotation opens to change the prices; **Send quotation** again sends **Rev 1**, then Rev 2 … Changing a sent quotation's lines or prices also makes it the next revision.
    - **Accepted** → they send their **PO** (purchase order). Click **Confirm** and type the **Customer PO number** and **PO date**: an order cannot be confirmed without the PO. Confirm then plans what is missing as before.
    - **Said no** → **Customer declined** with the reason (price too high, chose another supplier, project cancelled or on hold, no answer, other). It closes as **Cancelled (lost)**. **Set to Quotation** opens it again if they come back.
 5. The order's tab **Request and quotations** lists every step: the request, each revision sent with its total, each answer, the acceptance with the PO, or why it was lost.
 
+- **Drawings** are listed on the order: open them, add more or remove one. AutoCAD (DWG) files must be exported as PDF first.
+- **Consultant**: the form **New project** (on the customer) has an optional **Consultant name**; it shows on the project.
 - **Confirm** also works straight from a request or quotation (e.g. a regular customer sends a PO without asking for a price).
 - The Customer PO boxes are on the form only after the order is confirmed (to correct a typo); before that the PO is asked at **Confirm**.
 - Sales Orders tabs: **Requests**, **Quotations**, **Waiting for customer**. The Dashboard shows requests waiting for a quotation, quotations ready to send and quotations waiting for the customer's answer.
