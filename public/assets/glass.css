@@ -1,0 +1,146 @@
+/* =====================================================================================================
+   AMBS glass theme (Dec 2026): frosted glass over a soft coloured backdrop. Loaded after app.css and dark.css,
+   it changes surfaces, corners and depth only, never layout. Real blur is used where something scrolls underneath
+   (top bar, side menu, popups, menus, messages). Cards are see-through without a blur of their own: the backdrop is
+   already soft, and a blur there would trap the menus that open inside a card.
+   ===================================================================================================== */
+:root{
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Geist","Segoe UI",Helvetica,Arial,sans-serif;
+  --g-1:rgba(255,255,255,.52); --g-2:rgba(255,255,255,.78); --g-3:rgba(255,255,255,.46); --g-solid:#fbfbfe;
+  --g-line:rgba(255,255,255,.75); --g-edge:rgba(30,35,60,.09); --g-hover:rgba(120,120,140,.10); --g-press:rgba(120,120,140,.18);
+  --g-field:rgba(255,255,255,.72); --g-shadow:0 1px 1px rgba(20,24,50,.03),0 10px 34px -12px rgba(30,36,80,.18);
+  --g-pop:0 2px 6px rgba(20,24,50,.06),0 28px 70px -18px rgba(25,30,70,.38);
+  --g-blur:saturate(180%) blur(26px); --g-r:18px; --g-r-s:12px;
+  --g-accent:linear-gradient(180deg,#c2302f,#9b1c1c);
+  --g-back:radial-gradient(46vw 42vw at 4% -6%,#ffd9d2 0,transparent 68%),radial-gradient(44vw 40vw at 100% 2%,#d5e2ff 0,transparent 66%),
+    radial-gradient(50vw 44vw at 92% 104%,#e8d8ff 0,transparent 66%),radial-gradient(46vw 40vw at 8% 106%,#d2f1ea 0,transparent 66%),#f2f3f8;
+}
+html[data-theme=dark]{
+  --g-1:rgba(40,42,54,.50); --g-2:rgba(44,46,57,.80); --g-3:rgba(255,255,255,.045); --g-solid:#24262f;
+  --g-line:rgba(255,255,255,.10); --g-edge:rgba(255,255,255,.09); --g-hover:rgba(255,255,255,.07); --g-press:rgba(255,255,255,.13);
+  --g-field:rgba(255,255,255,.07); --g-shadow:0 1px 1px rgba(0,0,0,.25),0 14px 40px -14px rgba(0,0,0,.6);
+  --g-pop:0 2px 8px rgba(0,0,0,.35),0 30px 80px -16px rgba(0,0,0,.8);
+  --g-accent:linear-gradient(180deg,#d04a48,#a82c2c);
+  --g-back:radial-gradient(46vw 42vw at 4% -6%,#4a1f2b 0,transparent 66%),radial-gradient(44vw 40vw at 100% 2%,#1d2f58 0,transparent 64%),
+    radial-gradient(50vw 44vw at 92% 104%,#37235a 0,transparent 64%),radial-gradient(46vw 40vw at 8% 106%,#12403d 0,transparent 64%),#0f1015;
+}
+html:root:root body{background:transparent!important;font-size:12.5px;letter-spacing:-.003em}
+html{background:var(--g-back) fixed!important;min-height:100%}
+html:root:root body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--g-back);pointer-events:none}
+html:root:root body #app,html:root:root body:not(.cloud-login-mode) #main,html:root:root body #main,html:root:root body #view{background:transparent!important}
+
+/* ---------- bars ---------- */
+html:root:root body #topbar,html:root:root body .o-navbar{background:transparent!important;border:0!important;box-shadow:none!important}
+html:root:root body #topbar{position:sticky}
+html:root:root body #topbar::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--g-1);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);border-bottom:1px solid var(--g-edge);display:block!important}
+html:root:root body #sidebar{background:transparent!important;border:0!important;box-shadow:none!important}
+html:root:root body #sidebar::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--g-1);-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);border-right:1px solid var(--g-edge);display:block!important}
+html:root:root body .o-side,html:root:root body .o-side-nav,html:root:root body .o-side-foot{background:transparent!important}
+html:root:root body .o-side-brand,html:root:root body .o-side-foot{border-color:var(--g-edge)!important}
+html:root:root body .o-brand-mark{border-radius:9px!important;background:var(--g-accent)!important;box-shadow:0 4px 12px -4px rgba(155,28,28,.6)}
+html:root:root body .o-side-link{border-radius:11px!important;margin:1px 0;padding:7px 10px;transition:background .18s var(--ease)}
+html:root:root body .o-side-link:hover{background:var(--g-hover)!important}
+html:root:root body .o-side-link.on{background:var(--g-2)!important;box-shadow:inset 0 0 0 1px var(--g-line),var(--g-shadow)!important}
+
+/* the groups are folders that open and close */
+html:root:root body .o-side-group{margin-top:4px}
+html:root:root body .o-side-folder{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;border-radius:11px;background:none;color:var(--o-text);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;text-align:left}
+html:root:root body .o-side-folder:hover{background:var(--g-hover)}
+html:root:root body .o-side-folder:focus-visible{outline:2px solid var(--o-accent);outline-offset:-2px}
+html:root:root body .o-side-folder .fo{width:18px;height:18px;flex:none}
+html:root:root body .o-side-folder .ch{width:13px;height:13px;margin-left:auto;flex:none;color:var(--o-muted);transition:transform .22s var(--ease)}
+html:root:root body .o-side-group.shut .ch{transform:rotate(-90deg)}
+html:root:root body .o-side-rows{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s var(--ease)}
+html:root:root body .o-side-rows>div{overflow:hidden;min-height:0;padding-left:12px}
+html:root:root body .o-side-group.shut .o-side-rows{grid-template-rows:0fr}
+html:root:root body .o-side-group.shut .o-side-rows>div{visibility:hidden}
+html:root:root body .o-side-folder .n{margin-left:auto;min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--o-accent);color:#fff;font-size:10px;line-height:17px;text-align:center}
+html:root:root body .o-side-folder .n+.ch{margin-left:0}
+html:root:root body .o-side-group:not(.shut) .o-side-folder .n{display:none}
+html:root:root body .o-side-group:not(.shut) .o-side-folder .ch{margin-left:auto}
+
+/* ---------- surfaces ---------- */
+html:root:root body #view .card,html:root:root body #view section.card,html:root:root body #view .erp-table,html:root:root body #view .o-sheet,html:root:root body #view .ld-stats>div,
+html:root:root body #view .erp-kpi,html:root:root body #view .db-kpi{
+  background:var(--g-1)!important;border:1px solid var(--g-line)!important;border-radius:var(--g-r)!important;box-shadow:0 0 0 .5px var(--g-edge),var(--g-shadow)!important}
+html:root:root body #view .o-sheet .card,html:root:root body #view .o-sheet section.card,html:root:root body #view .card .card,html:root:root body .modal .card,html:root:root body .modal .erp-table{
+  background:var(--g-3)!important;border:1px solid var(--g-edge)!important;border-radius:14px!important;box-shadow:none!important}
+html:root:root body #view .o-cp{background:transparent!important;border-bottom:0!important}
+html:root:root body #view .card-head,html:root:root body .modal .card-head,html:root:root body #view .toolbar,html:root:root body .modal .toolbar{background:transparent!important;border-color:var(--g-edge)!important}
+html:root:root body #view .o-card,html:root:root body #view .ld-card,html:root:root body #view .o-button-box.co-strip .co-smart,html:root:root body #view .co-smart,html:root:root body .modal .co-smart{
+  background:var(--g-2)!important;border:1px solid var(--g-line)!important;border-radius:14px!important;box-shadow:0 0 0 .5px var(--g-edge),0 6px 18px -12px rgba(30,36,80,.28)!important;transition:transform .2s var(--ease),box-shadow .2s var(--ease)}
+html:root:root body #view .o-card:hover,html:root:root body #view .ld-card:hover,html:root:root body #view button.co-smart:hover{transform:translateY(-2px);box-shadow:0 0 0 .5px var(--g-edge),0 16px 30px -14px rgba(30,36,80,.36)!important}
+html:root:root body #view .ld-col{background:var(--g-3)!important;border:1px solid var(--g-edge)!important;border-radius:16px!important}
+html:root:root body #view .pg-help,html:root:root body #view details.pg-help,html:root:root body #view .note,html:root:root body .modal .note{border-radius:13px!important}
+html:root:root body #view .pg-help,html:root:root body #view details.pg-help{background:var(--g-3)!important;border-color:var(--g-edge)!important}
+html:root:root body #view .o-sheet .co-details{background:var(--g-3)!important;border-color:var(--g-edge)!important;border-radius:14px!important}
+html:root:root body #view .co-details>div{background:transparent!important}
+
+/* ---------- tables ---------- */
+html:root:root body #view table,html:root:root body .modal table{background:transparent!important}
+html:root:root body #view thead th,html:root:root body .modal thead th{background:var(--g-3)!important;border-color:var(--g-edge)!important}
+html:root:root body #view tbody tr,html:root:root body #view tbody td,html:root:root body .modal tbody tr,html:root:root body .modal tbody td{border-color:var(--g-edge)!important}
+html:root:root body #view tbody tr:not(.on):not([class*=sel]),html:root:root body .modal tbody tr{background-color:transparent}
+html:root:root body #view tbody tr:hover>td{background-color:var(--g-hover)}
+
+/* ---------- controls ---------- */
+html:root:root body .btn,html:root:root body .btn-sm{border-radius:999px!important;border-color:var(--g-edge)!important;transition:background .18s,filter .18s,transform .12s var(--ease)!important}
+html:root:root body .btn:not(.btn-primary):not(.btn-danger):not(.wa-go):not(.wa-big):not(.btn-view){background:var(--g-2)!important;box-shadow:0 1px 2px rgba(20,24,50,.06)!important}
+html:root:root body .btn:not(.btn-primary):not(.btn-danger):not(.wa-go):not(.wa-big):not(.btn-view):hover{background:var(--g-solid)!important}
+html:root:root body .btn-primary{background:var(--g-accent)!important;border-color:transparent!important;color:#fff!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 16px -8px rgba(155,28,28,.75)!important}
+html:root:root body .btn-primary:hover{filter:brightness(1.07)}
+html:root:root body .btn:active{transform:scale(.97)!important}
+html:root:root body .co-mini,html:root:root body .co-act,html:root:root body .proj-add{border-radius:999px!important}
+html:root:root body .inp,html:root:root body .sel,html:root:root body textarea.inp,html:root:root body .o-gs-field,html:root:root body .fl-box>.inp{border-radius:var(--g-r-s)!important;border-color:var(--g-edge)!important;background-color:var(--g-field)!important}
+html:root:root body .o-gs-field input{background:transparent!important;border:0!important}
+html:root:root body .inp:focus,html:root:root body .sel:focus,html:root:root body textarea.inp:focus{background-color:var(--g-solid)!important;border-color:var(--o-accent)!important}
+html:root:root body #view .mv-tabs,html:root:root body #view .o-notebook-nav{border-color:var(--g-edge)!important}
+
+/* ---------- popups, menus, messages ---------- */
+html:root:root body .modal-back{background:rgba(40,44,70,.26)!important;-webkit-backdrop-filter:blur(10px) saturate(140%)!important;backdrop-filter:blur(10px) saturate(140%)!important}
+html:root:root[data-theme=dark] body .modal-back{background:rgba(0,0,0,.46)!important}
+html:root:root body .modal-back .modal{background:var(--g-2)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);border:1px solid var(--g-line)!important;border-radius:24px!important;box-shadow:var(--g-pop)!important;animation:g-in .26s var(--ease)!important}
+html:root:root body .modal-back .modal-head,html:root:root body .modal-back .modal-head.mh,html:root:root body .modal-back .modal-foot,html:root:root body .modal-back .modal-body{background:transparent!important;border-color:var(--g-edge)!important}
+html:root:root body .modal .x{border-radius:50%!important;background:var(--g-hover)!important;width:30px;height:30px;display:inline-grid;place-items:center}
+html:root:root body .modal .x:hover{background:var(--g-press)!important}
+html:root:root body .o-gs-results,html:root:root body .erp-options,html:root:root body .o-gear-menu,html:root:root body .o-gear[open]>:not(summary),html:root:root body .wa-more-m,html:root:root body .hs-drop{
+  background:var(--g-solid)!important;border:1px solid var(--g-edge)!important;border-radius:16px!important;box-shadow:var(--g-pop)!important}
+@supports (backdrop-filter:blur(1px)){html:root:root body .o-gs-results,html:root:root body .o-gear-menu{background:var(--g-2)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur)}}
+html:root:root body .toast{background:var(--g-2)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);border:1px solid var(--g-line)!important;border-radius:18px!important;box-shadow:var(--g-pop)!important}
+html:root:root body .chip,html:root:root body .o-tag{border-radius:999px!important}
+@keyframes g-in{from{opacity:0;transform:scale(.965) translateY(10px)}}
+
+/* ---------- phone ---------- */
+@media(max-width:780px){
+  html:root:root body #view .card,html:root:root body #view .o-sheet{border-radius:16px!important}
+  html:root:root body .m-bar,html:root:root body .m-tabs,html:root:root body #m-nav{background:var(--g-1)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);border-color:var(--g-edge)!important}
+  html:root:root body .modal-back .modal{border-radius:22px!important}
+}
+/* easier to read, or lighter to draw, when the device asks for it */
+@media(prefers-reduced-transparency:reduce){
+  :root{--g-1:#fff;--g-2:#fff;--g-3:#f6f7fa;--g-blur:none}
+  html[data-theme=dark]{--g-1:#1c1e25;--g-2:#22242c;--g-3:#1f2129}
+}
+@media(prefers-reduced-motion:reduce){html:root:root body *{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+@media print{html,html:root:root body,html:root:root body::before{background:#fff!important}html:root:root body #view .card,html:root:root body #view .o-sheet{box-shadow:none!important;background:#fff!important}}
+
+/* ---------- greeting, page buttons, search row ---------- */
+html:root:root body #view .db-hero{background:linear-gradient(120deg,rgba(168,32,34,.90),rgba(120,16,28,.82))!important;border:1px solid rgba(255,255,255,.28)!important;border-radius:24px!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 22px 50px -24px rgba(140,20,30,.7)!important}
+html:root:root body #view .db-hero .btn:not(.btn-primary){background:rgba(255,255,255,.18)!important;border-color:rgba(255,255,255,.28)!important;color:#fff!important}
+html:root:root body #view .db-hero .btn:not(.btn-primary):hover{background:rgba(255,255,255,.28)!important}
+html:root:root body #view .btn,html:root:root body .modal .btn{border-radius:999px!important}
+html:root:root body #view .search .inp,html:root:root body .modal .search .inp,html:root:root body #view .search.o-osearch{border-radius:999px!important;background-color:var(--g-field)!important;border-color:var(--g-edge)!important}
+html:root:root body #view .search.o-osearch .inp{background:transparent!important;border-radius:0!important}
+html:root:root body #view .card>.toolbar{padding:12px 14px!important}
+html:root:root body #view .card>.o-kanban,html:root:root body #view .card>.o-cards{padding:0 14px 14px!important}
+html:root:root body #view .o-kanban-wrap .toolbar{padding:12px 14px!important}
+html:root:root body .o-seg,html:root:root body #view .view-switch{border-radius:999px!important}
+@media(max-width:780px){
+  html:root:root body #topbar .m-title,html:root:root body #topbar .m-back{color:var(--o-text)!important;text-shadow:none!important}
+  html:root:root body #topbar .m-logo{background:var(--g-accent)!important;color:#fff!important}
+  html:root:root body #topbar .m-icon,html:root:root body #topbar .o-bell,html:root:root body #topbar .theme-btn{color:var(--o-text)!important}
+}
+@media(max-width:780px){
+  html:root:root body #m-tabbar{background:var(--g-1)!important;-webkit-backdrop-filter:var(--g-blur);backdrop-filter:var(--g-blur);border-top:1px solid var(--g-edge)!important}
+  html:root:root body #topbar .o-nav-right>*{color:var(--o-text)!important}
+}
