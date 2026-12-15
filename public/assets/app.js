@@ -3657,7 +3657,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   'plan-new':'Production','purchase-new':'Purchasing'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.15-1316';
+const AMBS_VERSION='2026.12.15-1446';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -16497,6 +16497,16 @@ document.addEventListener('keydown',e=>{
   e.preventDefault();input.focus();input.value+=e.key;input.dispatchEvent(new Event('input',{bubbles:true}));
 });
 
+/* The side menu's groups are folders: a click opens or closes one, and this device remembers it. The folder of the open page stays open. */
+const SideNav={
+  icon:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#6b8cff" d="M3 6.5A2.5 2.5 0 015.5 4h3.6c.6 0 1.2.25 1.6.7L12 6h6.500A2.500 2.500 0 0121 8.500V10H3z"/><path fill="#8fa9ff" d="M3 9h18v8.500a2.500 2.500 0 01-2.500 2.500h-13A2.500 2.500 0 013 17.500z"/></svg>',
+  chev:'<svg class="ch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  all(){try{return JSON.parse(localStorage.getItem('ambs-folders')||'{}')||{};}catch{return {};}},
+  shut(g){return this.all()[g]===1;},
+  count(rows){const n=rows.reduce((t,[r])=>t+(parseInt(String(navBadge(r)).replace(/<[^>]*>/g,''),10)||0),0);return n?`<span class="n">${n}</span>`:'';},
+  toggle(b){const box=b.parentElement, shut=box.classList.toggle('shut');b.setAttribute('aria-expanded',String(!shut));
+    const all=this.all();if(shut)all[box.dataset.g]=1;else delete all[box.dataset.g];try{localStorage.setItem('ambs-folders',JSON.stringify(all));}catch{}},
+};
 const App={
   route:'dashboard',record:null,
   go(r){
@@ -16517,9 +16527,9 @@ const App={
     const ownerMenu=isOwner();
     const groups=navGroups();
     return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
-      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows])=>`<div class="o-side-group"><div class="o-side-head">${esc(group)}</div>
-        ${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
-          onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div>`).join('')}</nav>
+      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows])=>`<div class="o-side-group${SideNav.shut(group)&&!rows.some(([r])=>r===selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!(SideNav.shut(group)&&!rows.some(([r])=>r===selected))}" onclick="SideNav.toggle(this)">${SideNav.icon}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>
+        <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
+          onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div></div></div>`).join('')}</nav>
       <div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
   },
   toggleNavigation(open){
