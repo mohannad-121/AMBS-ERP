@@ -292,6 +292,15 @@
     return out;
   }
 
+  /* ---- is this company already a customer? ---- the same Google place, the same phone, or the same name without LLC, FZE, dots and spaces */
+  const firm = v => String(v || '').toLowerCase().normalize('NFKD').replace(/&/g, ' and ').replace(/[.'’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+    .replace(/( (llc|l l c|fze|fzco|fzc|fz|dmcc|dwc|est|establishment|co|company|ltd|limited|pjsc|psc|wll|inc))+$/, '').replace(/ /g, '');
+  const digits = v => String(v || '').replace(/\D/g, '').replace(/^(00)?971/, '').replace(/^0/, '');
+  function taken(s, r) {
+    const name = firm(r?.name), tel = digits(r?.phone), list = (s.customers || []).filter(c => c.id !== r?.id && c.active !== false && !c.masked), hit = (kind, f) => { const c = list.find(f); return c && { kind, id: c.id }; };
+    return r?.placeId && hit('place', c => c.placeId === r.placeId) || name.length > 1 && hit('name', c => firm(c.name) === name) || tel.length > 6 && hit('phone', c => digits(c.phone) === tel) || null;
+  }
+
   /* ---- the owner's log ---- */
   const newId = () => (root.crypto?.randomUUID ? root.crypto.randomUUID() : 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9));
   function log(s, who, stamp, kind, text, ref) {
@@ -305,6 +314,8 @@
     if (!cur) return next;
     const me = lc(who.email), admin = ['admin', 'owner'].includes(who.role), s = { ...next };
     for (const t of KEPT) if (!admin || (next.customers || []).length) s[t] = cur[t] || [];   // only “Clear data” empties them
+    const places = new Map((cur.customers || []).map(c => [c.id, c.placeId]));      // one company of Google Maps is one customer
+    for (const c of s.customers || []) if (c.placeId && places.get(c.id) !== c.placeId) must(taken(s, c)?.kind !== 'place', 'This company is already in AMBS. Open that customer, or ask the office.');
     for (const t of ['customers', 'leads']) {
       const was = new Map((cur[t] || []).map(r => [r.id, r])), there = new Set((s[t] || []).map(r => r.id));
       s[t] = (s[t] || []).map(r => { const o = was.get(r.id); if (o) { if (o.addedAt === r.addedAt) return r; const n = { ...r }; if (o.addedAt) n.addedAt = o.addedAt; else delete n.addedAt; return n; } return { ...r, addedAt: stamp }; });
@@ -615,5 +626,5 @@
     return [];
   }
   const isSalesman = (settings, person) => { const r = settings?.roles || {}; return r[lc(person)] === 'Sales'; };
-  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, lc };
+  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, taken, lc };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

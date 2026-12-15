@@ -150,6 +150,56 @@ async function mailCheck(address) {
   return (a.Answer || []).some(x => x.type === 1) ? { ok: true, weak: true } : { ok: false, reason: 'nomail' };
 }
 
+/* Company search for the customer form: Google Places API (New). The key stays here (secret GOOGLE_PLACES_API_KEY); the browser never sees it.
+   {q, session} = companies while the name is typed · {id, session} = the details of the chosen one · {check} = is it already a customer?
+   The letters typed and the choice of one form share a session token, so Google counts them as one search. */
+const placesKey = Deno.env.get('GOOGLE_PLACES_API_KEY') || '';
+const PLACE_ID = /^[\w-]{10,400}$/;
+const asked = new Map();                                                               // how often each person asked in the last minute
+function tooOften(email, limit = 90) {
+  const now = Date.now(), list = (asked.get(email) || []).filter(t => now - t < 60000);
+  list.push(now); asked.set(email, list.slice(-limit - 1));
+  return list.length > limit;
+}
+async function google(path, mask, body) {
+  const r = await fetch('https://places.googleapis.com/v1/' + path, { method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': placesKey, 'X-Goog-FieldMask': mask },
+    ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(6000) });
+  const data = await r.json().catch(() => ({}));
+  if (r.ok) return data;
+  console.error('places', r.status, String(data?.error?.status || ''), String(data?.error?.message || '').slice(0, 300));   // for the administrator, in the function log
+  throw Object.assign(new Error('Google'), { status: r.status });
+}
+async function places(body, email) {
+  if (!await rpc('member', { p_email: email })) return answer({ message: 'This account does not have AMBS access.' }, 403);
+  if (body?.check && tooOften(email + ' check', 30)) return answer({ message: 'Too many searches. Wait a minute.' }, 429);
+  if (body?.check && typeof body.check === 'object') {                                   // only yes or no: the name and the salesman of a hidden customer are not told
+    const t = v => typeof v === 'string' ? v.slice(0, 400) : '', c = body.check, w = await rpc('read', { p_email: email });
+    const hit = w?.snapshot?.state && PRIVACY.taken(w.snapshot.state, { id: t(c.id), name: t(c.name), phone: t(c.phone), placeId: t(c.placeId) });
+    return answer({ taken: hit ? { kind: hit.kind } : null });
+  }
+  const q = typeof body?.q === 'string' ? body.q.replace(/\s+/g, ' ').trim().slice(0, 120) : '', id = typeof body?.id === 'string' && PLACE_ID.test(body.id) ? body.id : '';
+  const session = typeof body?.session === 'string' && /^[\w-]{16,36}$/.test(body.session) ? body.session : undefined;
+  if (!id && q.length < 3) return answer({ message: 'Type at least 3 letters.' }, 400);
+  if (!placesKey) return answer({ message: 'Search on Google Maps is not switched on yet: the Google key is missing on the server.' }, 501);
+  if (tooOften(email)) return answer({ message: 'Too many searches. Wait a minute, or type the details yourself.' }, 429);
+  try {
+    if (id) {
+      const p = await google('places/' + id + '?languageCode=en' + (session ? '&sessionToken=' + session : ''), 'id,displayName,formattedAddress,internationalPhoneNumber,websiteUri,googleMapsUri');
+      const s = (v, n) => typeof v === 'string' ? v.slice(0, n) : '', url = v => /^https?:\/\//i.test(s(v, 600)) ? s(v, 600) : '';
+      return answer({ place: { id: PLACE_ID.test(p.id || '') ? p.id : id, name: s(p.displayName?.text, 160), address: s(p.formattedAddress, 300), phone: s(p.internationalPhoneNumber, 40), website: url(p.websiteUri).split('?')[0], map: url(p.googleMapsUri) } });
+    }
+    const r = await google('places:autocomplete', 'suggestions.placePrediction.placeId,suggestions.placePrediction.structuredFormat,suggestions.placePrediction.types', {
+      input: q, languageCode: 'en', ...(session ? { sessionToken: session } : {}),
+      locationBias: { rectangle: { low: { latitude: 22.6, longitude: 51.5 }, high: { latitude: 26.2, longitude: 56.5 } } } });   // the UAE first, others are still found
+    return answer({ places: (r.suggestions || []).map(x => x.placePrediction).filter(p => p && PLACE_ID.test(p.placeId || '') && (!p.types || p.types.includes('establishment') || p.types.includes('point_of_interest')))
+      .slice(0, 6).map(p => ({ id: p.placeId, name: String(p.structuredFormat?.mainText?.text || '').slice(0, 160), address: String(p.structuredFormat?.secondaryText?.text || '').slice(0, 300) })).filter(p => p.name) });
+  } catch (error) {
+    return answer({ message: error.status === 429 ? 'The Google search limit for today is reached. Type the details yourself.' : [400, 401, 403].includes(error.status) ? 'Google refused the search. The administrator needs to check the Google key.' :
+      error.status === 404 ? 'Google no longer has this company.' : 'Google does not answer right now. Type the details yourself, or try again.' }, error.status === 429 ? 429 : 502);
+  }
+}
+
 /* Real time: open AMBS pages of members hear this on the private channel and look whether something changed (no data is in it).
    sales = somebody saved something, anywhere in AMBS · route = a salesman's phone moved · location = a driver's phone moved ·
    offer = a trip request was sent, answered or cancelled · people = a sign-in was switched on or off */
@@ -222,6 +272,7 @@ async function isSales(email) {
 async function crm(request, path, user, email) {
   let body;
   try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
+  if (path.endsWith('/places')) return await places(body, email);
   if (path.endsWith('/mail-check')) {
     if (!await rpc('member', { p_email: email })) return answer({ message: 'This account does not have AMBS access.' }, 403);
     const address = typeof body?.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
@@ -370,7 +421,7 @@ async function handle(request) {
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
   const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
-  const crmCall = request.method === 'POST' && /\/(crm|mail-check|vault|people|access|staff-link)$/.test(new URL(request.url).pathname);
+  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link)$/.test(new URL(request.url).pathname);
   if (!['GET', 'PUT'].includes(request.method) && !crmCall && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);

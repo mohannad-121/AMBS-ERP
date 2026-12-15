@@ -3239,6 +3239,7 @@ const CLOUD = {
       }
       if (path === '/staff-link') return { token: '' };
       if (path.startsWith('/staff-route')) { const all = JSON.parse(localStorage.getItem('ambs-demo-routes') || '{}')[path.slice(-10)] || {}; return { routes: salesman ? { [me]: all[me] || [] } : all }; }   // practice routes of the local copy
+      if (path === '/places') { if (data.check) return { taken: PRIV.taken(full, data.check) }; throw Object.assign(Error('Companies on Google Maps can be searched on the website, not in this local copy.'), { status: 501 }); }
       if (path === '/mail-check') return { ok: !/\.(test|invalid)$/i.test(data.email), reason: 'domain' };
       if (path.startsWith('?rev=') && local.revision === Number(path.slice(5))) return { unchanged: true };
       if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : {}), role: this.role === 'owner' ? 'owner' : 'admin', identity: 'This browser' };
@@ -5297,6 +5298,7 @@ function customerEdit(id){
     <div class="cf-groups">
       <div class="cf-group">
         ${cfCode('customers',old)}
+        ${cfRow('Address','cf-cadr',`<input id="cf-cadr" name="address" value="${esc(row.address||'')}" maxlength="300" placeholder="e.g. Al Quoz Industrial Area 3, Dubai" autocomplete="off"><input type="hidden" name="placeId" value="${esc(row.placeId||'')}"><input type="hidden" name="mapUrl" value="${esc(row.mapUrl||'')}">`)}
         ${studioSlot('customers',row,'left')}
       </div>
       <div class="cf-group">
@@ -5309,8 +5311,8 @@ function customerEdit(id){
     </div>
     ${studioSlot('customers',row,'more')}
   </div>`,async f=>{
-    const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),active:old?.active!==false,
-      address:old?.address||'',mapUrl:old?.mapUrl||''};
+    const data={...old,id:id||(f._id||=key()),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),active:old?.active!==false,
+      address:valOf(f,'address').slice(0,300),mapUrl:valOf(f,'mapUrl'),placeId:valOf(f,'placeId')};if(!data.placeId)delete data.placeId;
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
     await crmCheckEmail(data.email,old?.email);
     data.website=websiteText(valOf(f,'website'));
@@ -5318,12 +5320,14 @@ function customerEdit(id){
     data.short=valOf(f,'short').slice(0,30);if(!data.short)delete data.short;
     data.x=studioRead(f,'customers',old);
     data.image=await imageValue(f,old?.image);
+    need(data.name.trim(),'Enter a name.');await Places.check(f,data,old);
     const pick=f.elements.namedItem('owner'), owner=pick?PRIV.lc(pick.value):isSalesman()&&!old?meKey():PRIV.lc(old?.owner), moved=owner!==PRIV.lc(old?.owner);
     if(owner){data.owner=owner;if(moved||!data.ownedAt)data.ownedAt=now();}else{data.owner=null;delete data.ownedAt;}
     await commit(s=>{
       const existing=get(s,'customers',data.id);
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
       codeCheck(s,'customers',data);
+      need(PRIV.taken(s,data)?.kind!=='place'||old?.placeId===data.placeId,'This company was just added by a colleague. Open that customer instead.');
       add(s.customers,{...data,at:now()});
       const saved=get(s,'customers',data.id);if(!owner){delete saved.owner;delete saved.ownedAt;}
       // the office moved the customer to another salesman: his leads and sales go with him
@@ -5331,6 +5335,7 @@ function customerEdit(id){
     });
     return old?'Saved.':'Customer added.';
   },{text:old?'Save changes':'Save customer',studio:'customers',row});
+  Places.wire(form,old);
   crmLock(form,'customers',old);
   setTimeout(()=>{if(!old)form.querySelector('.cf-name')?.focus();},0);
   return form;
@@ -5714,6 +5719,7 @@ function companyView(type,id){
     (type==='customers'?'</div>':`<button type="button" class="co-add" onclick="companyContactEdit(${T},${I})">${ic('plus')}Add contact</button></div>`);
   const liveSites=sites.filter(l=>l.active!==false);
   const details=simple?[['Code',esc(r.code)],['Phone',tel(r.phone)],['Email',r.email?link('mailto:'+r.email,r.email):'—'],
+    ...(type==='customers'&&r.address?[['Address',esc(r.address)]]:[]),
     ...(type==='customers'?[['Website',r.website&&/^https?:\/\//i.test(r.website)?link(r.website,r.website.replace(/^https?:\/\//i,'')):'—'],
       ...(r.short?[['Short name',esc(r.short)]]:[]),...(r.trn?[['TRN',esc(r.trn)]]:[]),
       ...(companyPositions(r).length?[['Contact people',contactList()]]:[])]:[]),
@@ -13125,6 +13131,7 @@ function validateState(s){
     ['department','job','phone','email','joined'].every(k=>e[k]==null||typeof e[k]==='string'&&e[k].length<=200)),'Invalid employee.');
   need((s.sendLog||[]).length<=5000&&(s.sendLog||[]).every(x=>x&&typeof x.id==='string'&&['whatsapp','email'].includes(x.channel)&&typeof x.ref==='string'&&typeof x.to==='string'&&x.to.length<=120),'Invalid send log.');
   for(const r of s.customers)need(r.short==null||typeof r.short==='string'&&r.short.length<=30,'Invalid short name on '+r.code+'.');
+  for(const r of s.customers)need(r.placeId==null||typeof r.placeId==='string'&&/^[\w-]{10,400}$/.test(r.placeId),'Invalid Google Maps link on '+r.code+'.');
   for(const o of s.sales)need(o.plan==null||Array.isArray(o.plan)&&o.plan.every(d=>d&&typeof d.id==='string'&&typeof d.date==='string'&&(d.note==null||typeof d.note==='string'&&d.note.length<=120)&&
     Array.isArray(d.lines)&&d.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid delivery plan on '+o.no+'.');
   for(const o of s.sales){

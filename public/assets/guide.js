@@ -124,6 +124,7 @@ const CH=[
    recap:'You can now buy from this vendor or send work to it.'},
   {id:'customers',min:4,t:'Customers and their projects',
    why:['Customers are who you sell and deliver to. Each customer can have several <b>projects</b> (sites), each with its delivery address, Google Maps link and contact person. The driver goes to the project, not the head office.',
+        'Type the first letters of the company in <b>Name</b>: customers that are already in AMBS come first, then companies from <b>Google Maps</b> with their address. Click one and the name, address, phone and website are filled in. Check them and save. Not in the list? Type the details yourself.',
         'Optional: a <b>Short name</b> (e.g. Emaar) used in lists, planning sheets and messages, and the customer’s <b>TRN</b>, printed on tax invoices.'],
    steps:[go('customers','Customers','Sales'),tapNew('customer','customers'),
     save('Save the customer','Enter the name, phone (+971 is already there), email and logo, and if you have them the short name and TRN.','customers','Save customer'),
