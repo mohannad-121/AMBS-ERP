@@ -83,7 +83,7 @@ function openModal(html,size){ const back=document.createElement('div'); back.cl
   back.addEventListener('mousedown',e=>{ if(e.target===back) closeModal(back); });
   document.body.appendChild(back); _modalStack++; if(typeof dressModal==='function')dressModal(back); return back; }
 function closeModal(back){ if(!back){const all=document.querySelectorAll('.modal-back');back=all[all.length-1];}
-  if(back){back.remove();_modalStack=Math.max(0,_modalStack-1);} }
+  if(back){back.remove();_modalStack=Math.max(0,_modalStack-1);if(typeof Sync!=='undefined')Sync.free();} }
 function confirmModal(opts){ // {title,message,confirmText,danger,onConfirm}
   const back=openModal(`
     <div class="modal-head"><div><h3>${esc(opts.title||'Please confirm')}</h3></div>
@@ -3056,6 +3056,8 @@ const Nest={ _docId:'', _sets:1, _kerf:5, _minOff:500, _stock:{}, _res:null, _ra
 // Localhost (127.0.0.1) is an isolated demo saved in this browser. The hosted website uses Supabase: one shared workspace for everyone.
 const DEMO_STORE = {
   db: null,
+  // two tabs of the local copy follow each other like two people on the website
+  heard(then) { if (this.channel || typeof BroadcastChannel === 'undefined') return; this.channel = new BroadcastChannel('ambs-demo'); this.channel.onmessage = then; },
   async open() {
     this.db ||= new Promise((resolve, reject) => {
       const request = indexedDB.open(['localhost','127.0.0.1'].includes(location.hostname)
@@ -3094,7 +3096,7 @@ const DEMO_STORE = {
         revision = expected + 1;
         store.put({ revision, snapshot }, 'current');
       };
-      tx.oncomplete = () => resolve({ revision });
+      tx.oncomplete = () => { this.channel?.postMessage(revision); resolve({ revision }); };
       tx.onerror = () => reject(tx.error);
     });
   }
@@ -3238,6 +3240,7 @@ const CLOUD = {
       if (path === '/staff-link') return { token: '' };
       if (path.startsWith('/staff-route')) { const all = JSON.parse(localStorage.getItem('ambs-demo-routes') || '{}')[path.slice(-10)] || {}; return { routes: salesman ? { [me]: all[me] || [] } : all }; }   // practice routes of the local copy
       if (path === '/mail-check') return { ok: !/\.(test|invalid)$/i.test(data.email), reason: 'domain' };
+      if (path.startsWith('?rev=') && local.revision === Number(path.slice(5))) return { unchanged: true };
       if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : {}), role: this.role === 'owner' ? 'owner' : 'admin', identity: 'This browser' };
       if (method === 'PUT') return DEMO_STORE.write(data.revision, full && data.snapshot?.state ? { ...data.snapshot, ...(salesman ? { legacy: local.snapshot.legacy } : {}),
         state: PRIV.finish(full, salesman ? PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) : data.snapshot.state, who, now()) } : data.snapshot);
@@ -3502,7 +3505,8 @@ async function refreshCloudWorkspace(render = false){
   try {
     if(render&&_modalStack){toast('Close the current form before refreshing.','warn');return;}
     const {snapshot,revision}=await CLOUD.api();
-    CLOUD.rev=revision;
+    if(revision<(CLOUD.rev||0))return;   // an older answer that arrived late: a newer workspace is already shown
+    CLOUD.rev=revision;CLOUD.stale=false;
     if(!snapshot)throw Error('AMBS has not been initialized.');
     legacy=snapshot.legacy;
     DB.weighDocs=legacy.weighDocs;
@@ -3594,7 +3598,7 @@ async function transactionOnce(names,mode,work){
     try{work(connector,value=>{result=value;},abort);finish();}
     catch(error){abort(error);}
   });
-  if(mutated)await CLOUD.api('PUT',{revision:remote.revision,snapshot});
+  if(mutated){const saved=await CLOUD.api('PUT',{revision:remote.revision,snapshot});CLOUD.rev=saved?.revision||CLOUD.rev;CLOUD.stale=isSalesman();}   // stale: the server merged a salesman's save, read it once again
   return result;
 }
 
@@ -3683,7 +3687,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Requests',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.15-1754';
+const AMBS_VERSION='2026.12.15-1812';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -6449,8 +6453,7 @@ const TripGPS={list:[],at:0,busy:null,timer:null,later:null,points:new Map(),
       return;}
     if(!no)return;
     toast(kind==='start'?'Trip '+no+' is on the way — the driver started sharing the live location.':'Trip '+no+': the driver reached the delivery site.','ok');
-    if(!_modalStack&&!App.editing&&!document.activeElement?.matches?.('input,select,textarea')){const y=scrollY;App.render();scrollTo(0,y);}
-    else this.paint();
+    Sync.draw();this.paint();
   },
   /* the small live badges on trip rows and the trip page */
   paint(){
@@ -6522,7 +6525,7 @@ async function tripSent(id,how,offer){
   if(!offer||isOwner())return;
   try{await commit(s=>{const t=get(s,'trips',id);if(t){Object.assign(t,{linkSentAt:now(),linkSentBy:whoami(),linkSentHow:how,offerToken:offer,offerAt:now(),acceptedAt:''});t.updated=now();}});
     TripOffers.poll();
-    setTimeout(()=>{if(!_modalStack){const y=scrollY;App.render();scrollTo(0,y);}else TripGPS.paint();},400);}catch{}
+    setTimeout(()=>{Sync.draw();TripGPS.paint();},400);}catch{}
 }
 /* The drivers' answers to trip requests (accept / decline), checked every minute and at once on the "offer" signal.
    Accepted: the trip notes it. Declined: no trip — it is cancelled, so its order is back in "Waiting for a driver". */
@@ -6563,7 +6566,7 @@ const TripOffers={list:[],timer:null,busy:false,
             for(const o of mine){try{const n=new Notification('Trip request answered',{body:line(o),tag:'ambs-offer-'+o.token});n.onclick=()=>{window.focus();n.close();};}catch{}}
         }
       }
-      if(changed&&!answered.length){if(!_modalStack){const y=scrollY;App.render();scrollTo(0,y);}else TripGPS.paint();}
+      if(changed&&!answered.length){Sync.draw();TripGPS.paint();}
     }finally{this.busy=false;}
   }};
 /* the request's answer in one small badge (before the driver shares a location) */
@@ -14173,16 +14176,17 @@ const PhotoReview={list:[],seen:null,timer:null,
 /* Real time: Supabase Realtime (private channel "ambs-driver-photos", members only). The database sends a tiny
    signal when a driver sends a photo or someone decides on one; the waiting list reloads at once. Plain WebSocket
    (Phoenix protocol), reconnects by itself; the 1-minute check stays as a backup. */
-const Realtime={ws:null,ref:0,hb:null,retry:0,token:'',topic:'realtime:ambs-driver-photos',
+const Realtime={ws:null,ref:0,hb:null,retry:0,token:'',heard:0,topic:'realtime:ambs-driver-photos',
   send(event,payload,topic=this.topic){if(this.ws?.readyState===1)this.ws.send(JSON.stringify({topic,event,payload,ref:String(++this.ref),join_ref:topic===this.topic?'1':undefined}));},
   connect(){
-    if(this.ws||CLOUD.demo||!CLOUD.session?.access_token)return;
+    if(this.ws||CLOUD.demo||!CLOUD.session?.access_token||navigator.onLine===false)return;
     const ws=this.ws=new WebSocket(CLOUD_CONFIG.url.replace(/^http/,'ws').replace(/\/$/,'')+'/realtime/v1/websocket?apikey='+encodeURIComponent(CLOUD_CONFIG.key)+'&vsn=1.0.0');
     ws.onopen=()=>{
       this.token=CLOUD.session.access_token;
       this.send('phx_join',{config:{broadcast:{ack:false,self:false},presence:{key:''},postgres_changes:[],private:true},access_token:this.token});
-      clearInterval(this.hb);
+      clearInterval(this.hb);this.heard=Date.now();
       this.hb=setInterval(()=>{
+        if(Date.now()-this.heard>60000)return ws.close();   // no answer (the computer slept, the network changed): open it again
         this.send('heartbeat',{},'phoenix');
         // the sign-in token is renewed about every hour: hand the new one to the channel
         const t=CLOUD.session?.access_token;if(t&&t!==this.token){this.token=t;this.send('access_token',{access_token:t});}
@@ -14190,17 +14194,22 @@ const Realtime={ws:null,ref:0,hb:null,retry:0,token:'',topic:'realtime:ambs-driv
     };
     ws.onmessage=e=>{
       let m;try{m=JSON.parse(e.data);}catch{return;}
-      if(m.event==='phx_reply'&&m.payload?.status==='ok'&&m.topic===this.topic)this.retry=0;
+      this.heard=Date.now();
+      if(m.topic===this.topic&&m.event==='phx_reply'&&m.payload?.status==='ok'){if(!Sync.up){Sync.light(true);Sync.soon(0);}this.retry=0;}   // listening now: look what was missed
+      if(m.topic===this.topic&&(m.event==='phx_error'||m.event==='phx_close'||m.event==='phx_reply'&&m.payload?.status==='error'))return ws.close();   // refused (old sign-in): again with a new one
       if(m.event==='broadcast'&&m.payload?.event==='photo')PhotoReview.poll(true);
       if(m.event==='broadcast'&&m.payload?.event==='location')window.dispatchEvent(new Event('ambs-driver-moved'));   // a driver's phone just sent a position
-      if(m.event==='broadcast'&&m.payload?.event==='sales')CrmWatch.soon();   // a check in, a request, an answer, a message
+      if(m.event==='broadcast'&&m.payload?.event==='sales')Sync.soon();   // somebody saved something, anywhere in AMBS
+      if(m.event==='broadcast'&&m.payload?.event==='route')Clk.moved();   // a salesman's phone just sent its position
+      if(m.event==='broadcast'&&m.payload?.event==='people')Ctl.renew();   // an account was switched on or off
       if(m.event==='broadcast'&&m.payload?.event==='offer')TripOffers.poll();   // a driver accepted or declined a trip request
     };
     ws.onclose=()=>{
-      clearInterval(this.hb);this.ws=null;
+      clearInterval(this.hb);if(this.ws!==ws)return;this.ws=null;Sync.light(false);
       if(!CLOUD.session)return;
       const wait=Math.min(60000,2000*2**this.retry++);
-      setTimeout(()=>{PhotoReview.poll(true);TripOffers.poll();this.connect();},wait);   // catch up on anything missed, then listen again
+      setTimeout(()=>{if(this.ws)return;if(!isSalesman()){PhotoReview.poll(true);TripOffers.poll();}
+        Promise.resolve(CLOUD.session?.expires_at<=Date.now()/1000+60?CLOUD.raw('GET',null,'?rev='+(CLOUD.rev||0)):0).catch(()=>{}).then(()=>this.connect());},wait);   // catch up on anything missed, then listen again
     };
     ws.onerror=()=>{try{ws.close();}catch{}};
   }};
@@ -15416,21 +15425,12 @@ async function companyReport(type,id,fmt,btn){
   doc.save('AMBS_'+String(r.code||r.name).replace(/[^a-z0-9_-]+/gi,'_')+'_'+(range.from||'start')+'_to_'+(range.to||todayISO())+'.pdf');
 }
 
-/* ---------------- Live refresh: dashboard, tracking and drivers pull fresh data every 30 s ---------------- */
+/* ---------------- Live chip: the dashboard, tracking and deliveries show when the page was last checked ---------------- */
 const Live={
-  at:null,timer:null,
-  start(){
-    this.at=new Date();
-    if(this.timer)return;
-    this.timer=setInterval(async()=>{
-      if(!state||_modalStack||App.editing||document.visibilityState!=='visible'||!['dashboard','tracking','deliveries'].includes(App.route))return;
-      if(document.activeElement?.matches?.('input,select,textarea'))return;
-      try{await refreshCloudWorkspace(false);this.at=new Date();const y=scrollY;App.render();scrollTo(0,y);}catch{}
-    },30000);
-  }
+  start(){}   // sync.js does it for every page
 };
 function liveChip(){
-  return `<span class="live-chip" data-tip="Refreshes every 30 seconds while this page is open"><i></i>Live · ${esc((Live.at||new Date()).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))}</span>`;
+  return `<span class="live-chip" data-tip="Changes of your colleagues show here at once, without refreshing"><i></i>Live · ${esc((Sync.at||new Date()).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}))}</span>`;
 }
 
 /* ---------------- Dashboard ---------------- */
@@ -16597,6 +16597,7 @@ const App={
         <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${APP_ART.history}</button>
         <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${APP_ART.replenish}</button>
         ${CLOUD.demo?'':'<button class="o-nav-btn" onclick="CLOUD.signOut()">Sign out</button>'}
+        <span id="o-live" class="o-live" role="img"></span>
         <div class="clock" id="clock"></div>
         <div class="avatar" title="${esc(CLOUD.email||'')}">${esc((CLOUD.email||'U').slice(0,1).toUpperCase())}</div>
       </div></nav>`;
@@ -16634,7 +16635,7 @@ const App={
       try{window[this.record.fn].orig.apply(null,this.record.args);}catch(e){this.record=null;view.innerHTML=ENTITY[this.route]?masterPage(this.route):(screens[this.route]||dashboard)();}
       finally{this.recordRendering=false;}
     }
-    CRMR.after(this.record);CrmWatch.start();Track.sync();
+    CRMR.after(this.record);Track.sync();
     document.body.classList.toggle('o-record',!!this.record);
     document.body.classList.toggle('o-home-on',this.route==='home'&&!this.record);
     if(this.route==='home'&&!this.record)wireHome();
@@ -16644,6 +16645,7 @@ const App={
     }
     stripWrites($('#view'));
     emptyActions($('#view'));
+    this.sig=$('#view').innerHTML;Sync.start();Sync.free();Sync.light();
     Notify.sync();VersionCheck.start();
     startClock();
     Mobile.sync();
@@ -16964,7 +16966,11 @@ var Notify={
     setTimeout(()=>this.sync());
     if(!before)return;
     const fresh=this.items().filter(x=>x[0]>(before[x[4]]||0));
-    if(fresh.length)this.alert('New in AMBS',fresh.map(x=>({text:x[1],go:`App.go('${x[2]}')`})),
+    if(!fresh.length)return;
+    // another tab or app in front: a system notification too
+    try{if(document.visibilityState!=='visible'&&'Notification' in window&&Notification.permission==='granted'){
+      const n=new Notification('New in AMBS',{body:fresh.map(x=>this.plain(x[1])).join('\n'),tag:'ambs-new'});n.onclick=()=>{window.focus();App.go(fresh[0][2]);n.close();};}}catch{}
+    this.alert('New in AMBS',fresh.map(x=>({text:x[1],go:`App.go('${x[2]}')`})),
       'New in AMBS. '+fresh.map(x=>this.plain(x[1])).join('. ')+'.');
   },
   toggle(open){
@@ -16974,6 +16980,7 @@ var Notify={
     const drafts=this.drafts(), items=this.items();
     const html=`<div class="ntf-head"><b>${ic('bell')} Notifications</b><button type="button" class="ntf-x" onclick="Notify.toggle(false)" aria-label="Close">×</button></div>
       <div class="ntf-body">
+      ${Sync.feedHtml()}
       ${PhotoReview.list.length?`<h5>Delivery notes to approve · ${PhotoReview.list.length}</h5>${PhotoReview.list.map(p=>`<button type="button" class="ntf-row" onclick="Notify.toggle(false);photoReview('${p.id}')">
         <span class="ntf-ic">${ic('ok')}</span><span class="ntf-txt"><b>${esc(PhotoReview.label(p))}</b><small>Sent ${esc(driverAgo(p.at))} · click to approve or deny</small></span></button>`).join('')}`:''}
       <h5>Unsaved drafts${drafts.length?' · '+drafts.length:''}</h5>
@@ -17061,12 +17068,7 @@ var Notify={
     // the first reminder comes one minute after opening AMBS
     if(Date.now()-this.last()>this.EVERY)try{localStorage.setItem('ambs-remind-at',String(Date.now()-this.EVERY+60000));}catch{}
     setInterval(()=>{if(Date.now()-this.last()>=this.EVERY)this.remind();},30000);
-    // colleagues' new work: pull fresh data every 3 minutes while nothing is being typed
-    setInterval(async()=>{
-      if(!this.on()||_modalStack||App.editing||document.activeElement?.matches?.('input,select,textarea'))return;
-      if(Live.timer&&['dashboard','tracking','deliveries'].includes(App.route)&&document.visibilityState==='visible')return; // Live refreshes these every 30 s
-      try{await refreshCloudWorkspace(false);}catch{}
-    },3*60000);
+    // colleagues' new work comes by itself the moment they save it (sync.js)
     document.addEventListener('pointerdown',()=>{if(this.pending)setTimeout(()=>this.say(this.pending),50);},true);
     try{speechSynthesis.getVoices();}catch{}
   }
@@ -17098,6 +17100,9 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
   };
   window[fn].orig=orig;
 }
+/* record windows that draw themselves again when somebody changes the record */
+Sync.wrap(['projectView','companyView','masterView','variantsView','recipeView','planView','orderView','transferView','purchaseView','leadView','billView','dispatchView','lotView','salesView','invoiceView','locationView','tripView','driverView','trackItem']);
+
 /* Odoo-style lists: click anywhere on a row to open it. The row's own "View" button is hidden. */
 const ROW_OPEN=/^(?:closeModal\(\);)?(?:companyAddressBox|projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|leadView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView|attributeEdit|workcenterEdit)\(/;
 /* any quantity shown on its own as "-2 PCS" / "+5" turns red / green */

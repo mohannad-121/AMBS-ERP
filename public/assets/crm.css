@@ -244,3 +244,6 @@ button.ct-ph,.ct-r{cursor:pointer}button.ct-ph:hover,.ct-r:hover{background:colo
   .ct-branch{padding:4px 12px 16px;border-radius:20px}.ct-grid{grid-template-columns:minmax(0,1fr)}.ct-d{padding:13px 11px}.ct-boxes{grid-template-columns:minmax(0,1fr)}
 }
 @media(prefers-reduced-motion:reduce){.ct-branch,.ct-d,.pk-side,.pk-shade{animation:none}.ct-man,.ct-c,.pk{transition:none}}
+/* the small light in the top bar: green = changes come in live (sync.js) */
+.o-live{width:9px;height:9px;border-radius:50%;background:#d9a13a;flex:0 0 auto;margin:0 4px}.o-live.on{background:#1fa971;box-shadow:0 0 0 3px rgba(31,169,113,.18)}
+.modal-back.is-live,.modal-back.is-live .modal{animation:none!important}.ntf-txt small{display:block;opacity:.65}

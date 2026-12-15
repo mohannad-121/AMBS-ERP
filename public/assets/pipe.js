@@ -36,7 +36,7 @@ const Pipe={who:'',level:'',view:'board',local:new Map(),q:Promise.resolve(),car
   rows(){return crmPipeRows().filter(x=>(!this.who||x.owner===(this.who==='-'?'':this.who))&&(!this.level||x.level===this.level));},
   lane(k,all=this.rows()){return all.filter(x=>x.stage===k).sort((a,b)=>k==='Won'?b.value-a.value:a.n-b.n);},
   /* redraw the board only, and keep every column where it was scrolled to */
-  draw(){const box=$('#pk');if(!box||this.drag)return;this.keep();box.innerHTML=pipeHtml();this.fit();this.panel();},
+  draw(){const box=$('#pk');if(!box||this.drag)return;App.sig='';this.keep();box.innerHTML=pipeHtml();this.fit();this.panel();},
   keep(){const b=$('.pk-board');if(b)this.pos={x:b.scrollLeft,y:Object.fromEntries([...b.querySelectorAll('.pk-lane')].map(l=>[l.dataset.v,l.querySelector('.pk-list').scrollTop]))};},
   fit(){const b=$('.pk-board');if(!b)return;b.scrollLeft=this.pos.x||0;for(const l of b.querySelectorAll('.pk-lane'))l.querySelector('.pk-list').scrollTop=this.pos.y?.[l.dataset.v]||0;},
   /* after every screen draw */
