@@ -6,8 +6,11 @@ const maximumBytes = 12 * 1024 * 1024;
 const endpoint = Deno.env.get('SUPABASE_URL');
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
 const publicKey = Deno.env.get('SUPABASE_ANON_KEY');
+/* Only the AMBS website may call this from a browser. Phone apps and the driver app send no Origin and are not affected. */
+const SITE = 'https://ambs-erp.vercel.app';
 const headers = {
-  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Origin': SITE,
+  'Vary': 'Origin',
   'Access-Control-Allow-Headers': 'authorization, content-type, apikey',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
   'Cache-Control': 'no-store',
@@ -127,6 +130,26 @@ async function expandMap(url) {
   return null;
 }
 
+/* Can this address receive email? The domain must have a mail server (MX record). Only the part after the @ is looked up.
+   Whether the person's own mailbox exists cannot be asked without sending an email: mail servers do not answer that. */
+async function dns(name, type) {
+  const r = await fetch('https://cloudflare-dns.com/dns-query?name=' + encodeURIComponent(name) + '&type=' + type,
+    { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(4000) });
+  if (!r.ok) throw new Error('DNS');
+  return await r.json();
+}
+async function mailCheck(address) {
+  const m = /^[^@\s]{1,64}@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24})$/i.exec(address);
+  if (!m) return { ok: false, reason: 'format' };
+  const mx = await dns(m[1], 'MX');
+  if (mx.Status === 3) return { ok: false, reason: 'domain' };                       // no such domain
+  const hosts = (mx.Answer || []).filter(a => a.type === 15).map(a => String(a.data).split(' ')[1] || '');
+  if (hosts.some(h => h && h !== '.')) return { ok: true };
+  if (hosts.length) return { ok: false, reason: 'nomail' };                           // "null MX": the domain says it takes no mail
+  const a = await dns(m[1], 'A');
+  return (a.Answer || []).some(x => x.type === 1) ? { ok: true, weak: true } : { ok: false, reason: 'nomail' };
+}
+
 async function verifiedEmailRequired() {
   const response = await fetch(endpoint + '/auth/v1/settings',{ headers: { apikey: publicKey } });
   if (!response.ok) throw Error('Unable to verify the Auth settings.');
@@ -153,7 +176,50 @@ async function setup(request) {
   return answer({ message: 'Check your email for the AMBS confirmation code and enter it in the app.' });
 }
 
-Deno.serve(async request => {
+/* Sales actions (see act() in privacy.js): the owner decides here although his account cannot edit the workspace. The action runs on
+   the newest workspace; if a colleague saved in the same moment it runs again on top of that. */
+async function isSales(email) {
+  try { return await rpc('is_sales', { p_email: email }); }
+  catch { const w = await rpc('read', { p_email: email }); return w?.role === 'staff' && PRIVACY.isSalesman(w.snapshot?.state?.settings, email); }   // before the Dec 2026 migration
+}
+async function crm(request, path, user, email) {
+  let body;
+  try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
+  if (path.endsWith('/mail-check')) {
+    if (!await rpc('member', { p_email: email })) return answer({ message: 'This account does not have AMBS access.' }, 403);
+    const address = typeof body?.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
+    try { return answer(await mailCheck(address)); } catch { return answer({ ok: true, unknown: true }); }   // DNS is down: do not block the save
+  }
+  if (path.endsWith('/vault') || path.endsWith('/people')) {
+    let data;
+    try { data = await rpc(path.endsWith('/vault') ? 'vault' : 'people', { p_email: email }); }
+    catch { return answer({ message: 'This part is waiting for the database update.' }, 501); }
+    return data === null ? answer({ message: 'Only the owner can open this.' }, 403) : answer({ data });
+  }
+  if (path.endsWith('/access')) {
+    if (typeof body?.email !== 'string' || typeof body.on !== 'boolean') return answer({ message: 'Invalid request.' }, 400);
+    let ok;
+    try { ok = await rpc('access', { p_actor: email, p_email: body.email, p_on: body.on }); }
+    catch { return answer({ message: 'This part is waiting for the database update.' }, 501); }
+    return ok ? answer({ ok: true }) :
+      answer({ message: 'Only the owner can do this, and only for staff accounts.' }, 403);
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await rpc('read', { p_email: email });
+    if (!current?.snapshot) return answer({ message: 'This account does not have AMBS access.' }, 403);
+    const stamp = new Date().toISOString(), today = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+    let done;
+    try {
+      done = PRIVACY.act(current.snapshot.state, { email, role: current.role }, body, stamp, today);
+      validateSnapshot({ ...current.snapshot, state: done.state });
+    } catch (error) { return answer({ message: error.message || 'This could not be saved.' }, 422); }
+    const revision = await rpc('write', { p_email: email, p_actor: user.id, p_expected: current.revision, p_snapshot: { ...current.snapshot, state: done.state } });
+    if (revision !== null) return answer({ revision, message: done.message });
+  }
+  return answer({ message: 'Many people are saving now. Try again.' }, 409);
+}
+
+async function handle(request) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/setup')) {
     try { return await setup(request); }
@@ -258,7 +324,8 @@ Deno.serve(async request => {
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
   const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
-  if (!['GET', 'PUT'].includes(request.method) && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
+  const crmCall = request.method === 'POST' && /\/(crm|mail-check|vault|people|access)$/.test(new URL(request.url).pathname);
+  if (!['GET', 'PUT'].includes(request.method) && !crmCall && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
   try {
@@ -270,7 +337,12 @@ Deno.serve(async request => {
     }
     if (!await verifiedEmailRequired()) return answer({message:'Verified-email access is temporarily unavailable.'},503);
     const email = user.email.toLowerCase();
-    if (new URL(request.url).pathname.endsWith('/geo')) {
+    const path = new URL(request.url).pathname;
+    // Drivers, trips and delivery photos are not a salesman's work: closed to him here too, not only in the menu.
+    if (/\/(driver-link|driver-review|driver-locations|driver-pending|driver-photo|driver-photos|trip-offer|trip-cancel|trip-offers)$/.test(path) &&
+      await isSales(email)) return answer({ message: 'This page is not part of your work.' }, 403);
+    if (crmCall) return await crm(request, path, user, email);
+    if (path.endsWith('/geo')) {
       if (request.method !== 'GET') return answer({ message: 'Method not allowed.' }, 405);
       if (!await rpc('member', { p_email: email })) return answer({ message: 'This account does not have AMBS access.' }, 403);
       const link = new URL(request.url).searchParams.get('url') || '';
@@ -374,8 +446,15 @@ Deno.serve(async request => {
     // are merged back over the full workspace (see privacy.js). Dates are counted in UAE time.
     const salesman = current.role === 'staff' && !!current.snapshot?.state && PRIVACY.isSalesman(current.snapshot.state.settings, email);
     const today = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
-    if (request.method === 'GET') return answer({ ...current, identity: email,
-      ...(salesman ? { snapshot: { ...current.snapshot, state: PRIVACY.view(current.snapshot.state, email, today) } } : {}) });
+    if (request.method === 'GET') {
+      // an open tab asks only whether something changed (the workspace itself is large)
+      const known = new URL(request.url).searchParams.get('rev');
+      if (known && Number(known) === current.revision) return answer({ unchanged: true });
+      rpc('signin', { p_email: email, p_ip: (request.headers.get('x-forwarded-for') || '').split(',')[0].trim(), p_agent: request.headers.get('user-agent') || '' }).catch(() => {});
+      return answer({ ...current, identity: email,
+        ...(salesman ? { snapshot: { legacy: Object.fromEntries(Object.keys(current.snapshot.legacy || {}).map(k => [k, []])), state: PRIVACY.view(current.snapshot.state, email, today) } } :
+          current.role === 'staff' && current.snapshot?.state ? { snapshot: { ...current.snapshot, state: PRIVACY.staffView(current.snapshot.state, email) } } : {}) });
+    }
 
     if (current.role === 'owner') return answer({ message: 'The owner account is view-only — nothing can be changed from it.' }, 403);
     let data;
@@ -390,6 +469,7 @@ Deno.serve(async request => {
         data.snapshot = { ...data.snapshot, legacy: current.snapshot.legacy,
           state: PRIVACY.merge(current.snapshot.state, data.snapshot.state, email, today, new Date().toISOString()) };
       }
+      if (current.snapshot?.state && data.snapshot?.state) data.snapshot.state = PRIVACY.finish(current.snapshot.state, data.snapshot.state, { email, role: current.role }, new Date().toISOString());
       validateSnapshot(data.snapshot);
       // Every picture the save points at must already be stored.
       const refs = new Set();
@@ -444,7 +524,7 @@ Deno.serve(async request => {
   } catch {
     return answer({ message: 'AMBS cloud storage is temporarily unavailable. Try again shortly.' }, 503);
   }
-});
+}
 
 function canonical(value) {
   if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
@@ -453,3 +533,5 @@ function canonical(value) {
   }
   return JSON.stringify(value);
 }
+
+Deno.serve(handle);

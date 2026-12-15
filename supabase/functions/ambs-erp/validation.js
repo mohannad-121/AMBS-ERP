@@ -1,7 +1,7 @@
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -311,6 +311,18 @@ function validateState(s){
   for(const o of s.sales)need(filesOk(o.drawings,40),'Invalid drawing on '+o.no+'.');
   for(const l of s.locations)need(filesOk(l.drawings,100)&&filesOk(l.proposals,100),'Invalid drawing or proposal on '+l.name+'.');
   for(const l of s.locations)need(l.consultant==null||typeof l.consultant==='string'&&l.consultant.length<=120,'Invalid consultant name on '+l.name+'.');
+  // sales rules (privacy.js): lists kept by the server, priorities, postponed / cancelled with a reason, shared projects
+  {const str=(v,n)=>v==null||typeof v==='string'&&v.length<=n, lvl=v=>v==null||['High','Med','Low'].includes(v);
+  need((s.leads||[]).every(r=>r.expMonth==null||/^\d{4}-\d{2}$/.test(r.expMonth)),'Invalid expected month on a lead.');
+  need((s.crmReqs||[]).every(r=>['edit','project'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
+  need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)),'Invalid check-in.');
+  need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
+  need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
+  for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
+    (r.hold==null||['Postponed','Cancelled'].includes(r.hold.state)&&typeof r.hold.reason==='string'&&r.hold.reason.length>0&&r.hold.reason.length<=400)&&
+    (r.sharedWith==null||Array.isArray(r.sharedWith)&&r.sharedWith.length<=20&&r.sharedWith.every(x=>typeof x==='string'))),'Invalid priority, sharing or reason.');
+  need((s.customers||[]).every(r=>(r.log==null||Array.isArray(r.log)&&r.log.length<=500&&r.log.every(x=>typeof x.at==='string'&&str(x.text,600)))&&(r.next==null||/^\d{4}-\d{2}-\d{2}$/.test(r.next))&&str(r.nextWhat,120)),'Invalid follow-up on a customer.');
+  need((s.crmMail||[]).every(r=>typeof r.by==='string'&&typeof r.subject==='string'&&r.subject.length<=200&&Array.isArray(r.to)&&r.to.length<=3000)&&(s.crmMail||[]).length<=500,'Invalid email campaign.');}
   for(const t of ['customers','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
   for(const t of ['customers','sales','leads','locations'])need(!(s[t]||[]).some(r=>r&&r.masked),'A private record cannot be saved.');
   need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&

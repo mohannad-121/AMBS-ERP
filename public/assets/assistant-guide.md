@@ -1229,10 +1229,10 @@ Keywords: sales order, sales orders, customer order, sell, selling, order from c
 A sales order can contain **any stock item**: products, parts (for example loose safety nets), variants or raw materials, with several lines per order.
 
 ## Salesmen: private customers, Sleeping and Floating (Dec 2026) 🔒
-Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 180 days, 3 months, 6 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only stock, salesman stock, خصوصية, عملاء, مندوب
+Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 104 days, 3 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only stock, salesman stock, خصوصية, عملاء, مندوب
 
 A user with the business role **Sales** (set by an administrator in **Settings & Data › Users & approvals**) is a **salesman**.
-- **His menu**: Dashboard, **Sales › Leads, Sales Orders, Customers**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
+- **His menu**: Dashboard, **Daily Visits**, **Sales › Leads, Customers, Pipeline, Sales Orders, Requests, Marketing**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
 - **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
 - **Margin** (our profit) on an order is not shown to a salesman; the office and the owner see it.
 - **Stock is view-only** for a salesman: one list with the item, its code and how much is in our stores. There are no movements and no add, edit or delete button.
@@ -1240,17 +1240,62 @@ A user with the business role **Sales** (set by an administrator in **Settings &
 - **Whose is it?** What a salesman adds is his. The office gives a customer to a salesman with the **Salesman** field on the customer form (*Office (no salesman)* takes it back); his leads and orders for that customer move with him. A customer with no salesman belongs to the office and salesmen do not see it. Leads have the same **Salesman** field for the office.
 - **His work** is the normal flow: lead → **Got a request** → **Make quotation** → **Send quotation** → the customer accepts → **Confirm** with the customer's PO / LPO number. Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
 - **Sleeping**: no call, visit, request or quotation for **90 days**. Still private. It is listed on the salesman's Dashboard under *Your sleeping customers*.
-- **Warning**: from day **166** the Dashboard warns that the customer is *about to become visible to every salesman*, and the Customers menu shows a red number.
-- **Floating**: after **180 days** every salesman sees the customer (or open lead). The first salesman who saves a **request** for it (or logs a call on a floating lead) becomes its owner and it is private again. A customer with a confirmed order still being delivered never floats.
+- **Floating**: after **104 days** every salesman gets a notice and sees the customer (or open lead). The owner changes all these days in **Sales Control › Time limits**. The first salesman who saves a **request** for it (or logs a call on a floating lead) becomes its owner and it is private again. A customer with a confirmed order still being delivered never floats.
 - The office and the owner see a **Salesmen** table at the top of **Sales › Customers**: customers, open leads, requests & quotations, orders, sleeping and floating per salesman.
 - Administrators no longer have the **Owner view** menu; only the owner account (super admin, view-only) has it.
+
+## Locked contacts, Ask to edit and Sales Control (Dec 2026) 🛡️
+Keywords: locked, contact locked, edit contact, ask to edit, permission, one day, 24 hours, request, requests, approve, deny, sales control, super admin, moaath, owner, download contacts, contact list, export contacts, time limits, what changed, log, history, handover, salesman leaves, resign, switch off sign-in, deleted contact, delete customer, protected copy
+
+- A salesman can change a contact (name, phone, email, contact people) for **24 hours** after it was added. After that it is **locked**. He opens it, clicks **Ask to edit** and writes why. The owner or an administrator clicks **Approve** or **Deny** in **Sales Control › Requests**. An approved contact is open for 24 hours.
+- Always allowed: filling in an **empty** field, logging calls, the next action, priority and interests.
+- **Nobody except an administrator can delete a customer or a lead.** A salesman and the office staff cannot.
+- **Sales Control** (owner and administrators) has four tabs: **Requests**, **Contact list** (download all contacts, move them between salesmen, switch off the sign-in of somebody who leaves), **What changed** (only the important things: new and changed contacts, visits, reasons, quotations, approvals) and **Time limits** (sleeping, floating, quotation warning, hours to edit).
+- **Move contacts**: on **Customers** or **Leads** choose the board view, columns **Salesman**, and drag the card; or **Move everything of one salesman**. His open orders move too.
+
+## Contact lists: filters, sort, board, priority and interests (Dec 2026) 🗂️
+Keywords: filter customers, filter leads, filter contacts, sort, columns, board, kanban, chart, high, med, medium, low, priority, interest, interests, interested in, safety nets, touched, untouched, timeline, related list, notes, log a call, next action, select many, bulk
+
+**Sales › Customers** and **Sales › Leads** work the same way.
+- **Filter panel** (left; on a phone click **Filters**): system filters, last action, related records, emails, then the fields: priority, interested in, added, salesman and more. Click a title to fold it. The number is how many contacts match.
+- **Search, Sort, Columns, pages** above and under the list. Three views: **list**, **board** (drag cards between HIGH, MED and LOW) and **chart**.
+- Tick several contacts to **send an email** or **set the priority** for all of them.
+- **Priority and interests**: open the contact → **Change**. Interests are words separated by commas, for example *Safety nets, Scaffolding*. They become filters by themselves.
+- A contact's page has the **Related list**, **Log call / visit**, the next action and the **Timeline** (notes, visits, emails, files, sales, changes; newest first).
+- A contact **email** is checked when it is saved: typing mistakes such as *gmial.com* and domains that take no mail are refused. Whether one mailbox exists inside a correct domain cannot be known without writing to it.
+
+## Daily visits, check in and check out (Dec 2026) 📍
+Keywords: visit, visits, daily visit, plan a visit, daily potential, potential, check in, check-in, check out, check-out, checkin, checkout, attendance, location, gps, map, arrived, postpone visit, cancel visit, reason, where is the salesman, hours worked
+
+**Overview › Daily Visits**.
+- **Check in** at the start of the day and **Check out** at the end. **Plan a visit**: the customer, lead or a new company, the project, the day, the purpose, the potential (HIGH, MED, LOW) and the value. *Potential today* adds the values up.
+- At the customer: **Arrived**, then **Done** with the result. **Postpone** or **Cancel** always needs a written reason.
+- The place is saved only at check in, check out and at a visit, if the phone allows it. It is not followed in between. If the location is refused, the action still works and shows *no location*.
+- The owner and administrators see each salesman's day: in, out, hours, visits done, places on a map, results and reasons.
+
+## Pipeline, quotation colours, shared projects (Dec 2026) 📊
+Keywords: pipeline, forecast, expected project, expected projects, chance, probability, opportunity, zone, zones, green, amber, red, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
+
+**Sales › Pipeline** shows every expected project by step: New contact 10%, Negotiating 30%, Customer request 40%, Quotation ready 50%, Quotation sent 60%, Won this month. **Forecast** = value × chance, also by month.
+- **Quotation colours**: green = fresh, amber = getting old, **red = no update for 7 days**. The salesman gets a warning for a red one: change it, log what the customer said, or **turn it off** with the reason.
+- **Assign** (on the project's page) shares the project with the other salesman. Both see its drawings, quotations and orders. The customer's other projects stay private.
+- **Ask for a project** (Customers or Requests): write the project and why. The salesman of that project or the owner approves; then it is shared. The page never shows who the customer belongs to.
+- **Postpone or cancel** a customer, lead or project: the reason is required and the owner reads it. **Make active again** brings it back.
+
+## Marketing: email to many contacts (Dec 2026) 📣
+Keywords: marketing, campaign, bulk email, mass email, newsletter, ads, advertisement, gmail, outlook, bcc, send email to all, check emails, wrong email, unsubscribe, no marketing
+
+**Sales › Marketing**: 1. choose who gets it (customers, leads, priority, interest), 2. write the subject and message, 3. open it in **Gmail**, **Outlook** or the **Email app** and press Send there. AMBS prepares the email; your own mailbox sends it.
+- The addresses go in **BCC**, 40 in each email, so nobody sees the others.
+- **Check all emails** tests every address and lists the wrong ones.
+- *Does not want marketing emails* (contact → Change) leaves a contact out. A salesman writes only to his own contacts.
 
 ## Leads: possible customers and follow-ups (Dec 2026) 🎯
 Keywords: leads, lead, initial, ongoing, on going, initial customer, existing customer, negotiating, lead stages, add a lead, add lead, new lead, create a lead, how do I add a lead, sales lead, crm, prospect, prospects, possible customer, potential customer, pipeline, follow up, follow-up, call back, visit, sales visit, won, lost, عميل محتمل, متابعة, زيارة
 
 **Sales › Leads** (`#/leads`) keeps the companies that **might** buy from us, before they send a request (the CRM part).
 - **New lead**: the company (or pick it under *Already a customer?*), contact person, phone, email, **How we found them** (Visit, Phone call, Email, WhatsApp, Referral, Exhibition, Website, Other), the stage, the **Expected value** (AED), the salesperson, the **Next follow-up** date and what to do then, and what they might buy.
-- The page shows a board with two stages: **Initial** (a new contact) and **Ongoing** (a customer we are already negotiating with; picking an existing customer sets it), each with its count and expected value. The stage can be changed on the lead's form or when logging a call. A card shows the company, contact, value and the next follow-up (**Call today** in orange, **Late** in red). Above it: open leads, expected value, follow-ups due and won.
+- The page is a list, a board or a chart (see *Contact lists*). The board has two open stages: **Initial** (a new contact) and **Ongoing** (a customer we are already negotiating with; picking an existing customer sets it), each with its count and expected value. The stage can be changed on the lead's form or when logging a call. A card shows the company, contact, value and the next follow-up (**Call today** in orange, **Late** in red). Above it: open leads, expected value, follow-ups due and won.
 - **Log call / visit** (on the lead): write what happened, choose the stage now and the next follow-up date (a week ahead by default; empty it when no call is planned). Every call and visit is kept under **Calls and visits**.
 - **Follow-up reminders**: leads due today or late show as a red number on the **Leads** menu and in **Needs your attention** on the Dashboard.
 - **Got a request**: the company sent a request. If it is not a customer yet, AMBS makes it a customer (with the lead's phone and email), then the **New customer request** form opens with the customer and salesperson filled in. When you save the request the lead is **Won** and linked to it (**Open SO-…** on the lead). Then go on with *Make quotation* (see *Customer request → quotation → customer's PO*).
