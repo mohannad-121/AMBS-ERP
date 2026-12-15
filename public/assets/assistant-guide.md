@@ -1234,6 +1234,7 @@ Keywords: salesman, salesmen, sales role, private, privacy, my customers, contac
 A user with the business role **Sales** (set by an administrator in **Settings & Data › Users & approvals**) is a **salesman**.
 - **His menu**: Dashboard, **Sales › Leads, Sales Orders, Customers**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
 - **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
+- **Margin** (our profit) on an order is not shown to a salesman; the office and the owner see it.
 - **Stock is view-only** for a salesman: one list with the item, its code and how much is in our stores. There are no movements and no add, edit or delete button.
 - **Short form**: on a new request or quotation a salesman does not see *Customer's reference, Order date, Requested delivery date, Expected month* or *Invoice address*. The office still sees them and can fill them in.
 - **Whose is it?** What a salesman adds is his. The office gives a customer to a salesman with the **Salesman** field on the customer form (*Office (no salesman)* takes it back); his leads and orders for that customer move with him. A customer with no salesman belongs to the office and salesmen do not see it. Leads have the same **Salesman** field for the office.
@@ -1255,6 +1256,17 @@ Keywords: leads, lead, initial, ongoing, on going, initial customer, existing cu
 - **Got a request**: the company sent a request. If it is not a customer yet, AMBS makes it a customer (with the lead's phone and email), then the **New customer request** form opens with the customer and salesperson filled in. When you save the request the lead is **Won** and linked to it (**Open SO-…** on the lead). Then go on with *Make quotation* (see *Customer request → quotation → customer's PO*).
 - **Mark as lost** (⚙ Actions) with the reason (not interested, price too high, chose another supplier, no project now, no answer, other). **Reopen** brings it back to Ongoing. **Won** and **Lost** tabs list the closed leads.
 - The owner sees Leads (view only).
+
+## Project page: drawings and proposals (Dec 2026) 📁
+Keywords: project drawings, project files, proposal, proposals, proposal sent, upload proposal, add proposal, upload drawings, project details, project page, what did we send, old offer, project notes, remember, customer project
+
+Everything about a customer's project is on one page: **Sales › Customers** → open the customer → click the project under **Projects**.
+- **Details**: address and map, contact person and phone, **Consultant** and **Notes** (change them with **Edit project**).
+- **Project drawings**: **Add drawings** uploads the project's drawings (PDF or picture, up to 6 MB each, with an optional note). They can also be attached while creating the project. Drawings attached to a request of this project are listed here too.
+- **Proposals sent**: **Add proposal** uploads a proposal file that was sent to the customer, with the date it was sent and a note (e.g. the price offered). Save Word or Excel files as PDF first. Every **quotation sent from AMBS** for this project is listed here by itself: revision, date, value and the customer's answer.
+- **Requests, quotations and orders** and **Deliveries** of the project are below.
+- **Open** shows a file in a new tab; **Remove** takes it off the project. The customer's list of projects shows how many drawings and proposals each one has.
+- A salesman sees only the projects of his own customers; the owner sees all of them and can open the files but not change them.
 
 ## Customer request → quotation → customer's PO (Dec 2026) 📨
 Keywords: customer request, drawing, drawings, upload drawing, attach drawing, quantity from drawing, materials only, without price, no price, price optional, consultant, consulter, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer replied, customer declined, lost, customer po, purchase order from customer, lpo, طلب عرض سعر, عرض سعر, تخفيض السعر

@@ -79,7 +79,7 @@
     }
     if (table === 'locations') {
       const o = { ...r, name: 'Private site', address: '', city: '', url: '', notes: '', lat: null, lng: null, masked: true };
-      for (const k of ['phone', 'contact', 'contactName', 'contactPhone', 'consultant', 'receiver', 'receiverPhone', 'x']) delete o[k];
+      for (const k of ['phone', 'contact', 'contactName', 'contactPhone', 'consultant', 'receiver', 'receiverPhone', 'drawings', 'proposals', 'x']) delete o[k];
       return o;
     }
     if (table === 'sendLog') return { ...r, to: '' };

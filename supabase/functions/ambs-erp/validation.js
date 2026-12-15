@@ -305,8 +305,11 @@ function validateState(s){
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
       Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
-  for(const o of s.sales)need(o.drawings==null||Array.isArray(o.drawings)&&o.drawings.length<=40&&o.drawings.every(d=>d&&typeof d.id==='string'&&typeof d.name==='string'&&d.name.length<=200&&
-    (typeof d.file==='string'&&/^[0-9a-f]{64}$/.test(d.file)||typeof d.data==='string'&&d.data!=='')),'Invalid drawing on '+o.no+'.');
+  const filesOk=(list,max)=>list==null||Array.isArray(list)&&list.length<=max&&list.every(d=>d&&typeof d.id==='string'&&typeof d.name==='string'&&d.name.length<=200&&
+    (d.note==null||typeof d.note==='string'&&d.note.length<=500)&&(d.sent==null||/^\d{4}-\d{2}-\d{2}$/.test(d.sent))&&
+    (typeof d.file==='string'&&/^[0-9a-f]{64}$/.test(d.file)||typeof d.data==='string'&&d.data!==''));
+  for(const o of s.sales)need(filesOk(o.drawings,40),'Invalid drawing on '+o.no+'.');
+  for(const l of s.locations)need(filesOk(l.drawings,100)&&filesOk(l.proposals,100),'Invalid drawing or proposal on '+l.name+'.');
   for(const l of s.locations)need(l.consultant==null||typeof l.consultant==='string'&&l.consultant.length<=120,'Invalid consultant name on '+l.name+'.');
   for(const t of ['customers','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
   for(const t of ['customers','sales','leads','locations'])need(!(s[t]||[]).some(r=>r&&r.masked),'A private record cannot be saved.');
