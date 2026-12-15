@@ -370,12 +370,12 @@
     parts.forEach((x, i) => { at.push(pdf.length); pdf += (i + 1) + ' 0 obj' + x + 'endobj\n'; });
     const xref = pdf.length; pdf += 'xref\n0 6\n0000000000 65535 f \n' + at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer<</Size 6/Root 1 0 R>>\nstartxref\n' + xref + '\n%%EOF';
     return 'data:application/pdf;base64,' + btoa(pdf); };
-  function demoOn(s, me, stamp, today) {
-    must(!(s.customers || []).some(c => c.demo), 'The demo data is already here.');
+  function demoOn(s, me, stamp, today, full) {     // full: after demo.js, so the quotations use its items and its store
+    must(full || !(s.customers || []).some(c => c.demo), 'The demo data is already here.');
     const people = Object.entries(s.settings?.roles || {}).filter(([, r]) => r === 'Sales').map(([k]) => lc(k));
     must(people.length, 'There is no salesman yet. Give somebody the role Sales first.');
     const tag = { demo: true, example: true }, ago = (n, h = 9) => { const t = Date.parse(stamp) - n * DAY; return new Date(n ? Math.floor(t / DAY) * DAY + h * 3600000 : t).toISOString(); }, on = n => new Date(day(today) + n * DAY).toISOString().slice(0, 10);
-    const varied = new Set((s.variants || []).map(v => v.partId)), items = [...(s.parts || []), ...(s.materials || [])].filter(x => x.active !== false && !varied.has(x.id) && !x.example && !(x.attrs || []).length).slice(0, 6);
+    const varied = new Set((s.variants || []).map(v => v.partId)), items = [...(s.parts || []), ...(s.materials || [])].filter(x => x.active !== false && !varied.has(x.id) && (full ? x.demo : !x.example) && !(x.attrs || []).length).slice(0, 6);
     for (const t of DEMO_T) s[t] = [...(s[t] || [])];
     let nc = 0, nl = 0, ns = 0, np = 0; const phone = () => '+971 50 000 ' + String(1000 + ++np).slice(-4);
     people.forEach((by, pi) => {
@@ -395,7 +395,7 @@
           const d = Math.max(days, 0), when = ago(d, 12), asked = ago(d + 3), lines = [items[ns % items.length], items[(ns + 1) % items.length]].filter((x, k, a) => a.indexOf(x) === k).map((x, k) => ({ sku: x.id, qty: 20 + 10 * ((ns + k) % 5), price: kind === 'Request' ? 0 : 45 + 15 * ((ns + k) % 4), delivered: 0 }));
           const total = Math.round(lines.reduce((n, l) => n + l.qty * l.price, 0) * 105) / 100, sent = { kind: 'sent', rev: 0, channel: 'email', to: c.email, total, lines: lines.map(({ sku, qty, price }) => ({ sku, qty, price })), at: when, by };
           const talks = [{ kind: 'request', via: 'Email', at: asked, by }, ...(['Sent', 'Reply', 'Lost'].includes(kind) ? [sent] : []), ...(kind === 'Reply' ? [{ kind: 'reply', answer: 'The price is too high', via: 'Phone', target: Math.round(total * 0.9), at: ago(Math.max(0, d - 1), 10), by }] : []), ...(kind === 'Lost' ? [{ kind: 'lost', reason: 'Price too high', at: when, by }] : [])];
-          s.sales.push({ ...tag, id: newId(), no: 'SO-DEMO-' + String(++ns).padStart(2, '0'), customerId: id, siteId: sites[ns % sites.length].id, reference: '', date: asked.slice(0, 10), due: '', notes: 'Demo data', location: (s.locations.find(l => !l.ownerId && !l.parentId && l.stock && l.active !== false) || {}).id || '', lines,
+          s.sales.push({ ...tag, id: newId(), no: 'SO-DEMO-' + String(++ns).padStart(2, '0'), customerId: id, siteId: sites[ns % sites.length].id, reference: '', date: asked.slice(0, 10), due: '', notes: 'Demo data', location: (s.locations.find(l => !l.ownerId && !l.parentId && l.stock && l.active !== false && (!full || l.demo)) || {}).id || '', lines,
             status: kind === 'Lost' ? 'Cancelled' : 'Draft', ...(kind === 'Lost' ? { lost: { reason: 'Price too high', at: when, by } } : { stage: kind === 'Reply' ? 'Quotation' : kind }), talks, owner: by, expMonth: on(40).slice(0, 7), at: when, touchedAt: when });
         }
       });
@@ -411,16 +411,7 @@
     });
     log(s, me, stamp, 'owner', 'Added the demo data');
   }
-  function demoOff(s, me, stamp) {
-    const cust = new Set((s.customers || []).filter(r => r.demo).map(r => r.id)), sale = new Set((s.sales || []).filter(r => r.demo || cust.has(r.customerId)).map(r => r.id));
-    must(cust.size || (s.leads || []).some(r => r.demo), 'There is no demo data.');
-    // somebody practised further on it: goods that really moved must be undone first, drafts go with it
-    must(!(s.events || []).some(e => sale.has(e.salesId)) && !(s.jobs || []).some(j => cust.has(j.customerId)) && !(s.sales || []).some(o => sale.has(o.id) && ((o.invoices || []).length || (o.lines || []).some(l => l.delivered > 0))), 'A demo order was delivered or invoiced. Cancel that first, then remove the demo data.');
-    const gone = { customers: r => cust.has(r.id), sales: r => sale.has(r.id), leads: r => r.demo || cust.has(r.customerId), locations: r => r.ownerType === 'customers' && cust.has(r.ownerId), visits: r => r.demo || cust.has(r.customerId), crmReqs: r => r.demo || cust.has(r.id2), crmMail: r => r.demo, crmLog: r => r.demo };
-    for (const t in gone) s[t] = (s[t] || []).filter(r => !gone[t](r));
-    for (const t of ['orders', 'purchases', 'transfers', 'trips']) { must(!(s[t] || []).some(r => sale.has(r.salesId) && !['Draft', 'Ready', 'Next', 'Cancelled', 'To approve'].includes(r.status)), 'A demo order already has work in progress. Cancel that first, then remove the demo data.'); if (s[t]) s[t] = s[t].filter(r => !sale.has(r.salesId)); }
-    log(s, me, stamp, 'owner', 'Removed the demo data');
-  }
+  function demoOff(s, me, stamp) { root.AMBS_DEMO.clear(s); log(s, me, stamp, 'owner', 'Removed the demo data'); }
 
   /* ---- sales actions ---- who = {email, role: 'owner'|'admin'|'staff'}; returns {state, message} ---- */
   const point = o => { const n = (v, m) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m ? Math.round(v * 1e6) / 1e6 : null;
@@ -601,7 +592,12 @@
         s.crmMail.push({ id: newId(), by: me, at: stamp, subject, via: ['Gmail', 'Outlook'].includes(op.via) ? op.via : 'Email app', to: to.map(([t, id]) => [t, id]) });
         log(s, me, stamp, 'mail', 'Email “' + subject + '” to ' + (to.length === 1 ? find(to[0][0], to[0][1]).name || find(to[0][0], to[0][1]).company : to.length + ' contacts'));
         break; }
-      case 'demo': need(boss); if (op.on === true) demoOn(s, me, stamp, today); else demoOff(s, me, stamp); break;
+      case 'demo': { need(boss); if (op.on !== true) { demoOff(s, me, stamp); break; }
+        // full: the whole system too (demo.js); a smaller demo that is already there is replaced
+        const sellers = Object.entries(s.settings?.roles || {}).filter(([, r]) => r === 'Sales').map(([k]) => lc(k));
+        if (op.full) { must(!(s.suppliers || []).some(r => r.demo), 'The demo data is already here.'); if ((s.customers || []).some(c => c.demo)) demoOff(s, me, stamp); }
+        if (op.full) root.AMBS_DEMO.fill(s, sellers, stamp, today);
+        if (sellers.length || !op.full) demoOn(s, me, stamp, today, op.full); else log(s, me, stamp, 'owner', 'Added the demo data'); break; }
       case 'export': log(s, me, stamp, 'security', 'Downloaded ' + txt(op.what, 120)); break;
       default: throw new Error('Unknown action.');
     }
