@@ -9,6 +9,6 @@ location during a shift with the screen off, notifications, and check-in reminde
 
 Build a new APK (from this folder):
 
-    EAS_NO_VCS=1 EAS_PROJECT_ROOT=. npx eas-cli build -p android --profile preview
+    EAS_NO_VCS=1 EAS_PROJECT_ROOT=. npx eas-cli build -p android --profile apk
 
 Raise `version` in `app.json` first. The old app is updated in place, because the signing key stays on Expo.
