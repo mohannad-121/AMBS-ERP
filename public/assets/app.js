@@ -111,7 +111,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks'];
+const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -3229,10 +3229,16 @@ const CLOUD = {
     if (this.demo) {
       // the local demo follows the same salesman rules as the server (assets/privacy.js)
       const local = await DEMO_STORE.read(), full = local.snapshot?.state, me = PRIV.lc(full?.settings?.currentUser);
-      const salesman = !path && !!full && PRIV.isSalesman(full.settings, me);
-      if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : {}), role: 'admin', identity: 'This browser' };
-      if (method === 'PUT') return DEMO_STORE.write(data.revision, salesman ? { ...data.snapshot, legacy: local.snapshot.legacy,
-        state: PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) } : data.snapshot);
+      const salesman = !!full && PRIV.isSalesman(full.settings, me), who = { email: me, role: salesman ? 'staff' : this.role === 'owner' ? 'owner' : 'admin' };
+      if (path === '/crm') {
+        const done = PRIV.act(full, who, data, now(), todayISO());
+        await DEMO_STORE.write(local.revision, { ...local.snapshot, state: done.state });
+        return { message: done.message };
+      }
+      if (path === '/mail-check') return { ok: !/\.(test|invalid)$/i.test(data.email), reason: 'domain' };
+      if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : {}), role: this.role === 'owner' ? 'owner' : 'admin', identity: 'This browser' };
+      if (method === 'PUT') return DEMO_STORE.write(data.revision, full && data.snapshot?.state ? { ...data.snapshot, ...(salesman ? { legacy: local.snapshot.legacy } : {}),
+        state: PRIV.finish(full, salesman ? PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) : data.snapshot.state, who, now()) } : data.snapshot);
       throw Error('Unsupported local demo operation.');
     }
     if (!this.session) throw Error('Sign in to AMBS.');
@@ -3480,9 +3486,11 @@ const CLOUD = {
   }
 };
 
+/* the server stamps these when it saves; a page that is still open does not have them yet */
+const CLOUD_STAMPS=new Set(['addedAt','ownedAt','touchedAt']);
 function sameCloudRecord(a,b){
   const canonical=value=>value&&typeof value==='object'&&!Array.isArray(value)?
-    Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):
+    Object.fromEntries(Object.keys(value).filter(key=>!CLOUD_STAMPS.has(key)).sort().map(key=>[key,canonical(value[key])])):
     Array.isArray(value)?value.map(canonical):value;
   return JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 }
@@ -3490,7 +3498,8 @@ function sameCloudRecord(a,b){
 async function refreshCloudWorkspace(render = false){
   try {
     if(render&&_modalStack){toast('Close the current form before refreshing.','warn');return;}
-    const {snapshot}=await CLOUD.api();
+    const {snapshot,revision}=await CLOUD.api();
+    CLOUD.rev=revision;
     if(!snapshot)throw Error('AMBS has not been initialized.');
     legacy=snapshot.legacy;
     DB.weighDocs=legacy.weighDocs;
@@ -3610,7 +3619,20 @@ async function commit(change){
       }catch(error){_numData=null;abort(error);}
     };
   });
+  localStamps(state,next);
   reflect(next);
+}
+/* what the server added to the saved records, so this page shows the same without reading everything again */
+function localStamps(was,next){
+  const at=now(), me=isSalesman()?meKey():'';
+  for(const t of ['customers','leads','sales','locations']){
+    const old=new Map((was?.[t]||[]).map(r=>[r.id,r]));
+    for(const r of next[t]||[]){
+      const o=old.get(r.id);
+      if(!o){if(t!=='sales'&&!r.addedAt&&(t!=='locations'||r.ownerType==='customers'))r.addedAt=at;if(me&&t!=='locations'&&!r.owner&&!r.masked){r.owner=me;if(t!=='sales')r.ownedAt=at;}}
+      if(t==='sales'&&!r.masked&&(!o||!sameCloudRecord(o,r)))r.touchedAt=at;
+    }
+  }
 }
 
 /* Light / dark. Follows this device's setting until the user picks one; picking the device's own setting again goes back
@@ -3654,10 +3676,11 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   sales:'Sales Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
-  'plan-new':'Production','purchase-new':'Purchasing'};
+  'plan-new':'Production','purchase-new':'Purchasing',
+  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Requests',control:'Sales Control'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.15-1446';
+const AMBS_VERSION='2026.12.15-1530';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3676,18 +3699,19 @@ function myRole(s=state){
 const canApprove=(s=state)=>myRole(s)==='Manager';
 /* Salesmen (business role Sales, not an administrator): each one works on his own customers, leads, requests and quotations.
    The other salesmen's rows reach him masked from the server (assets/privacy.js) and are left out of every list. He sees
-   the stock in our stores (one read-only list) and no other menu. A customer or open lead with no sign of life
-   for 90 days is Sleeping, after 180 days Floating: then every salesman sees it and the first one who gets a request owns it. */
+   the stock in our stores (one read-only list) and no other menu. A customer or open lead with no sign of life is Sleeping after
+   some months and Floating two weeks later (the owner sets the days in Sales Control): then every salesman sees it and the first
+   one who works on it owns it. The sales screens are in crm.js. */
 const PRIV=globalThis.AMBS_PRIVACY;
 const isSalesman=(s=state)=>typeof CLOUD!=='undefined'&&(CLOUD.demo||CLOUD.role==='staff')&&!!s&&PRIV.isSalesman(s.settings,meKey());
 const seen=rows=>(rows||[]).filter(r=>!r?.masked);
 const salesmen=(s=state)=>Object.entries(s?.settings?.roles||{}).filter(([,r])=>r==='Sales').map(([k])=>k);
 const ownerLabel=k=>{k=PRIV.lc(k);if(!k)return '';const e=(state?.employees||[]).find(e=>PRIV.lc(e.email)===k||PRIV.lc(e.name)===k);return e?.name||k.split('@')[0];};
 const mineRow=r=>PRIV.lc(r?.owner)===meKey();
-const SALES_GROUPS=[['Overview',[['dashboard','dashboard']]],['Sales',[['leads','chart'],['sales','invoice'],['customers','users']]],['Stock',[['inventory','layers']]]];
+const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['visits','pin']]],['Sales',[['leads','chart'],['customers','users'],['pipeline','chart'],['sales','invoice'],['requests','ok'],['marketing','send']]],['Stock',[['inventory','layers']]]];
 const SALES_ROUTES=new Set(['home',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:GROUPS;
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits'].includes(x))]);
 const lookOnly=()=>isOwner()||isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
 function Ages(){if(!_ages||_ages.s!==state||_ages.d!==todayISO())_ages={s:state,d:todayISO(),a:PRIV.ages(state,todayISO())};return _ages.a;}
@@ -3725,16 +3749,17 @@ function salesHome(){
     `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
       <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${todo.length?esc(todo.length+' thing'+(todo.length===1?'':'s')+' waiting for you.'):'Nothing is waiting. Visit a customer and save the contact as a lead.'}</p></div>
       <div class="db-hero-acts">${button('New lead','leadEdit()','btn-primary','plus')}${button('New customer request','salesEdit()','','plus')}</div></section>`+
-    (warn.length?note(warn.length+' of your customers '+(warn.length===1?'is':'are')+' about to become visible to every salesman: '+warn.map(x=>x.name+' (in '+x.a.left+' day'+(x.a.left===1?'':'s')+')').join(', ')+'. A call, a visit or a new request keeps them yours.','warn'):'')+
+    crmHomeTop()+(warn.length?note(warn.length+' of your customers '+(warn.length===1?'is':'are')+' about to become visible to every salesman: '+warn.map(x=>x.name+' (in '+x.a.left+' day'+(x.a.left===1?'':'s')+')').join(', ')+'. A call, a visit or a new request keeps them yours.','warn'):'')+
     panel('Waiting for you',table(['','What',''],todo.map(([n,t,go])=>[`<b>${esc(n)}</b>`,esc(t),button('Open',`App.go('${go}')`,'btn-sm')]),'Nothing is waiting.'))+
-    panel('Your sleeping customers',ageTable(quiet,false)+note('Sleeping: no call, visit, request or quotation for '+PRIV.SLEEP+' days. After '+PRIV.FLOAT+' days the customer is Floating: every salesman sees it, and the first one who gets a request owns it.'));
+    crmQuotePanel(me)+panel('Your sleeping customers',ageTable(quiet,false)+note('Sleeping: no call, visit, request or quotation for '+PRIV.times(state).sleep+' days. After '+PRIV.times(state).float+' days the customer is Floating: every salesman sees it, and the first one who works on it owns it.'));
 }
 const poLimit=(s=state)=>Number.isFinite(s?.settings?.poLimit)?s.settings.poLimit:PO_LIMIT_DEFAULT;
 const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
 const OWNER_GROUPS=[
-  ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
-  ['View only',[['tracking','route'],['deliveries','truck'],['leads','chart'],['sales','invoice'],['customers','users'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
+  ['Super admin',[['owner','chart'],['control','ok'],['team','users'],['items','box']]],
+  ['Sales',[['customers','users'],['leads','chart'],['pipeline','chart'],['visits','pin'],['sales','invoice'],['marketing','send']]],
+  ['View only',[['tracking','route'],['deliveries','truck'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
 ];
 const OWNER_ROUTES=new Set(OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r)));
 /* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
@@ -3745,14 +3770,14 @@ function stripWrites(root){
   if(root&&!isOwner()&&isSalesman())root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(SALES_HIDE.test(b.textContent.trim()))b.remove();});
   if(!lookOnly()||!root)return;
   const more=isOwner()?null:/^(Pack|Correct|Stock|Adjust|Count|Print|Label|Buy|Order|Make|Produce|Move|Send|Request)/;   // a salesman only looks at the items
-  root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{const t=b.textContent.trim();if(WRITE_ACTION.test(t)||more&&(more.test(t)||b.matches('.mv-act,.o-card-act')))b.remove();});
+  root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(b.hasAttribute('data-ok'))return;const t=b.textContent.trim();if(WRITE_ACTION.test(t)||more&&(more.test(t)||b.matches('.mv-act,.o-card-act')))b.remove();});
   root.querySelectorAll('details.o-gear').forEach(g=>{g.querySelectorAll('.o-gear-sep').forEach(s=>{if(!s.nextElementSibling)s.remove();});if(!g.querySelector('.o-gear-item'))g.remove();});
 }
 /* The menu is grouped by Odoo app (Sales, Purchase, Manufacturing, Inventory …), with the menus used inside each one.
    Tracking and Transport are inside Inventory in Odoo; here they are their own groups so they are one click away. */
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
-  ['Sales',[['leads','chart'],['sales','invoice'],['customers','users'],['invoices','invoice']]],
+  ['Sales',[['leads','chart'],['customers','users'],['pipeline','chart'],['sales','invoice'],['visits','pin'],['marketing','send'],['control','ok'],['invoices','invoice']]],
   ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
   ['Accounting',[['accounting','money']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
@@ -3771,8 +3796,10 @@ let NAV_COUNTS=null;
 function navCounts(){
   if(NAV_COUNTS)return NAV_COUNTS;
   const c={};
-  try{if(state&&isSalesman()){c.leads=leadsDue().length;c.customers=ageRows(meKey()).filter(x=>x.a.warn).length;}
-  else if(state&&!isOwner()){
+  try{if(state&&isSalesman()){for(const [n,,route] of crmAttention())c[route]=(c[route]||0)+n;}
+  else if(state&&isOwner()){for(const [n,,route,,k] of crmAttention())if(k==='req')c[route]=n;}
+  else if(state){
+    if(crmBoss())c.control=crmReqsFor().length;
     c.deliveries=deliveryQueue().length;
     c.replenish=replenishRows(state).filter(x=>x.toOrder>0&&!snoozed(x)).length;
     c.sales=state.sales.filter(o=>salesInvoiceStatus(o)==='To invoice').length;
@@ -3781,7 +3808,7 @@ function navCounts(){
   NAV_COUNTS=c;setTimeout(()=>{NAV_COUNTS=null;});
   return c;
 }
-const NAV_WHY={customers:'about to become visible to every salesman',leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
+const NAV_WHY={customers:'need your attention',visits:'to do today',pipeline:'without update',requests:'to look at',control:'requests waiting for an answer',leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
 const navBadge=r=>{const n=navCounts()[r];return n?`<b class="o-badge" title="${esc(n+' '+NAV_WHY[r])}">${n>99?'99+':n}</b>`:'';};
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
 const COMPANIES=['customers','suppliers','processors'];
@@ -3797,7 +3824,8 @@ const link=(r,text=TITLES[r])=>button(text,`App.go(${escapeArg(r)})`,'btn-sm');
 const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
   if(['steel','market','prodcalc','prodcalc-new','nesting'].includes(r))return 'System / Tools';
   if(['owner','team','items'].includes(r))return isOwner()?'Super admin':'Owner view';
-  if(isOwner()&&OWNER_ROUTES.has(r))return 'View only';
+  if(isOwner()&&OWNER_ROUTES.has(r))return OWNER_GROUPS.find(([,rows])=>rows.some(([x])=>x===r))[0];
+  if(isSalesman()&&r==='visits')return 'Overview';
   return GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';};
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
 /* the page's own menu icon sits in a soft tile before the title */
@@ -5276,6 +5304,7 @@ function customerEdit(id){
     const data={...old,id:id||key(),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),active:old?.active!==false,
       address:old?.address||'',mapUrl:old?.mapUrl||''};
     data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
+    await crmCheckEmail(data.email,old?.email);
     data.website=websiteText(valOf(f,'website'));
     data.trn=valOf(f,'trn').slice(0,30);if(!data.trn)delete data.trn;
     data.short=valOf(f,'short').slice(0,30);if(!data.short)delete data.short;
@@ -5294,6 +5323,7 @@ function customerEdit(id){
     });
     return old?'Saved.':'Customer added.';
   },{text:old?'Save changes':'Save customer',studio:'customers',row});
+  crmLock(form,'customers',old);
   setTimeout(()=>{if(!old)form.querySelector('.cf-name')?.focus();},0);
   return form;
 }
@@ -5439,7 +5469,7 @@ function projectRecords(siteId){
 function projectEdit(customerId,siteId=''){
   const c=get(state,'customers',customerId);if(!c)return;
   const old=siteId?get(state,'locations',siteId):null, ph=x=>`placeholder="${esc(x)}"`;
-  formModal((old?'Edit project · ':'New project · ')+c.name,`<div class="form-grid">
+  const form=formModal((old?'Edit project · ':'New project · ')+c.name,`<div class="form-grid">
     ${input('Project Name','name',old?.name||'',{full:true,required:true,extra:ph('e.g. Dubai Hills Tower B')})}
     ${input('Location (Delivery address)','address',old?.address||'',{full:true,required:true,extra:ph('e.g. Dubai Hills Estate, Building 3, Gate 2')})}
     ${input('Google Maps URL','url',old?.url||'',{full:true,extra:ph('e.g. https://maps.app.goo.gl/…')})}
@@ -5465,6 +5495,7 @@ function projectEdit(customerId,siteId=''){
     });
     return old?'Project saved.':'Project added.';
   },{text:old?'Save project':'Add project',page:false});
+  crmLock(form,'locations',old,['contactName','contactPhone']);
 }
 /* a project with any order, job, trip or stock stays: its history must remain readable */
 const projectBusy=id=>{const r=projectRecords(id), l=get(state,'locations',id);return l?.drawings?.length||l?.proposals?.length||locationUsed(state,id)||r.sales.length||r.jobs.length||r.trips.length||r.orders.length||r.stock.length;};
@@ -5526,7 +5557,7 @@ function projectView(siteId){
   const tel=p=>p?`<a class="co-link" href="tel:${esc(p.replace(/[^\d+]/g,''))}">${esc(p)}</a>`:'—';
   const delivered=r.trips.filter(t=>t.status==='Delivered').length, km=tripKm(r.trips.filter(t=>t.status!=='Cancelled'));
   const back=infoModal(l.name+' · '+(c?.name||''),
-    kv([['Customer',c?.name||'—'],['Project',l.name],['Location (Delivery address)',l.address||'—'],
+    crmProjectTop(l)+kv([['Customer',c?.name||'—'],['Project',l.name],['Location (Delivery address)',l.address||'—'],
       ['Contact person',l.contactName||'—'],['Phone number',l.contactPhone||'—'],['Consultant',l.consultant||'—'],['Notes',l.notes||'']])+
     `<div class="proj-links">${mapBtn(l.url||mapsLink(l)||'','Open in Google Maps')} ${l.contactPhone?tel(l.contactPhone):''}</div>`+
     `<div class="co-smart-row">${[['invoice','Requests and orders',r.sales.length],...(sm?[]:[['box','Dispatch jobs',r.jobs.length]]),['truck',sm?'Deliveries':'Trips',r.trips.length],
@@ -5541,7 +5572,7 @@ function projectView(siteId){
     panel('Trips',table(['Trip','Date','Driver','Vehicle','Km','Status'],r.trips.map(t=>[cell(t.no,t.description)+openBtn(`closeModal();tripView(${escapeArg(t.id)})`),
       esc(fmtDate(t.date)),esc(get(state,'drivers',t.driverId)?.name||'—'),esc(t.vehicle||'—'),esc(t.km?nfmt(t.km,1):'—'),tripChip(t)]),'No trips to this project yet.')))+
     (r.stock.length&&!sm?panel('Stock left on site',textTable(['Item','Quantity'],r.stock.map(b=>[labelOf(state,b.sku),qfmt(b.qty,item(state,b.sku)?.unit)]))):''),
-    button('Edit project',`closeModal();projectEdit(${escapeArg(l.ownerId)},${S})`,'btn-sm btn-primary')+
+    (isOwner()?'':button('Edit project',`closeModal();projectEdit(${escapeArg(l.ownerId)},${S})`,'btn-sm btn-primary'))+crmProjectActs(l)+
       (projectBusy(siteId)?'':dangerSmall('Remove project',`projectRemove(${S})`)));
   if(back?.dataset)back.dataset.project=siteId;
 }
@@ -5569,15 +5600,15 @@ function companyLocationsPanel(type,id){
     ${table(['Location','Address','Holds AMBS stock',''],rows,'No locations yet. Click + Location to add the first one.')}</section>`;
 }
 function projectsPanel(customerId){
-  const list=customerProjects(state,customerId), C=escapeArg(customerId);
+  const list=customerProjects(state,customerId).filter(l=>!l.masked), C=escapeArg(customerId), look=isOwner();
   const rows=list.map(l=>{const r=projectRecords(l.id);
     return [`<button type="button" class="link-btn" onclick="projectView(${escapeArg(l.id)})"><b>${esc(l.name)}</b></button>`+openBtn(`projectView(${escapeArg(l.id)})`)+(n=>n.length?`<div class="sub">${esc(n.join(' · '))}</div>`:'')([['drawing',l.drawings],['proposal',l.proposals]].filter(([,x])=>x?.length).map(([w,x])=>x.length+' '+w+(x.length===1?'':'s'))),
       `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,esc(l.contactName||'—')+(l.consultant?'<div class="sub">Consultant: '+esc(l.consultant)+'</div>':''),
       l.contactPhone?`<a class="co-link" href="tel:${esc(l.contactPhone.replace(/[^\d+]/g,''))}">${esc(l.contactPhone)}</a>`:'—',
       esc(r.sales.length+r.jobs.length),esc(r.trips.length),
-      `<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
+      look?'':`<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
   return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Projects</div></div>
-    <div class="toolbar proj-bar"><button type="button" class="btn btn-sm btn-primary proj-add" title="Add a project" aria-label="Add a project" onclick="projectEdit(${C})">${ic('plus')} Project</button>
+    <div class="toolbar proj-bar">${look?'':`<button type="button" class="btn btn-sm btn-primary proj-add" title="Add a project" aria-label="Add a project" onclick="projectEdit(${C})">${ic('plus')} Project</button>`}
     <span class="pill-legend">Open a project to see its drawings, proposals, orders and deliveries</span></div>
     ${table(['Project','Location (Delivery address)','Contact person','Phone','Orders','Trips',''],rows,'No projects yet. Click + Project to add the first one.')}</section>`;
 }
@@ -5911,6 +5942,7 @@ function recordIsUsed(s,type,id){
 function deleteMaster(type,id){
   const old=get(state,type,id);
   if(!old)return toast('This record no longer exists.','warn');
+  if(type==='customers'&&!old.example&&!crmBoss())return toast('Contacts are never deleted. Ask the owner.','warn');
   approval('Delete '+old.name,'Permanently remove this record. Records used by a BOM, stock movement or another operation cannot be deleted.',s=>{
     need(sameCloudRecord(get(s,type,id),old),'This record changed. Reopen it before deleting.');
     need(!recordIsUsed(s,type,id),'This record is used elsewhere. Remove its links first, or archive it.');
@@ -6188,7 +6220,6 @@ function simpleCompanyPage(type){
   const address=r=>r.address||deliverySite(state,type,r.id)?.address||companyLocations(state,type,r.id)[0]?.address||'';
   const rows=seen(state[type]).slice().sort((a,b)=>a.name.localeCompare(b.name));
   return head('Contacts',TITLES[type],button('New','masterEdit('+escapeArg(type)+')','btn-primary'))+
-    (type==='customers'?(isSalesman()?note('Only you and the owner see your customers. A customer with no call, visit, request or quotation for '+PRIV.SLEEP+' days is Sleeping; after '+PRIV.FLOAT+' days it is Floating and every salesman sees it.'):salesTeamPanel()):'')+
     kanban(rows.map(r=>{
       const supplies=vendorSupplies(r), open=openCount(r);
       return {key:r.id,open:`masterView(${escapeArg(type)},${escapeArg(r.id)})`,
@@ -6731,7 +6762,7 @@ async function initMaps(root){
       .observe(wrap.querySelector('.o-kanban'),{subtree:true,attributes:true,attributeFilter:['hidden']});
   }
 }
-function companyPage(type){return simpleCompanyPage(type);}
+function companyPage(type){return type==='customers'?zlPage('customers'):simpleCompanyPage(type);}
 function masterPage(type){
   if(type==='materials')return materialPage();
   if(COMPANIES.includes(type))return companyPage(type);
@@ -9531,33 +9562,6 @@ const LEAD_SOURCES=['Visit','Phone call','Email','WhatsApp','Referral','Exhibiti
 const LEAD_LOST=['Not interested','Price too high','Chose another supplier','No project now','No answer','Other'];
 const leadOf=id=>(state.leads||[]).find(x=>x.id===id);
 const leadsDue=()=>seen(state?.leads).filter(l=>leadOpen(l)&&l.next&&l.next<=todayISO());
-const Lead={tab:'open',set(t){this.tab=t;App.render();}};
-function leadsPage(){
-  const all=seen(state.leads), today=todayISO(), open=all.filter(l=>leadOpen(l));
-  const count=t=>t==='open'?open.length:all.filter(l=>l.stage===(t==='won'?'Won':'Lost')).length;
-  const tabs=[['open','Open leads'],['won','Won'],['lost','Lost']].map(([t,l])=>`<button type="button" class="mv-tab${Lead.tab===t?' on':''}" onclick="Lead.set('${t}')">${esc(l)} <b>${count(t)}</b></button>`).join('');
-  const aed=v=>esc(nfmt(v,0))+' AED', due=open.filter(l=>l.next&&l.next<=today).length, value=open.reduce((n,l)=>n+(l.value||0),0);
-  const card=l=>{const late=l.next&&l.next<today, now=l.next===today;
-    return `<div class="o-card ld-card" role="button" tabindex="0" onclick="leadView(${escapeArg(l.id)})"><div class="o-card-main">
-      <div class="o-card-title">${esc(l.company)}</div>
-      ${l.contact||l.phone?`<div class="o-card-line">${esc([l.contact,l.phone].filter(Boolean).join(' · '))}</div>`:''}
-      ${l.interest?`<div class="o-card-line o-muted">${esc(l.interest)}</div>`:''}
-      <div class="ld-foot">${l.value?`<b>${aed(l.value)}</b>`:'<span></span>'}${l.next?`<span class="ld-next${late?' late':now?' today':''}">${esc(late?'Late · '+fmtDate(l.next):now?'Call today':'Next '+fmtDate(l.next))}</span>`:''}</div>
-      ${l.salesperson?`<div class="o-card-line o-muted">${esc(l.salesperson)}</div>`:''}
-      <div class="o-card-tags">${l.owner&&!isSalesman()?`<span class="o-tag">${esc(ownerLabel(l.owner))}</span>`:''}${l.owner&&isSalesman()&&!mineRow(l)?`<span class="o-tag">was ${esc(ownerLabel(l.owner))}'s</span>`:''}${ageChip(Ages().lead(l))}</div></div></div>`;};
-  const byNext=(a,b)=>String(a.next||'9999').localeCompare(String(b.next||'9999'));
-  const board=`<div class="ld-board">${LEAD_STAGES.map(st=>{const rows=open.filter(l=>leadStage(l.stage)===st).sort(byNext), v=rows.reduce((n,l)=>n+(l.value||0),0);
-    return `<section class="ld-col"><div class="ld-col-head"><b>${esc(st==='Initial'?'Initial · new contact':'Ongoing · negotiating')}</b><span>${rows.length}${v?' · '+aed(v):''}</span></div>${rows.map(card).join('')||'<div class="ld-empty">No leads here.</div>'}</section>`;}).join('')}</div>`;
-  const closed=all.filter(l=>l.stage===(Lead.tab==='lost'?'Lost':'Won')).sort((a,b)=>String(b.closedAt||b.at).localeCompare(String(a.closedAt||a.at)));
-  const list=table(['Company','Contact','Salesperson','Expected value',Lead.tab==='lost'?'Why lost':'Request','Closed'],closed.map(l=>{const so=l.salesId&&get(state,'sales',l.salesId);
-    return [`<b>${esc(l.company)}</b>`+openBtn(`leadView(${escapeArg(l.id)})`),esc([l.contact,l.phone].filter(Boolean).join(' · ')||'—'),esc(l.salesperson||'—'),l.value?aed(l.value):'—',
-      Lead.tab==='lost'?esc(l.lost?.reason||'—'):so?esc(so.no+' · '+qLabel(so)):'—',esc(l.closedAt?fmtDate(l.closedAt.slice(0,10)):'—')];}),
-    Lead.tab==='lost'?'No lost leads.':'No won leads yet. A lead is won when you click “Got a request” and save the customer request.');
-  return head('Sales',TITLES.leads,button('New lead','leadEdit()','btn-primary','plus'))+
-    note('Leads are companies that might buy from us, before they send a request. Initial is a new contact; Ongoing is a customer you are already negotiating with. Change the stage with “Log call / visit”, and set the next follow-up date: leads due today or late show on the Dashboard and as a red number on the menu. When the company sends a request, click “Got a request”: it becomes a customer and the new customer request opens. If they are not interested, “Mark as lost” keeps the reason.')+
-    `<div class="ld-stats"><div><b>${open.length}</b><span>open leads</span></div><div><b>${value?aed(value):'—'}</b><span>expected value</span></div><div class="${due?'bad':''}"><b>${due}</b><span>follow-ups due</span></div><div><b>${count('won')}</b><span>won</span></div></div>`+
-    `<section class="card erp-table"><div class="mv-tabs">${tabs}</div>${Lead.tab==='open'?(open.length?board:`<div class="ld-empty big">No open leads. Click “New lead” after a visit or a call with a company that might buy.</div>`):list}</section>`;
-}
 function leadView(id){
   const l=leadOf(id);if(!l){toast('This lead no longer exists.','warn');return;}
   const a=escapeArg(id), open=leadOpen(l), c=l.customerId&&get(state,'customers',l.customerId), so=l.salesId&&get(state,'sales',l.salesId);
@@ -9569,7 +9573,7 @@ function leadView(id){
       l.stage==='Lost'?small('Reopen',`leadReopen(${a})`):''],
     [...LEAD_STAGES,l.stage==='Lost'?'Lost':'Won'],leadStage(l.stage))+
     kv([['Stage',leadStage(l.stage)],['Lead',l.no],['Customer',c?label(c):''],['Contact person',l.contact],['Phone',l.phone],['Email',l.email],['How we found them',l.source],
-      ['Salesperson',l.salesperson],['Expected value',l.value?nfmt(l.value,2)+' AED':''],
+      ['Salesperson',l.salesperson],['Expected value',l.value?nfmt(l.value,2)+' AED'+(l.expMonth?' · '+l.expMonth:''):''],
       ['Next follow-up',open&&l.next?fmtDate(l.next)+(l.next<todayISO()?' (late)':'')+(l.nextWhat?' · '+l.nextWhat:''):''],
       ['Request',so?so.no+' · '+qLabel(so):''],['Why lost',l.lost?l.lost.reason+(l.lost.note?' — '+l.lost.note:''):''],
       ['What they might buy',l.interest],['Notes',l.notes],['Added',stamp(l.at)+(l.by?' · '+l.by:'')]])+
@@ -9588,6 +9592,9 @@ function leadEdit(id){
     ${select('How we found them','source',same(LEAD_SOURCES),old?.source||'Visit',true)}
     ${old&&!leadOpen(old)?'':select('Stage','stage',[['Initial','Initial: a new contact'],['Ongoing','Ongoing: already negotiating']],old?leadStage(old.stage):'Initial',true)}
     ${input('Expected value (AED, optional)','value',old?.value??'',{type:'number',extra:'min="0" step="1" placeholder="what the order could be worth"'})}
+    ${input('Expected month (optional)','expMonth',old?.expMonth||'',{type:'month'})}
+    ${select('Priority','priority',PRIV.LEVELS.map(l=>[l,l.toUpperCase()]),old?.priority||'',false,'Not set')}
+    ${input('Interested in (separate with commas)','interests',(old?.interests||[]).join(', '),{extra:'maxlength="600" list="crm-int" placeholder="e.g. Safety nets, Scaffolding"'})}<datalist id="crm-int">${crmInterests().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
     ${!isSalesman()&&salesmen().length?select('Salesman (owns this lead)','owner',salesmen().map(k=>[k,ownerLabel(k)]),PRIV.lc(old?.owner),false,'Office (no salesman)'):''}
     ${input('Salesperson (optional)','salesperson',old?.salesperson||me,{extra:'maxlength="80" list="lead-people" autocomplete="off"'})}<datalist id="lead-people">${sales.map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>
     ${input('Next follow-up (optional)','next',old?.next||'',{type:'date'})}
@@ -9598,6 +9605,7 @@ function leadEdit(id){
     need(company,'Type the company name.');
     need(!email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email),'Enter a valid email address.');
     need(!next||isoDate(next),'Enter a valid follow-up date.');
+    await crmCheckEmail(email,old?.email);
     const value=v===''?null:qty(v,'Expected value',true), customerId=valOf(f,'customer');
     await commit(s=>{s.leads=s.leads||[];
       const i=id?s.leads.findIndex(x=>x.id===id):-1;need(!id||i>=0,'This lead no longer exists.');const cur=i>=0?s.leads[i]:null;
@@ -9605,13 +9613,14 @@ function leadEdit(id){
       const row={...(cur||{}),id:id||key(),no:cur?.no||operationNo('LD'),company,customerId,contact:valOf(f,'contact').slice(0,80),phone:readPhone(f,'phone'),email,
         source:LEAD_SOURCES.includes(valOf(f,'source'))?valOf(f,'source'):'Other',stage:cur&&!leadOpen(cur)?cur.stage:LEAD_STAGES.includes(valOf(f,'stage'))?valOf(f,'stage'):cur?leadStage(cur.stage):'Initial',
         value,salesperson:valOf(f,'salesperson').slice(0,80),next,nextWhat:valOf(f,'nextWhat').slice(0,120),
-        interest:valOf(f,'interest').slice(0,600),notes:valOf(f,'notes').slice(0,1000),at:cur?.at||now(),by:cur?.by||whoami()};
+        interest:valOf(f,'interest').slice(0,600),priority:valOf(f,'priority'),interests:crmTags(valOf(f,'interests')),expMonth:/^\d{4}-\d{2}$/.test(valOf(f,'expMonth'))?valOf(f,'expMonth'):'',notes:valOf(f,'notes').slice(0,1000),at:cur?.at||now(),by:cur?.by||whoami()};
       {const pick=f.elements.namedItem('owner'), ow=pick?PRIV.lc(pick.value):isSalesman()&&!cur?meKey():PRIV.lc(cur?.owner);
         if(ow){if(ow!==PRIV.lc(cur?.owner)||!row.ownedAt)row.ownedAt=now();row.owner=ow;}else{delete row.owner;delete row.ownedAt;}}
-      for(const k of ['customerId','contact','phone','email','value','salesperson','next','nextWhat','interest','notes'])if(row[k]===''||row[k]==null)delete row[k];
+      for(const k of ['customerId','contact','phone','email','value','salesperson','next','nextWhat','interest','notes','priority','expMonth','interests'])if(row[k]===''||row[k]==null||Array.isArray(row[k])&&!row[k].length)delete row[k];
       if(i>=0)s.leads[i]=row;else s.leads.push(row);});
     return old?'Saved.':'Lead added.';
   },{text:'Save'});
+  crmLock(form,'leads',old,['company','contact','phone','email']);
   // picking an existing customer fills the company, phone and email that are still empty
   form.elements.customer?.addEventListener('change',()=>{const c=get(state,'customers',form.elements.customer.value);if(!c)return;
     if(!old&&form.elements.stage)form.elements.stage.value='Ongoing';   // we already know them
@@ -9671,6 +9680,7 @@ function leadReopen(id){
     l.stage='Ongoing';delete l.lost;delete l.closedAt;l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Reopened',stage:'Ongoing'}];},'Reopen');
 }
 function leadDelete(id){
+  if(!crmBoss()&&!leadOf(id)?.example)return toast('Leads are never deleted. Mark the lead as lost instead.','warn');
   formModal('Delete lead',note('The lead and its calls and visits are deleted. A customer or request made from it stays.'),async()=>{
     await commit(s=>{s.leads=(s.leads||[]).filter(x=>x.id!==id);});
     setTimeout(()=>{App.record=null;App.go('leads');},30);
@@ -13139,6 +13149,18 @@ function validateState(s){
   for(const o of s.sales)need(filesOk(o.drawings,40),'Invalid drawing on '+o.no+'.');
   for(const l of s.locations)need(filesOk(l.drawings,100)&&filesOk(l.proposals,100),'Invalid drawing or proposal on '+l.name+'.');
   for(const l of s.locations)need(l.consultant==null||typeof l.consultant==='string'&&l.consultant.length<=120,'Invalid consultant name on '+l.name+'.');
+  // sales rules (privacy.js): lists kept by the server, priorities, postponed / cancelled with a reason, shared projects
+  {const str=(v,n)=>v==null||typeof v==='string'&&v.length<=n, lvl=v=>v==null||['High','Med','Low'].includes(v);
+  need((s.leads||[]).every(r=>r.expMonth==null||/^\d{4}-\d{2}$/.test(r.expMonth)),'Invalid expected month on a lead.');
+  need((s.crmReqs||[]).every(r=>['edit','project'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
+  need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)),'Invalid check-in.');
+  need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
+  need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
+  for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
+    (r.hold==null||['Postponed','Cancelled'].includes(r.hold.state)&&typeof r.hold.reason==='string'&&r.hold.reason.length>0&&r.hold.reason.length<=400)&&
+    (r.sharedWith==null||Array.isArray(r.sharedWith)&&r.sharedWith.length<=20&&r.sharedWith.every(x=>typeof x==='string'))),'Invalid priority, sharing or reason.');
+  need((s.customers||[]).every(r=>(r.log==null||Array.isArray(r.log)&&r.log.length<=500&&r.log.every(x=>typeof x.at==='string'&&str(x.text,600)))&&(r.next==null||/^\d{4}-\d{2}-\d{2}$/.test(r.next))&&str(r.nextWhat,120)),'Invalid follow-up on a customer.');
+  need((s.crmMail||[]).every(r=>typeof r.by==='string'&&typeof r.subject==='string'&&r.subject.length<=200&&Array.isArray(r.to)&&r.to.length<=3000)&&(s.crmMail||[]).length<=500,'Invalid email campaign.');}
   for(const t of ['customers','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
   need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&
     ['Initial','Ongoing','New','Contacted','Interested','Won','Lost'].includes(l.stage)&&(l.value==null||Number.isFinite(l.value)&&l.value>=0)&&(l.next==null||/^\d{4}-\d{2}-\d{2}$/.test(l.next))&&
@@ -14771,7 +14793,7 @@ function ownerPage(){
       ${big(month.length,'Deliveries this month',month.length?nfmt(tripKm(month),0)+' km driven':'no deliveries yet this month','deliveries')}
       ${big(queue,'Waiting for a driver',queue?'orders ready to go out':'nothing waiting','deliveries')}
       ${big(held,'Items in stock','different items in the stores','items')}</div>`+
-    `<div class="ow-grid"><section class="card"><div class="card-head"><div class="card-title">Needs your attention</div></div>
+    crmOwnerPanel()+`<div class="ow-grid"><section class="card"><div class="card-head"><div class="card-title">Needs your attention</div></div>
       <div class="ow-list">${attention.length?attention.map(([text,go])=>`<button type="button" class="ow-line" onclick="App.go('${go}')"><span>${esc(text)}</span><em>Open →</em></button>`).join(''):
         '<div class="ow-ok">✅ Nothing needs your attention right now.</div>'}</div></section>
     <section class="card"><div class="card-head"><div class="card-title">Who worked today</div></div>
@@ -15408,6 +15430,7 @@ function liveChip(){
 /* Main dashboard: a few big numbers, what to do now, what is on the road, and the latest stock movements — in plain words. */
 /* What needs doing now: shared by the dashboard and the notification bell. [count, text, route, action, key] */
 function attentionItems(){
+  if(isSalesman()||isOwner())return crmAttention();
   const moving=state.trips.filter(t=>t.status==='On the way'), ready=state.trips.filter(t=>t.status==='Next');
   let queue=0;try{queue=deliveryQueue().length;}catch{}
   let warn=0;try{warn=warningRows().length;}catch{}
@@ -15419,6 +15442,7 @@ function attentionItems(){
     [queue,`🚚 ${plural(queue,'order is','orders are')} waiting for a driver`,'deliveries','Assign driver'],
     [ready.length,`🛻 ${plural(ready.length,'trip is','trips are')} ready to leave`,'deliveries','Start trip'],
     [moving.length,`🛣️ ${plural(moving.length,'delivery is','deliveries are')} on the road`,'deliveries','Open'],
+    ...crmAttention(),
     [leadsDue().length,`📞 ${plural(leadsDue().length,'lead needs','leads need')} a follow-up today`,'leads','Open'],
     [n('sales',o=>qStage(o)==='Request'),`🧾 ${plural(n('sales',o=>qStage(o)==='Request'),'customer request is','customer requests are')} waiting for a quotation`,'sales','Make quotation'],
     [n('sales',o=>qStage(o)==='Quotation'),`🧾 ${plural(n('sales',o=>qStage(o)==='Quotation'),'quotation is','quotations are')} ready to send`,'sales','Send'],
@@ -16138,6 +16162,11 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   send:`<path d="M4 22L44 5 33 43 22 29z" fill="${c.t}"/><path d="M22 29L44 5 27 33z" fill="${c.d}" opacity=".55"/><path d="M22 29v12l7-7z" fill="${c.p}"/>`,
   phone:`<rect x="12" y="3" width="24" height="42" rx="6" fill="${c.d}"/><rect x="15.5" y="8" width="17" height="27" rx="2.5" fill="${c.t}"/><circle cx="24" cy="39.5" r="2.5" fill="${c.y}"/>`,
   calendar:`<rect x="5" y="8" width="38" height="35" rx="6" fill="${c.b}"/><rect x="5" y="8" width="38" height="11" rx="5" fill="${c.r}"/><rect x="13" y="4" width="5" height="9" rx="2.5" fill="${c.p}"/><rect x="30" y="4" width="5" height="9" rx="2.5" fill="${c.p}"/><rect x="11" y="24" width="8" height="7" rx="2" fill="${c.w}"/><rect x="21" y="24" width="8" height="7" rx="2" fill="${c.w}"/><rect x="31" y="24" width="8" height="7" rx="2" fill="${c.y}"/><rect x="11" y="33" width="8" height="6" rx="2" fill="${c.w}"/>`,
+  visits:`<path d="M24 4a14 14 0 0 1 14 14c0 10-14 25-14 25S10 28 10 18A14 14 0 0 1 24 4z" fill="${c.r}"/><circle cx="24" cy="18" r="8" fill="${c.w}"/><path d="M20 18l3 3 5-6" fill="none" stroke="${c.g}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  pipeline:`<rect x="5" y="8" width="10" height="32" rx="3.5" fill="${c.t}"/><rect x="19" y="8" width="10" height="23" rx="3.5" fill="${c.y}"/><rect x="33" y="8" width="10" height="14" rx="3.5" fill="${c.o}"/>`,
+  marketing:`<path d="M6 19v10l8 1 3 11h6l-3-11 18 8V10L14 18z" fill="${c.p}"/><path d="M14 18v12l-8-1V19z" fill="${c.y}"/><path d="M41 20a6 6 0 0 1 0 9" fill="none" stroke="${c.o}" stroke-width="3.5" stroke-linecap="round"/>`,
+  requests:`<path d="M6 8h36v25H22l-9 8v-8H6z" fill="${c.b}"/><path d="M16 21l5 5 11-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  control:`<path d="M24 4l17 6v13c0 11-8 18-17 21C15 41 7 34 7 23V10z" fill="${c.d}"/><path d="M16 23l6 6 11-12" fill="none" stroke="${c.y}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
 const appArt=(r,i)=>APP_ART[r]||ic(i);
@@ -16553,7 +16582,7 @@ const App={
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
         ${typeof Guide!=='undefined'?Guide.button():''}${Theme.button()}
-        ${isOwner()||isSalesman()?'':`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${APP_ART.bell}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
+        ${`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${APP_ART.bell}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
         <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${APP_ART.history}</button>
         <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${APP_ART.replenish}</button>
         ${CLOUD.demo?'':'<button class="o-nav-btn" onclick="CLOUD.signOut()">Sign out</button>'}
@@ -16574,10 +16603,11 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:leadsPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
+    if(['control','requests'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
     document.body.classList.toggle('o-viewonly',lookOnly());
@@ -16593,6 +16623,7 @@ const App={
       try{window[this.record.fn].orig.apply(null,this.record.args);}catch(e){this.record=null;view.innerHTML=ENTITY[this.route]?masterPage(this.route):(screens[this.route]||dashboard)();}
       finally{this.recordRendering=false;}
     }
+    CRMR.after(this.record);CrmWatch.start();
     document.body.classList.toggle('o-record',!!this.record);
     document.body.classList.toggle('o-home-on',this.route==='home'&&!this.record);
     if(this.route==='home'&&!this.record)wireHome();
@@ -16619,7 +16650,7 @@ const Mobile={
   on(){return this.query.matches;},
   tabs(){
     return isOwner()?[['owner','grid','Overview'],['team','users','Team'],['items','box','Items'],['tracking','route','Tracking']]:
-      isSalesman()?[['dashboard','grid','Home'],['leads','chart','Leads'],['sales','invoice','Sales'],['customers','users','Customers']]:
+      isSalesman()?[['dashboard','grid','Home'],['visits','pin','Visits'],['customers','users','Customers'],['leads','chart','Leads']]:
       [['home','grid','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
   },
   tabbar(){
@@ -16897,7 +16928,7 @@ const VersionCheck={timer:null,shown:false,
   }};
 var Notify={
   EVERY:10*60*1000,started:false,seen:null,pending:'',
-  on(){return typeof state!=='undefined'&&!!state&&!isOwner();},
+  on(){return typeof state!=='undefined'&&!!state;},
   drafts(skipOpen=false){
     const open=skipOpen&&Drafts.dirty()?Drafts.current?.id:'';
     return Drafts.live().filter(([id])=>id!==open).sort((a,b)=>String(b[1].at).localeCompare(String(a[1].at)));
@@ -16910,7 +16941,7 @@ var Notify={
     if(!this.on())return;
     this.start();
     this.seen=this.counts(); // after our own saves: the new totals are not news
-    PhotoReview.start();TripGPS.start();TripOffers.start();Scheduler.maybe();
+    if(!isOwner()&&!isSalesman()){PhotoReview.start();TripGPS.start();TripOffers.start();Scheduler.maybe();}   // deliveries are the office's work
     const n=this.drafts().length+this.items().length+PhotoReview.list.length, b=$('#o-bell-n');
     if(b){b.textContent=n>99?'99+':String(n);b.hidden=!n;}
     if($('#o-notify'))this.toggle(true);
@@ -16941,7 +16972,7 @@ var Notify={
       <h5>Needs attention${items.length?' · '+items.length:''}</h5>
       ${items.length?items.map(x=>`<button type="button" class="ntf-row" onclick="Notify.toggle(false);App.go('${x[2]}')">
         <span class="ntf-txt">${esc(x[1])}</span><em>${esc(x[3])} →</em></button>`).join(''):'<p class="ntf-none">Nothing waiting.</p>'}
-      </div><div class="ntf-foot"><span>A reminder with voice comes every 10 minutes while something is open.</span>
+      </div><div class="ntf-foot"><span>${isOwner()?'You hear about it when something new comes in.':'A reminder with voice comes every 10 minutes while something is open.'}</span>
       <button type="button" class="btn btn-sm" onclick="Notify.toggle(false);Notify.remind(true)">${ic('bell')} Remind me now</button></div>`;
     if(!box){
       box=document.createElement('div');box.id='o-notify';box.className='ntf-panel';
@@ -16954,7 +16985,7 @@ var Notify={
   },
   /* the 10-minute reminder: unsaved drafts and open work */
   remind(force=false){
-    if(!this.on())return;
+    if(!this.on()||isOwner()&&!force)return;   // the owner hears about news only, not every 10 minutes
     this.mark();
     const drafts=this.drafts(true), items=this.items();
     if(!drafts.length&&!items.length){
