@@ -1861,18 +1861,13 @@ The current version does **not** support:
 
 It **does** (since Dec 2026): invoices with VAT and payments, stock value and cost reports, automatic draft purchases and production from reordering rules and confirmed sales orders, the signed-in person's name on every movement, and reports by dates.
 
-## Notifications, reminders and voice 🔔
+## Notifications 🔔
 Keywords: notification, bell, reminder, alert, voice, sound, unsaved draft, continue draft, mute, تنبيه, اشعار
 
 - The **bell** at the top right shows a number: your **unsaved drafts** plus the things that **need attention** (orders waiting for a driver, trips ready to leave, purchases to receive, production orders, delivery notes to approve, items below their minimum).
 - Click the bell to see the list. Click a **draft** to go straight back into that form, with everything you typed. Click any other line to open that page.
-- **Every 10 minutes**, while anything is still open, ONE reminder card appears at the bottom right with a chime and a spoken sentence. It is replaced each time, so reminders never pile up. **Later** closes it until the next reminder; **See all** opens the bell list.
-- When a colleague adds something important (for example a new order waiting for a driver), a **New in AMBS** card and voice come up right away. AMBS checks for new work every few minutes.
-- Only one open tab reminds you, even with several AMBS tabs open.
-- Browsers only allow sound after you click somewhere on the page once. A reminder that arrived before that is spoken on your first click.
-- No sound? Check the computer volume, and that the browser tab is not muted (right-click the tab → Unmute site).
-- **Remind me now** in the bell list plays the reminder straight away (useful to test the sound).
-
+- When a colleague adds something important (for example a new order waiting for a driver), a **New in AMBS** card comes up right away.
+- There is no sound, no voice and no repeated reminder.
 
 ## Odoo-style look, search and PDF viewer (Dec 2026)
 Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewer, view pdf, download pdf, whatsapp, driver route sheet, copy text, quick add address, add contact, stock adjustment part, بحث, واتساب
