@@ -10,7 +10,7 @@ const saleChip=o=>`<span class="od-st is-${o.status==='Cancelled'?'off':saleStep
 const saleEditable=o=>!isOwner()&&(!o||['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>!(l.delivered>0))&&!(o.invoices||[]).some(i=>i.status!=='Cancelled'));
 const TERMS=['Immediate payment','50% advance, 50% on delivery','Cash on delivery','15 days','30 days','45 days','60 days','90 days','PDC 30 days','PDC 60 days','PDC 90 days'];
 const PAY_WAYS=['Bank transfer','Cash','Cheque','Post-dated cheque'], INCOTERMS=['EXW','FCA','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'], SHIP_POLICY=['As soon as possible','When all products are ready'];
-const SALE_EXTRA=['prepay','payMethod','tags','incoterm','incotermPlace','shipPolicy'];
+const SALE_EXTRA=['contact','prepay','payMethod','tags','incoterm','incotermPlace','shipPolicy'];
 const lineFail=(msg,line,col)=>{const e=Error(msg);e.line=line;e.col=col;throw e;};
 /* what a confirmed order needs now */
 function saleActs(o){
@@ -27,11 +27,11 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   from(o){const r=reqOf(o), free=o.lines.length>0&&o.lines.every(l=>!l.price)&&qStage(o)!=='Request';
     return {customer:o.customerId,site:o.siteId||'',date:o.date||todayISO(),valid:o.valid||'',terms:o.terms||'',due:o.due||'',expMonth:o.expMonth||'',via:r?.via||'Email',ref:r?.ref||'',invoiceAddress:o.invoiceAddress||'',
       salesperson:o.salesperson||'',reference:o.reference||'',referenceDate:o.referenceDate||'',notes:o.notes||'',noPrice:free&&o.status==='Draft',x:o.x||{},leadId:saleLead(o)?.id||'',
-      prepay:o.prepay?String(o.prepay):'',payMethod:o.payMethod||'',tags:(o.tags||[]).join(', '),incoterm:o.incoterm||'',incotermPlace:o.incotermPlace||'',shipPolicy:o.shipPolicy||'',heads:(o.heads||[]).map(h=>({...h})),
+      contact:o.contact||'',prepay:o.prepay?String(o.prepay):'',payMethod:o.payMethod||'',tags:(o.tags||[]).join(', '),incoterm:o.incoterm||'',incotermPlace:o.incotermPlace||'',shipPolicy:o.shipPolicy||'',heads:(o.heads||[]).map(h=>({...h})),
       lines:o.lines.map(l=>({sku:l.sku,qty:String(l.qty),price:l.price?String(l.price):qStage(o)==='Request'||free?'':'0',options:{...(l.options||{})},multi:{...(l.multi||{})},custom:{...(l.custom||{})}}))};},
   blank(p={}){const l=p.leadId&&crmRow('leads',p.leadId), c=get(state,'customers',p.customerId)||l&&(get(state,'customers',l.customerId)||oppCustomer(l.company));
     return {customer:c?.id||'',newCust:c||!l?'':l.company,newPhone:l?.phone||'',newEmail:l?.email||'',site:p.siteId||'',date:todayISO(),valid:crmPlus(30),terms:c?.paymentTerms||'',due:'',expMonth:'',via:'Email',ref:'',
-      invoiceAddress:'',salesperson:p.salesperson||l?.salesperson||mySalesName(),reference:'',referenceDate:'',notes:'',noPrice:false,x:{},leadId:l?.id||'',prepay:'',payMethod:'',tags:'',incoterm:'',incotermPlace:'',shipPolicy:'',heads:[],lines:[{}]};},
+      invoiceAddress:contactForText(c,'invoice'),salesperson:p.salesperson||l?.salesperson||mySalesName(),reference:'',referenceDate:'',notes:'',noPrice:false,x:{},leadId:l?.id||'',contact:personOf(c,l?.contact)?.name||'',prepay:'',payMethod:'',tags:'',incoterm:'',incotermPlace:'',shipPolicy:'',heads:[],lines:[{}]};},
   form(){return $('#view form.od-so');},
   rows(f=this.form()){return [...f.querySelectorAll('tr[data-line]')];},
   read(f=this.form()){
@@ -130,7 +130,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       if(!prev&&isSalesman()&&!mineRow(cust)&&!cust.partial){cust.owner=meKey();cust.ownedAt=now();}   // a quotation for a floating customer makes him yours
       const sig=(ls,h)=>JSON.stringify([ls.map(l=>[l.sku,l.qty,l.price||0,l.options||{},l.multi||{},l.custom||{}]),(h||[]).map(x=>[x.at,x.kind,x.text])]), moved=!prev||sig(prev.lines,prev.heads)!==sig(lines,heads);
       const row={...(prev||{}),id:nid,no:prev?.no||operationNo('SO'),customerId,siteId,reference:d.reference,referenceDate:d.referenceDate,date:d.date,valid:d.valid,terms:d.terms.slice(0,120),due:d.due,notes:d.notes,salesperson:d.salesperson.slice(0,80),
-        expMonth:d.expMonth,invoiceAddress:d.invoiceAddress.slice(0,400),leadId:d.leadId||prev?.leadId,x:d.x,heads,prepay,payMethod:d.payMethod||'',tags:crmTags(d.tags),incoterm:d.incoterm||'',incotermPlace:(d.incotermPlace||'').slice(0,80),shipPolicy:d.shipPolicy||'',lines:moved?lines:prev.lines,status:prev?.status||'Draft',at:prev?.at||now(),by:prev?.by||whoami(),...(own?{owner:own}:{}),...(drawings.length?{drawings:[...(prev?.drawings||[]),...drawings].slice(0,40)}:{})};
+        expMonth:d.expMonth,invoiceAddress:d.invoiceAddress.slice(0,400),leadId:d.leadId||prev?.leadId,x:d.x,heads,contact:(d.contact||'').slice(0,80),prepay,payMethod:d.payMethod||'',tags:crmTags(d.tags),incoterm:d.incoterm||'',incotermPlace:(d.incotermPlace||'').slice(0,80),shipPolicy:d.shipPolicy||'',lines:moved?lines:prev.lines,status:prev?.status||'Draft',at:prev?.at||now(),by:prev?.by||whoami(),...(own?{owner:own}:{}),...(drawings.length?{drawings:[...(prev?.drawings||[]),...drawings].slice(0,40)}:{})};
       if(moved){delete row.bareOk;if(row.plan&&!(prev.lines.length===lines.length&&prev.lines.every((l,i)=>l.sku===lines[i].sku)))delete row.plan;}
       if(!closed){   // the status of the quotation; a sent one whose lines change goes out again as the next revision
         const talks=(prev?.talks||[]).map(t=>({...t})), via=REQ_VIA.includes(d.via)?d.via:'Other', r=talks.find(t=>t.kind==='request');
@@ -158,9 +158,9 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?['Remove / replace parts',`salesChanges(${a})`]:0,o.status==='Partially delivered'?['Close the rest (no backorder)',`salesCloseRest(${a})`]:0,
       none&&!(o.invoices||[]).some(i=>i.status!=='Draft')?['Delete',`deleteOperation('sales',${a})`,'danger']:0]);
     const txt=v=>v?`<span>${esc(v)}</span>`:'', f=(label,name,text,html)=>odF(label,edit?html:txt(text)), day=v=>v?fmtDate(v):'', site=get(state,'locations',d.site);
-    const left=edit?`${odF('Customer',coBox('customer','Customer',{id:d.customer||'',value:d.newCust||d.typed||'',placeholder:'Type to find a customer…'}),'is-main')}<p class="od-addr" data-addr>${esc(this.addr(d.customer))}</p>
+    const left=edit?`${odF('Customer',coBox('customer','Customer',{id:d.customer||'',value:d.newCust||d.typed||'',placeholder:'Type to find a customer…'}),'is-main')}<input type="hidden" name="contact" value="${esc(d.contact||'')}"><p class="od-addr" data-addr>${esc(this.addr(d.customer,d.contact,d.site))}</p>
         <div data-newcust ${d.newCust?'':'hidden'}>${odF('Phone',odIn('Phone of the new customer','newPhone',d.newPhone,{extra:'inputmode="tel" maxlength="40" placeholder="e.g. 50 123 4567"'}))}</div>${odF('Project',`<select class="sel" name="site" aria-label="Project"></select>`)}`:
-      odF('Customer',c?`<button type="button" data-ok class="link-btn" onclick="App.go('customers');masterView('customers',${escapeArg(c.id)})"><b>${esc(c.name)}</b></button>`:'—','is-main')+`<p class="od-addr">${esc(this.addr(d.customer))}</p>`+odF('Project',txt(site?.name));
+      odF('Customer',c?`<button type="button" data-ok class="link-btn" onclick="App.go('customers');masterView('customers',${escapeArg(c.id)})"><b>${esc(c.name)}</b></button>`:'—','is-main')+`<p class="od-addr">${esc(this.addr(d.customer,d.contact,d.site))}</p>`+odF('Project',txt(site?.name));
     const right=(draft?f('Expiration','valid',day(d.valid),odIn('Expiration','valid',d.valid,{type:'date'})):'')+f(draft?'Quotation Date':'Order Date','date',day(d.date),odIn('Quotation date','date',d.date,{type:'date'}))+
       (draft?'':f('Customer PO','reference',d.reference,odIn('Customer PO number','reference',d.reference,{extra:'maxlength="80"'}))+f('PO date','referenceDate',day(d.referenceDate),odIn('PO date','referenceDate',d.referenceDate,{type:'date'})))+
       f('Payment Terms','terms',d.terms,odIn('Payment terms','terms',d.terms,{extra:'maxlength="120" list="od-terms" placeholder="e.g. 30 days"'})+`<datalist id="od-terms">${TERMS.map(t=>`<option value="${t}">`).join('')}</datalist>`)+f(draft&&!sent?'Delivery Date':'Promised Delivery','due',day(d.due),odIn('Delivery date','due',d.due,{type:'date'}));
@@ -186,7 +186,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     if(use)App.editing=true;this.mark();studioApply(view.querySelector('form.od-so'));
     return view;
   },
-  addr(id){const c=id&&get(state,'customers',id);return !c?'':[c.address,c.country&&!(c.address||'').includes(c.country)?c.country:''].filter(Boolean).join(', ');},
+  addr(id,who,site){const c=id&&get(state,'customers',id), to=c&&!site&&contactForText(c,'delivery');return !c?'':[who&&'Attention: '+who,c.address,c.country&&!(c.address||'').includes(c.country)?c.country:''].filter(Boolean).join(', ')+(to?'\nDeliver to: '+to:'');},
   incl:()=>crmStore.get('incl','')==='1',
   tax(v){crmStore.set('incl',v?'1':'');document.querySelectorAll('.od-tax button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===v));const f=this.form();if(f)this.count(f);else crmDraw();},
   amount(v){return fmt2(round2(v*(this.incl()?1+VAT_DEFAULT/100:1)));},
@@ -222,9 +222,10 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     wirePicks(f);wireCompanySite(f,'customers','customer','site',this.d.site);
     f.elements.customer.addEventListener('change',()=>{const id=f.elements.customer.value, c=get(state,'customers',id);
       if(id||valOf(f,'customerSearch')!==box.dataset.made){delete box.dataset.made;f.querySelector('[data-newcust]').hidden=true;}
-      $('[data-addr]',f).textContent=this.addr(id);if(!c)return;const t=f.elements.terms, last=state.sales.filter(o=>o.customerId===id&&!o.masked).sort(dateSort)[0], v=c.paymentTerms||last?.terms||'';if(t&&(!t.value||t.dataset.auto)){t.value=v;t.dataset.auto='1';}
-      const ad=f.elements.invoiceAddress;if(ad&&(!ad.value||ad.dataset.auto)){ad.value=state.sales.filter(o=>o.customerId===id&&o.invoiceAddress).sort(dateSort)[0]?.invoiceAddress||'';ad.dataset.auto='1';}
-      const sites=[...f.elements.site.options].filter(o=>o.value);if(sites.length===1)f.elements.site.value=sites[0].value;});
+      f.elements.contact.value=box._person?.name||'';$('[data-addr]',f).textContent=this.addr(id,f.elements.contact.value);if(!c)return;const t=f.elements.terms, last=state.sales.filter(o=>o.customerId===id&&!o.masked).sort(dateSort)[0], v=c.paymentTerms||last?.terms||'';if(t&&(!t.value||t.dataset.auto)){t.value=v;t.dataset.auto='1';}
+      const ad=f.elements.invoiceAddress;if(ad&&(!ad.value||ad.dataset.auto)){ad.value=contactForText(c,'invoice')||state.sales.filter(o=>o.customerId===id&&o.invoiceAddress).sort(dateSort)[0]?.invoiceAddress||'';ad.dataset.auto='1';}
+      const sites=[...f.elements.site.options].filter(o=>o.value);if(sites.length===1)f.elements.site.value=sites[0].value;addr();});
+    const addr=()=>{$('[data-addr]',f).textContent=this.addr(f.elements.customer.value,f.elements.contact.value,f.elements.site.value);};f.elements.site.addEventListener('change',addr);
     f.addEventListener('input',e=>{const n=e.target.name||'';if(n.endsWith('_price'))e.target.dataset.auto=e.target.value===''?'':'0';if(['terms','invoiceAddress'].includes(n))delete e.target.dataset.auto;
       e.target.closest('.is-bad,td')?.querySelectorAll('.field-err').forEach(x=>x.remove());if(e.isTrusted||n)this.touch();this.count(f);});
     f.addEventListener('change',e=>{const n=e.target.name||'', tr=e.target.closest('tr[data-line]');

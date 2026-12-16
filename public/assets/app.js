@@ -3676,7 +3676,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1656';
+const AMBS_VERSION='2026.12.16-1742';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -11727,7 +11727,7 @@ async function invoicePDF(salesId,invId){
   const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(inv.status==='Draft'?'DRAFT INVOICE':inv.status==='Cancelled'?'CANCELLED INVOICE':'TAX INVOICE',40,84);
   doc.setFontSize(12);doc.text(inv.no||'',W-40,84,{align:'right'});
-  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],[o.invoiceAddress?'Invoice to':'Address',o.invoiceAddress||customer?.address||[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
+  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],[o.invoiceAddress?'Invoice to':'Address',o.invoiceAddress||contactForText(customer,'invoice')||customer?.address||[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
     ['Due date',inv.due?fmtDate(inv.due):'—'],['Sales order',o.no],['Customer PO',o.reference||'—'],
     ['Customer TRN',customer?.trn||'—'],['Our TRN',SET.trn||'—']];
   let y=106;const colW=(W-80)/2;doc.setFontSize(9);
@@ -12051,8 +12051,8 @@ async function salesOrderPDF(id){
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(quote?'QUOTATION':'SALES ORDER',40,84);
   doc.setFontSize(12);doc.text(String(o.no||'')+(quote?' · Rev '+(qStage(o)==='Sent'?qRev(o)-1:qRev(o)):''),W-40,84,{align:'right'});
   const meta=[['Customer',customer?customer.name+(customer.code?' · '+customer.code:''):''],['Status',qLabel(o)],
-    ['Phone',customer?.phone||''],[quote?'Date':'Order date',fmtDate(quote?todayISO():o.date)],
-    ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')],['Requested delivery',o.due?fmtDate(o.due):''],
+    ['Attention',o.contact||''],['Phone',personOf(customer,o.contact)?.phone||customer?.phone||''],[quote?'Date':'Order date',fmtDate(quote?todayISO():o.date)],
+    ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||contactForText(customer,'delivery')],['Requested delivery',o.due?fmtDate(o.due):''],
     quote?['Your reference',reqOf(o)?.ref||'']:['Customer PO',o.reference||''],...(quote?[['Valid until',o.valid?fmtDate(o.valid):'']]:[]),['Payment terms',o.terms||''],...[['Prepayment',o.prepay&&salesTotal(o)?nfmt(o.prepay,2)+'% · '+fmt2(round2((salesTotal(o)+salesVat(o))*o.prepay/100))+' AED':''],['Payment method',o.payMethod||''],['Incoterm',[o.incoterm,o.incotermPlace].filter(Boolean).join(' · ')],['Shipping',o.shipPolicy||'']].filter(m=>m[1]),['Map',site?mapsLink(site):'']].filter(m=>!quote||m[1]&&m[0]!=='Status');   // a quotation shows only what is filled in
   let y=106;doc.setFontSize(9);
   const colW=(W-80)/2;
@@ -16178,7 +16178,7 @@ const App={
     Mobile.closeMore();document.body.classList.remove('m-searching');
     const previous=this.route;this.record=null;this.editing=false;
     if(r==='sales'&&previous!=='sales')Sal.tab='';   // the menu always opens the full list
-    if(r==='contacts'||r==='quotations')Lists.fresh(r);
+    if(r==='contacts')Contacts.fresh();else if(r==='quotations')Lists.fresh(r);
     if(r==='movement'){Inv.view='moves';r='inventory';}   // Stock Movements is now a tab of Inventory; old links still work
     else if(r==='inventory'&&previous!=='inventory')Inv.view='';
     this.route=r==='purchase-new'?'purchase':r==='plan-new'?'production':r;
@@ -16244,7 +16244,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,contacts:()=>Lists.page('contacts'),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
