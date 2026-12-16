@@ -3676,7 +3676,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1449';
+const AMBS_VERSION='2026.12.16-1454';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -6538,9 +6538,9 @@ const TripOffers={list:[],timer:null,busy:false,
             who+' declined trip '+(t?.no||'')+' — the order is waiting for a driver again';};
         if(mine.length){
           Notify.alert(mine.some(o=>o.status==='driver_cancelled')?'⚠ Trip cancelled by the driver':'Trip request answered',mine.map(o=>({text:(o.status==='accepted'?'✅ ':o.status==='driver_cancelled'?'⚠ ':'✖ ')+line(o),
-            go:o.status==='declined'?`App.go('deliveries')`:`tripView(${escapeArg(o.tripId)})`})),mine.map(line).join('. ')+'.');
+            go:o.status==='declined'?`App.go('deliveries')`:`tripView(${escapeArg(o.tripId)})`})));
           if(document.visibilityState!=='visible'&&'Notification' in window&&Notification.permission==='granted')
-            for(const o of mine){try{const n=new Notification('Trip request answered',{body:line(o),tag:'ambs-offer-'+o.token});n.onclick=()=>{window.focus();n.close();};}catch{}}
+            for(const o of mine){try{const n=new Notification('Trip request answered',{body:line(o),tag:'ambs-offer-'+o.token,silent:true});n.onclick=()=>{window.focus();n.close();};}catch{}}
         }
       }
       if(changed&&!answered.length){Sync.draw();TripGPS.paint();}
@@ -13735,11 +13735,10 @@ const PhotoReview={list:[],seen:null,timer:null,
     if(changed){Notify.sync();document.querySelectorAll('[data-trip-photos]').forEach(b=>{delete b.dataset.loaded;loadTripPhotos(b);});}
     const me=whoami(), mine=fresh.filter(p=>{const t=photoTrip(p);return !t||!t.by||t.by===me;});
     if(mine.length){
-      Notify.alert('Delivery note to approve',mine.map(p=>({text:'📷 '+this.label(p),go:`photoReview('${p.id}')`})),
-        'Delivery note to approve. '+mine.map(p=>Notify.plain(this.label(p))).join('. ')+'.');
+      Notify.alert('Delivery note to approve',mine.map(p=>({text:'📷 '+this.label(p),go:`photoReview('${p.id}')`})));
       // another tab or app in front: a system notification too (Windows / phone)
       if(document.visibilityState!=='visible'&&'Notification' in window&&Notification.permission==='granted')
-        for(const p of mine){try{const n=new Notification('Delivery note to approve',{body:this.label(p),tag:'ambs-photo-'+p.id});
+        for(const p of mine){try{const n=new Notification('Delivery note to approve',{body:this.label(p),tag:'ambs-photo-'+p.id,silent:true});
           n.onclick=()=>{window.focus();photoReview(p.id);n.close();};}catch{}}
     }
   }};
@@ -16549,12 +16548,10 @@ for(const fn of DRAFT_EDITORS){
     return result;
   };
 }
-/* ---------------- Notifications: the bell, one reminder card, and a voice ----------------
+/* ---------------- Notifications: the bell, and a silent card for news ----------------
    The bell (top bar) lists the employee's unsaved drafts (click = back into that form) and what needs doing now.
-   Every 10 minutes, while anything is open, ONE reminder card comes up with a chime and a spoken sentence: the
-   same card is replaced each time, never stacked. When a colleague adds something important (seen when AMBS pulls
-   fresh data), the card and the voice come up at once. Only one open tab reminds. Browsers allow sound only after
-   the first click on the page, so a reminder that came earlier is spoken on that first click. */
+   When a colleague adds something important, ONE card shows it: replaced each time, never stacked. No sound, no
+   voice and no repeated reminders (the owner's wish, Dec 2026). */
 /* A new version was published while this tab was open: offer a reload (an old tab misses new features). */
 const VersionCheck={timer:null,shown:false,
   start(){if(this.timer||CLOUD.demo)return;this.timer=setInterval(()=>this.check(),120000);setTimeout(()=>this.check(),15000);},
@@ -16570,7 +16567,7 @@ const VersionCheck={timer:null,shown:false,
     document.body.append(bar);
   }};
 var Notify={
-  EVERY:10*60*1000,started:false,seen:null,pending:'',
+  seen:null,
   on(){return typeof state!=='undefined'&&!!state;},
   drafts(skipOpen=false){
     const open=skipOpen&&Drafts.dirty()?Drafts.current?.id:'';
@@ -16582,7 +16579,6 @@ var Notify={
   /* the bell's number (and the open list, if any) */
   sync(){
     if(!this.on())return;
-    this.start();
     this.seen=this.counts(); // after our own saves: the new totals are not news
     if(!isOwner()&&!isSalesman()){PhotoReview.start();TripGPS.start();TripOffers.start();Scheduler.maybe();}   // deliveries are the office's work
     const n=this.drafts().length+this.items().length+PhotoReview.list.length, b=$('#o-bell-n');
@@ -16599,9 +16595,8 @@ var Notify={
     if(!fresh.length)return;
     // another tab or app in front: a system notification too
     try{if(document.visibilityState!=='visible'&&'Notification' in window&&Notification.permission==='granted'){
-      const n=new Notification('New in AMBS',{body:fresh.map(x=>this.plain(x[1])).join('\n'),tag:'ambs-new'});n.onclick=()=>{window.focus();App.go(fresh[0][2]);n.close();};}}catch{}
-    this.alert('New in AMBS',fresh.map(x=>({text:x[1],go:`App.go('${x[2]}')`})),
-      'New in AMBS. '+fresh.map(x=>this.plain(x[1])).join('. ')+'.');
+      const n=new Notification('New in AMBS',{body:fresh.map(x=>this.plain(x[1])).join('\n'),tag:'ambs-new',silent:true});n.onclick=()=>{window.focus();App.go(fresh[0][2]);n.close();};}}catch{}
+    this.alert('New in AMBS',fresh.map(x=>({text:x[1],go:`App.go('${x[2]}')`})));
   },
   toggle(open){
     let box=$('#o-notify');
@@ -16620,8 +16615,7 @@ var Notify={
       <h5>Needs attention${items.length?' · '+items.length:''}</h5>
       ${items.length?items.map(x=>`<button type="button" class="ntf-row" onclick="Notify.toggle(false);App.go('${x[2]}')">
         <span class="ntf-txt">${esc(x[1])}</span><em>${esc(x[3])} →</em></button>`).join(''):'<p class="ntf-none">Nothing waiting.</p>'}
-      </div><div class="ntf-foot"><span>${isOwner()?'You hear about it when something new comes in.':'A reminder with voice comes every 10 minutes while something is open.'}</span>
-      <button type="button" class="btn btn-sm" onclick="Notify.toggle(false);Notify.remind(true)">${ic('bell')} Remind me now</button></div>`;
+      </div>`;
     if(!box){
       box=document.createElement('div');box.id='o-notify';box.className='ntf-panel';
       box.setAttribute('role','dialog');box.setAttribute('aria-label','Notifications');
@@ -16631,24 +16625,8 @@ var Notify={
     }
     box.innerHTML=html;
   },
-  /* the 10-minute reminder: unsaved drafts and open work */
-  remind(force=false){
-    if(!this.on()||isOwner()&&!force)return;   // the owner hears about news only, not every 10 minutes
-    this.mark();
-    const drafts=this.drafts(true), items=this.items();
-    if(!drafts.length&&!items.length){
-      if(force)this.alert('All clear',[{text:'Nothing is waiting for you right now.'}],'All clear. Nothing is waiting in AMBS.');
-      return;
-    }
-    const plural=(c,one,many)=>c+' '+(c===1?one:many);
-    const lines=[...drafts.slice(0,3).map(([id,d])=>({text:'📝 Unsaved draft: '+d.title,go:`Drafts.open(${escapeArg(id)})`})),
-      ...items.slice(0,4).map(x=>({text:x[1],go:`App.go('${x[2]}')`}))];
-    const said=[drafts.length?'You have '+plural(drafts.length,'unsaved draft','unsaved drafts')+': '+drafts.slice(0,2).map(([,d])=>d.title).join(' and '):'',
-      ...items.slice(0,2).map(x=>this.plain(x[1]))].filter(Boolean);
-    this.alert('Reminder',lines,'Reminder from AMBS. '+said.join('. ')+'.');
-  },
   /* the ONE card: replaced every time, never stacked */
-  alert(title,lines,speech){
+  alert(title,lines){
     let card=$('#o-remind');
     if(!card){card=document.createElement('div');card.id='o-remind';card.className='ntf-card';card.setAttribute('role','alert');document.body.append(card);}
     card.innerHTML=`<div class="ntf-card-head"><span class="ntf-bell">${ic('bell')}</span><b>${esc(title)}</b>
@@ -16657,51 +16635,10 @@ var Notify={
       <div class="ntf-card-body">${lines.map(l=>l.go?`<button type="button" class="ntf-row" onclick="Notify.dismiss();${l.go}"><span class="ntf-txt">${esc(l.text)}</span><em>Open →</em></button>`:
         `<p class="ntf-none">${esc(l.text)}</p>`).join('')}</div>
       <div class="ntf-card-foot"><button type="button" class="btn btn-sm" onclick="Notify.dismiss();Notify.toggle(true)">See all</button>
-      <button type="button" class="btn btn-sm btn-ghost" onclick="Notify.dismiss()">Later</button></div>`;
+      <button type="button" class="btn btn-sm btn-ghost" onclick="Notify.dismiss()">Close</button></div>`;
     card.classList.remove('ntf-in');void card.offsetWidth;card.classList.add('ntf-in');
-    this.say(speech);
   },
-  dismiss(){$('#o-remind')?.remove();this.pending='';try{speechSynthesis.cancel();}catch{}},
-  /* sound: a short two-tone chime, then the sentence read aloud */
-  say(text){
-    this.pending=text;
-    if(navigator.userActivation&&!navigator.userActivation.hasBeenActive)return; // spoken on the first click
-    this.pending='';
-    this.chime();
-    try{
-      speechSynthesis.cancel();
-      const u=new SpeechSynthesisUtterance(text), voices=speechSynthesis.getVoices();
-      const voice=voices.find(v=>/^en[-_](GB|US)/i.test(v.lang))||voices.find(v=>/^en/i.test(v.lang));
-      if(voice)u.voice=voice;
-      u.lang=voice?.lang||'en-GB';u.rate=1;u.volume=1;
-      setTimeout(()=>speechSynthesis.speak(u),650);
-    }catch{}
-  },
-  chime(){
-    try{
-      this.ctx||=new (window.AudioContext||window.webkitAudioContext)();
-      const ctx=this.ctx;ctx.resume?.();
-      [[880,0],[1318.5,.18]].forEach(([f,t])=>{
-        const o=ctx.createOscillator(), g=ctx.createGain(), at=ctx.currentTime+t;
-        o.type='sine';o.frequency.value=f;
-        g.gain.setValueAtTime(0.0001,at);g.gain.exponentialRampToValueAtTime(0.35,at+0.02);g.gain.exponentialRampToValueAtTime(0.0001,at+0.45);
-        o.connect(g).connect(ctx.destination);o.start(at);o.stop(at+0.5);
-      });
-    }catch{}
-  },
-  /* one reminder per 10 minutes across all open tabs of this browser */
-  last(){try{return +localStorage.getItem('ambs-remind-at')||0;}catch{return 0;}},
-  mark(){try{localStorage.setItem('ambs-remind-at',String(Date.now()));}catch{}},
-  start(){
-    if(this.started)return;
-    this.started=true;
-    // the first reminder comes one minute after opening AMBS
-    if(Date.now()-this.last()>this.EVERY)try{localStorage.setItem('ambs-remind-at',String(Date.now()-this.EVERY+60000));}catch{}
-    setInterval(()=>{if(Date.now()-this.last()>=this.EVERY)this.remind();},30000);
-    // colleagues' new work comes by itself the moment they save it (sync.js)
-    document.addEventListener('pointerdown',()=>{if(this.pending)setTimeout(()=>this.say(this.pending),50);},true);
-    try{speechSynthesis.getVoices();}catch{}
-  }
+  dismiss(){$('#o-remind')?.remove();}
 };
 window.addEventListener('pagehide',()=>{
   Drafts.current?.flush?.();
