@@ -200,10 +200,12 @@ async function ckMap(again){
   }
   const key=D+people.join()+(all.length>0);if(all.length&&Clk.map.fit!==key){Clk.map.fit=key;map.fitBounds(L.latLngBounds(all).pad(.18),{maxZoom:15});}
 }
+/* the people of the group are ticked; the admin ticks anybody else or leaves somebody out */
 function ckTell(to,why){
-  const text={late:'Hi, I can see you are late today. Is everything okay?',miss:'Hi, you have not checked in yet. Is everything okay?',over:'Please end your shift in AMBS.'}[why]||'';
-  formModal('Send a message',`<div class="ck-to">To ${to.map(k=>`<span class="o-tag">${crmWho(k)}</span>`).join(' ')}</div><div class="form-grid">${area('Message','text',text)}</div>`,async f=>{await crmAct({op:'tell',to,text:valOf(f,'text')});return 'Message sent.';},{text:'Send',page:false});
+  const text={late:'Hi, I can see you are late today. Is everything okay?',miss:'Hi, you have not checked in yet. Is everything okay?',over:'Please end your shift in AMBS.'}[why]||'', team=salesmen(), pick=(k,n,on)=>`<label><input type="checkbox" data-to="${esc(k)}"${on?' checked':''} onchange="ckToPick(this)"><span>${n}</span></label>`;
+  formModal('Send a message',`<div class="ck-to" role="group" aria-label="Send to"><b>To</b>${team.length>1?pick('','Everyone',team.every(k=>to.includes(k))):''}${team.map(k=>pick(k,crmWho(k),to.includes(k))).join('')}</div><div class="form-grid">${area('Message','text',text)}</div>`,async f=>{const list=[...f.querySelectorAll('[data-to]:checked')].map(x=>x.dataset.to).filter(Boolean);if(!list.length)throw Object.assign(Error('Choose who gets the message.'),{at:f.querySelector('.ck-to label:last-of-type input')});await crmAct({op:'tell',to:list,text:valOf(f,'text')});return 'Message sent to '+(list.length===1?ownerLabel(list[0]):list.length+' people')+'.';},{text:'Send',page:false});
 }
+function ckToPick(el){clearFieldErrors(el.form);const [all,...one]=[...el.closest('.ck-to').querySelectorAll('[data-to]')].sort((a,b)=>!!a.dataset.to-!!b.dataset.to);if(all.dataset.to)return;if(el===all)one.forEach(x=>x.checked=all.checked);else all.checked=one.every(x=>x.checked);}
 const ckWeek=()=>{const t=Date.parse(todayISO())-Clk.week*7*864e5, w=(new Date(t).getUTCDay()+6)%7;return [...Array(7)].map((_,i)=>new Date(t+(i-w)*864e5).toISOString().slice(0,10));};   // Monday to Sunday
 function ckSheets(){
   const days=ckWeek(), T=todayISO(), people=salesmen(), big=(v,l)=>`<div class="cks"><div><b>${esc(v)}</b><span>${l}</span></div></div>`;
