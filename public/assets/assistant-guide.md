@@ -6,7 +6,7 @@ The AMBS Production System is the production planning and stock control web app 
 Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigation, القائمة
 - The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
   - **Overview**: Dashboard
-  - **Sales**: Leads, Sales Orders, Customers, Invoices
+  - **Sales**: Leads, Quotations & Orders, Customers, Invoices
   - **Purchase**: Purchasing, Vendors
   - **Manufacturing**: Production, Bills of Materials, Work Centers
   - **Inventory**: Inventory, Deliveries, Packing & Dispatch, Replenishment, Lots & Serials
@@ -15,7 +15,7 @@ Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigat
   - **Products**: Attributes, Raw Materials, Parts, Products
   - **System**: Reports, Tools, Settings & Data
 - Older help may say *Operations › Deliveries* or *Master Data › Products*: the page is the same, now under its app above.
-- On a **phone**, the menus of the current app stay in a row at the top of the page (e.g. Sales Orders · Customers · Invoices).
+- On a **phone**, the menus of the current app stay in a row at the top of the page (e.g. Quotations & Orders · Customers · Invoices).
 - **Contact buttons**: a customer page shows **Sales orders** and **Invoiced** (confirmed invoices, AED incl. VAT, and what is still due; click for the list). A vendor that works for you as a subcontractor shows **At subcontractor** (our material at their site), next to **Purchases** and **Production orders**.
 
 ## Using AMBS on your phone 📱
@@ -25,7 +25,7 @@ On a phone AMBS works like a phone app:
 - **Red header** at the top shows the page name. On a form or record a **← back arrow** appears; the phone's own back button also closes the form or record. The **🔍 search** icon searches every menu and record.
 - **Tab bar at the bottom**: **Home** (dashboard), **Deliveries**, **Sales**, **Stock** (Live Tracking) and **More**. **More** opens every page as big tiles, plus *Ask AMBS*, *Refresh data* and *Sign out*.
 - The page's main button (for example **+ New**) floats at the bottom right.
-- In forms, **Save** and **Discard** stay fixed at the bottom of the screen. For codes, tap **"Tap to use C-00x"** under the Code box.
+- In forms, **Save** and **Cancel** stay fixed at the bottom of the screen. For codes, tap **"Tap to use C-00x"** under the Code box.
 - Small windows (confirmations, receipts) slide up from the bottom.
 - **Install it like an app**: on iPhone open the site in Safari → **Share** → **Add to Home Screen**. On Android open it in Chrome → **⋮** → **Add to Home screen** / **Install app**. It then opens full screen with the red AM icon, like any other app.
 
@@ -91,9 +91,9 @@ Keywords: work center, workcenter, operations, labour, labor, minutes, hourly co
 
 ## Confirm a sales order: AMBS plans what is missing (Dec 2026) 📋
 Keywords: confirm sales order, confirm order, what is missing, plan production, make purchase requests, تأكيد الطلب
-- On a **sales order**, the customer's **PO / LPO number** and its date are typed when you click **Confirm** (the customer sends the PO when they accept the quotation). A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add Line** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
+- On a **sales order**, the customer's **PO / LPO number** and its date are typed when you click **Customer accepted** (the customer sends the PO when they accept the quotation). A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add another item** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
 - **Invoice address (optional)** on the sales order: where the invoice goes when it is not the project (e.g. the customer's accounts department, PO box). A new order for the same customer fills it from their last order. The tax invoice PDF prints it as **Invoice to**; empty = the project address.
-- **Confirm** now shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
+- **Customer accepted** shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
   - a **product** that is short is broken down into its parts with the chosen options;
   - **parts we make** that are short get a **draft production order** (with its raw materials and work steps);
   - **raw materials and bought items** that are short get a **draft purchase request per vendor** (the **1st choice** vendor that lists the item under **What this vendor supplies**, or else the vendor you last bought it from; bundle sizes round the quantity up). Items with no vendor at all are named in the message, so you can buy them by hand.
@@ -142,7 +142,7 @@ Like Odoo's BoM Type *Subcontracting*: another company (e.g. **Metal Solutions**
 - If the subcontractor has **no address** or there is **no charge per part**, the production order and **Release** warn you. The dashboard lists subcontracted orders that **wait for materials to be sent** and those with **pieces to receive**.
 - **Part BOM lines can be parts**, not only raw materials: *MAIN BODY 3.0 M PC* is made from 1 *MAIN BODY 3.0 M (BEFORE FINISHING)*, which Metal Solutions makes from 3 m of tube. A part cannot be made from itself.
 - A **production order** for such a part goes to the subcontractor automatically (from the BOM). After **Release**, click **Send materials**: the components move from your store to *Vendor / Subcontracting* (made automatically the first time; the vendor's existing stock site is used if it has one). Then **Receive pieces** when the parts come back: the components are used up **at the subcontractor**, and the finished parts arrive in your store. Receiving before sending says *Send the materials to … first*. The order page shows *Subcontracted to …*: needed, sent, used, and what is at the subcontractor now.
-- **Worked example** (Sales › Sales Orders, top right, admins): **Load the worked example** adds the fictional customer *DEMO Example Contracting (fictional)* with **S00001** (LPO DEMOLPO001: 10 sets each of RPC, RHD, BPC, BHD, YPC, YHD = 60 sets) with every step done — raw materials bought and received, material sent to Metal Solutions / Creative Color / Super Galvanizing and the pieces back, drilling produced, delivered on one trip with a hired **12 M TRAILER**, invoice confirmed and paid — and **S00002** (DEMOLPO002, 2 × RPC) made the same way and **ready to deliver**: try Remove / replace parts, Assign driver, the Packing list and the Delivery note there. It buys everything it uses, so real orders keep their stock. **Remove example** deletes the customer with all its orders, purchases, production orders, stock moves, trip and invoice; the stock goes back to exactly what it was. Needs the AM Safety Net System set (sample data).
+- **Worked example** (Sales › Quotations & Orders, top right, admins): **Load the worked example** adds the fictional customer *DEMO Example Contracting (fictional)* with **S00001** (LPO DEMOLPO001: 10 sets each of RPC, RHD, BPC, BHD, YPC, YHD = 60 sets) with every step done — raw materials bought and received, material sent to Metal Solutions / Creative Color / Super Galvanizing and the pieces back, drilling produced, delivered on one trip with a hired **12 M TRAILER**, invoice confirmed and paid — and **S00002** (DEMOLPO002, 2 × RPC) made the same way and **ready to deliver**: try Remove / replace parts, Assign driver, the Packing list and the Delivery note there. It buys everything it uses, so real orders keep their stock. **Remove example** deletes the customer with all its orders, purchases, production orders, stock moves, trip and invoice; the stock goes back to exactly what it was. Needs the AM Safety Net System set (sample data).
 - **Confirming a sales order** plans every level: e.g. 2 sets RPC → drilling orders in house, Metal Solutions orders for the parts before finishing, Creative Color orders for the PC parts.
 - **Tracking › Stock by Location** shows every item with one column per place: your stores, then each vendor / subcontractor site, then customer sites. Click a place card to see only its items, or tick *Only items at a vendor / subcontractor*.
 - The movement feed shows **Sent to subcontractor** (store → vendor site) and the receipt as **Made in production**.
@@ -227,7 +227,7 @@ Keywords: dark mode, night mode, theme, light mode, الوضع الليلي
 Keywords: vendor, supplier renamed, driver, delivery, trip, papers, tracking, live, excel, phone +971, required
 
 - **Automatic codes**: every New form shows the next code as a grey hint in the small **Code** box next to the name — **C-001** customers, **V-001** vendors, **D-001** drivers, **RM-001** raw materials, **Part-001** parts, **PDT-001** products (the number is one after the highest in use). Press **Tab** in the Code box to fill it in, or just leave it empty — it is given automatically when you save. You can always type your own code or change it later; it must be unique.
-- **Nothing you type is lost (drafts)**: every New / Add / Edit form is saved in this browser while you type. If you click another menu, the breadcrumb, or refresh the page, nothing is lost — after a refresh the form comes back by itself with a yellow "Your unsaved draft is back" bar, and the list page shows **Unsaved draft — Continue / Discard**. Only **Save** or **Discard** (which asks first) clears a draft. A chosen photo file cannot be kept in a draft — pick it again before saving. **Drafts follow you to every device**: they are stored in the cloud under your own sign-in, so a form started on the laptop shows as **Unsaved draft — Continue** when you open that page on your phone (and saving it on one device removes it everywhere). Other employees never see your drafts.
+- **Nothing you type is lost (drafts)**: every New / Add / Edit form is saved in this browser while you type. If you click another menu, the breadcrumb, or refresh the page, nothing is lost — after a refresh the form comes back by itself with a yellow "Your unsaved draft is back" bar, and the list page shows **Unsaved draft — Continue / Discard**. Only **Save** or **Cancel** (which asks first) clears a draft. A chosen photo file cannot be kept in a draft — pick it again before saving. **Drafts follow you to every device**: they are stored in the cloud under your own sign-in, so a form started on the laptop shows as **Unsaved draft — Continue** when you open that page on your phone (and saving it on one device removes it everywhere). Other employees never see your drafts.
 - **Moving field titles**: in forms, an empty text box shows its title inside the box; when you click in or type, the title slides up onto the box's top border (the box gets a blue outline) and the example hint (e.g. *e.g. Emaar Construction LLC*) appears in the box. Dropdowns, dates and notes boxes keep their title above.
 - **Nothing is marked "Required"** any more. A save only stops when something truly cannot work, for example a record without a name.
 - **Customers**: the form is laid out like an Odoo contact: the **Logo** square on the left (click **Add Logo**), the **Name** as a big title, **Email** and **Phone** on the icon lines under it, then **Code** and **Website** (optional, e.g. `www.emaar.com`, saved as https://…) on label rows. The form is general info only: projects are added on the customer page with **+ Project**. Phone boxes already show **+971**; type the rest, e.g. `50 123 4567`.
@@ -249,7 +249,7 @@ Keywords: vendor, supplier renamed, driver, delivery, trip, papers, tracking, li
 Keywords: master data, data entry, operations, deliveries, assign driver, to deliver, delivered, trip
 
 - **Typed once, changed rarely** (master data): the **Products** app (Attributes, Raw Materials, Parts, Products), **Manufacturing › Bills of Materials** and **Work Centers**, customers, vendors and drivers. Stores are in **System › Settings & Data**. Older help may call this *Master Data*.
-- **Daily work, almost no typing**: Sales Orders, Purchasing, Production, Inventory, Deliveries, Packing & Dispatch, Replenishment, Invoices. Older help may call this *Operations*.
+- **Daily work, almost no typing**: Quotations & Orders, Purchasing, Production, Inventory, Deliveries, Packing & Dispatch, Replenishment, Invoices. Older help may call this *Operations*.
 - **Inventory** (`#/inventory`) shows how much of every item we have and where, with the tabs **Movements**, **Transfers** and **Scrap**, and the cards **Move stock**, **Correct a quantity**, **Count stock** and **Scrap**.
 - **Inventory** (`#/inventory`): the balance table is **sorted by item code** (Part-002 before Part-010, then by location), and so is the **Stock Movement Report PDF** (every section: **Stock**, the **Monthly summary** and **Movement details** — newest first within each item); click any row of it to open that item's details — its picture, where it is now, the balance over time and every movement, with PDF / Excel by dates. The details page also has **Transfer**, **Adjust** and **Count** buttons that open the stock form with that item and the location holding most of it already filled in; after you confirm, the new movement shows in the item's PDF / Excel report.
 - **Deliveries are not typed in.** When a sales order is **confirmed** or a dispatch job is saved, it appears in **Inventory → Deliveries → Waiting for a driver** with the customer, delivery address, map and items already filled.
@@ -267,7 +267,7 @@ Keywords: edit, save, discard, status bar, smart buttons, tabs, history, sort, f
 - A **trip** page opens with DELIVERY TRIP and the trip number, the customer under it, then the route (From store → truck and km → To site, with *Open in Google Maps*), the Driver / Dates / Paperwork cards and **On the truck** as picture rows with quantities. The transport line (vehicle, own or hired driver, cost) is at the bottom.
 - Pop-up windows show an icon for what they are about, the action as the title (e.g. **Snooze**) and the item or record it applies to as a grey line under it. Buttons sit in a light bar at the bottom: Cancel on the left, the action on the right.
 - Every page with an explanation (including the Steel, Product and Nesting tools, Accounting and Live Tracking) shows it folded as **How this page works**: click it to read, click again to hide. On **Replenishment** the **Horizon** is the chip at the top of the list (click it to change). On the **Planning sheet**, each order column has its status colour as a stripe on top, and only the cells with a quantity are tinted. Quantities show up to 3 decimals (e.g. 24.667), and an empty list shows a centred message with the page icon.
-- **New** and **Edit** open on the page itself (not a pop-up). The top shows the path, e.g. *Customers / Emaar / Edit Customer*, with **Save** and **Discard**.
+- **New** and **Edit** open on the page itself (not a pop-up). The top shows the path, e.g. *Customers / Emaar / Edit Customer*, with **Save** and **Cancel**.
 - Sales orders, purchases, production orders, plans, dispatch jobs and trips have a **status bar** (e.g. Draft → Confirmed → Delivered) with the next step as a button on the left: Confirm, Assign driver, Mark ordered, Receive, Release, Receive pieces, Start trip, Mark as delivered.
 - **Start trip** is one click. **Mark as delivered** asks once, because it takes the goods out of stock.
 - Record pages show fields in two columns and a **History** log on the right (created, updated, stock movements, trips). Related lists (sales orders, deliveries, stock, movements, BOMs…) are small **smart buttons** with their count at the top right of the page, like Odoo: click one to open that list on its own; click the record's name in the breadcrumb (or **← name**) to go back. Lists with nothing in them have no button.
@@ -297,7 +297,7 @@ Keywords: menu, top bar, open record, click row, breadcrumb, new button, search
 Keywords: studio, custom field, new field, add field, extra field, hide field, rename field, change label, customize form, own fields
 
 **Since 4 Dec 2026 the Studio button is hidden everywhere** (owner's request). Fields already added, renamed or hidden with Studio keep working. Before that, administrators could change the screens without a developer, like Odoo Studio. The purple **Studio** button was on:
-1. **The list page** of Customers, Vendors, Drivers, Raw Materials, Parts, Products, **Sales Orders, Purchasing (purchase requests), Deliveries (trips), Production (production orders and production plans) and Packing & Dispatch (dispatch jobs)**, next to the Kanban / List / Map switch or at the top of the list.
+1. **The list page** of Customers, Vendors, Drivers, Raw Materials, Parts, Products, **Quotations & Orders, Purchasing (purchase requests), Deliveries (trips), Production (production orders and production plans) and Packing & Dispatch (dispatch jobs)**, next to the Kanban / List / Map switch or at the top of the list.
 2. **The record page** (open one customer, vendor, driver, item, sales order, purchase, trip, production order, production plan or dispatch job), next to ⚙ Actions.
 3. **The New / Edit form** of those records, next to Save (for deliveries both *Assign driver* and *Other trip*). On sales orders, purchases, trips, production orders, production plans and dispatch jobs the added fields appear in a **More info** section at the bottom of the form and under the details on the record page.
 
@@ -364,7 +364,7 @@ Do these once, in this order:
 8. **Parts** and **Products**: **Products → Parts / Products → New**, with their attributes, variants, options and prices.
 9. **Bills of Materials**: **Manufacturing → Bills of Materials → New** (`#/bom`) — one for each part you make (with operations and *Made by*); a product's parts are its Product BOM.
 
-Then the daily work: sell (Sales Orders — Confirm plans what is missing), buy (Purchasing), make (Production), deliver (Deliveries), invoice (Invoices). Ask me *"job 1"*, *"job 2"* or *"job 3"* for a full walk-through, or press **Guide** for the lessons.
+Then the daily work: sell (Quotations & Orders — Confirm plans what is missing), buy (Purchasing), make (Production), deliver (Deliveries), invoice (Invoices). Ask me *"job 1"*, *"job 2"* or *"job 3"* for a full walk-through, or press **Guide** for the lessons.
 
 ## Job 1 (A to Z): buy raw materials and receive them 🛒
 Keywords: job 1, first job, test job, buy, purchase walkthrough, receive goods, how to buy steel, purchase to stock, A to Z, step by step, شراء خطوة بخطوة
@@ -426,7 +426,7 @@ Keywords: deliveries page, to deliver, waiting for driver, ready to leave, on th
 
 **Inventory → Deliveries** (`#/deliveries`):
 - **Deliveries summary** (top of the page): **Waiting for a driver** (ready, no transport yet), Ready to leave, On the road, Delivered, All trips, and **Signed note missing** (delivered trips whose signed delivery note is not back yet: click it to list them, then tick *Note signed* or **Attach signed copy** on the trip). Under it: **Delivered this month** with the number of trips and sets / pieces.
-- **Red numbers on the menu** (side menu, home apps and phone menu): something waits for you. **Deliveries** = orders ready without transport (no driver yet); **Replenishment** = items below their minimum (to order); **Sales Orders** = confirmed orders still to invoice. Hover the number to see what it counts.
+- **Red numbers on the menu** (side menu, home apps and phone menu): something waits for you. **Deliveries** = orders ready without transport (no driver yet); **Replenishment** = items below their minimum (to order); **Quotations & Orders** = confirmed orders still to invoice. Hover the number to see what it counts.
 - **Waiting for a driver**: every **scheduled delivery** of a confirmed sales order (or the whole order when it has no plan) and every **open dispatch job** without a truck yet, with customer, address (📍 pin), items and requested date, and the **Assign driver** button. Nothing is typed in — it appears automatically.
 - **Delivery trips**: a timeline grouped by trip date — one card per trip, coloured by status (blue *ready to leave*, orange *on the road*, green *delivered*, grey *cancelled*). Each card shows the packing no., Urgent, from → to (📍), km, customer / project, driver / vehicle, the items carried and, once delivered, the signed-note status. Buttons on the card: **Start trip**, **Delivered**, **Mark note signed** and **Open**. Click the packing no. or the driver's name to open them. Filter by search, driver, status, priority and month.
 - Top right: **PDF** and **Excel** export the filtered trips; **Other trip** creates a trip not linked to an order.
@@ -514,7 +514,7 @@ Keywords: menu, sidebar, navigation, pages, where is, find page, القائمة,
 The left sidebar is grouped by app, in the order of the work:
 
 1. **Overview**: **Dashboard** (`#/dashboard`).
-2. **Sales**: **Sales Orders** (`#/sales`), **Customers** (`#/customers`), **Invoices** (`#/invoices`).
+2. **Sales**: **Quotations & Orders** (`#/sales`), **Customers** (`#/customers`), **Invoices** (`#/invoices`).
 3. **Purchase**: **Purchasing** (`#/purchase`), **Vendors** (`#/suppliers`, previously Suppliers; processing companies are vendors now).
 4. **Manufacturing**: **Production** (`#/production`), **Bills of Materials** (`#/bom`), **Work Centers** (`#/workcenters`).
 5. **Inventory**: **Inventory** (`#/inventory`), **Deliveries** (`#/deliveries`), **Packing & Dispatch** (`#/dispatch`), **Replenishment** (`#/replenish`), **Lots & Serials** (`#/lots`).
@@ -525,14 +525,14 @@ The left sidebar is grouped by app, in the order of the work:
 
 The Tools pages (Steel Weight Calculator `#/steel`, Market Sections `#/market`, Product Calculator `#/prodcalc`, Product Nesting `#/nesting`) highlight **Tools** in the sidebar. On a narrow screen or phone, the sidebar is hidden. Open it with the menu button at the top left of the top bar. Press **Escape** or tap outside it to close it.
 
-**New** and **Edit** forms open on the page itself, with **Save** and **Discard** at the top; small confirmations (Receive, Assign driver…) open in a window that closes with **×**, a click outside it, or **Escape**.
+**New** and **Edit** forms open on the page itself, with **Save** and **Cancel** at the top; small confirmations (Receive, Assign driver…) open in a window that closes with **×**, a click outside it, or **Escape**.
 
 ## Top bar buttons
 Keywords: top bar, Refresh, Sign out, clock, header, user, reload data
 
 The top bar shows the path of the current page (e.g. *Customers / Emaar*) and these items:
 
-- **⊞** (apps) goes back to **Home**; the **search bar** (press **/** or **Ctrl+K**) jumps to any page.
+- **Back** (top left) returns to the page or record you came from, one step at a time; the browser's own back button does the same. **⊞** (apps) goes to **Home**; the **search bar** (press **/** or **Ctrl+K**) jumps to any page.
 - **Guide** opens the lessons (see *Guide button*); the **moon / sun** switches dark mode; the **bell** shows your drafts and what needs someone.
 - **Company search when adding a customer**: in *Customers → New* type at least 3 letters of the company in the name. The list shows first *Already in AMBS* (click = open that customer, so nobody adds it twice), then companies on *Google Maps* with their address. Click one: name, full address, phone (if Google has one), website and the Google place are filled in. Nothing is saved until **Save customer**. Every field can also be typed by hand. Saving a company that is already a customer is stopped (same Google place) or asked once more (same name or phone). A salesman is only told that a company of another salesman is already in AMBS, never by whom. The search needs a Google key on the server; without it the list only shows AMBS customers.
 - **Live updates (real time)**: everything a colleague saves (a customer, a lead, an attached file, a check-in, a trip, stock) and every location shows on the other screens by itself within a moment, without refreshing. The small light in the top bar is green while AMBS is live and orange while it reconnects (then it checks every 20 seconds). The bell lists the last changes under *Just now*. A form that is open is not disturbed: the changes appear when it is closed. Salesmen still receive only their own customers, leads and sales.
@@ -1217,10 +1217,10 @@ Every stock change is an **event** in the ledger: Opening stock, Supplier receip
 - Opening a movement shows when and by whom it was recorded (the signed-in person), the reference, related company, site and document, and each line's change and current balance. It has links such as **Open purchase**, **Open order** or **Open dispatch**; **PDF** is under **⚙ Actions**.
 - Events **cannot be edited or deleted**. Correct mistakes with a new **Correct a quantity** or **Count stock**. Operations with posted stock (completed orders, purchases with receipts, jobs with deliveries) can't be deleted either.
 
-## Sales Orders page 🧾
+## Quotations & Orders page 🧾
 Keywords: sales order, sales orders, customer order, sell, selling, order from customer, SO, مبيعات, طلبية, طلب زبون, بيع
 
-**Sales Orders** (`#/sales`) is in the sidebar under **Sales**. It records what a customer ordered and delivers it in one or more shipments.
+**Quotations & Orders** (`#/sales`) is in the sidebar under **Sales**. It records what a customer ordered and delivers it in one or more shipments.
 
 - The cards at the top show **Open orders**, **Awaiting delivery**, **Past requested date** and **Open order value** (from unit prices).
 - The list shows each order with its customer, order date, requested delivery date (red when it has passed), number of items, a **Delivered** progress bar, value and status.
@@ -1234,13 +1234,13 @@ A sales order can contain **any stock item**: products, parts (for example loose
 Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 104 days, 3 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only stock, salesman stock, خصوصية, عملاء, مندوب
 
 A user with the business role **Sales** (set by an administrator in **Settings & Data › Users & approvals**) is a **salesman**.
-- **His menu**: Dashboard, **Daily Visits**, **Sales › Leads, Customers, Pipeline, Sales Orders, Requests, Marketing**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
+- **His menu**: Dashboard, **Daily Visits**, **Sales › Leads, Customers, Pipeline, Quotations & Orders, Permissions, Marketing**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
 - **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
 - **Margin** (our profit) on an order is not shown to a salesman; the office and the owner see it.
 - **Stock is view-only** for a salesman: one list with the item, its code and how much is in our stores. There are no movements and no add, edit or delete button.
 - **Short form**: on a new request or quotation a salesman does not see *Customer's reference, Order date, Requested delivery date, Expected month* or *Invoice address*. The office still sees them and can fill them in.
 - **Whose is it?** What a salesman adds is his. The office gives a customer to a salesman with the **Salesman** field on the customer form (*Office (no salesman)* takes it back); his leads and orders for that customer move with him. A customer with no salesman belongs to the office and salesmen do not see it. Leads have the same **Salesman** field for the office.
-- **His work** is the normal flow: lead → **Got a request** → **Make quotation** → **Send quotation** → the customer accepts → **Confirm** with the customer's PO / LPO number. Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
+- **His work** is the normal flow: lead → **Got a request** → **Make quotation** → **Send quotation** → the customer accepts → **Customer accepted** with the customer's PO / LPO number. Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
 - **Sleeping**: no call, visit, request or quotation for **90 days**. Still private. It is listed on the salesman's Dashboard under *Your sleeping customers*.
 - **Floating**: after **104 days** every salesman gets a notice and sees the customer (or open lead). The owner changes all these days in **Sales Control › Time limits**. The first salesman who saves a **request** for it (or logs a call on a floating lead) becomes its owner and it is private again. A customer with a confirmed order still being delivered never floats.
 - The office and the owner see a **Salesmen** table at the top of **Sales › Customers**: customers, open leads, requests & quotations, orders, sleeping and floating per salesman.
@@ -1338,7 +1338,7 @@ Keywords: leads, lead, initial, ongoing, on going, initial customer, existing cu
 - The page is a list, a board or a chart (see *Contact lists*). The board has two open stages: **Initial** (a new contact) and **Ongoing** (a customer we are already negotiating with; picking an existing customer sets it), each with its count and expected value. The stage can be changed on the lead's form or when logging a call. A card shows the company, contact, value and the next follow-up (**Call today** in orange, **Late** in red). Above it: open leads, expected value, follow-ups due and won.
 - **Log call / visit** (on the lead): write what happened, choose the stage now and the next follow-up date (a week ahead by default; empty it when no call is planned). Every call and visit is kept under **Calls and visits**.
 - **Follow-up reminders**: leads due today or late show as a red number on the **Leads** menu and in **Needs your attention** on the Dashboard.
-- **Got a request**: the company sent a request. If it is not a customer yet, AMBS makes it a customer (with the lead's phone and email), then the **New customer request** form opens with the customer and salesperson filled in. When you save the request the lead is **Won** and linked to it (**Open SO-…** on the lead). Then go on with *Make quotation* (see *Customer request → quotation → customer's PO*).
+- **Got a request**: the company sent a request. If it is not a customer yet, AMBS makes it a customer (with the lead's phone and email), then the **New quotation** form opens with the customer and salesperson filled in. When you save the request the lead is **Won** and linked to it (**Open SO-…** on the lead). Then go on with *Make quotation* (see *Customer request → quotation → customer's PO*).
 - **Mark as lost** (⚙ Actions) with the reason (not interested, price too high, chose another supplier, no project now, no answer, other). **Reopen** brings it back to Ongoing. **Won** and **Lost** tabs list the closed leads.
 - The owner sees Leads (view only).
 
@@ -1357,33 +1357,33 @@ Everything about a customer's project is on one page: **Sales › Customers** �
 Keywords: customer request, drawing, drawings, upload drawing, attach drawing, quantity from drawing, materials only, without price, no price, price optional, consultant, consulter, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer replied, customer declined, lost, customer po, purchase order from customer, lpo, طلب عرض سعر, عرض سعر, تخفيض السعر
 
 Selling goes in this order, and AMBS keeps it all on **one document with one number** (SO-…):
-1. **The customer asks** (usually by email, e.g. "we need 20 safety nets"). Click **New customer request** on Sales Orders. Choose the customer, the **Project**, **Request came by** (Email, Phone, WhatsApp, Visit, Other), the customer's **Drawings** (PDF or picture, up to 6 MB each) and a line per item with its quantity. The office also sees **Customer's reference**. Prices can wait. If the quantities are not known yet, save the request with the drawings only and add the items after studying them. Status: **Request**.
+1. **The customer asks** (usually by email, e.g. "we need 20 safety nets"). Click **New quotation** on Quotations & Orders. Choose the customer, the **Project**, **Request came by** (Email, Phone, WhatsApp, Visit, Other), the customer's **Drawings** (PDF or picture, up to 6 MB each) and a line per item with its quantity. The office also sees **Customer's reference**. Prices can wait. If the quantities are not known yet, save the request with the drawings only and add the items after studying them. Status: **Request**.
 2. **Make quotation**: put the unit prices (they fill themselves from the sales price + option extras) and save. Status: **Quotation**.
 3. **Send quotation** (WhatsApp or email): the PDF says **QUOTATION** with **Rev 0**. AMBS keeps exactly what was sent (prices and total). Status: **Quotation sent** (tab *Waiting for customer*). **The price is optional**: tick **Materials only: this customer does not need prices** and the PDF shows only code, description and quantity. Either every line has a price or none has; a half-priced quotation is refused.
 4. **The customer answers**:
-   - **Price too high / wants changes** → click **Customer replied**: what they said, how it came, the total they ask for (optional) and their message. The quotation opens to change the prices; **Send quotation** again sends **Rev 1**, then Rev 2 … Changing a sent quotation's lines or prices also makes it the next revision.
-   - **Accepted** → they send their **PO** (purchase order). Click **Confirm** and type the **Customer PO number** and **PO date**: an order cannot be confirmed without the PO. Confirm then plans what is missing as before.
-   - **Said no** → **Customer declined** with the reason (price too high, chose another supplier, project cancelled or on hold, no answer, other). It closes as **Cancelled (lost)**. **Set to Quotation** opens it again if they come back.
+   - **Price too high / wants changes** → click **Customer wants a change**: what they said, how it came, the total they ask for (optional) and their message. The quotation opens to change the prices; **Send quotation** again sends **Rev 1**, then Rev 2 … Changing a sent quotation's lines or prices also makes it the next revision.
+   - **Accepted** → they send their **PO** (purchase order). Click **Customer accepted** and type the **Customer PO number** and **PO date**: an order cannot be confirmed without the PO. Confirm then plans what is missing as before.
+   - **Said no** → **Customer said no** with the reason (price too high, chose another supplier, project cancelled or on hold, no answer, other). It closes as **Cancelled (lost)**. **Set to Quotation** opens it again if they come back.
 5. The order's tab **Request and quotations** lists every step: the request, each revision sent with its total, each answer, the acceptance with the PO, or why it was lost.
 
 - **Drawings** are listed on the order: open them, add more or remove one. AutoCAD (DWG) files must be exported as PDF first.
 - **Consultant**: the form **New project** (on the customer) has an optional **Consultant name**; it shows on the project.
-- **Confirm** also works straight from a request or quotation (e.g. a regular customer sends a PO without asking for a price).
+- **Customer accepted** also works on a quotation that was never sent (e.g. a regular customer sends a PO without asking for a price). A request needs its prices first: **Make quotation**.
 - The Customer PO boxes are on the form only after the order is confirmed (to correct a typo); before that the PO is asked at **Confirm**.
-- Sales Orders tabs: **Requests**, **Quotations**, **Waiting for customer**. The Dashboard shows requests waiting for a quotation, quotations ready to send and quotations waiting for the customer's answer.
+- Quotations & Orders tabs: **Requests**, **Quotations**, **Waiting for customer**. The Dashboard shows requests waiting for a quotation, quotations ready to send and quotations waiting for the customer's answer.
 - Requests and quotations still count as expected orders in Purchase Planning (see *Quotations as expected orders and Purchase Planning*).
 
 ## Create a sales order
 Keywords: new sales order, add sales order, record customer order, create order for customer, quotation, PO from customer, طلبية جديدة, اضافة طلب
 
-1. Open **Sales Orders** (`#/sales`) and click **New customer request**.
-2. Choose the **Customer** and the **Project** (where it is delivered). **What is it?**: *Customer request* (prices later) or *Quotation* (with prices now); how the request came and the customer's reference.
-3. Change the **Order date**, set a **Requested delivery date**, and optionally an **Invoice address**.
-4. For each line pick the item, choose each **option** (Colour, Finish, Support…), and the **Ordered quantity**; the **Unit price** fills itself (sales price + option extras). Click **Add Line** for another configuration.
-5. The **Order total** appears; the saved order shows the untaxed amount, **VAT 5%**, the total with VAT and the **Margin** (price against cost). Optionally set the **Salesperson** and the **Expected month** (see *Quotations as expected orders and Purchase Planning*).
-6. Click **Save**. Then **Make quotation** → **Send quotation** (see *Customer request → quotation → customer's PO*).
+1. Open **Quotations & Orders** (`#/sales`) and click **New quotation**.
+2. **Step 1, Who is it for?** Choose the **Customer** and the **Project** (where it is delivered). A new customer? Click **The customer is not in the list** and type the name and phone: it is added to Customers when you save.
+3. **Step 2, What do they want?** One line per item. The box under the lines shows the total before VAT, the VAT and the total, and says if a price is missing. All prices in = it is saved as a **quotation**. Prices missing = it is saved as a **customer request** and you add them later.
+4. For each line pick the item, choose each **option** (Colour, Finish, Support…), and the **Quantity**; **Price each** fills itself (sales price + option extras). Click **Add another item** for the next one.
+5. **Step 3, More details** is optional: how the request came, the customer's reference, dates, invoice address, notes, the **Salesperson** and the **Expected month** (see *Quotations as expected orders and Purchase Planning*).
+6. Click **Save quotation** (or **Save request** when prices are missing). The quotation opens, with a **Next step** box on top that always says what to do now: **Send quotation**, then **Customer accepted**, **Customer wants a change** or **Customer said no** (see *Customer request → quotation → customer's PO*).
 
-When the customer accepts, click **Confirm** and type their **PO number** and date: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
+When the customer accepts, click **Customer accepted** and type their **PO number** and date: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
 
 ## Deliver a sales order (full or partial)
 Keywords: deliver sales order, ship order, send to customer, partial delivery, give customer, deduct stock, delivery note, تسليم طلبية, تسليم جزئي, شحن للزبون
@@ -1408,7 +1408,7 @@ Errors:
 ## Sales order statuses
 Keywords: sales order status, draft, confirmed, partially delivered, delivered, cancelled, cancel sales order, حالة الطلبية
 
-- **Request / Quotation / Quotation sent** (not confirmed yet, a *Draft*): **Make quotation**, **Send quotation**, **Customer replied**, **Confirm** (asks the customer's PO), **Edit**; ⚙ Actions → **Customer declined**, **Duplicate**, **Delete**.
+- **Request / Quotation / Quotation sent** (not confirmed yet, a *Draft*): **Make quotation**, **Send quotation**, **Customer accepted** (asks the customer's PO), **Customer wants a change**, **Customer said no**, **Edit**; ⚙ Actions → **Duplicate**, **Delete**.
 - **Confirmed**: ready to ship — it is in **Deliveries → Waiting for a driver**. **Assign driver**, **Create invoice**, **Edit** (until the first delivery, and while no invoice is confirmed); ⚙ Actions → **Partial delivery**, **Packing list**, **Delivery note**, **Remove / replace parts**, **Cancel order**, **Delete** (no deliveries yet).
 - **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or click **Close the rest (no backorder)**. It can no longer be edited, cancelled or deleted.
 - **Delivered**: everything shipped (or the rest closed with no backorder).
@@ -1420,7 +1420,7 @@ The order page shows each line's ordered, delivered and outstanding quantities, 
 Keywords: receive 20 give 13, part of stock to customer, split stock, sell some nets, deliver some, جزء من الكمية, استلمت وبدي اعطي
 
 1. **Receive the 20**: on **Purchasing** (`#/purchase`) click **New** for the safety net with quantity 20, open it → **Mark ordered**, then **Receive** when it arrives. Stock = 20 at your custody location.
-2. **Record the customer's order**: on **Sales Orders** (`#/sales`) click **New**, choose the customer, add the safety net with quantity 13, save and click **Confirm**.
+2. **Record the customer's order**: on **Quotations & Orders** (`#/sales`) click **New quotation**, choose the customer, add the safety net with quantity 13, save and click **Customer accepted**.
 3. **Deliver**: **Assign driver** → trip **Start trip** → **Delivered** (or ⚙ Actions → **Partial delivery** with 13). Stock = 7.
 
 You can also deliver 8 now and 5 later; the order shows **Partially delivered** until all 13 are shipped.
@@ -1519,7 +1519,7 @@ Note that option 2 doesn't consume the parts automatically. If you assemble kits
 Keywords: workflow, process, step by step, full cycle, how to start, دورة العمل
 
 1. **Setup** (once): company profile, store (**Settings & Data → Add Custody Location**), attributes, raw materials, work centers, vendors and subcontractors, customers with projects, drivers, parts and products with their BOMs. See *Get started*.
-2. **Sell**: **Sales Orders → New** with the customer's LPO, project and the sets in each configuration → **Confirm**.
+2. **Sell**: **Quotations & Orders → New quotation** with the customer, project and the sets in each configuration → **Customer accepted** (type the LPO number).
 3. **Plan**: confirming makes draft production orders and draft purchase requests for what is missing (open the order → **Created by this order**). Replenishment adds drafts for items below their minimum.
 4. **Buy**: check the purchase drafts → **Mark ordered** → **Receive** with the vendor's delivery note.
 5. **Make**: **Release** the production orders → **Send materials** to subcontractors → **Start** / **Done** on the work steps → **Receive pieces**.
@@ -1845,6 +1845,7 @@ Keywords: notification, bell, reminder, alert, voice, sound, unsaved draft, cont
 ## Odoo-style look, search and PDF viewer (Dec 2026)
 Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewer, view pdf, download pdf, whatsapp, driver route sheet, copy text, quick add address, add contact, stock adjustment part, بحث, واتساب
 
+- **Home, What do you want to do?**: the jobs of every day are big buttons on top (Make a quotation, Send a delivery, Buy something, Make parts, Check the stock, Invoices; a salesman sees his own). Every page is listed under them by group. In the side menu of the office only the folder of the open page is open: click another folder to open it.
 - **Home** (`#/home`): after signing in you land on the **apps screen** — a search box at the top and every menu (Dashboard, Customers, Vendors, Drivers, Inventory …) as a tile. Just start typing (no need to click the box): a **suggestion list** of the matching apps drops down under the box and the tiles filter too; **Enter** opens the first one, arrow keys move between them, or click a suggestion. The **AM** logo (top left of the menu) and the **⊞ apps** button in the top bar bring you back to Home.
 - **Top search bar**: press **/** or **Ctrl+K** to jump to it; type a page name to open it (see *Search bar*).
 - **Type anywhere to search**: on any list page, when you are not typing in a box, just start typing — the letters go into the page's search box.
@@ -1897,7 +1898,7 @@ Keywords: short name, lead time, employees, department, send, whatsapp, email, s
 ## Delivery plan, reservation by date and print revisions (Dec 2026) 📅
 Keywords: delivery plan, change plan, scheduled delivery, schedule, split delivery, deliver in parts, ready, short, print plan, revision, changed after printing
 - On a confirmed sales order click **Change plan** to split what is still to deliver into **scheduled deliveries** (date, optional note like "Phase 2", quantity per item), or to move quantities to another date. What is not planned stays "Not scheduled" at the requested delivery date.
-- **Stock is reserved by scheduled date** across all orders: the earliest delivery gets the stock first (finished sets, then their parts). Each scheduled delivery shows **Ready** or **Waiting · Short: item × qty**; when the stock is in the store but given to an earlier delivery it adds "(x for earlier deliveries)". The **Delivery schedule** (late dates in red) is on the Sales Orders page and on **Inventory › Deliveries**, with filters **All / Waiting / Ready**.
+- **Stock is reserved by scheduled date** across all orders: the earliest delivery gets the stock first (finished sets, then their parts). Each scheduled delivery shows **Ready** or **Waiting · Short: item × qty**; when the stock is in the store but given to an earlier delivery it adds "(x for earlier deliveries)". The **Delivery schedule** (late dates in red) is on the Quotations & Orders page and on **Inventory › Deliveries**, with filters **All / Waiting / Ready**.
 - **Print** a scheduled delivery → picking / delivery sheet with **Rev 0**. If the plan changes after printing, it shows **Changed after printing**; printing again makes **Rev 1**, Rev 2 … so the store knows which sheet is current.
 - **Partial delivery** fills in the first scheduled delivery's quantities, **up to what is in the store at the chosen location** (they refill when you change the location). If that delivery is still waiting for stock, a warning lists what is short. **Fill what can leave now** fills every line with the most that can leave (a set only when all its parts are there). Stock never goes below zero. What is delivered is taken off the earliest scheduled deliveries. Plan changes are logged in the order's Changes.
 

@@ -62,8 +62,7 @@ const Pipe={who:'',level:'',view:'board',local:new Map(),q:Promise.resolve(),car
   flash(id,go=true){const e=this.el(id);if(!e)return;e.classList.add('is-new');if(go)e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
     clearTimeout(this.ft);this.ft=setTimeout(()=>document.querySelectorAll('.pk.is-new').forEach(k=>k.classList.remove('is-new')),2200);},
   el:id=>[...document.querySelectorAll('#pk [data-id]')].find(e=>e.dataset.id===id),
-  add(k){if(['Initial','Ongoing'].includes(k))leadEdit();else salesEdit('');
-    const s=document.querySelector('form.o-form-page [name=stage],.modal-back [name=stage]');if(s){s.value=k;s.dispatchEvent(new Event('change',{bubbles:true}));}},
+  add(k){if(['Initial','Ongoing'].includes(k))leadEdit();else salesEdit('');},
 
   /* ---- the card at the side ---- */
   cur(){return this.card&&pipeRow(this.card.t,crmRow(this.card.t,this.card.id));},
@@ -149,8 +148,8 @@ function pipeSteps(x){
   const A=escapeArg(x.id), own=isOwner(), part=x.c?.partial, out=[], go=(l,act,cls='')=>`<button type="button" class="btn btn-sm ${cls}" onclick="Pipe.leave(()=>{${act}})">${esc(l)}</button>`, st=x.real;
   if(!own&&st){
     if(x.t==='leads')out.push(go('Got a request',`leadWin(${A})`,'btn-primary'));
-    else{out.push(st==='Request'?go('Make quotation',`salesEdit(${A},'quote')`,'btn-primary'):st==='Quotation'?go('Send quotation',`sendDoc('sales',${A})`,'btn-primary'):go('Confirm the order',`salesStatus(${A},'Confirmed')`,'btn-primary'));
-      if(st==='Sent')out.push(go('Customer replied',`salesReply(${A})`));}
+    else{out.push(st==='Request'?go('Make quotation',`salesEdit(${A},'quote')`,'btn-primary'):st==='Quotation'?go('Send quotation',`sendDoc('sales',${A})`,'btn-primary'):go('Customer accepted',`salesStatus(${A},'Confirmed')`,'btn-primary'));
+      if(st==='Sent')out.push(go('Customer wants a change',`salesReply(${A})`));}
   }
   if(crmBoss()&&x.owner&&salesmen().includes(x.owner)&&!x.q.some(m=>!m.answer))out.push(button('Ask '+ownerLabel(x.owner),'Pipe.ask()','btn-sm'+(own?' btn-primary':'')));
   if(!own&&!part){out.push(button('Log activity','Pipe.log()','btn-sm'));if(st)out.push(button('Reschedule','Pipe.plan()','btn-sm'));}
