@@ -114,7 +114,7 @@ function crmNextTag(next,what=''){
 const crmLevel=p=>p?`<span class="lv lv-${p.toLowerCase()}">${p.toUpperCase()}</span>`:'';
 const crmHold=h=>h?statusChip(h.state==='Cancelled'?'bad':'warn',h.state+(h.until?' until '+fmtDate(h.until):'')):'';
 function crmPerson(r){
-  const c=companyContacts(r)[0], p=companyPositions(r)[0], l=(crmIndex().sites.get(r.id)||[]).find(x=>x.contactName);
+  const c=companyContacts(r).find(x=>!x.type||x.type==='contact'), p=companyPositions(r)[0], l=(crmIndex().sites.get(r.id)||[]).find(x=>x.contactName);
   return {name:c?.name||l?.contactName||p?.position||'',phone:r.phone||c?.phone||p?.phone||l?.contactPhone||'',email:r.email||c?.email||''};
 }
 const crmInterests=()=>[...new Set(['Safety nets','Scaffolding','Formwork',...seen(state.customers).flatMap(r=>r.interests||[]),...seen(state.leads).flatMap(r=>r.interests||[]),...current(state,'products').map(p=>p.category).filter(Boolean)])].slice(0,80);

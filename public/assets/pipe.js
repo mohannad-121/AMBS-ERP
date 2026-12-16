@@ -89,13 +89,13 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
   stop(){this.adding='';this.draw();},
   async save(f,open){
     if(f.dataset.busy)return;clearFieldErrors(f);if(!valOf(f,'company')){showFieldError(f.elements.company,'Choose the customer.');f.elements.company.focus();return toast('Missing required fields','bad');}f.dataset.busy='1';
-    try{const id=await Opp.create({company:valOf(f,'company'),title:valOf(f,'title'),email:valOf(f,'email').toLowerCase(),phone:valOf(f,'phone'),value:valOf(f,'value'),priority:f.dataset.level||''},f.dataset.v);
+    try{const id=await Opp.create({company:valOf(f,'company'),title:valOf(f,'title'),email:valOf(f,'email').toLowerCase(),phone:valOf(f,'phone'),contact:valOf(f,'contact'),value:valOf(f,'value'),priority:f.dataset.level||''},f.dataset.v);
       this.adding='';if(open)pipeOpen('leads',id);else{App.render();this.flash(id);}
     }catch(e){delete f.dataset.busy;if(!markFieldError(f,e.message))toast(e.message,'bad');}
   },
   star(b){const f=b.closest('form'), v=f.dataset.level===b.dataset.l?'':b.dataset.l;f.dataset.level=v;b.closest('.od-stars').outerHTML=oppStars(v,'Pipe.star(this)');},
   /* the customer is chosen: the name, the email and the phone fill themselves; what was typed by hand stays */
-  fill(f){const c=oppCustomer(valOf(f,'company'));if(!c)return;const p=crmPerson(c);
+  fill(f){const c=oppCustomer(valOf(f,'company'));const who=f.querySelector('[data-cb]')?._person;f.elements.contact.value=who?.name||'';if(!c)return;const p=who?{email:who.email||c.email,phone:who.phone||c.phone}:crmPerson(c);
     for(const [n,v] of [['title',c.name+"'s opportunity"],['email',p.email],['phone',p.phone]]){const e=f.elements[n];if(!e.value||e.value===e.dataset.auto){e.value=v||'';e.dataset.auto=v||'';}}}
 };
 const pipeDate=v=>`<div class="pk-date">${input('Due date','next',v,{type:'date'})}<div class="pk-quick">${[['Today',0],['+1 day',1],['+3 days',3],['+7 days',7],['+30 days',30]].map(([l,n])=>`<button type="button" data-ok onclick="this.form.elements.next.value=crmPlus(${n})">${l}</button>`).join('')}</div></div>`;
@@ -113,7 +113,7 @@ function pipeCard(x){
     <footer>${oppStars(x.level)}${x.won?'':actButton(x.t,x.id,x.next,x.what)}<span class="pk-av" title="${crmWho(x.owner)}">${esc(initials(x.owner?ownerLabel(x.owner):'Office'))}</span></footer></article>`;
 }
 const pipeQuick=col=>`<form class="od-qc" data-v="${col}" autocomplete="off" onsubmit="event.preventDefault();Pipe.save(this)" onkeydown="if(event.key==='Escape')Pipe.stop()">
-  <label>Customer${coBox('company','Customer',{extra:'onchange="Pipe.fill(this.form)"',placeholder:'e.g. Skyline Contracting'})}</label>
+  <label>Customer${coBox('company','Customer',{extra:'onchange="Pipe.fill(this.form)"',placeholder:'e.g. Skyline Contracting'})}</label><input type="hidden" name="contact">
   <label>Opportunity's name<input class="inp" name="title" maxlength="120" placeholder="e.g. Safety nets for Tower B"></label>
   <label>Email<input class="inp" name="email" type="text" inputmode="email" maxlength="120" placeholder="e.g. name@company.com"></label>
   <label>Phone<input class="inp" name="phone" inputmode="tel" maxlength="40" placeholder="e.g. 50 123 4567"></label>

@@ -94,15 +94,15 @@ function sendPeople(party){
 function sendInfo(kind,a,b){
   if(kind==='sales'){const o=get(state,'sales',a), c=get(state,'customers',o?.customerId);if(!o)return null;
     const draft=o.status==='Draft', r=reqOf(o), ref=draft?r?.ref:o.reference, w=draft?'Quotation':'Order', sum=salesTotal(o)?round2(salesTotal(o)+salesVat(o)):0;
-    return {ref:o.no,party:['customers',o.customerId],c,word:w,file:docFile(w,o.no),pdf:()=>salesOrderPDF(a),
+    return {ref:o.no,party:['customers',o.customerId],c,who:personOf(c,o.contact),word:w,file:docFile(w,o.no),pdf:()=>salesOrderPDF(a),
       text:'Your '+(draft?'quotation ':'order ')+o.no+(ref?' (with reference: '+ref+')':'')+(sum?' amounting in '+fmt2(sum)+' AED':'')+(draft?' is ready for review.':' has been confirmed.\nThank you for your trust!')};}
   if(kind==='purchases'){const p=get(state,'purchases',a), c=get(state,'suppliers',p?.supplierId);
     return p&&{ref:p.no,party:['suppliers',p.supplierId],c,word:'Purchase Order',file:docFile('Purchase Order',p.no),pdf:()=>recordPDF('purchases',a),text:'Here is our purchase order '+p.no+'. Please confirm that you received it.'};}
   if(kind==='invoice'){const o=get(state,'sales',a), inv=o?.invoices?.find(i=>i.id===b), c=get(state,'customers',o?.customerId);
-    return inv&&{ref:inv.no,party:['customers',o.customerId],c,word:'Invoice',file:docFile('Invoice',inv.no),pdf:()=>invoicePDF(a,b),
+    return inv&&{ref:inv.no,party:['customers',o.customerId],c,who:contactFor(c,'invoice'),word:'Invoice',file:docFile('Invoice',inv.no),pdf:()=>invoicePDF(a,b),
       text:'Here is your invoice '+inv.no+' (with reference: '+(o.reference||o.no)+') amounting in '+aed(invTotal(inv))+' AED.'+(invDue(inv)<=0.005?' This invoice is already paid.':inv.due?' Please pay it before '+fmtDate(inv.due)+'.':'')};}
   if(kind==='statement'){const c=get(state,a,b), [from,to]=STMT_RANGE;
-    return c&&{ref:'Statement '+(c.short||c.name),party:[a,b],c,word:'Statement of Account',file:docFile('Statement',c.short||c.name),pdf:()=>statementPDF(a,b,from,to),text:'Here is your statement of account '+(from?'from '+fmtDate(from)+' ':'')+'up to '+fmtDate(to)+'.'};}
+    return c&&{ref:'Statement '+(c.short||c.name),party:[a,b],c,who:a==='customers'?contactFor(c,'invoice'):null,word:'Statement of Account',file:docFile('Statement',c.short||c.name),pdf:()=>statementPDF(a,b,from,to),text:'Here is your statement of account '+(from?'from '+fmtDate(from)+' ':'')+'up to '+fmtDate(to)+'.'};}
 }
 const docFile=(w,no)=>w+' - '+String(no||'').replace(/[\\/:*?"<>|]+/g,'_')+'.pdf';
 function sendDoc(kind,a,b){
@@ -111,7 +111,7 @@ function sendDoc(kind,a,b){
   if(sale&&sale.status==='Draft'){const ls=sale.lines;if(!ls.length)return toast('Add a product before you send the quotation.','warn');
     if(!(ls.every(l=>l.price>0)||ls.every(l=>!l.price)))return toast('Some lines have a price and some do not. Price every line, or tick “Materials only” under Other Info.','warn');}
   if(['sales','invoice'].includes(kind)&&DocLook.first())return DocLook.ask(x.pdf,()=>sendDoc(kind,a,b));
-  const people=sendPeople(x.party), me=people[0], first=me&&(me.email||me.phone)?me:people.filter(p=>!p.id).find(p=>p.name.startsWith(x.c?.name+', '))||me, to=first?[{...first}]:[];
+  const people=sendPeople(x.party), me=people[0], first=x.who&&(x.who.email||x.who.phone)?{name:x.c.name+', '+x.who.name,email:x.who.email||'',phone:x.who.phone||''}:me&&(me.email||me.phone)?me:people.filter(p=>!p.id).find(p=>p.name.startsWith(x.c?.name+', '))||me, to=first?[{...first}]:[];
   const text='Hello,\n\n'+x.text+'\n\nDo not hesitate to contact us if you have any questions.\n\n--\n'+whoami()+'\n'+SET.company, via=crmStore.get('via','Gmail');
   const form=formModal('Send',`<div class="sdw">
       <div class="sdw-r"><span>To</span><div class="sdw-to cb" data-cb="to" data-what="customer"><span data-chips></span><input class="inp" name="to" aria-label="To" autocomplete="off" placeholder="Name, email or phone"></div></div>
@@ -231,7 +231,7 @@ function invoiceView(salesId,invId){
     posted?[due>0.005?button('Register payment',`invoicePay(${a})`,'btn-primary'):'',invPending(inv)?button('Reconcile',`invoiceReconcile(${a})`,due>0.005?'':'btn-primary'):'',button('Send',`sendDoc('invoice',${a})`),ok('Download',`PdfMode.dl();invoicePDF(${a})`),pv,(inv.payments||[]).length?'':button('Cancel invoice',`invoiceCancel(${a})`).replace('<button ','<button data-keep ')]:[pv];
   const gear=own?'':odGear([free?['Invoice what was delivered',`InvPage.delivered(${a})`]:0,free?['Edit all lines',`invoiceEdit(${a})`]:0]);
   const date=(l,n,v)=>odF(l,edit?odIn(l,n,v,{type:'date'}):`<span>${esc(v?fmtDate(v):'')}</span>`), rows=invPrint(o,inv), u=r=>r.unit?' '+esc(r.unit):'';
-  const site=get(state,'locations',o.siteId), addr=o.invoiceAddress||c?.address||[site?.name,site?.address].filter(Boolean).join(', ');
+  const site=get(state,'locations',o.siteId), addr=o.invoiceAddress||contactForText(c,'invoice')||c?.address||[site?.name,site?.address].filter(Boolean).join(', ');
   const lines=`<table class="od-lines iv-lines"><thead><tr><th>Product</th><th class="num">Quantity</th><th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="od-p"><b>${esc([r.code,r.name].filter(Boolean).join(' · '))}</b>${r.more?`<small>${esc(r.more)}</small>`:''}</td>
       <td class="num" data-h="Quantity">${free?`<input class="inp" name="q${r.i}" aria-label="Quantity" type="number" min="0" step="any" value="${esc(r.qty)}">`:esc(qfmt(r.qty))+u(r)}</td><td class="num" data-h="Unit price">${free?`<input class="inp" name="p${r.i}" aria-label="Unit price" type="number" min="0" step="0.01" value="${esc(r.price)}">`:aed(r.price)}</td><td data-h="Taxes">${inv.vat?nfmt(inv.vat,2)+'%':''}</td><td class="num" data-h="Amount">${aed(r.amount)}</td></tr>`).join('')}</tbody></table>
     <div class="od-foot"><div></div><dl class="od-total"><div><dt>Untaxed amount</dt><dd>${aed(invSub(inv))} AED</dd></div><div><dt>VAT ${nfmt(inv.vat,2)}%</dt><dd>${aed(invVat(inv))} AED</dd></div><div class="sum"><dt>Total</dt><dd>${aed(invTotal(inv))} AED</dd></div>

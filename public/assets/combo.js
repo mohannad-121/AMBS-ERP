@@ -27,13 +27,14 @@ const Combo={
     const inp=this.text(cb);if(inp.readOnly||inp.disabled)return;
     const typed=inp.value.trim(), done=this.chosen(cb), w=done&&done.name===typed?'':typed, to=cb.dataset.cb==='to', list=[];
     if(to){for(const p of sendPeople(cb._party).filter(p=>!w||(p.name+' '+p.email+' '+p.phone).toLowerCase().includes(w.toLowerCase())).slice(0,8))list.push({html:`<span>${this.mark(p.name,w)}</span><small>${this.mark(p.email||p.phone||'no email yet',w)}</small>`,go:()=>cb._add(p)});}
-    else for(const c of this.find(w).slice(0,8))list.push({html:`<span>${this.mark(c.name,w)}</span>`,on:c===done,go:()=>this.pick(cb,c)});
+    // the company first, then its people as "Company, Person", the way Odoo lists them
+    else for(const x of contactRows({pick:true,only:cb.dataset.what==='company'?'company':''}).filter(x=>!w||contactNamed(x,w)).sort(contactOrder).slice(0,8))list.push({html:`<span>${this.mark(x.name,w)}</span>`,on:x.c===done&&!x.person,go:()=>this.pick(cb,x.c,x.person)});
     const other=cb._party&&cb._party[0]!=='customers', same=coRows().some(c=>c.name.trim().toLowerCase()===w.toLowerCase());
     if(to&&w&&sendTyped(w))list.unshift({html:`<span>${esc(w)}</span><small>use this</small>`,go:()=>cb._add(sendTyped(w))});
     else if(!other){
       if(w&&!same&&!to)list.push({cls:'is-new',html:`Create “${esc(w)}”`,go:()=>this.create(cb,w)});
       list.push({cls:'is-new',html:'Create and edit…',go:()=>coEdit('',w&&!same?w:'',c=>this.pick(this.live(cb),c),cb.dataset.what)});
-      list.push({cls:'is-new',html:'Search more…',go:()=>coSearch(w,c=>this.pick(this.live(cb),c),cb.dataset.what)});
+      list.push({cls:'is-new',html:'Search more…',go:()=>coSearch(w,(c,p)=>this.pick(this.live(cb),c,p),cb.dataset.what)});
     }
     this.close();if(!list.length)return;
     const m=document.createElement('div');m.className='cb-menu';m.setAttribute('role','listbox');
@@ -50,9 +51,10 @@ const Combo={
     // leaving the box for a window is not a change of the box
     if(x.cls&&cb.dataset.cb!=='to'){cb._hold=true;const t=this.text(cb);if(cb.closest('.od-opp'))t.value=t.defaultValue;t.blur();setTimeout(()=>{cb._hold=false;},60);}
     this.close();x.go();},
-  pick(cb,c){
-    if(cb.dataset.cb==='to')return cb._add({name:c.name,email:crmPerson(c).email,phone:crmPerson(c).phone,id:c.id});
-    cb._hold=false;const t=this.text(cb), h=cb.querySelector('input[type=hidden]');t.value=c.name;if(h)h.value=c.id;
+  /* person: one of the people of this company was chosen; the form takes the name, email and phone of that person */
+  pick(cb,c,person){
+    if(cb.dataset.cb==='to')return cb._add(person?{name:c.name+', '+(person.label||person.name),email:person.email,phone:person.phone}:{name:c.name,email:crmPerson(c).email,phone:crmPerson(c).phone,id:c.id});
+    cb._hold=false;const t=this.text(cb), h=cb.querySelector('input[type=hidden]');t.value=c.name;if(h)h.value=c.id;cb._person=person||null;
     (h||t).dispatchEvent(new Event('change',{bubbles:true}));this.arrow(cb);if(!h)t.dispatchEvent(new Event('input',{bubbles:true}));this.close();
     cb.closest('form')?.querySelectorAll('.is-bad').forEach(b=>{if(b.contains(cb)||cb.contains(b)){b.classList.remove('is-bad');b.parentNode.querySelectorAll('.field-err').forEach(e=>e.remove());}});},
   async create(cb,name){try{const c=await coMake(name);this.pick(this.live(cb),c);toast(c.name+' added.','ok');}catch(e){toast(e.message,'bad');}}
@@ -61,7 +63,7 @@ document.addEventListener('focusin',e=>{const cb=Combo.box(e.target);if(cb&&e.ta
 document.addEventListener('click',e=>{const cb=Combo.box(e.target);if(cb&&e.target.matches('.cb-go')){const c=Combo.chosen(cb);if(!c)return;e.preventDefault();
   return cb.closest('.od-qc,.modal')&&!isOwner()?coEdit(c.id,'',()=>{}):(App.go('customers'),masterView('customers',c.id));}
   if(cb&&Combo.open!==cb&&e.target===Combo.text(cb))Combo.show(cb);});
-document.addEventListener('input',e=>{const cb=Combo.box(e.target);if(!cb||!e.isTrusted)return;const h=cb.querySelector('input[type=hidden]');if(h&&h.value){h.value='';h.dispatchEvent(new Event('change',{bubbles:true}));}Combo.arrow(cb);Combo.show(cb);});
+document.addEventListener('input',e=>{const cb=Combo.box(e.target);if(!cb||!e.isTrusted)return;cb._person=null;const h=cb.querySelector('input[type=hidden]');if(h&&h.value){h.value='';h.dispatchEvent(new Event('change',{bubbles:true}));}Combo.arrow(cb);Combo.show(cb);});
 document.addEventListener('change',e=>{const cb=Combo.box(e.target);if(cb?._hold){e.stopImmediatePropagation();e.stopPropagation();}else if(cb)Combo.arrow(cb);},true);
 document.addEventListener('mousedown',e=>{const b=e.target.closest?.('.cb-menu button');if(b){e.preventDefault();return;}if(Combo.open&&!Combo.box(e.target))Combo.close();},true);
 document.addEventListener('click',e=>{const b=e.target.closest?.('.cb-menu button');if(b){e.preventDefault();e.stopPropagation();Combo.run(+b.dataset.i);}},true);
@@ -81,20 +83,14 @@ async function coMake(name){
 }
 /* the full customer form in a window; done(customer) after Save */
 function coEdit(id,name,done,what='customer'){if(isOwner())return toast('The owner account is view-only.','warn');return customerEdit(id,{name,done,what});}
-/* all customers in a list: click one to choose it */
+/* all contacts in a window, with the same search as the Contact List: click one to choose it */
 function coSearch(words,done,what='customer'){
-  const W=what[0].toUpperCase()+what.slice(1), PAGE=40;let page=0;
-  const b=openModal(`<div class="modal-head"><h3>Search: ${esc(W)}</h3><button type="button" class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
-    <div class="modal-body cs"><div class="cs-bar"><label class="od-find">${ic('search')}<input class="inp" type="search" aria-label="Search" placeholder="Search…" value="${esc(words||'')}"></label><span class="cs-pg"></span></div><div class="cs-list"></div></div>
-    <div class="modal-foot cs-foot"><button type="button" class="btn btn-primary" data-new>Create New</button><button type="button" class="btn btn-ghost" onclick="closeModal()">Close</button></div>`,'lg'), box=$('input',b);
-  const take=c=>{closeModal(b);done(c);};
-  const draw=()=>{
-    const w=box.value.trim().toLowerCase(), all=Combo.find('').filter(c=>{const p=crmPerson(c);return !w||[c.name,c.short,c.code,p.name,p.email,p.phone,c.address].join(' ').toLowerCase().includes(w);}), last=Math.max(0,Math.ceil(all.length/PAGE)-1);page=Math.min(page,last);
-    const rows=all.slice(page*PAGE,(page+1)*PAGE), n=(x,icon,t)=>x?`<span class="cs-n" title="${t}">${icon} ${x}</span>`:'';
-    $('.cs-pg',b).innerHTML=all.length?`<b>${page*PAGE+1}-${page*PAGE+rows.length}</b> / ${all.length}<button type="button" data-p="-1" aria-label="Previous"${page?'':' disabled'}>‹</button><button type="button" data-p="1" aria-label="Next"${page<last?'':' disabled'}>›</button>`:'';
-    $('.cs-list',b).innerHTML=rows.length?`<table class="cs-t"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Activities</th><th>Country</th><th></th></tr></thead><tbody>${rows.map(c=>{const p=crmPerson(c);
-      return `<tr tabindex="0" data-id="${esc(c.id)}"><td><span class="pk-av">${esc(initials(c.name))}</span><b>${esc(c.name)}</b></td><td>${esc(p.email)}</td><td class="cs-tel">${esc(p.phone)}</td><td>${c.next?crmNextTag(c.next):''}</td><td>${esc(c.country||'')}</td><td class="cs-c">${n(Cust.opps(c.id).length,'★','Opportunities')}${n(Cust.sales(c.id).length,ic('cart'),'Quotations and orders')}</td></tr>`;}).join('')}</tbody></table>`:'<p class="od-new">Nothing found. Click Create New.</p>';};
-  b.addEventListener('click',e=>{const p=e.target.closest('[data-p]'), tr=e.target.closest('tr[data-id]');if(p){page+=+p.dataset.p;draw();}else if(tr)take(get(state,'customers',tr.dataset.id));else if(e.target.closest('[data-new]'))coEdit('',coRows().some(c=>c.name.toLowerCase().includes(box.value.trim().toLowerCase()))?'':box.value.trim(),take,what);});
-  b.addEventListener('keydown',e=>{const tr=e.target.closest?.('tr[data-id]');if(e.key==='Enter'&&tr){e.preventDefault();take(get(state,'customers',tr.dataset.id));}});
-  box.oninput=()=>{page=0;draw();};draw();if(!matchMedia('(hover:none)').matches)box.focus();
+  const b=openModal(`<div class="modal-head"><h3>Search: ${esc(what[0].toUpperCase()+what.slice(1))}</h3><button type="button" class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
+    <div class="modal-body cs"><div data-list></div></div>
+    <div class="modal-foot cs-foot"><button type="button" class="btn btn-primary" data-new>Create New</button><button type="button" class="btn btn-ghost" onclick="closeModal()">Close</button></div>`,'lg');
+  const take=(c,p)=>{closeModal(b);done(c,p);}, l=new ContactList($('[data-list]',b),{pick:take,only:what==='company'?'company':'',words});
+  $('[data-new]',b).onclick=()=>{const w=l.inp.value.trim()||l.z.facets.find(f=>f.k==='name')?.vals[0].v||'';coEdit('',coRows().some(c=>c.name.toLowerCase().includes(w.toLowerCase()))?'':w,c=>take(c),what);};
+  if(!matchMedia('(hover:none)').matches)l.inp.focus();
 }
+/* one of the people of a customer, by name */
+const personOf=(c,name)=>{const n=contactLow(name);return !c||!n?null:contactPeople(c).find(p=>contactLow(p.name)===n)||(crmIndex().sites.get(c.id)||[]).filter(l=>contactLow(l.contactName)===n).map(l=>({name:l.contactName,phone:l.contactPhone||'',email:''}))[0]||null;};
