@@ -3676,7 +3676,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1824';
+const AMBS_VERSION='2026.12.16-1830';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -16200,8 +16200,8 @@ const App={
     const groups=navGroups();
     return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
       <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.icon}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
-        <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
-          onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div></div></div>`).join('')}</nav>
+        <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r&&!(r==='contacts'&&Contacts.who)?' on':''}"${selected===r?' aria-current="page"':''}
+          onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>${r==='contacts'?Contacts.side(selected===r):''}`).join('')}</div></div></div>`).join('')}</nav>
       <div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
   },
   toggleNavigation(open){
