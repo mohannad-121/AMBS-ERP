@@ -50,12 +50,14 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
     (!w||[x.name,x.cust,x.r.no,x.tags.join(' '),ownerLabel(x.owner),x.r.contact,x.r.phone,x.r.email].join(' ').toLowerCase().includes(w)));},
   lane(k,all=this.rows()){return all.filter(x=>x.col===k).sort((a,b)=>k==='Won'?b.value-a.value:a.n-b.n);},
   /* redraw the board only: every column stays where it was scrolled to, and the card being written stays open */
+  /* the whole screen is drawn again while a card is being written: the card stays as it is */
+  hold(){const c=$('#pk .od-qc');this.card=c&&this.adding===c.dataset.v?c:null;},
   draw(){const box=$('#pk');if(!box||this.drag)return;App.sig='';this.keep();const open=box.querySelector('.od-qc'), act=open?.contains(document.activeElement)?document.activeElement:null;
     box.innerHTML=pipeHtml();this.fit();const now=box.querySelector('.od-qc');if(open&&now&&open.dataset.v===now.dataset.v){now.replaceWith(open);act?.focus();}},
   keep(){const b=$('.pk-board');if(b)this.pos={x:b.scrollLeft,y:Object.fromEntries([...b.querySelectorAll('.pk-lane')].map(l=>[l.dataset.v,l.querySelector('.pk-list').scrollTop]))};},
   fit(){const b=$('.pk-board');if(!b)return;b.scrollLeft=this.pos.x||0;for(const l of b.querySelectorAll('.pk-lane'))l.querySelector('.pk-list').scrollTop=this.pos.y?.[l.dataset.v]||0;},
   /* after every screen draw */
-  after(){if(App.route==='pipeline'&&!App.record&&!App.editing){this.fit();if(crmBoss())crmStore.set('ans-seen',now());}else if(App.route!=='pipeline')this.adding='';},
+  after(){if(App.route==='pipeline'&&!App.record&&!App.editing){this.fit();const c=$('#pk .od-qc');if(this.card&&c&&c!==this.card&&c.dataset.v===this.card.dataset.v)c.replaceWith(this.card);this.card=null;if(crmBoss())crmStore.set('ans-seen',now());}else if(App.route!=='pipeline')this.adding='';},
 
   /* put a card in a column, at place n (no n = on top). Shown at once, saved behind it. */
   async put(t,id,col,n){
@@ -86,13 +88,15 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
     const f=$('.od-qc');f?.closest('.pk-lane').scrollIntoView({block:'nearest',inline:'center'});f?.elements.company.focus();},
   stop(){this.adding='';this.draw();},
   async save(f,open){
-    if(f.dataset.busy)return;f.dataset.busy='1';clearFieldErrors(f);
+    if(f.dataset.busy)return;clearFieldErrors(f);if(!valOf(f,'company')){showFieldError(f.elements.company,'Choose the customer.');f.elements.company.focus();return toast('Missing required fields','bad');}f.dataset.busy='1';
     try{const id=await Opp.create({company:valOf(f,'company'),title:valOf(f,'title'),email:valOf(f,'email').toLowerCase(),phone:valOf(f,'phone'),value:valOf(f,'value'),priority:f.dataset.level||''},f.dataset.v);
       this.adding='';if(open)pipeOpen('leads',id);else{App.render();this.flash(id);}
     }catch(e){delete f.dataset.busy;if(!markFieldError(f,e.message))toast(e.message,'bad');}
   },
   star(b){const f=b.closest('form'), v=f.dataset.level===b.dataset.l?'':b.dataset.l;f.dataset.level=v;b.closest('.od-stars').outerHTML=oppStars(v,'Pipe.star(this)');},
-  fill(f){const c=oppCustomer(valOf(f,'company'));if(c)for(const [n,v] of [['phone',crmPerson(c).phone],['email',crmPerson(c).email]])if(!f.elements[n].value&&v)f.elements[n].value=v;}
+  /* the customer is chosen: the name, the email and the phone fill themselves; what was typed by hand stays */
+  fill(f){const c=oppCustomer(valOf(f,'company'));if(!c)return;const p=crmPerson(c);
+    for(const [n,v] of [['title',c.name+"'s opportunity"],['email',p.email],['phone',p.phone]]){const e=f.elements[n];if(!e.value||e.value===e.dataset.auto){e.value=v||'';e.dataset.auto=v||'';}}}
 };
 const pipeDate=v=>`<div class="pk-date">${input('Due date','next',v,{type:'date'})}<div class="pk-quick">${[['Today',0],['+1 day',1],['+3 days',3],['+7 days',7],['+30 days',30]].map(([l,n])=>`<button type="button" data-ok onclick="this.form.elements.next.value=crmPlus(${n})">${l}</button>`).join('')}</div></div>`;
 
@@ -109,12 +113,12 @@ function pipeCard(x){
     <footer>${oppStars(x.level)}${x.won?'':actButton(x.t,x.id,x.next,x.what)}<span class="pk-av" title="${crmWho(x.owner)}">${esc(initials(x.owner?ownerLabel(x.owner):'Office'))}</span></footer></article>`;
 }
 const pipeQuick=col=>`<form class="od-qc" data-v="${col}" autocomplete="off" onsubmit="event.preventDefault();Pipe.save(this)" onkeydown="if(event.key==='Escape')Pipe.stop()">
-  <label>Customer<input class="inp" name="company" list="od-cust" maxlength="120" placeholder="e.g. Skyline Contracting" onchange="Pipe.fill(this.form)"></label>
-  <label>Opportunity<input class="inp" name="title" maxlength="120" placeholder="e.g. Safety nets for Tower B"></label>
+  <label>Customer${coBox('company','Customer',{extra:'onchange="Pipe.fill(this.form)"',placeholder:'e.g. Skyline Contracting'})}</label>
+  <label>Opportunity's name<input class="inp" name="title" maxlength="120" placeholder="e.g. Safety nets for Tower B"></label>
   <label>Email<input class="inp" name="email" type="text" inputmode="email" maxlength="120" placeholder="e.g. name@company.com"></label>
   <label>Phone<input class="inp" name="phone" inputmode="tel" maxlength="40" placeholder="e.g. 50 123 4567"></label>
   <div class="od-qv"><label>Expected revenue (AED)<input class="inp" name="value" type="number" min="0" step="1" placeholder="0"></label>${oppStars('','Pipe.star(this)')}</div>
-  <div class="od-qb"><button type="submit" class="btn btn-sm btn-primary">Add</button><button type="button" class="btn btn-sm" onclick="Pipe.save(this.form,true)">Edit</button><button type="button" class="od-x" aria-label="Discard" title="Discard" onclick="Pipe.stop()">${ic('trash')}</button></div>${oppCustList()}</form>`;
+  <div class="od-qb"><button type="submit" class="btn btn-sm btn-primary">Add</button><button type="button" class="btn btn-sm" onclick="Pipe.save(this.form,true)">Edit</button><button type="button" class="od-x" aria-label="Discard" title="Discard" onclick="Pipe.stop()">${ic('trash')}</button></div></form>`;
 function pipeBoard(all){
   return `<div class="pk-board">${PIPE.map(([k,p])=>{const list=Pipe.lane(k,all), sum=list.reduce((n,x)=>n+x.value,0), part=s=>list.filter(x=>actState(x.next)===s).length;
     const bar=k==='Won'?`<i class="is-won" style="flex:1"></i>`:['next','today','late','none'].map(s=>part(s)?`<i class="is-${s}" style="flex:${part(s)}" title="${part(s)} ${ACT_WORD[s]}"></i>`:'').join('');
@@ -132,7 +136,7 @@ function pipeLost(){
     <td><b>${esc(oppName(l))}</b></td><td>${esc(l.company)}</td><td>${esc(l.lost?.reason||'')}${l.lost?.note?`<small>${esc(l.lost.note)}</small>`:''}</td><td class="num">${esc(pipeAed(l.value))}</td><td>${crmWho(l.owner)}</td></tr>`).join('')||'<tr><td colspan="5"><div class="ld-empty">No lost opportunities.</div></td></tr>'}</tbody></table></div>`;
 }
 function pipeForecast(all){
-  const sum=(r,f=x=>x.value)=>r.reduce((n,x)=>n+f(x),0), w=x=>x.value*pipePct(x.col)/100, open=all.filter(x=>!x.won), won=all.filter(x=>x.won), months=[...new Set(open.map(x=>x.month))].sort((a,b)=>(a||'9999').localeCompare(b||'9999'));
+  const sum=(r,f=x=>x.value)=>r.reduce((n,x)=>n+f(x),0), w=x=>x.value*(x.t==='leads'?oppPct(x.r,x.col):pipePct(x.col))/100, open=all.filter(x=>!x.won), won=all.filter(x=>x.won), months=[...new Set(open.map(x=>x.month))].sort((a,b)=>(a||'9999').localeCompare(b||'9999'));
   return `<div class="pk-tot"><span><b>${open.length} open</b> ${esc(pipeAed(sum(open)))}</span><span title="Expected revenue × chance"><b>Forecast</b> ${esc(pipeAed(sum(open,w)))}</span><span class="ok"><b>${won.length} won this month</b> ${esc(pipeAed(sum(won)))}</span></div>`+
     panel('Forecast by month','<div class="crm-pad">'+hbars(months.map(m=>{const r=open.filter(x=>x.month===m);return {label:pipeMonth(m),value:sum(r,w),sub:' of '+nfmt(sum(r),0)};}),{fmt:v=>nfmt(v,0)+' AED',empty:'No open opportunities.'})+'</div>')+
     crmQuotePanel(isSalesman()?meKey():Pipe.who==='-'?'':Pipe.who);
@@ -144,7 +148,7 @@ function pipeHtml(){
 }
 const PIPE_VIEWS=[['board','Kanban','M4 4h5v16H4zM10.5 4h5v10h-5zM17 4h3v13h-3z'],['list','List','M4 6h16M4 12h16M4 18h16'],['forecast','Forecast','M5 20V11M12 20V4M19 20v-6']];
 function crmPipelinePage(){
-  Pipe.view=crmStore.get('pipe-view2','board');Pipe.keep();
+  Pipe.view=crmStore.get('pipe-view2','board');Pipe.keep();Pipe.hold();
   const opt=(v,l,on)=>`<option value="${esc(v)}"${on?' selected':''}>${l}</option>`;
   return head('CRM',TITLES.pipeline,button('New',"Pipe.add('New')",'btn-primary','plus'))+`<div class="pk-bar">
     <label class="od-find">${ic('search')}<input class="inp" type="search" aria-label="Search the pipeline" placeholder="Search…" value="${esc(Pipe.find)}" oninput="Pipe.search(this.value)"></label>

@@ -54,14 +54,15 @@ function contactsPanel(id){
     ${list.length?`<div class="ct-cards">${list.map(c=>`<div class="ct-card"><span class="pk-av">${esc(initials(c.name))}</span><div><b>${esc(c.name)}</b>${c.job?`<small>${esc(c.job)}</small>`:''}${c.phone?`<a class="co-link" href="tel:${esc(c.phone.replace(/[^\d+]/g,''))}">${esc(c.phone)}</a>`:''}${c.email?`<a class="co-link" href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:''}</div></div>`).join('')}</div>`:'<p class="od-new ct-none">No contact people yet.</p>'}</section>`;
 }
 /* ---- the form ---- */
-function customerEdit(id){
-  const old=get(state,'customers',id), row=old||{country:HOME_LAND}, ad={country:'',...addressParts(row)}, may=!old||crmMay('customers',old), office=!isSalesman();
+/* pop = {name, done(customer), what}: the form opens as a window on top of the page that needs the customer, and gives it back */
+function customerEdit(id,pop){
+  const old=get(state,'customers',id), row=old||{country:HOME_LAND,name:pop?.name||''}, ad={country:'',...addressParts(row)}, may=!old||crmMay('customers',old), office=!isSalesman();
   const people=contactPeople(row), sites=id?customerProjects(state,id).filter(l=>!l.masked):[], ph=x=>`placeholder="${esc(x)}" autocomplete="off"`;
   const box=(label,name,value,o='')=>`<input name="${name}" aria-label="${esc(label)}" value="${esc(value??'')}" maxlength="120" ${o}>`;
   const line=(icon,title,inner)=>`<label class="cf-line" title="${esc(title)}">${icon}${inner}</label>`;
   const cell=(label,name,value,o='')=>`<div class="field"><label>${esc(label)}<input class="inp" name="${name}" aria-label="${esc(label)}" value="${esc(value??'')}" ${o}></label></div>`;
   const pic=validImage(row.image), tabs=(k,t)=>[k,t];
-  const form=formModal((old?'Edit ':'New ')+'Customer',`<div class="cf ct">
+  const form=formModal(pop?(old?'Open: ':'Create ')+(pop.what==='company'?'Company':'Customer'):(old?'Edit ':'New ')+'Customer',`<div class="cf ct">
     <div class="co-smart-row ct-smart">${Cust.smart(id).map(([k,i,t,n])=>`<button type="button" class="co-smart" data-go="${k}">${ic(i)}<span><b>${esc(n)}</b><small>${esc(t)}</small></span></button>`).join('')}</div>
     <div class="cf-top">
       <div class="cf-avatar" data-image-picker>
@@ -71,10 +72,9 @@ function customerEdit(id){
       </div>
       <div class="cf-main">
         <input class="cf-name" name="name" value="${esc(row.name||'')}" ${ph('Name (company or person)')} aria-label="Name">
-        ${line(ic('users'),'Company, when this is a person',box('Company','employer',row.employer,'list="od-cust" '+ph('Company (only when this is a person)')))}
+        <div class="cf-line" title="Company, when this is a person">${ic('users')}${coBox('employer','Company',{value:row.employer||'',what:'company',placeholder:'Company (only when this is a person)'})}</div>
         ${line(CF_ICON.mail,'Email',`<input name="email" type="email" value="${esc(row.email||'')}" ${ph('Email')} aria-label="Email">`)}
         ${line(CF_ICON.phone,'Phone',`<span class="cf-cc">+971</span><input name="phone" type="tel" inputmode="tel" value="${esc(uaeLocal(row.phone))}" ${ph('Phone')} aria-label="Phone">`)}
-        ${oppCustList()}
       </div>
     </div>
     <div class="cf-groups">
@@ -178,9 +178,11 @@ function customerEdit(id){
       if(old&&moved)for(const t of ['sales','leads'])for(const r of s[t]||[])if(r.customerId===data.id){if(owner){r.owner=owner;if(t==='leads')r.ownedAt=now();}else{delete r.owner;delete r.ownedAt;}}
     });
     const next=f._next;f._next='';
+    if(pop){const c=get(state,'customers',data.id);setTimeout(()=>pop.done?.(c));return old?'Saved.':c.name+' added.';}
     setTimeout(()=>{if(App.editing)return;if(!(App.record&&App.record.args?.[1]===data.id)){if(App.route!=='customers')App.go('customers');masterView('customers',data.id);}if(next)Cust.open(next,data.id);},0);
     return old?'Saved.':'Customer added.';
-  },{text:old?'Save changes':'Save customer',studio:'customers',row});
+  },{text:pop?'Save':old?'Save changes':'Save customer',studio:'customers',row,...(pop?{page:false,quiet:true,size:'xl cm',cancel:'Discard'}:{})});
+  if(pop){form.querySelector('.ct-smart')?.remove();const n=document.querySelectorAll('#cf-photo').length, p=form.querySelector('#cf-photo');if(n>1&&p){form.querySelector('[for=cf-photo]').htmlFor=p.id='cf-photo'+n;}}
 
   // Contacts and Projects: filled lines first, then the button under them adds one more
   const lockedLine=(l,on,names)=>{if(!on)return;for(const n of names){const e=l.querySelector(`[name$="_${n}"]`);if(e?.value){e.readOnly=true;e.classList.add('crm-locked');}}};

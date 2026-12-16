@@ -9,6 +9,8 @@ const saleName=o=>o.status==='Cancelled'?'Cancelled':SALE_STEPS.find(s=>s[0]===s
 const saleChip=o=>`<span class="od-st is-${o.status==='Cancelled'?'off':saleStep(o).toLowerCase()}">${saleName(o)}</span>`;
 const saleEditable=o=>!isOwner()&&(!o||['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>!(l.delivered>0))&&!(o.invoices||[]).some(i=>i.status!=='Cancelled'));
 const TERMS=['Immediate payment','50% advance, 50% on delivery','Cash on delivery','15 days','30 days','45 days','60 days','90 days','PDC 30 days','PDC 60 days','PDC 90 days'];
+const PAY_WAYS=['Bank transfer','Cash','Cheque','Post-dated cheque'], INCOTERMS=['EXW','FCA','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'], SHIP_POLICY=['As soon as possible','When all products are ready'];
+const SALE_EXTRA=['prepay','payMethod','tags','incoterm','incotermPlace','shipPolicy'];
 const lineFail=(msg,line,col)=>{const e=Error(msg);e.line=line;e.col=col;throw e;};
 /* what a confirmed order needs now */
 function saleActs(o){
@@ -25,24 +27,26 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   from(o){const r=reqOf(o), free=o.lines.length>0&&o.lines.every(l=>!l.price)&&qStage(o)!=='Request';
     return {customer:o.customerId,site:o.siteId||'',date:o.date||todayISO(),valid:o.valid||'',terms:o.terms||'',due:o.due||'',expMonth:o.expMonth||'',via:r?.via||'Email',ref:r?.ref||'',invoiceAddress:o.invoiceAddress||'',
       salesperson:o.salesperson||'',reference:o.reference||'',referenceDate:o.referenceDate||'',notes:o.notes||'',noPrice:free&&o.status==='Draft',x:o.x||{},leadId:saleLead(o)?.id||'',
+      prepay:o.prepay?String(o.prepay):'',payMethod:o.payMethod||'',tags:(o.tags||[]).join(', '),incoterm:o.incoterm||'',incotermPlace:o.incotermPlace||'',shipPolicy:o.shipPolicy||'',heads:(o.heads||[]).map(h=>({...h})),
       lines:o.lines.map(l=>({sku:l.sku,qty:String(l.qty),price:l.price?String(l.price):qStage(o)==='Request'||free?'':'0',options:{...(l.options||{})},multi:{...(l.multi||{})},custom:{...(l.custom||{})}}))};},
   blank(p={}){const l=p.leadId&&crmRow('leads',p.leadId), c=get(state,'customers',p.customerId)||l&&(get(state,'customers',l.customerId)||oppCustomer(l.company));
     return {customer:c?.id||'',newCust:c||!l?'':l.company,newPhone:l?.phone||'',newEmail:l?.email||'',site:p.siteId||'',date:todayISO(),valid:crmPlus(30),terms:c?.paymentTerms||'',due:'',expMonth:'',via:'Email',ref:'',
-      invoiceAddress:'',salesperson:p.salesperson||l?.salesperson||mySalesName(),reference:'',referenceDate:'',notes:'',noPrice:false,x:{},leadId:l?.id||'',lines:[{}]};},
+      invoiceAddress:'',salesperson:p.salesperson||l?.salesperson||mySalesName(),reference:'',referenceDate:'',notes:'',noPrice:false,x:{},leadId:l?.id||'',prepay:'',payMethod:'',tags:'',incoterm:'',incotermPlace:'',shipPolicy:'',heads:[],lines:[{}]};},
   form(){return $('#view form.od-so');},
   rows(f=this.form()){return [...f.querySelectorAll('tr[data-line]')];},
   read(f=this.form()){
     const d={...this.d}, at=n=>f.elements.namedItem(n);
-    for(const n of ['customer','newPhone','site','date','valid','terms','due','expMonth','via','ref','invoiceAddress','salesperson','reference','referenceDate','notes'])if(at(n))d[n]=valOf(f,n);
+    for(const n of ['customer','newPhone','site','date','valid','terms','due','expMonth','via','ref','invoiceAddress','salesperson','reference','referenceDate','notes',...SALE_EXTRA])if(at(n))d[n]=valOf(f,n);
     const box=f.querySelector('[data-pick=customer]');if(box)d.newCust=!d.customer&&box.dataset.made&&box.dataset.made===valOf(f,'customerSearch')?box.dataset.made:'';
     d.typed=d.customer||d.newCust?'':valOf(f,'customerSearch');
     if(at('noPrice'))d.noPrice=checked(f,'noPrice');
     d.lines=this.rows(f).map(tr=>({sku:fieldValue(tr,'sku'),qty:fieldValue(tr,'qty'),price:fieldValue(tr,'price'),...readOptionControls(tr,'sopt'),
       custom:Object.fromEntries([...tr.querySelectorAll('[data-custom-for]:not([hidden]) [data-scustom]')].map(x=>[x.dataset.scustom,x.value.trim()]))}));
+    {let i=0;d.heads=[];for(const tr of f.querySelectorAll('.od-lines tbody tr')){if(tr.dataset.line!=null)i++;else if(tr.dataset.head)d.heads.push({at:i,kind:tr.dataset.head,text:tr.querySelector('input').value.trim()});}}
     try{d.x=studioRead(f,'sales',{x:this.d.x});delete d.xBad;}catch(e){d.xBad=e.message;}
     return d;
   },
-  full:d=>!!(d.customer||d.newCust||d.typed||d.notes||d.lines.some(l=>l.sku||l.qty||l.price)),
+  full:d=>!!((d.heads||[]).some(h=>h.text)||d.customer||d.newCust||d.typed||d.notes||d.lines.some(l=>l.sku||l.qty||l.price)),
 
   /* ---- kept while typing, also when the browser is closed ---- */
   all(){if(!this.stash){this.stash=new Map();try{for(const [k,v] of JSON.parse(localStorage.getItem('ambs-quo-'+meKey())||'[]'))this.stash.set(k,v);}catch{}}return this.stash;},
@@ -84,7 +88,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   /* a button of the page: save first, then do it */
   async go(what){
     const full=['send','confirm'].includes(what);let id;try{id=await this.save(true,full);}catch(e){if(!e.shown)toast(e.message,'bad');return;}
-    ({send:()=>sendDoc('sales',id),confirm:()=>salesStatus(id,'Confirmed'),preview:()=>{PdfMode.view();recordPDF('sales',id);},pdf:()=>{PdfMode.dl();recordPDF('sales',id);},draw:()=>drawingsAdd(id),copy:()=>salesDuplicate(id),lost:()=>salesLost(id)})[what]();
+    ({send:()=>sendDoc('sales',id),confirm:()=>salesStatus(id,'Confirmed'),preview:()=>{PdfMode.view();recordPDF('sales',id);},file:()=>{PdfMode.dl();recordPDF('sales',id);},draw:()=>drawingsAdd(id),copy:()=>salesDuplicate(id),lost:()=>salesLost(id)})[what]();
   },
   discard(){const back=!this.id, go=()=>{clearTimeout(this.t);this.dirty=false;App.editing=false;this.drop(this.key);this.files=[];back?App.back():crmDraw();};
     if(!this.dirty||!this.full(this.read()))return go();
@@ -105,6 +109,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       const bad=excludedPick(state,get(state,'products',l.sku),{...l.options,...l.multi});if(bad)lineFail(excludeText(state,bad)+' cannot go together.',l.ln,'sku');
       for(const [a,v] of Object.entries(l.custom))if(!v)lineFail('Type the customer\'s request for '+(get(state,'attributes',a)?.name||'the option')+'.',l.ln,'sku');
     }
+    const heads=(d.heads||[]).filter(h=>h.text).map(h=>({at:items.filter(l=>l.ln<h.at).length,kind:h.kind,text:h.text.slice(0,h.kind==='section'?120:600)})).slice(0,60), prepay=d.prepay?qty(d.prepay,'Prepayment',true):0;
+    if(prepay>100)lineFail('The prepayment is between 0 and 100%.',null,'prepay');
     const same2=new Set();for(const l of items){const k=JSON.stringify([l.sku,l.options,l.multi,l.custom]);if(same2.has(k))lineFail('This product is already on another line.',l.ln,'sku');same2.add(k);}
     need(isoDate(d.date),'Enter the quotation date.');need(!d.valid||isoDate(d.valid),'Enter a valid expiration date.');need(!d.due||isoDate(d.due)&&d.due>=d.date,'The delivery date cannot be before the quotation date.');
     need(!d.referenceDate||isoDate(d.referenceDate),'Enter a valid customer PO date.');need(!d.expMonth||/^\d{4}-\d{2}$/.test(d.expMonth),'Choose the expected month.');
@@ -122,16 +128,16 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
         ...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{}),...(Object.keys(l.custom).length?{custom:l.custom}:{})};});
       const cust=get(s,'customers',customerId), own=prev?prev.owner:isSalesman()?meKey():cust?.owner;
       if(!prev&&isSalesman()&&!mineRow(cust)&&!cust.partial){cust.owner=meKey();cust.ownedAt=now();}   // a quotation for a floating customer makes him yours
-      const sig=ls=>JSON.stringify(ls.map(l=>[l.sku,l.qty,l.price||0,l.options||{},l.multi||{},l.custom||{}])), moved=!prev||sig(prev.lines)!==sig(lines);
+      const sig=(ls,h)=>JSON.stringify([ls.map(l=>[l.sku,l.qty,l.price||0,l.options||{},l.multi||{},l.custom||{}]),(h||[]).map(x=>[x.at,x.kind,x.text])]), moved=!prev||sig(prev.lines,prev.heads)!==sig(lines,heads);
       const row={...(prev||{}),id:nid,no:prev?.no||operationNo('SO'),customerId,siteId,reference:d.reference,referenceDate:d.referenceDate,date:d.date,valid:d.valid,terms:d.terms.slice(0,120),due:d.due,notes:d.notes,salesperson:d.salesperson.slice(0,80),
-        expMonth:d.expMonth,invoiceAddress:d.invoiceAddress.slice(0,400),leadId:d.leadId||prev?.leadId,x:d.x,lines:moved?lines:prev.lines,status:prev?.status||'Draft',at:prev?.at||now(),by:prev?.by||whoami(),...(own?{owner:own}:{}),...(drawings.length?{drawings:[...(prev?.drawings||[]),...drawings].slice(0,40)}:{})};
+        expMonth:d.expMonth,invoiceAddress:d.invoiceAddress.slice(0,400),leadId:d.leadId||prev?.leadId,x:d.x,heads,prepay,payMethod:d.payMethod||'',tags:crmTags(d.tags),incoterm:d.incoterm||'',incotermPlace:(d.incotermPlace||'').slice(0,80),shipPolicy:d.shipPolicy||'',lines:moved?lines:prev.lines,status:prev?.status||'Draft',at:prev?.at||now(),by:prev?.by||whoami(),...(own?{owner:own}:{}),...(drawings.length?{drawings:[...(prev?.drawings||[]),...drawings].slice(0,40)}:{})};
       if(moved){delete row.bareOk;if(row.plan&&!(prev.lines.length===lines.length&&prev.lines.every((l,i)=>l.sku===lines[i].sku)))delete row.plan;}
       if(!closed){   // the status of the quotation; a sent one whose lines change goes out again as the next revision
         const talks=(prev?.talks||[]).map(t=>({...t})), via=REQ_VIA.includes(d.via)?d.via:'Other', r=talks.find(t=>t.kind==='request');
         if(!prev)talks.push({kind:'request',via,...(d.ref?{ref:d.ref.slice(0,80)}:{}),at:now(),by:whoami()});else if(r){r.via=via;if(d.ref)r.ref=d.ref.slice(0,80);else delete r.ref;}
         const was=prev?qStage(prev):'Request';row.stage=asRequest?'Request':was==='Request'||was==='Sent'&&moved?'Quotation':was;if(talks.length)row.talks=talks;
       }
-      for(const k of ['referenceDate','valid','terms','salesperson','expMonth','invoiceAddress','leadId','by'])if(!row[k])delete row[k];
+      for(const k of ['referenceDate','valid','terms','salesperson','expMonth','invoiceAddress','leadId','by','heads',...SALE_EXTRA])if(!row[k]||Array.isArray(row[k])&&!row[k].length)delete row[k];
       add(s.sales,row);if(get(s,'sales',nid).plan)dplanClamp(get(s,'sales',nid));
       const lead=d.leadId||prev&&(s.leads||[]).find(l=>l.salesId===id)?.id;if(lead&&!closed)leadQuoted(s,lead,row,prev?round2(salesTotal(prev)):null);
     });
@@ -145,25 +151,28 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const use=edit&&kept;this.d=use?kept.d:o?this.from(o):this.blank(preset);this.base=use?kept.base:o;this.files=use&&kept.files||[];this.dirty=!!use;
     const d=this.d, a=o?escapeArg(o.id):'', draft=!o||o.status==='Draft', off=o?.status==='Cancelled', own=isOwner(), me=isSalesman(), brief=me&&draft, lead=d.leadId&&crmRow('leads',d.leadId), c=get(state,'customers',d.customer);
     const go=(t,w,cls='')=>button(t,`Quo.go('${w}')`,cls), openQty=o?o.lines.some(l=>l.qty-l.delivered>EPS):false, open=o&&['Confirmed','Partially delivered'].includes(o.status), none=!o||o.lines.every(l=>l.delivered===0), sent=o&&qStage(o)==='Sent';
-    const acts=own?[button('Preview',`Quo.go('preview')`).replace('<button ','<button data-ok ')]:draft?[go('Send','send',sent?'':'btn-primary'),go('Confirm','confirm',sent?'btn-primary':''),go('Preview','preview'),o?`<button type="button" class="btn" data-keep onclick="Quo.go('lost')">Cancel</button>`:'']:
-      off?[none?button('Set to Quotation',`salesRequote(${a})`,'btn-primary'):'',go('Preview','preview')]:[...saleActs(o),go('Preview','preview'),none?`<button type="button" class="btn" data-keep onclick="salesStatus(${a},'Cancelled')">Cancel</button>`:''];
-    const gear=own||!o?'':odGear([['Duplicate',"Quo.go('copy')"],['Download PDF',"Quo.go('pdf')"],!draft&&!off?['Send again',"Quo.go('send')"]:0,open?['Partial delivery',`salesDeliver(${a})`]:0,open?['Change plan',`dplanEdit(${a})`]:0,
+    const acts=own?[button('Preview',`Quo.go('preview')`).replace('<button ','<button data-ok ')]:draft?[...(sent?[go('Confirm','confirm','btn-primary'),go('Download','file'),go('Send','send')]:[go('Send','send','btn-primary'),go('Download','file'),go('Confirm','confirm')]),go('Preview','preview'),o?`<button type="button" class="btn" data-keep onclick="Quo.go('lost')">Cancel</button>`:'']:
+      off?[none?button('Set to Quotation',`salesRequote(${a})`,'btn-primary'):'',go('Preview','preview')]:[...saleActs(o),go('Send','send',me?'btn-primary':''),go('Preview','preview'),none?`<button type="button" class="btn" data-keep onclick="salesStatus(${a},'Cancelled')">Cancel</button>`:''];
+    const gear=own||!o?'':odGear([['Duplicate',"Quo.go('copy')"],draft?0:['Download PDF',"Quo.go('file')"],open?['Partial delivery',`salesDeliver(${a})`]:0,open?['Change plan',`dplanEdit(${a})`]:0,
       !draft&&!off?['Packing list',`packingListPDF('sale',${a})`]:0,!draft&&!off?['Delivery note',`deliveryNotePDF('sale',${a})`]:0,o.lines.some((l,ln)=>l.delivered-returnedQty(o,ln)>EPS)?['Return',`returnEdit(${a})`]:0,
       open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?['Remove / replace parts',`salesChanges(${a})`]:0,o.status==='Partially delivered'?['Close the rest (no backorder)',`salesCloseRest(${a})`]:0,
       none&&!(o.invoices||[]).some(i=>i.status!=='Draft')?['Delete',`deleteOperation('sales',${a})`,'danger']:0]);
     const txt=v=>v?`<span>${esc(v)}</span>`:'', f=(label,name,text,html)=>odF(label,edit?html:txt(text)), day=v=>v?fmtDate(v):'', site=get(state,'locations',d.site);
-    const left=edit?`${odF('Customer',searchable('Customer','customer',pair(current(state,'customers')),d.customer)+(c&&!c.partial?`<button type="button" data-ok class="od-ext" title="Open the customer" aria-label="Open the customer" onclick="App.go('customers');masterView('customers',${escapeArg(c.id)})">↗</button>`:''),'is-main')}
+    const left=edit?`${odF('Customer',coBox('customer','Customer',{id:d.customer||'',value:d.newCust||d.typed||'',placeholder:'Type to find a customer…'}),'is-main')}<p class="od-addr" data-addr>${esc(this.addr(d.customer))}</p>
         <div data-newcust ${d.newCust?'':'hidden'}>${odF('Phone',odIn('Phone of the new customer','newPhone',d.newPhone,{extra:'inputmode="tel" maxlength="40" placeholder="e.g. 50 123 4567"'}))}</div>${odF('Project',`<select class="sel" name="site" aria-label="Project"></select>`)}`:
-      odF('Customer',c?`<button type="button" data-ok class="link-btn" onclick="App.go('customers');masterView('customers',${escapeArg(c.id)})"><b>${esc(c.name)}</b></button>`:'—','is-main')+odF('Project',txt(site?.name));
-    const right=f(draft?'Quotation date':'Order date','date',day(d.date),brief?txt(day(d.date)):odIn('Quotation date','date',d.date,{type:'date'}))+(draft?f('Expiration','valid',day(d.valid),odIn('Expiration','valid',d.valid,{type:'date'})):'')+
+      odF('Customer',c?`<button type="button" data-ok class="link-btn" onclick="App.go('customers');masterView('customers',${escapeArg(c.id)})"><b>${esc(c.name)}</b></button>`:'—','is-main')+`<p class="od-addr">${esc(this.addr(d.customer))}</p>`+odF('Project',txt(site?.name));
+    const right=(draft?f('Expiration','valid',day(d.valid),odIn('Expiration','valid',d.valid,{type:'date'})):'')+f(draft?'Quotation Date':'Order Date','date',day(d.date),odIn('Quotation date','date',d.date,{type:'date'}))+
       (draft?'':f('Customer PO','reference',d.reference,odIn('Customer PO number','reference',d.reference,{extra:'maxlength="80"'}))+f('PO date','referenceDate',day(d.referenceDate),odIn('PO date','referenceDate',d.referenceDate,{type:'date'})))+
-      f('Payment terms','terms',d.terms,odIn('Payment terms','terms',d.terms,{extra:'maxlength="120" list="od-terms" placeholder="e.g. 30 days"'})+`<datalist id="od-terms">${TERMS.map(t=>`<option value="${t}">`).join('')}</datalist>`);
+      f('Payment Terms','terms',d.terms,odIn('Payment terms','terms',d.terms,{extra:'maxlength="120" list="od-terms" placeholder="e.g. 30 days"'})+`<datalist id="od-terms">${TERMS.map(t=>`<option value="${t}">`).join('')}</datalist>`)+f(draft&&!sent?'Delivery Date':'Promised Delivery','due',day(d.due),odIn('Delivery date','due',d.due,{type:'date'}));
     const people=(state.employees||[]).filter(e=>e.active!==false&&e.department==='Sales'), draws=o?.drawings||[];
-    const info=`<div class="od-cols"><div>${f('Salesperson','salesperson',d.salesperson,odIn('Salesperson','salesperson',d.salesperson,{extra:'maxlength="80" list="sales-people"'})+`<datalist id="sales-people">${people.map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>`)}
-        ${draft?f('Request came by','via',d.via,odSel('Request came by','via',REQ_VIA.map(v=>[v,v]),d.via)):odF('Request',txt([d.via,d.ref].filter(Boolean).join(' · ')))}${draft&&!brief?f('Customer reference','ref',d.ref,odIn('Customer reference','ref',d.ref,{extra:'maxlength="80"'})):''}
-        ${draft&&edit?`<label class="tick"><input type="checkbox" name="noPrice" ${d.noPrice?'checked':''}> Materials only: no prices on this quotation</label>`:''}${o?.bareOk?odF('Untreated steel',txt('Accepted in writing · '+o.bareOk.by+' · '+stamp(o.bareOk.at))):''}</div>
-      <div>${brief?'':f('Delivery date','due',day(d.due),odIn('Delivery date','due',d.due,{type:'date'}))+(draft?f('Expected month','expMonth',d.expMonth,odIn('Expected month','expMonth',d.expMonth,{type:'month'})):'')+f('Invoice address','invoiceAddress',d.invoiceAddress,`<textarea class="inp" rows="2" name="invoiceAddress" aria-label="Invoice address" maxlength="400" placeholder="Only if it is not the customer’s own address">${esc(d.invoiceAddress)}</textarea>`)}
-        ${!draft&&!off?odF('Delivered',txt(salesProgress(o)+'%'))+odF('Invoicing',txt(salesInvoiceStatus(o))):''}</div></div>${edit?studioSlot('sales',{x:d.x},'more','grid'):studioFieldsHTML('sales',o)}`;
+    const grp=(title,html)=>html?`<div class="od-grp"><h4>${title}</h4>${html}</div>`:'', base=salesTotal({lines:d.lines.map(l=>({qty:Number(l.qty)||0,price:Number(l.price)||0}))}), pick=(l,n,list)=>f(l,n,d[n],odSel(l,n,list.map(v=>[v,v]),d[n],''));
+    const info=`<div class="od-cols od-info">${grp('Confirmation',f('Prepayment','prepay',d.prepay?d.prepay+'%':'',`<input class="inp od-pre" name="prepay" aria-label="Prepayment" type="number" min="0" max="100" step="any" placeholder="0" value="${esc(d.prepay||'')}"> % <span data-pre>${d.prepay?esc(fmt2(base*(1+VAT_DEFAULT/100)*d.prepay/100))+' AED':''}</span>`)+
+          (draft&&edit?`<label class="tick"><input type="checkbox" name="noPrice" ${d.noPrice?'checked':''}> Materials only: no prices on this quotation</label>`:'')+(o?.bareOk?odF('Untreated steel',txt('Accepted in writing · '+o.bareOk.by+' · '+stamp(o.bareOk.at))):''))}
+      ${grp('Sales',f('Salesperson','salesperson',d.salesperson,odIn('Salesperson','salesperson',d.salesperson,{extra:'maxlength="80" list="sales-people"'})+`<datalist id="sales-people">${people.map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>`)+
+          (draft?f('Customer Reference','ref',d.ref,odIn('Customer Reference','ref',d.ref,{extra:'maxlength="80"'})):odF('Request',txt([d.via,d.ref].filter(Boolean).join(' · '))))+f('Tags','tags',d.tags,odIn('Tags','tags',d.tags,{extra:'maxlength="300" list="od-int2" placeholder="e.g. Safety nets, Urgent"'})+`<datalist id="od-int2">${crmInterests().map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`)+
+          (draft?f('Request came by','via',d.via,odSel('Request came by','via',REQ_VIA.map(v=>[v,v]),d.via))+(brief?'':f('Expected month','expMonth',d.expMonth,odIn('Expected month','expMonth',d.expMonth,{type:'month'}))):''))}
+      ${grp('Invoicing',pick('Payment Method','payMethod',PAY_WAYS)+f('Invoice Address','invoiceAddress',d.invoiceAddress,`<textarea class="inp" rows="2" name="invoiceAddress" aria-label="Invoice address" maxlength="400" placeholder="Only if it is not the customer’s own address">${esc(d.invoiceAddress)}</textarea>`)+(!draft&&!off?odF('Invoicing',txt(salesInvoiceStatus(o))):''))}
+      ${grp('Delivery',pick('Incoterm','incoterm',INCOTERMS)+f('Incoterm Location','incotermPlace',d.incotermPlace,odIn('Incoterm Location','incotermPlace',d.incotermPlace,{extra:'maxlength="80"'}))+pick('Shipping Policy','shipPolicy',SHIP_POLICY)+(!draft&&!off?odF('Delivered',txt(salesProgress(o)+'%')):''))}</div>${edit?studioSlot('sales',{x:d.x},'more','grid'):studioFieldsHTML('sales',o)}`;
     const files=`${draws.length?table(['Drawing','Added',''],draws.map(x=>[`<b>${esc(x.name)}</b>`,esc([stamp(x.at),x.by].filter(Boolean).join(' · ')),`<div class="inv-acts">${okBtn('Open',`drawingOpen(${a},${escapeArg(x.id)})`)}${own?'':small('Remove',`Quo.settle().then(()=>drawingRemove(${a},${escapeArg(x.id)}))`)}</div>`])):''}
       ${own?draws.length?'':'<p class="od-new">No drawings.</p>':o?button('Add drawings',"Quo.go('draw')",'btn-sm'):`<label class="od-file">PDF or pictures of the customer, up to 6 MB each<input class="inp" type="file" data-files multiple accept="${DRAW_ACCEPT}" aria-label="Drawings"></label><p class="od-new" data-filenames>${esc(this.files.map(x=>x.name).join(', '))}</p>`}`;
     const body=`<div class="co-smart-row">${lead?`<button type="button" data-ok class="co-smart" onclick="pipeOpen('leads',${escapeArg(lead.id)})">${ic('chart')}<span><b>1</b><small>Opportunity</small></span></button>`:''}</div>
@@ -172,22 +181,30 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       <div class="od-cols"><div>${left}</div><div>${right}</div></div>
       ${odTabs([['lines','Order Lines',this.lines(o,edit)],['info','Other Info',info],['files','Drawings'+(draws.length?` <b>${draws.length}</b>`:''),files]])}</form>
       ${o&&!draft?dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+linkedDocsPanel(o.id)+(me?'':panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===o.id)))):''}`;
-    const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,gear,Chat.html('sales',o));
+    const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,(own||!o?'':'<button type="button" class="btn btn-sm" onclick="salesEdit()">New</button>')+gear,Chat.html('sales',o));
     if(edit){view.querySelector('.o-bc').insertAdjacentHTML('afterend',`<span id="od-dirty" class="od-dirty"><button type="button" class="btn btn-sm btn-primary" onclick="Quo.save().catch(()=>{})">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.discard()">Discard</button></span>`);this.wire(view.querySelector('form.od-so'));}
     if(use)App.editing=true;this.mark();studioApply(view.querySelector('form.od-so'));
     return view;
   },
+  addr(id){const c=id&&get(state,'customers',id);return !c?'':[c.address,c.country&&!(c.address||'').includes(c.country)?c.country:''].filter(Boolean).join(', ');},
+  incl:()=>crmStore.get('incl','')==='1',
+  tax(v){crmStore.set('incl',v?'1':'');document.querySelectorAll('.od-tax button').forEach(b=>b.classList.toggle('on',(b.dataset.v==='1')===v));const f=this.form();if(f)this.count(f);else crmDraw();},
+  amount(v){return fmt2(round2(v*(this.incl()?1+VAT_DEFAULT/100:1)));},
+  /* the products with the sections and notes between them */
+  mix:(lines,heads,line,head)=>{let out='';for(let i=0;i<=lines.length;i++){for(const h of heads||[])if(Math.min(h.at,lines.length)===i)out+=head(h);if(i<lines.length)out+=line(lines[i]);}return out;},
+  head(h){return `<tr data-head="${h.kind}" class="od-h is-${h.kind}"><td class="od-p" colspan="6"><i class="od-grip" title="Pull to move"></i><input class="inp" name="h${this.n++}" aria-label="${h.kind==='section'?'Section':'Note'}" maxlength="${h.kind==='section'?120:600}" placeholder="${h.kind==='section'?'e.g. Safety nets':'Type a note…'}" value="${esc(h.text||'')}"></td><td class="od-del"><button type="button" class="od-x" aria-label="Remove this line" title="Remove" onclick="Quo.remove(this)">${ic('trash')}</button></td></tr>`;},
+  addHead(kind){const body=this.form().querySelector('.od-lines tbody'), last=this.rows().pop();if(last&&!fieldValue(last,'sku')&&this.rows().length>1)last.remove();body.insertAdjacentHTML('beforeend',this.head({kind}));body.lastElementChild.querySelector('input').focus();this.touch();},
   lines(o,edit){
     const d=this.d, draft=!o||o.status==='Draft', note=edit?`<textarea class="inp od-area" name="notes" rows="3" aria-label="Terms and conditions" placeholder="Terms and conditions, or a note for the customer…">${esc(d.notes)}</textarea>`:`<p class="od-terms">${esc(d.notes)}</p>`;
-    const total=`<div class="od-foot"><div>${note}</div><dl class="od-total" data-total>${this.total(d.lines,d.noPrice,o)}</dl></div>`;
-    if(edit)return `<table class="od-lines is-edit"><thead><tr><th>Product</th><th class="num">Quantity</th><th>Unit</th><th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th><th></th></tr></thead><tbody>${(d.lines.length?d.lines:[{}]).map(l=>this.row(l)).join('')}</tbody></table>
-      <div class="od-addl"><button type="button" class="link-btn" onclick="Quo.add()">Add a product</button><button type="button" class="link-btn" onclick="Quo.catalog()">Catalog</button></div>${total}`;
-    return `<table class="od-lines"><thead><tr><th>Product</th><th class="num">Quantity</th>${draft?'':'<th class="num">Delivered</th>'}<th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th></tr></thead><tbody>${o.lines.map(l=>{const u=item(state,l.sku)?.unit;
+    const tax=`<div class="od-tax" role="group" aria-label="Amounts">${[['','Tax Excl.'],['1','Tax Incl.']].map(([v,l])=>`<button type="button" data-ok data-v="${v}" class="${(v==='1')===this.incl()?'on':''}" onclick="Quo.tax(${v==='1'})">${l}</button>`).join('')}</div>`, total=`<div class="od-foot"><div>${note}</div><dl class="od-total" data-total>${this.total(d.lines,d.noPrice,o)}</dl></div>`;
+    if(edit)return `<table class="od-lines is-edit"><thead><tr><th>Product</th><th class="num">Quantity</th><th>Unit</th><th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th><th></th></tr></thead><tbody>${this.mix(d.lines.length?d.lines:[{}],d.heads,l=>this.row(l),h=>this.head(h))}</tbody></table>
+      <div class="od-addl"><button type="button" class="link-btn" onclick="Quo.add()">Add Line</button><button type="button" class="link-btn" onclick="Quo.addHead('section')">Add Section</button><button type="button" class="link-btn" onclick="Quo.addHead('note')">Add Note</button><button type="button" class="link-btn" onclick="Quo.catalog()">Catalog</button>${tax}</div>${total}`;
+    return `<table class="od-lines"><thead><tr><th>Product</th><th class="num">Quantity</th>${draft?'':'<th class="num">Delivered</th>'}<th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th></tr></thead><tbody>${this.mix(o.lines,o.heads,l=>{const u=item(state,l.sku)?.unit;
       const more=[l.options||l.multi?optText(state,l):'',(l.changes||[]).map(x=>changeText(state,x)).join('; '),l.dropped?'No backorder: '+qfmt(l.dropped,u)+' not delivered':''].filter(Boolean).join(' · ');
-      return `<tr><td class="od-p"><b>${esc(labelOf(state,l.sku))}</b>${more?`<small>${esc(more)}</small>`:''}</td><td class="num" data-h="Quantity">${esc(qfmt(l.qty,u))}</td>${draft?'':`<td class="num" data-h="Delivered">${esc(qfmt(l.delivered,u))}</td>`}<td class="num" data-h="Unit price">${l.price?fmt2(l.price):'—'}</td><td data-h="Taxes">${l.price?'5%':''}</td><td class="num" data-h="Amount">${l.price?fmt2(round2(l.price*l.qty)):'—'}</td></tr>`;}).join('')||'<tr><td colspan="6" class="od-new">No products yet.</td></tr>'}</tbody></table>${total}`;
+      return `<tr><td class="od-p"><b>${esc(labelOf(state,l.sku))}</b>${more?`<small>${esc(more)}</small>`:''}</td><td class="num" data-h="Quantity">${esc(qfmt(l.qty,u))}</td>${draft?'':`<td class="num" data-h="Delivered">${esc(qfmt(l.delivered,u))}</td>`}<td class="num" data-h="Unit price">${l.price?fmt2(l.price):'—'}</td><td data-h="Taxes">${l.price?'5%':''}</td><td class="num" data-h="Amount">${l.price?this.amount(l.price*l.qty):'—'}</td></tr>`;},h=>`<tr class="od-h is-${h.kind}"><td colspan="${draft?5:6}">${esc(h.text)}</td></tr>`)||'<tr><td colspan="6" class="od-new">No products yet.</td></tr>'}</tbody></table><div class="od-addl">${tax}</div>${total}`;
   },
   row(l={}){const n='l'+(this.n++), it=l.sku&&item(state,l.sku);this.items=this.items||pair(skus());
-    return `<tr data-line><td class="od-p">${searchable('Product',n+'_sku',this.items,l.sku||'')}<small data-stock>${esc(this.stock(l.sku))}</small><div data-sopts>${l.sku?salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom):''}</div></td>
+    return `<tr data-line><td class="od-p"><i class="od-grip" title="Pull to move"></i>${searchable('Product',n+'_sku',this.items,l.sku||'')}<small data-stock>${esc(this.stock(l.sku))}</small><div data-sopts>${l.sku?salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom):''}</div></td>
       <td class="num" data-h="Quantity"><input class="inp" name="${n}_qty" aria-label="Quantity" type="number" min="0" step="any" inputmode="decimal" value="${esc(l.qty??'')}"></td><td data-h="Unit" data-unit>${esc(it?.unit||'')}</td>
       <td class="num" data-h="Unit price"><input class="inp" name="${n}_price" aria-label="Unit price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(l.price??'')}"${l.price?' data-auto="0"':''}></td><td data-h="Taxes" data-tax></td><td class="num" data-h="Amount"><output data-lt></output></td>
       <td class="od-del"><button type="button" class="od-x" aria-label="Remove this product" title="Remove" onclick="Quo.remove(this)">${ic('trash')}</button></td></tr>`;},
@@ -199,13 +216,13 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
 
   /* ---- typing on it ---- */
   wire(f){
-    const box=f.querySelector('[data-pick=customer]');box.dataset.create='1';if(this.d.newCust){box.dataset.made=this.d.newCust;f.elements.customerSearch.value=this.d.newCust;f.elements.customerSearch.defaultValue=this.d.newCust;}
+    const box=f.querySelector('[data-pick=customer]');if(this.d.newCust){box.dataset.made=this.d.newCust;f.elements.customerSearch.value=this.d.newCust;f.elements.customerSearch.defaultValue=this.d.newCust;}
     else if(this.d.typed)f.elements.customerSearch.value=this.d.typed;
-    box._create=name=>{box.dataset.made=name;f.querySelector('[data-newcust]').hidden=false;f.elements.newPhone.focus();this.touch();};
+    this.drag(f.querySelector('.od-lines tbody'));
     wirePicks(f);wireCompanySite(f,'customers','customer','site',this.d.site);
     f.elements.customer.addEventListener('change',()=>{const id=f.elements.customer.value, c=get(state,'customers',id);
       if(id||valOf(f,'customerSearch')!==box.dataset.made){delete box.dataset.made;f.querySelector('[data-newcust]').hidden=true;}
-      if(!c)return;const t=f.elements.terms, last=state.sales.filter(o=>o.customerId===id&&!o.masked).sort(dateSort)[0], v=c.paymentTerms||last?.terms||'';if(t&&(!t.value||t.dataset.auto)){t.value=v;t.dataset.auto='1';}
+      $('[data-addr]',f).textContent=this.addr(id);if(!c)return;const t=f.elements.terms, last=state.sales.filter(o=>o.customerId===id&&!o.masked).sort(dateSort)[0], v=c.paymentTerms||last?.terms||'';if(t&&(!t.value||t.dataset.auto)){t.value=v;t.dataset.auto='1';}
       const ad=f.elements.invoiceAddress;if(ad&&(!ad.value||ad.dataset.auto)){ad.value=state.sales.filter(o=>o.customerId===id&&o.invoiceAddress).sort(dateSort)[0]?.invoiceAddress||'';ad.dataset.auto='1';}
       const sites=[...f.elements.site.options].filter(o=>o.value);if(sites.length===1)f.elements.site.value=sites[0].value;});
     f.addEventListener('input',e=>{const n=e.target.name||'';if(n.endsWith('_price'))e.target.dataset.auto=e.target.value===''?'':'0';if(['terms','invoiceAddress'].includes(n))delete e.target.dataset.auto;
@@ -220,13 +237,18 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       if(e.key==='Enter'&&e.target.matches('input')&&!e.defaultPrevented){e.preventDefault();const tr=e.target.closest('tr[data-line]');if(tr&&/_(qty|price)$/.test(e.target.name)){const next=tr.nextElementSibling;next?next.querySelector('input').focus():this.add();}}});
     this.count(f);
   },
+  /* pull a line by its handle to another place */
+  drag(body){body.addEventListener('pointerdown',e=>{const g=e.target.closest('.od-grip');if(!g||e.button)return;e.preventDefault();const tr=g.closest('tr');let moved=false;tr.classList.add('is-drag');g.setPointerCapture(e.pointerId);
+    g.onpointermove=m=>{const over=[...body.children].find(x=>{const r=x.getBoundingClientRect();return x!==tr&&m.clientY>r.top&&m.clientY<r.bottom;});if(!over)return;const r=over.getBoundingClientRect(), after=m.clientY>r.top+r.height/2, at=after?over.nextSibling:over;if(at!==tr&&at!==tr.nextSibling){body.insertBefore(tr,at);moved=true;}};
+    g.onpointerup=g.onpointercancel=()=>{g.onpointermove=g.onpointerup=g.onpointercancel=null;tr.classList.remove('is-drag');if(moved){this.touch();this.count();}};});},
   count(f=this.form()){const off=checked(f,'noPrice');
-    for(const tr of this.rows(f)){const p=tr.querySelector('[name$=_price]'), v=round2((Number(fieldValue(tr,'qty'))||0)*(Number(p.value)||0));p.disabled=off;tr.querySelector('[data-lt]').textContent=off||!fieldValue(tr,'sku')?'':fmt2(v);tr.querySelector('[data-tax]').textContent=off||!fieldValue(tr,'sku')?'':'5%';}
+    for(const tr of this.rows(f)){const p=tr.querySelector('[name$=_price]'), v=round2((Number(fieldValue(tr,'qty'))||0)*(Number(p.value)||0));p.disabled=off;tr.querySelector('[data-lt]').textContent=off||!fieldValue(tr,'sku')?'':this.amount(v);tr.querySelector('[data-tax]').textContent=off||!fieldValue(tr,'sku')?'':'5%';}
+    {const p=$('[data-pre]',f), n=Number(valOf(f,'prepay'))||0;if(p)p.textContent=n&&!off?fmt2(this.rows(f).reduce((s,tr)=>s+(Number(fieldValue(tr,'qty'))||0)*(Number(fieldValue(tr,'price'))||0),0)*(1+VAT_DEFAULT/100)*n/100)+' AED':'';}
     $('[data-total]',f).innerHTML=this.total(this.rows(f).map(tr=>({sku:fieldValue(tr,'sku'),qty:fieldValue(tr,'qty'),price:fieldValue(tr,'price'),...readOptionControls(tr,'sopt')})),off);},
   add(l,quiet){const f=this.form(), body=f.querySelector('.od-lines tbody'), last=body.lastElementChild;
-    if(!l&&last&&!fieldValue(last,'sku')){last.querySelector('input').focus();return last;}
+    if(!l&&last?.dataset.line!=null&&!fieldValue(last,'sku')){last.querySelector('input').focus();return last;}
     body.insertAdjacentHTML('beforeend',this.row(l));const tr=body.lastElementChild;wirePicks(tr);if(!quiet)tr.querySelector('input').focus();this.count(f);return tr;},
-  remove(b){const tr=b.closest('tr'), body=tr.parentNode;tr.remove();if(!body.children.length)this.add(undefined,true);this.touch();this.count();},
+  remove(b){const tr=b.closest('tr'), body=tr.parentNode;tr.remove();if(!this.rows().length)this.add(undefined,true);this.touch();this.count();},
   /* the products as pictures: + puts one on the quotation */
   catalog(){
     const ids=[...current(state,'products'),...current(state,'variants'),...current(state,'parts'),...current(state,'materials')].filter(r=>{try{stockItem(state,r.id);return true;}catch{return false;}});

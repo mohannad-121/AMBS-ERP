@@ -130,7 +130,7 @@ const QUOTE_ANSWERS=[['price','The price is too high'],['change','Wants other it
 const QUOTE_STAGES=['Request','Quotation','Sent'];
 const LOST_REASONS=['Price too high','Chose another supplier','Project cancelled or on hold','No answer','Other'];
 const qStage=o=>o?.status==='Draft'?(QUOTE_STAGES.includes(o.stage)?o.stage:'Quotation'):'';
-const qRev=o=>(o?.talks||[]).filter(t=>t.kind==='sent').length; // quotations sent so far; the next one goes out as Rev qRev
+const qRev=o=>(o?.talks||[]).filter(t=>t.kind==='sent'&&!t.again).length; // quotations sent so far; the next one goes out as Rev qRev
 const qLabel=o=>({Request:'Quotation',Quotation:'Quotation',Sent:'Quotation Sent'})[qStage(o)]||o.status;
 const reqOf=o=>(o?.talks||[]).find(t=>t.kind==='request');
 function ensureTables(s){if(s&&typeof s==='object')for(const name of LIVE)if(!Array.isArray(s[name]))s[name]=[];return s;}
@@ -607,7 +607,7 @@ function numval(id){return parseFloat(val(id))||0;}
 function drawPDFTable(doc,options){
   const head=options.head[0], margin=options.margin||{}, left=margin.left??40, right=margin.right??40;
   const width=doc.internal.pageSize.getWidth()-left-right, stop=doc.internal.pageSize.getHeight()-(margin.bottom??40);
-  const fontSize=options.styles?.fontSize||8.5, pad=options.styles?.cellPadding||4;
+  const fontSize=options.styles?.fontSize||8.5, pad=options.look&&DocLook.get().table==='Compact'?2.5:options.styles?.cellPadding||4;
   const step=fontSize*1.2, cols=options.widths?options.widths.map(w=>w*width):head.map(()=>width/head.length);
   let y=options.startY??margin.top??70;
   function content(row){
@@ -638,12 +638,15 @@ function drawPDFTable(doc,options){
   function rowHeight(cells){return Math.max(Math.max(1,...cells.map(c=>c.strings.length))*step,...cells.map(c=>c.image?c.fit.h+(c.caption?CAP_LINE:0):0),...cells.map(galleryHeight))+pad*2;}
   function draw(cells,heading,alternate,maxLines=Infinity){
     const height=Math.min(rowHeight(cells),maxLines*step+pad*2);
-    for(const c of cells){
+    const look=options.look&&DocLook.get().table!=='AMBS', wide=cells.reduce((n,c)=>n+c.area,0);
+    for(const [ci,c] of cells.entries()){
+      if(look)DocLook.cell(doc,c,y,height,{heading,alternate,first:!ci,width:wide,left,index:ci});
+      else{
       const bg=c.style.fillColor||(heading?(options.headStyles?.fillColor||[30,35,43]):alternate?[248,249,250]:[255,255,255]);
       if(Array.isArray(bg))doc.setFillColor(...bg);else doc.setFillColor(bg);
       doc.setDrawColor(227,230,234);doc.setLineWidth(.4);doc.rect(c.x,y,c.area,height,'FD');
       const fg=c.style.textColor??(heading?255:30);
-      if(Array.isArray(fg))doc.setTextColor(...fg);else doc.setTextColor(fg);
+      if(Array.isArray(fg))doc.setTextColor(...fg);else doc.setTextColor(fg);}
       doc.setFont('helvetica',c.style.fontStyle||(heading?'bold':'normal'));doc.setFontSize(fontSize);
       const align=c.style.halign==='right'?'right':'left';
       doc.text(c.strings.splice(0,maxLines),align==='right'?c.x+c.area-pad:c.x+pad,y+pad+fontSize,{align,lineHeightFactor:1.2});
@@ -747,34 +750,19 @@ function pdfRowItem(row){
 const PDFR={
   _ok(){ if(!window.jspdf||!window.jspdf.jsPDF){ toast('PDF export is unavailable','warn'); return false; }
     return true; },
-  async _prepare(){ if(SET.logo&&this._logo?.src!==SET.logo)this._logo={src:SET.logo,pic:await pdfPicture(SET.logo,240)}; },
+  async _prepare(){ const src=DocLook.logo();if(src&&this._logo?.src!==src)this._logo={src,pic:await pdfPicture(src,240)}; },
   // every PDF is A4 portrait (vertical); the orientation argument is ignored on purpose
   _doc(){ const {jsPDF}=window.jspdf; const doc=new jsPDF({unit:'pt',format:'a4',orientation:'portrait'}); doc._photos=false; doc.autoTable=options=>drawPDFTable(doc,options);
+    const look=DocLook.get();if(look.font!=='helvetica'){const font=doc.setFont.bind(doc);doc.setFont=(f,...r)=>font(f==='helvetica'?look.font:f,...r);}
     // "save" opens the PDF viewer first; the employee decides there to download, open in a tab, or copy / send it
     const saveFile=doc.save.bind(doc);
     // "View" opens the PDF viewer; the PDF / Download buttons save the file straight to Downloads
     doc.save=name=>{ if(typeof doc.putTotalPages==='function')doc.putTotalPages('{total_pages}');
+      if(DocLook.hook){const h=DocLook.hook;DocLook.hook=null;h(doc.output('blob'));return doc;}
       if(PdfMode.take())PdfView.open(doc,name,saveFile);else{saveFile(name);toast('PDF saved to Downloads: '+name+' (Ctrl+J to open it).','ok');}
       return doc; };
     return doc; },
-  _hf(doc,docTitle){ return ()=>{ const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
-    doc.setFillColor(204,6,5); doc.rect(0,0,W,56,'F'); doc.setFillColor(255,173,0); doc.rect(0,56,W,3.5,'F');
-    let x=40; const logo=PDFR._logo&&PDFR._logo.src===SET.logo?PDFR._logo.pic:null;
-    if(logo||SET.logo){ try{ if(logo){const r=logo.w/logo.h,w=r>=1?34:34*r,h=r>=1?34/r:34;doc.addImage(logo.data,'JPEG',40+(34-w)/2,11+(34-h)/2,w,h);}
-      else doc.addImage(SET.logo,imgFmt(SET.logo),40,11,34,34); x=84; }catch(e){} }
-    doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.text(SET.company||'',x,26);
-    doc.setFont('helvetica','normal'); doc.setFontSize(8);
-    doc.text([SET.address,SET.phone,SET.email].filter(Boolean).join('   ·   '),x,40);
-    doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(255,231,153);
-    doc.text((docTitle||'').toUpperCase(),W-40,30,{align:'right'});
-    // footer
-    doc.setDrawColor(225); doc.setLineWidth(.6); doc.line(40,H-32,W-40,H-32);
-    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(130);
-    doc.text((SET.company||'')+(SET.trn?('   ·   TRN '+SET.trn):''),40,H-19);
-    doc.text('Generated '+new Date().toLocaleString('en-GB'),W/2,H-19,{align:'center'});
-    // the total is filled in when the file is saved (it is not known while page 1 is drawn)
-    doc.text('Page '+doc.internal.getCurrentPageInfo().pageNumber+' of {total_pages}',W-100,H-19);
-  }; },
+  _hf(doc,docTitle){const src=DocLook.logo(), pic=src&&this._logo?.src===src?this._logo.pic:null;return ()=>DocLook.head(doc,docTitle,pic);},
   _meta(doc,pairs){ let y=78; doc.setFontSize(9); const W=doc.internal.pageSize.getWidth(); let x=40; const colW=(W-80)/2;
     pairs.forEach((p,i)=>{ const cx=40+(i%2)*colW; const cy=78+Math.floor(i/2)*15;
       doc.setFont('helvetica','bold'); doc.setTextColor(90); doc.text(p[0]+':',cx,cy);
@@ -3688,7 +3676,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1414';
+const AMBS_VERSION='2026.12.16-1449';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -4181,7 +4169,7 @@ function wirePicks(root){
 /* Odoo-style forms. "New …", "Add …", "Edit …" and "Create …" forms open as the page itself with Save / Discard at the top.
    Short actions (confirmations, receipts, transfers, assigning a driver) stay small dialogs. */
 const PAGE_FORM=/^(Edit|Add|New|Create)\b/;
-function formModal(title,body,save,{text='Save',intro='',danger=false,page,studio='',row=null}={}){
+function formModal(title,body,save,{text='Save',intro='',danger=false,page,studio='',row=null,quiet=false,size='lg',cancel='Cancel'}={}){
   const inline=(page??(PAGE_FORM.test(title)&&!danger))&&!_modalStack&&typeof App!=='undefined'&&!!$('#view');
   let back=null, form;
   if(inline){
@@ -4202,8 +4190,8 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page,studi
     back=openModal(`<form><div class="modal-head"><div><h3>${esc(title)}</h3>${intro?`<div class="msub">${esc(intro)}</div>`:''}</div>
       <button type="button" class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
       <div class="modal-body erp-modal-body"><div class="erp-error" role="alert"></div>${body}</div>
-      <div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
-      <button class="btn ${danger?'btn-danger':'btn-primary'}" type="submit">${ic(danger?'trash':'save')}${esc(text)}</button></div></form>`,'lg');
+      <div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="closeModal()">${esc(cancel)}</button>
+      <button class="btn ${danger?'btn-danger':'btn-primary'}" type="submit">${ic(danger?'trash':'save')}${esc(text)}</button></div></form>`,size);
     back.classList.add('erp-form');
     form=$('form',back);
   }
@@ -4218,7 +4206,7 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page,studi
       const message=await save(form);
       Drafts.finish(form);
       if(back)closeModal(back);else App.editing=false;
-      App.render();
+      if(!quiet)App.render();   // quiet: a window on top of a page that is being written
       toast(message||'Saved.','ok');
     }catch(err){
       if(form._next)form._next='';
@@ -5536,7 +5524,7 @@ function projectFilesPanels(l,sales){
       `<div class="inv-acts">${small('Open',`drawingOpen(${escapeArg(o.id)},${escapeArg(d.id)})`)}</div>`]})))];
   // what the customer said to a quotation: the first answer after it was sent
   const answer=(talks,i)=>{const t=talks.slice(i+1).find(x=>['sent','reply','accepted','lost'].includes(x.kind));
-    return !t||t.kind==='sent'?(t?'Replaced by Rev '+t.rev:'Waiting for the customer'):t.kind==='accepted'?'Accepted · PO '+t.po:t.kind==='lost'?'Declined: '+t.reason:
+    return !t||t.kind==='sent'?(t?'Replaced by Rev '+t.rev:'Waiting for the customer'):t.kind==='accepted'?'Accepted'+(t.po?' · PO '+t.po:''):t.kind==='lost'?'Declined: '+t.reason:
       (QUOTE_ANSWERS.find(a=>a[0]===t.answer)?.[1]||'Replied')+(t.target!=null?' · asks for '+nfmt(t.target,2)+' AED':'')+(t.note?' — '+t.note:'');};
   const proposals=[...(l.proposals||[]).map(d=>({at:d.sent&&d.sent!==String(d.at).slice(0,10)?d.sent:d.at,row:[name(d),esc([fmtDate(String(d.sent||d.at).slice(0,10)),d.by].filter(Boolean).join(' · ')),'—','—',acts('proposals',d)]})),
     ...sales.flatMap(o=>(o.talks||[]).map((t,i)=>t.kind!=='sent'?null:{at:t.at,row:[`<b>Quotation ${esc(o.no)} · Rev ${esc(t.rev)}</b>`,esc([fmtDate(String(t.at).slice(0,10)),t.by].filter(Boolean).join(' · ')),
@@ -9401,54 +9389,7 @@ function upcomingCSV(){
    attach, and keeps a send log (state.sendLog: doc, ref, party, channel, to, at, by). No WhatsApp API yet: the employee attaches
    the PDF and presses send. */
 const waNumber=p=>{let d=String(p||'').replace(/[^\d]/g,'');if(d.startsWith('00'))d=d.slice(2);else if(d.startsWith('0'))d='971'+d.slice(1);return d;};
-function sendInfo(kind,a,b){
-  if(kind==='sales'){const o=get(state,'sales',a), c=get(state,'customers',o?.customerId);
-    const rev=qStage(o)==='Sent'?qRev(o)-1:qRev(o), r=reqOf(o);
-    return o&&{ref:o.no,party:['customers',o.customerId],c,what:o.status==='Draft'?'quotation '+o.no+' Rev '+rev+(r?.ref?' for your request '+r.ref:''):'sales order '+o.no+(o.reference?' (your ref. '+o.reference+')':''),pdf:()=>recordPDF('sales',a)};}
-  if(kind==='purchases'){const p=get(state,'purchases',a), c=get(state,'suppliers',p?.supplierId);
-    return p&&{ref:p.no,party:['suppliers',p.supplierId],c,what:'purchase order '+p.no,pdf:()=>recordPDF('purchases',a)};}
-  if(kind==='invoice'){const o=get(state,'sales',a), inv=o?.invoices?.find(i=>i.id===b), c=get(state,'customers',o?.customerId);
-    return inv&&{ref:inv.no,party:['customers',o.customerId],c,what:'tax invoice '+inv.no+' for '+aed(invTotal(inv))+' AED',pdf:()=>invoicePDF(a,b)};}
-  if(kind==='statement'){const c=get(state,a,b), [from,to]=STMT_RANGE;
-    return c&&{ref:'Statement '+(c.short||c.name),party:[a,b],c,what:'statement of account '+(from?'from '+fmtDate(from)+' ':'')+'up to '+fmtDate(to),pdf:()=>statementPDF(a,b,from,to)};}
-}
 let STMT_RANGE=['',todayISO()];
-function sendDoc(kind,a,b){
-  const x=sendInfo(kind,a,b);if(!x)return toast('This document no longer exists.','warn');
-  if(kind==='sales'&&qStage(get(state,'sales',a))==='Request')return toast('Type the prices first, then send it.','warn');
-  const hello=(x.c?.short||x.c?.name||'')?'Dear '+(x.c.short||x.c.name)+',':'Hello,';
-  const msg=hello+'\n\nPlease find attached our '+x.what+'.\n\nRegards,\n'+whoami()+'\n'+SET.company;
-  const first=x.c?.phone||!x.c?.email?'whatsapp':'email', way=(v,icon,t,sub)=>`<label class="sd-way"><input type="radio" name="channel" value="${v}"${v===first?' checked':''}><span class="sd-ic">${APP_ART[icon]||ic('send')}</span><span><b>${t}</b><small>${esc(sub)}</small></span></label>`;
-  const form=formModal('Send '+x.ref,`<div class="sd-ways" role="radiogroup" aria-label="Send by">${way('whatsapp','whatsapp','WhatsApp',x.c?.phone||'No phone saved')}${way('email','invoices','Email',x.c?.email||'No email saved')}</div>
-    <div class="form-grid">${input('Phone number','to',first==='email'?x.c?.email||'':x.c?.phone||'',{required:true,full:true,extra:'maxlength="120"'})}
-    ${area('Message','msg',msg)}</div><ol class="sd-how"><li>The PDF is saved on this device.</li><li data-sd-app></li><li>Attach the PDF there and press send.</li></ol>`,async f=>{
-    const ch=valOf(f,'channel'), to=valOf(f,'to').trim(), text=valOf(f,'msg');
-    need(to,'Enter who to send it to.');
-    if(kind==='sales'&&get(state,'sales',a)?.status==='Draft'){const ls=get(state,'sales',a).lines;need(ls.length,'Add the items before sending the quotation.');
-      need(ls.every(l=>l.price>0)||ls.every(l=>!l.price),'Some lines have a price and some do not. Price every line, or tick “Materials only” on the quotation to send it without prices.');}
-    if(ch==='whatsapp'){need(waNumber(to).length>=8,'Enter a phone number with the country code, e.g. +971 50 123 4567.');
-      window.open('https://wa.me/'+waNumber(to)+'?text='+encodeURIComponent(text),'_blank','noopener');}
-    else{need(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to),'Enter a valid email address.');
-      location.href='mailto:'+encodeURIComponent(to)+'?subject='+encodeURIComponent(SET.company+' · '+x.ref)+'&body='+encodeURIComponent(text);}
-    try{await x.pdf();}catch{}
-    await commit(s=>{s.sendLog=s.sendLog||[];s.sendLog.push({id:key(),doc:kind,ref:x.ref,partyType:x.party[0],partyId:x.party[1],channel:ch,to:to.slice(0,120),at:now(),by:whoami()});
-      if(s.sendLog.length>3000)s.sendLog=s.sendLog.slice(-3000);
-      const o=kind==='sales'&&get(s,'sales',a);
-      if(o&&o.status==='Draft'&&qStage(o)!=='Sent'){ // a quotation went out: keep this revision as it was sent
-        o.talks=[...(o.talks||[]),{kind:'sent',rev:qRev(o),channel:ch,to:to.slice(0,120),total:round2(salesTotal(o)),
-          lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price||0,...(l.options?{options:l.options}:{}),...(l.multi?{multi:l.multi}:{})})),at:now(),by:whoami()}];
-        o.stage='Sent';}});
-    return kind==='sales'&&get(state,'sales',a)?.status==='Draft'?'Marked as sent.':'Saved in the log of '+x.ref+'.';
-  },{text:'Send'});
-  const to=form.elements.to, typed={[first]:to.value};let cur=first;
-  const set=()=>{const ch=valOf(form,'channel');if(ch!==cur){typed[cur]=to.value;to.value=typed[ch]??(ch==='email'?x.c?.email:x.c?.phone)??'';cur=ch;}
-    const l=to.closest('.field').querySelector('label'), name=ch==='email'?'Email address':'Phone number', w=document.createTreeWalker(l,4);
-    for(let n=w.nextNode();n;n=w.nextNode())if(/Phone number|Email address/.test(n.nodeValue))n.nodeValue=name;
-    to.inputMode=ch==='email'?'email':'tel';to.placeholder=ch==='email'?'name@company.com':'+971 50 123 4567';
-    $('[data-sd-app]',form).textContent=(ch==='email'?'Your email':'WhatsApp')+' opens with the message ready.';
-    const b=$('[type=submit]',form), n=[...b.childNodes].pop();n.textContent=ch==='email'?'Open email':'Open WhatsApp';};
-  form.addEventListener('change',e=>{if(e.target.name==='channel')set();});set();
-}
 function sentPanel(ref){
   const list=(state.sendLog||[]).filter(x=>x.ref===ref);if(!list.length)return '';
   return panel('Sent',textTable(['When','By','Channel','To'],list.slice().reverse().map(x=>[stamp(x.at),x.by||'',x.channel==='whatsapp'?'WhatsApp':'Email',x.to])));
@@ -9572,7 +9513,7 @@ function leadLost(id){
     '',async f=>{
     const reason=valOf(f,'reason'), text=valOf(f,'note').slice(0,400);need(LEAD_LOST.includes(reason),'Choose why it is lost.');
     await commit(s=>{const l=(s.leads||[]).find(x=>x.id===id);need(l&&leadOpen(l),'This opportunity is already closed.');
-      l.stage='Lost';l.lost={reason,...(text?{note:text}:{})};l.closedAt=now();delete l.next;delete l.nextWhat;
+      l.stage='Lost';leadMove(l,'Lost');l.lost={reason,...(text?{note:text}:{})};l.closedAt=now();delete l.next;delete l.nextWhat;
       l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Lost: '+reason+(text?' — '+text:''),stage:'Lost'}];});
     return 'Marked as lost.';
   },{text:'Mark as lost',danger:true});
@@ -11141,9 +11082,9 @@ function salesRequote(id){
     o.status='Draft';o.stage='Quotation';delete o.lost;o.talks=[...(o.talks||[]),{kind:'reopened',at:now(),by:whoami()}];
   },'Set to Quotation');
 }
+let _confirming='';
 function salesStatus(id,status){
-  const copy={Confirmed:['Confirm order','Type the number of the customer\'s PO. The quotation becomes a sales order, ready to deliver.','Confirm'],
-    Cancelled:['Cancel Sales Order','Cancel this order. Possible only while nothing is delivered and no invoice is confirmed. Set to Quotation brings it back.','Cancel Order']}[status];
+  const copy={Cancelled:['Cancel Sales Order','Cancel this order. Possible only while nothing is delivered and no invoice is confirmed. Set to Quotation brings it back.','Cancel Order']}[status];
   const work=s=>{
     const o=get(s,'sales',id);
     need(o&&(status==='Confirmed'?o.status==='Draft':SALES_OPEN.includes(o.status)),'This order status has changed.');
@@ -11165,20 +11106,18 @@ function salesStatus(id,status){
     return status==='Confirmed'?replenishSale(s,o):null;
   };
   if(status!=='Confirmed')return approval(copy[0],copy[1],work,copy[2]);
-  let preview;
-  try{preview=replenishText(work(JSON.parse(JSON.stringify(state))));}catch(e){preview=e.message;}
-  const so=get(state,'sales',id), bare=so.lines.filter(l=>/\bbare\b/i.test(optText(state,l)||''));
-  formModal(copy[0],note(copy[1])+`<div class="form-grid">${input('Customer PO number','poNo',so.reference||'',{required:true,extra:'maxlength="80"'})}${input('Customer PO date','poDate',so.referenceDate||todayISO(),{type:'date',required:true})}</div>`+note('On confirm: '+preview.replace(/^Created/,'AMBS creates'))+
-    (bare.length?note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
-      `<label class="tick"><input type="checkbox" name="bareOk" required> The customer accepted untreated steel in writing</label>`:''),async f=>{
-    if(bare.length)need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');
-    const po=valOf(f,'poNo').slice(0,80), poDate=valOf(f,'poDate');
-    need(po,'Type the customer\'s PO number. It is on the purchase order they sent when they accepted.');
-    need(isoDate(poDate),'Enter the date of the customer\'s PO.');
-    let result;await commit(s=>{result=work(s);const o=get(s,'sales',id);if(bare.length)o.bareOk={at:now(),by:whoami()};
-      {const l=saleLead(o);if(l)leadWon(s,l.id,id);}o.reference=po;o.referenceDate=poDate;o.talks=[...(o.talks||[]),{kind:'accepted',po,at:now(),by:whoami()}];});
-    return 'Order confirmed. '+replenishText(result);
-  },{text:copy[2]});
+  // one click, like Odoo; only untreated steel asks first, because the customer must have accepted it in writing
+  const so=get(state,'sales',id);if(!so)return;const bare=so.lines.filter(l=>/\bbare\b/i.test(optText(state,l)||''));
+  const run=async()=>{
+    let result;await commit(s=>{const from=qLabel(get(s,'sales',id));result=work(s);const o=get(s,'sales',id), po=(o.reference||'').slice(0,80);if(bare.length)o.bareOk={at:now(),by:whoami()};
+      {const l=saleLead(o);if(l)leadWon(s,l.id,id);}o.talks=[...(o.talks||[]),{kind:'accepted',from,...(po?{po}:{}),at:now(),by:whoami()}];});
+    return 'Sales order confirmed. '+replenishText(result);};
+  if(bare.length)return formModal('Confirm order',note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
+      `<label class="tick"><input type="checkbox" name="bareOk"> The customer accepted untreated steel in writing</label>`,async f=>{
+    need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');return run();
+  },{text:'Confirm'});
+  if(_confirming===id)return;_confirming=id;
+  return run().then(text=>{crmDraw();toast(text,'ok');},e=>toast(e.message,'bad')).finally(()=>{_confirming='';});
 }
 /* A product with an approved Product BOM is a set (kit): it is delivered as its parts, with the order's options.
    Finished set stock at the source goes first, unless parts were removed or replaced on the line. */
@@ -11376,7 +11315,7 @@ function salesDuplicate(id){
         ...(o.referenceDate?{referenceDate:o.referenceDate}:{}),date:todayISO(),due:o.due&&o.due>=todayISO()?o.due:'',notes:o.notes||'',
         ...(o.invoiceAddress?{invoiceAddress:o.invoiceAddress}:{}),
         lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price||0,delivered:0,...(l.options?{options:structuredClone(l.options)}:{}),
-          ...(l.multi?{multi:structuredClone(l.multi)}:{}),...(l.custom?{custom:structuredClone(l.custom)}:{})})),valid:crmPlus(30),...(o.terms?{terms:o.terms}:{}),...(o.salesperson?{salesperson:o.salesperson}:{}),status:'Draft',stage:'Quotation',at:now(),by:whoami()});
+          ...(l.multi?{multi:structuredClone(l.multi)}:{}),...(l.custom?{custom:structuredClone(l.custom)}:{})})),valid:crmPlus(30),...(o.terms?{terms:o.terms}:{}),...(o.heads?{heads:structuredClone(o.heads)}:{}),...Object.fromEntries(SALE_EXTRA.filter(k=>o[k]).map(k=>[k,structuredClone(o[k])])),...(o.salesperson?{salesperson:o.salesperson}:{}),status:'Draft',stage:'Quotation',at:now(),by:whoami()});
     });
     setTimeout(()=>salesView(nid),50);
     return 'Copied as '+get(state,'sales',nid)?.no+'.';
@@ -11690,7 +11629,7 @@ const invState=inv=>inv.status!=='Posted'?inv.status:invDue(inv)<=0.005?(invPend
 const invLineIx=(o,l)=>l.ln??o.lines.findIndex(x=>x.sku===l.sku);
 const invLines=(o,inv,ix)=>inv.lines.filter(l=>invLineIx(o,l)===ix).reduce((a,l)=>a+l.qty,0);
 const invoicedQty=(o,ix)=>(o.invoices||[]).filter(i=>i.status!=='Cancelled').reduce((n,i)=>n+invLines(o,i,ix),0);
-const toInvoice=o=>o.lines.map((l,ln)=>({sku:l.sku,ln,qty:roundMeasured(l.qty-invoicedQty(o,ln)),price:l.price||0})).filter(l=>l.qty>EPS);
+const toInvoice=o=>o.lines.map((l,ln)=>({sku:l.sku,ln,qty:(o.invoices||[]).some(i=>i.down&&i.status!=='Cancelled')?Math.max(0,l.qty-invoicedQty(o,ln)-1e-12):roundMeasured(l.qty-invoicedQty(o,ln)),price:l.price||0})).filter(l=>l.qty>1e-7);
 const salesInvoiceStatus=o=>['Draft','Cancelled'].includes(o.status)?'':toInvoice(o).length?'To invoice':'Fully invoiced';
 const invoicesOf=s=>s.sales.flatMap(o=>(o.invoices||[]).map(inv=>({o,inv})));
 function nextInvoiceNo(s,date){
@@ -11702,20 +11641,6 @@ const findInvoice=(s,salesId,invId)=>{const o=get(s,'sales',salesId), inv=o?.inv
 const invName=inv=>inv.no||'Draft invoice';
 /* after an invoice action: close the stale windows and show the fresh one */
 const invReopen=(open)=>setTimeout(()=>{document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));open();});
-function invoiceCreate(salesId){
-  const o=get(state,'sales',salesId);if(!o)return;
-  const lines=toInvoice(o);
-  if(!lines.length)return toast('Everything on this order is already invoiced.','warn');
-  if(lines.some(l=>!l.price))return toast('Some lines have no unit price. You can type it on the draft invoice.');
-  let made;
-  commit(s=>{
-    const r=get(s,'sales',salesId);
-    need(r&&['Confirmed','Partially delivered','Delivered'].includes(r.status),'Confirm the order before invoicing it.');
-    const left=toInvoice(r);need(left.length,'Everything on this order is already invoiced.');
-    made={id:key(),no:'',status:'Draft',date:todayISO(),due:'',vat:VAT_DEFAULT,lines:left,payments:[],at:now(),by:whoami()};
-    r.invoices=[...(r.invoices||[]),made];
-  }).then(()=>{if(made)invReopen(()=>invoiceView(salesId,made.id));});
-}
 function invoiceEdit(salesId,invId){
   const {o,inv}=findInvoice(state,salesId,invId);
   if(inv.status!=='Draft')return toast('Only a draft invoice can be edited.','warn');
@@ -11747,19 +11672,6 @@ function invoiceEdit(salesId,invId){
   },{text:'Save invoice'});
   $('[data-invdel]',iform).onclick=()=>rows.forEach((l,i)=>{const el=iform.elements['q'+i];
     if(el)el.value=String(roundMeasured(Math.max(0,Math.min(left(l.ln),l.delivered-(invoicedQty(o,l.ln)-invLines(o,inv,l.ln))))));});
-}
-function invoicePost(salesId,invId){
-  formModal('Confirm invoice',note('The invoice gets its number (INV/year/00001) and can no longer be edited. Payments can then be registered.'),async()=>{
-    let no;
-    await commit(s=>{
-      const {inv}=findInvoice(s,salesId,invId);
-      need(inv.status==='Draft','This invoice is no longer a draft.');
-      need(inv.lines.length&&invTotal(inv)>0,'An invoice needs at least one line with a price.');
-      no=inv.no=nextInvoiceNo(s,inv.date);inv.status='Posted';inv.postedAt=now();inv.postedBy=whoami();
-    });
-    invReopen(()=>invoiceView(salesId,invId));
-    return 'Invoice '+no+' confirmed.';
-  },{text:'Confirm'});
 }
 function invoicePay(salesId,invId){
   const {o,inv}=findInvoice(state,salesId,invId);
@@ -11806,25 +11718,6 @@ function invoiceCancel(salesId,invId){
     return draft?'Draft deleted.':'Invoice cancelled.';
   },{text:draft?'Delete':'Cancel Invoice',danger:true});
 }
-function invoiceView(salesId,invId){
-  const o=get(state,'sales',salesId), inv=o?.invoices?.find(i=>i.id===invId);
-  if(!inv)return toast('This invoice no longer exists.','warn');
-  const a=escapeArg(salesId)+','+escapeArg(invId), st=invState(inv);
-  infoModal(invName(inv)+' · '+(get(state,'customers',o.customerId)?.name||''),formHeader([
-      inv.status==='Draft'?button('Confirm',`invoicePost(${a})`,'btn-sm btn-primary'):'',
-      inv.status==='Posted'&&invDue(inv)>0.005?button('Register payment',`invoicePay(${a})`,'btn-sm btn-primary'):'',
-      inv.status==='Posted'&&invPending(inv)?button('Reconcile',`invoiceReconcile(${a})`,invDue(inv)>0.005?'btn-sm':'btn-sm btn-primary'):'',
-      inv.status==='Draft'?small('Edit',`invoiceEdit(${a})`):'',
-      inv.status!=='Cancelled'&&!(inv.payments||[]).length?small(inv.status==='Draft'?'Delete':'Cancel invoice',`invoiceCancel(${a})`):''],
-      ['Draft','Posted','In Payment','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
-    kv([['Status',st],['Customer',label(get(state,'customers',o.customerId))],['Sales order',o.no],['Customer PO / reference',o.reference],
-      ['Invoice date',fmtDate(inv.date)],['Due date',inv.due?fmtDate(inv.due):''],['Untaxed',aed(invSub(inv))+' AED'],['VAT '+nfmt(inv.vat,2)+'%',aed(invVat(inv))+' AED'],
-      ['Total',aed(invTotal(inv))+' AED'],['Paid',invPaid(inv)?aed(invPaid(inv))+' AED':''],['Amount due',inv.status==='Posted'?aed(invDue(inv))+' AED':'']])+
-    textTable(['Item / SKU','Quantity','Unit price','Amount'],inv.lines.map(l=>{const sl=o.lines[invLineIx(o,l)]||{};
-      return [labelOf(state,l.sku)+(sl.options||sl.multi?' · '+optText(state,sl):''),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)];}))+
-    ((inv.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By','Bank'],inv.payments.map(p=>[fmtDate(p.date),p.method,p.ref||'',aed(p.amount),p.by||'',p.pending?'Waiting for the bank':p.reconciledAt?'Reconciled '+fmtDate(p.reconciledAt):'Settled']))):''),
-    actionGroup(button('PDF',`invoicePDF(${a})`,'btn-sm','pdf'),inv.no?small('Send',`sendDoc('invoice',${a})`):'',small('Sales order',`closeModal();salesView(${escapeArg(salesId)})`)));
-}
 async function invoicePDF(salesId,invId){
   if(!PDFR._ok())return;
   await PDFR._prepare();
@@ -11834,7 +11727,7 @@ async function invoicePDF(salesId,invId){
   const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(inv.status==='Draft'?'DRAFT INVOICE':inv.status==='Cancelled'?'CANCELLED INVOICE':'TAX INVOICE',40,84);
   doc.setFontSize(12);doc.text(inv.no||'',W-40,84,{align:'right'});
-  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],[o.invoiceAddress?'Invoice to':'Address',o.invoiceAddress||[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
+  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],[o.invoiceAddress?'Invoice to':'Address',o.invoiceAddress||customer?.address||[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
     ['Due date',inv.due?fmtDate(inv.due):'—'],['Sales order',o.no],['Customer PO',o.reference||'—'],
     ['Customer TRN',customer?.trn||'—'],['Our TRN',SET.trn||'—']];
   let y=106;const colW=(W-80)/2;doc.setFontSize(9);
@@ -11844,17 +11737,16 @@ async function invoicePDF(salesId,invId){
       doc.setFont('helvetica','normal');doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]),colW-96);doc.text(t,x+84,y);h=Math.max(h,t.length);}
     y+=h*11+5;}
   const R={halign:'right'};
-  const rows=inv.lines.map((l,i)=>{const it=item(state,l.sku), sl=o.lines[invLineIx(o,l)]||{};
-    return [String(i+1),{content:it?.code||'',styles:{fontStyle:'bold'}},(it?.name||labelOf(state,l.sku))+(sl.options||sl.multi?'\n'+optText(state,sl):''),
-      {content:qfmt(l.qty)+' '+(it?.unit||''),styles:R},{content:aed(l.price),styles:R},{content:aed(l.qty*l.price),styles:R}];});
+  const rows=invPrint(o,inv).map((r,i)=>[String(i+1),{content:r.code,styles:{fontStyle:'bold'}},r.name+(r.more?'\n'+r.more:''),
+      {content:qfmt(r.qty)+(r.unit?' '+r.unit:''),styles:R},{content:aed(r.price),styles:R},{content:aed(r.amount),styles:R}]);
   const tot=(t,v,bold)=>['','',{content:t,styles:{halign:'right',fontStyle:bold?'bold':'normal'}},'','',{content:v,styles:{halign:'right',fontStyle:bold?'bold':'normal'}}];
   rows.push(tot('Untaxed amount',aed(invSub(inv))),tot('VAT '+nfmt(inv.vat,2)+'%',aed(invVat(inv))),tot('Total (AED)',aed(invTotal(inv)),true));
   if(invPaid(inv))rows.push(tot('Paid',aed(invPaid(inv))),tot('Amount due (AED)',aed(invDue(inv)),true));
-  doc.autoTable({head:[['#','Code','Description','Quantity','Unit price','Amount']],body:rows,startY:y+4,widths:[.05,.14,.45,.12,.12,.12],
+  doc.autoTable({look:true,head:[['#','Code','Description','Quantity','Unit price','Amount']],body:rows,startY:y+4,widths:[.05,.14,.45,.12,.12,.12],
     margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   PDFR._sig(doc,doc.lastAutoTable.finalY+20,['Issued by','Received by (customer)']);
-  doc.save('AMBS_Invoice_'+String(inv.no||o.no+'_draft').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
+  doc.save(docFile('Invoice',inv.no||o.no+' draft'));
 }
 function invoicesPanel(o){
   const list=o.invoices||[];
@@ -12161,7 +12053,7 @@ async function salesOrderPDF(id){
   const meta=[['Customer',customer?customer.name+(customer.code?' · '+customer.code:''):''],['Status',qLabel(o)],
     ['Phone',customer?.phone||''],[quote?'Date':'Order date',fmtDate(quote?todayISO():o.date)],
     ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')],['Requested delivery',o.due?fmtDate(o.due):''],
-    quote?['Your reference',reqOf(o)?.ref||'']:['Customer PO',o.reference||''],...(quote?[['Valid until',o.valid?fmtDate(o.valid):'']]:[]),['Payment terms',o.terms||''],['Map',site?mapsLink(site):'']].filter(m=>!quote||m[1]&&m[0]!=='Status');   // a quotation shows only what is filled in
+    quote?['Your reference',reqOf(o)?.ref||'']:['Customer PO',o.reference||''],...(quote?[['Valid until',o.valid?fmtDate(o.valid):'']]:[]),['Payment terms',o.terms||''],...[['Prepayment',o.prepay&&salesTotal(o)?nfmt(o.prepay,2)+'% · '+fmt2(round2((salesTotal(o)+salesVat(o))*o.prepay/100))+' AED':''],['Payment method',o.payMethod||''],['Incoterm',[o.incoterm,o.incotermPlace].filter(Boolean).join(' · ')],['Shipping',o.shipPolicy||'']].filter(m=>m[1]),['Map',site?mapsLink(site):'']].filter(m=>!quote||m[1]&&m[0]!=='Status');   // a quotation shows only what is filled in
   let y=106;doc.setFontSize(9);
   const colW=(W-80)/2;
   for(let i=0;i<meta.length;i+=2){
@@ -12184,11 +12076,11 @@ async function salesOrderPDF(id){
   if(total){
     rows.push(['','',{content:'Untaxed amount (AED)'},'','','','',{content:fmt2(total),styles:{halign:'right'}}],
       ['','',{content:'VAT 5% (AED)'},'','','','',{content:fmt2(salesVat(o)),styles:{halign:'right'}}],
-      ['','',{content:(quote?'':'ORDER ')+'TOTAL, VAT INCL. (AED)',styles:{fontStyle:'bold'}},'','','','',{content:fmt2(round2(total+salesVat(o))),styles:{halign:'right',fontStyle:'bold',fillColor:[248,240,240],textColor:[155,28,28]}}]);
+      ['','',{content:(quote?'':'ORDER ')+'TOTAL, VAT INCL. (AED)',styles:{fontStyle:'bold'}},'','','','',{content:fmt2(round2(total+salesVat(o))),styles:{halign:'right',fontStyle:'bold',fillColor:[248,240,240],textColor:[155,28,28],strong:true}}]);
   }
-  const plain=quote&&!total;   // materials only: no prices; a quotation has no delivered or outstanding columns
+  const plain=quote&&!total, heads=o.heads||[];   // materials only: no prices; a quotation has no delivered or outstanding columns
   const cut=r=>plain?r.slice(0,4):quote?[...r.slice(0,4),...r.slice(6)]:r;
-  doc.autoTable({head:[plain?['#','Code','Description','Quantity']:quote?['#','Code','Description','Quantity','Price each (AED)','Total (AED)']:['#','Code','Description','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)']],body:rows.map(cut),startY:y,
+  doc.autoTable({head:[plain?['#','Code','Description','Quantity']:quote?['#','Code','Description','Quantity','Price each (AED)','Total (AED)']:['#','Code','Description','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)']],body:rows.flatMap((r,i)=>[...(i<=o.lines.length?heads.filter(h=>Math.min(h.at,o.lines.length)===i).map(h=>[{content:h.text,colSpan:8,styles:h.kind==='section'?{fontStyle:'bold',fillColor:[238,240,243],strong:true}:{fontStyle:'italic'}}]):[]),cut(r)]).concat(rows.length===o.lines.length?heads.filter(h=>h.at>=o.lines.length).map(h=>[{content:h.text,colSpan:8,styles:{fontStyle:h.kind==='section'?'bold':'italic'}}]):[]),startY:y,look:true,
     widths:plain?[.05,.2,.55,.2]:quote?[.05,.16,.37,.12,.15,.15]:[.04,.12,.3,.1,.1,.1,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   y=doc.lastAutoTable.finalY+18;
@@ -12207,7 +12099,7 @@ async function salesOrderPDF(id){
   if(o.notes){doc.setFont('helvetica','italic');doc.setFontSize(8.5);doc.setTextColor(90);
     const t=doc.splitTextToSize('Notes: '+o.notes,W-80);doc.text(t,40,y+4);y+=t.length*11+4;}
   PDFR._sig(doc,y,['Prepared by','Approved by','Customer']);
-  doc.save((quote?'AMBS_Quotation_':'AMBS_Sales_Order_')+String(o.no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
+  doc.save(docFile(quote?'Quotation':'Order',o.no));
 }
 /* the purchase page's "Transport" panel: how each receipt reached us */
 function receiptsTransportPanel(id){
@@ -12549,7 +12441,7 @@ function settingsPage(){
         <div class="card-body"><div class="settings-profile"><div class="settings-mark">${esc((SET.company||'AM').slice(0,2).toUpperCase())}</div>
           <div>${cell(SET.company,[SET.currentUser,SET.address].filter(Boolean).join(' · '))}</div></div>
           <div class="settings-meta">${SET.email?`<span>${esc(SET.email)}</span>`:''}${SET.phone?`<span>${esc(SET.phone)}</span>`:''}</div>
-          ${button('Edit company profile','profileEdit()','','edit')}</div></section>
+          ${actionGroup(button('Edit company profile','profileEdit()','','edit'),button('Document layout','docLookEdit()','','pdf'))}</div></section>
       <section class="card settings-card"><div class="card-head"><div class="card-title">Back up and restore</div></div>
         <div class="card-body"><p>Export a JSON copy before moving to another computer or browser profile.</p>
           ${actionGroup(button('Export Backup (JSON)','exportBackup()','btn-primary','download'),
@@ -16829,11 +16721,11 @@ document.addEventListener('visibilitychange',()=>{
 
 /* Views opened from a page become full record pages (breadcrumb back to the list); from inside a dialog they stay dialogs. */
 for(const fn of ['masterView','companyView','driverView','tripView','recipeView','trackItem','salesView','salesNew','leadView','purchaseView','dispatchView',
-  'orderView','planView','eventView','variantsView','locationView']){
+  'orderView','planView','eventView','variantsView','locationView','invoiceView']){
   const orig=window[fn];
   if(typeof orig!=='function')continue;
   window[fn]=function(...args){
-    if(App.recordRendering||_modalStack||/^(salesView|salesNew|leadView)$/.test(fn))return orig.apply(this,args);   // these open under their own menu (pipeOpen)
+    if(App.recordRendering||_modalStack||/^(salesView|salesNew|leadView|invoiceView)$/.test(fn))return orig.apply(this,args);   // these open under their own menu (pipeOpen)
     App.record={fn,args};App.render();window.scrollTo(0,0);
   };
   window[fn].orig=orig;

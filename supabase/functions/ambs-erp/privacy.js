@@ -555,7 +555,8 @@
         must(BOARD[op.to], 'Choose a column.'); must(Number.isFinite(op.n) && Math.abs(op.n) < 1e13, 'This place could not be saved.');
         edit(t, r.id, x => { if (t === 'leads' && ['Initial', 'Ongoing'].includes(op.to)) x.stage = op.to;
           const real = realStage(t, x), same = op.to === now.stage;
-          x.pipe = { from: real, ...(op.to !== real ? { st: op.to } : {}), n: op.n, ...(same ? (now.at ? { at: now.at, by: now.by } : {}) : { at: stamp, by: me }) }; });
+          x.pipe = { from: real, ...(op.to !== real ? { st: op.to } : {}), n: op.n, ...(same ? (now.at ? { at: now.at, by: now.by } : {}) : { at: stamp, by: me }) };
+          if (t === 'leads' && !same) x.moves = [...(x.moves || []), { st: op.to, at: stamp, by: me }].slice(-60); });
         if (op.to !== now.stage) log(s, me, stamp, 'stage', (t === 'leads' ? r.company : r.no + ' · ' + (find('customers', r.customerId)?.name || '')) + ': ' + BOARD[now.stage] + ' → ' + BOARD[op.to], [t, r.id]);
         break; }
       /* the owner asks the salesman about one card; the salesman answers there */

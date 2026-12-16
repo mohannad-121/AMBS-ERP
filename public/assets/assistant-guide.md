@@ -92,7 +92,7 @@ Keywords: work center, workcenter, operations, labour, labor, minutes, hourly co
 
 ## Confirm a sales order: AMBS plans what is missing (Dec 2026) 📋
 Keywords: confirm sales order, confirm order, what is missing, plan production, make purchase requests, تأكيد الطلب
-- On a **sales order**, the customer's **PO / LPO number** and its date are typed when you click **Confirm** (the customer sends the PO when they accept the quotation). A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add a product** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
+- On a **sales order**, the customer's **PO / LPO number** and its date are two fields on the order page: type them when the customer sends the PO. **Confirm** is one click and does not ask for them. A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add Line** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
 - **Invoice address (optional)** on the sales order: where the invoice goes when it is not the project (e.g. the customer's accounts department, PO box). A new order for the same customer fills it from their last order. The tax invoice PDF prints it as **Invoice to**; empty = the project address.
 - **Confirm** shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
   - a **product** that is short is broken down into its parts with the chosen options;
@@ -117,7 +117,7 @@ Keywords: confirm sales order, confirm order, what is missing, plan production, 
 ## Sales prices and customer invoices (Dec 2026) 🧾
 Keywords: sales price, customer invoice, create invoice, tax invoice, payment, register payment, reconcile, invoice pdf, فاتورة
 - **Sales price**: on a product, part or part variant form, **Sales price (AED, optional)**. On an attribute, every value can have an **Extra price** (can be minus, e.g. BARE −200). On a sales order line the **Unit price** fills itself: sales price + the extra prices of the chosen options, and changes when you change the item or an option. Type your own price and it stays. A variant with its own sales price uses it as it is. Sample: K-003 safety net set 2,400 AED, HD +150, BARE −200, Knee brace +120, Both +260.
-- **Invoices** (Odoo Invoicing, policy *ordered quantities*): open a confirmed sales order → **Create invoice**. The draft copies every quantity not invoiced yet at the order's prices with **VAT 5%**. **Edit** a draft to change the date, due date, VAT %, or bill only part of the quantities (0 leaves a line off; **Invoice what was delivered** fills what is delivered but not yet invoiced, for per-truck billing), then **Confirm**: it gets its number **INV/2026/00001** (one sequence per year) and can no longer be changed.
+- **Invoices** (Odoo Invoicing, policy *ordered quantities*): open a confirmed sales order → **Create invoice** → choose **Regular invoice**, **Down payment (percentage)** or **Down payment (fixed amount)** → **Create Draft**. A regular invoice copies every quantity not invoiced yet at the order's prices with **VAT 5%**; after a down payment the final invoice shows the full quantities minus the down payment. Change the date, due date, quantities and prices of a draft on the page itself (VAT % is under Other Info), or bill only part of the quantities (0 takes a line off; **Actions → Invoice what was delivered** fills what is delivered but not yet invoiced, for per-truck billing), then **Confirm**: it gets its number **INV/2026/00001** (one sequence per year) and can no longer be changed.
 - **In Payment → Reconcile → Paid** (Odoo bank reconciliation): a **Bank** or **Cheque** payment that settles the invoice shows **In Payment** until the money is seen in the bank; then open the invoice → **Reconcile** and it becomes **Paid**. **Cash** is settled at once. The Payments table shows *Waiting for the bank* / *Reconciled*. The Invoices page has an **In payment** tab.
 - **Configuration codes** (Odoo variant *Internal Reference*): open a product with options → **Configuration codes** button: one short code per configuration, e.g. **RPC** = Red, PC, Extension leg. The code is shown in front of the options on sales orders, deliveries, delivery notes and invoices. The sample safety net set has all 27: colour + finish + support (RPC, RPCK knee brace, RPCLK both, RBARE …).
 - **Register payment** (Bank, Cash or Cheque, with a reference): a smaller amount is a partial payment. The invoice shows **Not paid**, **Partially paid** or **Paid**. More than the amount due is refused.
@@ -1241,7 +1241,7 @@ A user with the business role **Sales** (set by an administrator in **Settings &
 - **Stock is view-only** for a salesman: one list with the item, its code and how much is in our stores. There are no movements and no add, edit or delete button.
 - **Short form**: on a new request or quotation a salesman does not see *Customer's reference, Order date, Requested delivery date, Expected month* or *Invoice address*. The office still sees them and can fill them in.
 - **Whose is it?** What a salesman adds is his. The office gives a customer to a salesman with the **Salesman** field on the customer form (*Office (no salesman)* takes it back); his leads and orders for that customer move with him. A customer with no salesman belongs to the office and salesmen do not see it. Leads have the same **Salesman** field for the office.
-- **His work** is the normal flow: opportunity on the Pipeline → **New Quotation** → **Send** → the customer accepts → **Confirm** with the customer's PO / LPO number. Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
+- **His work** is the normal flow: opportunity on the Pipeline → **New Quotation** → **Send** → the customer accepts → **Confirm** (one click). Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
 - **Sleeping**: no call, visit, request or quotation for **90 days**. Still private. It is listed on the salesman's Dashboard under *Your sleeping customers*.
 - **Floating**: after **104 days** every salesman gets a notice and sees the customer (or open lead). The owner changes all these days in **Sales Control › Time limits**. The first salesman who saves a **request** for it (or logs a call on a floating lead) becomes its owner and it is private again. A customer with a confirmed order still being delivered never floats.
 - The office and the owner see a **Salesmen** table at the top of **CRM › Customers**: customers, open leads, requests & quotations, orders, sleeping and floating per salesman.
@@ -1338,7 +1338,7 @@ Keywords: pipeline, crm, kanban, board, drag, drag and drop, pull card, move car
 **CRM › Pipeline** (`#/pipeline`) works like Odoo CRM: one card per opportunity, in four columns: **New** (10% chance), **Qualified** (30%), **Proposition** (60%, they have our quotation) and **Won** (this month). On top of each column is the total expected revenue.
 - **New** (or **+** on a column) opens a small card in the column: customer, opportunity, email, phone, expected revenue, stars. **Add** saves it, **Edit** saves it and opens the full page.
 - **Pull a card** (drag and drop) to another column. On a phone hold the card for a moment first. Escape puts it back.
-- The card also moves **by itself**: to Proposition when a quotation is made for it, and to Won when the order is confirmed. Pulling a quotation to Won asks for the customer's PO number.
+- The card also moves **by itself**: to Proposition when a quotation is made for it, and to Won when the order is confirmed. Pulling a quotation to Won confirms the order.
 - The **clock** on a card is the next activity: **green** planned, **orange** today, **red** late, **grey** nothing planned. Click it to plan one. The coloured bar on top of a column counts them. The **stars** are the priority.
 - **Click a card** to open the opportunity (see *Leads: possible customers and follow-ups*). A quotation made without an opportunity is a card too and opens the quotation.
 - The buttons at the top right change the view: **cards, list, forecast** (expected revenue × chance, by month). Next to the search you filter by activity, stars, question, **Lost**, or salesman.
@@ -1381,15 +1381,20 @@ Everything about a customer's project is on one page: **CRM › Customers** → 
 - **Open** shows a file in a new tab; **Remove** takes it off the project. The customer's list of projects shows how many drawings and proposals each one has.
 - A salesman sees only the projects of his own customers; the owner sees all of them and can open the files but not change them.
 
+## The customer box and the opportunity page (Dec 2026)
+
+- **Customer box** (pipeline card, opportunity, quotation, company of a person): type a few letters and choose. **Create “name”** adds a customer with only that name. **Create and edit…** opens the full customer form in a window on top of the page; Save puts the customer in the box. **Search more…** lists all customers with email, phone, activities and sales, with **Create New**. The arrow → opens the chosen customer. On a new pipeline card the opportunity's name, email and phone fill themselves.
+- **Opportunity page**: smart buttons **Meeting**, **Quotations** and **Similar Leads** (same customer, email or phone), the time spent in each stage, an editable **Probability** (it counts in the forecast while the card stays in that column), and “Stage changed: New → Qualified” in the messages.
+
 ## Customer request → quotation → customer's PO (Dec 2026) 📨
 Keywords: customer request, drawing, drawings, upload drawing, attach drawing, quantity from drawing, materials only, without price, no price, price optional, consultant, consulter, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer accepted, customer declined, cancel quotation, lost, customer po, purchase order from customer, lpo, expiration, payment terms, catalog, طلب عرض سعر, عرض سعر, تخفيض السعر
 
 The quotation works like in Odoo. It is **one document with one number** (SO-…) and three statuses at the top right: **Quotation → Quotation Sent → Sales Order**.
 1. **Make it**: **New Quotation** on an opportunity, or **New** on Quotations & Orders (see *Create a sales order*).
-2. **Send**: WhatsApp or email. The PDF says **QUOTATION** with the revision, the expiration date and the payment terms. AMBS keeps exactly what was sent. **Preview** shows the PDF first.
+2. **Send**: a window opens with **To**, **Cc**, **Subject**, the message and the PDF. **Send** opens Gmail, Outlook or the email program with everything written; **WhatsApp** opens the chat. The PDF is saved on the device: attach it there. The message stays in the column on the right of the quotation. The first time, an administrator chooses the document layout (layout, tables, font, logo, colours, tagline, footer); change it later in **Settings → Document layout**. The PDF says **QUOTATION** with the revision, the expiration date and the payment terms. AMBS keeps exactly what was sent. **Preview** shows the PDF first.
 3. **The customer answers**:
    - **Wants another price or quantity** → change it on the same page and click **Send** again. That is the next revision (**Rev 1**, Rev 2 …).
-   - **Accepts** → click **Confirm** and type the **Customer PO number** and **PO date**: an order cannot be confirmed without the PO. The quotation becomes a Sales Order, its opportunity is **Won**, and AMBS plans what is missing.
+   - **Accepts** → click **Confirm**: one click. Type the **Customer PO** number and date on the order when you have them. The quotation becomes a Sales Order, its opportunity is **Won**, and AMBS plans what is missing.
    - **Says no** → click **Cancel** and choose the reason. **Set to Quotation** opens it again if they come back.
 4. **The column on the right** lists every step: each revision sent with its total, notes, activities, the PO, or why it was lost. **Send message**, **Log note** and **Activity** work here too.
 
@@ -1405,12 +1410,12 @@ Keywords: new sales order, add sales order, record customer order, create order 
 
 1. Open **Quotations & Orders** (`#/sales`) and click **New** (or **New Quotation** on an opportunity). The page is the quotation itself: type on it.
 2. Choose the **Customer** and the **Project** (where it is delivered). A new customer? Type the name and click **Create “…”** in the list, then the phone.
-3. **Add a product**: choose it, choose each **option** (Colour, Finish, Support…) and type the quantity. The **unit price** fills itself (sales price + option extras). **Catalog** shows the products as pictures with + and −.
+3. **Add Line**: choose the product, choose each **option** (Colour, Finish, Support…) and type the quantity. The **unit price** fills itself (sales price + option extras). **Catalog** shows the products as pictures with + and −. **Add Section** and **Add Note** put a title or a text between the lines, and the dots in front of a line move it. **Tax Excl. / Tax Incl.** switches the amounts of the lines.
 4. The untaxed amount, VAT 5% and the total add up at the bottom. Terms or a note for the customer go in the box on the left.
 5. Optional: **Expiration** (30 days by itself) and **Payment terms** at the top; under **Other Info** the **Salesperson**, delivery date, **Expected month**, customer reference and invoice address.
 6. **Save**. You cannot lose it: it also saves with every button of the page and when you leave the page. What cannot be saved yet (no customer, no product) waits on the list as **Not saved yet** → **Continue**. **Discard** undoes the changes.
 
-When the customer accepts, click **Confirm** and type their **PO number** and date: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
+When the customer accepts, click **Confirm**: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
 
 ## Deliver a sales order (full or partial)
 Keywords: deliver sales order, ship order, send to customer, partial delivery, give customer, deduct stock, delivery note, تسليم طلبية, تسليم جزئي, شحن للزبون
@@ -1435,7 +1440,7 @@ Errors:
 ## Sales order statuses
 Keywords: sales order status, draft, confirmed, partially delivered, delivered, cancelled, cancel sales order, حالة الطلبية
 
-- **Quotation / Quotation Sent** (not confirmed yet): type on the page to change it. **Send**, **Confirm** (asks the customer's PO), **Preview**, **Cancel** (asks the reason); ⚙ Actions → **Duplicate**, **Delete**.
+- **Quotation / Quotation Sent** (not confirmed yet): type on the page to change it. **Send**, **Download**, **Confirm** (one click), **Preview**, **Cancel** (asks the reason); ⚙ Actions → **Duplicate**, **Delete**.
 - **Confirmed**: ready to ship — it is in **Deliveries → Waiting for a driver**. The status is **Sales Order**. **Assign driver**, **Create invoice**, **Cancel**; you can type on it until the first delivery and while it has no invoice; ⚙ Actions → **Partial delivery**, **Packing list**, **Delivery note**, **Remove / replace parts**, **Delete** (no deliveries yet).
 - **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or click **Close the rest (no backorder)**. It can no longer be edited, cancelled or deleted.
 - **Delivered**: everything shipped (or the rest closed with no backorder).
@@ -1546,12 +1551,12 @@ Note that option 2 doesn't consume the parts automatically. If you assemble kits
 Keywords: workflow, process, step by step, full cycle, how to start, دورة العمل
 
 1. **Setup** (once): company profile, store (**Settings & Data → Add Custody Location**), attributes, raw materials, work centers, vendors and subcontractors, customers with projects, drivers, parts and products with their BOMs. See *Get started*.
-2. **Sell**: **Quotations & Orders → New** with the customer, project and the sets in each configuration → **Confirm** (type the LPO number).
+2. **Sell**: **Quotations & Orders → New** with the customer, project and the sets in each configuration → **Confirm**.
 3. **Plan**: confirming makes draft production orders and draft purchase requests for what is missing (open the order → **Created by this order**). Replenishment adds drafts for items below their minimum.
 4. **Buy**: check the purchase drafts → **Mark ordered** → **Receive** with the vendor's delivery note.
 5. **Make**: **Release** the production orders → **Send materials** to subcontractors → **Start** / **Done** on the work steps → **Receive pieces**.
 6. **Deliver**: **Deliveries → Assign driver** → send the trip request → print the packing list and delivery note → **Start trip** → **Mark as delivered** → attach the signed copy. Sets go out as their parts.
-7. **Invoice**: on the order **Create invoice** → check → **Confirm** (INV/2026/00001).
+7. **Invoice**: on the order **Create invoice** → **Create Draft** → check → **Confirm** (INV/2026/00001).
 8. **Get paid**: **Register payment**; bank and cheque show **In Payment** until you **Reconcile** → **Paid**.
 9. **Control**: count with the count sheet, scrap losses, and review **Reports** (stock value, planned vs actual, cost, transport).
 
