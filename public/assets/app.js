@@ -3676,7 +3676,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1917';
+const AMBS_VERSION='2026.12.16-1931';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3753,7 +3753,7 @@ function salesHome(){
       <div class="db-hero-acts">${button('New quotation','salesEdit()','btn-primary','plus')}${button('New opportunity','Pipe.add()','','plus')}</div></section>`+
     crmHomeTop()+(warn.length?note(warn.length+' of your customers '+(warn.length===1?'is':'are')+' about to become visible to every salesman: '+warn.map(x=>x.name+' (in '+x.a.left+' day'+(x.a.left===1?'':'s')+')').join(', ')+'. A call, a visit or a new request keeps them yours.','warn'):'')+
     `<section class="card db-todos no-sbox"><div class="card-head"><div class="card-title">What to do now${todo.length?` <span class="db-count">${todo.length}</span>`:''}</div></div>${todo.length?`<div class="db-todo-list">${todo.map(([n,t,r,act,a])=>
-      `<button type="button" class="db-todo" onclick="${act}">${APP_ART[r]?`<span class="db-todo-ic">${APP_ART[r]}</span>`:''}<b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(a)} →</span></button>`).join('')}</div>`:'<div class="ow-ok">All done. Nothing is waiting for you.</div>'}</section>`+
+      `<button type="button" class="db-todo${r==='clock'?' is-red':''}" onclick="${act}">${APP_ART[r]?`<span class="db-todo-ic">${APP_ART[r]}</span>`:''}<b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(a)} →</span></button>`).join('')}</div>`:'<div class="ow-ok">All done. Nothing is waiting for you.</div>'}</section>`+
     crmQuotePanel(me)+panel('Your sleeping customers',ageTable(quiet,false)+note('Sleeping: no call, visit, request or quotation for '+PRIV.times(state).sleep+' days. After '+PRIV.times(state).float+' days the customer is Floating: every salesman sees it, and the first one who works on it owns it.'));
 }
 const poLimit=(s=state)=>Number.isFinite(s?.settings?.poLimit)?s.settings.poLimit:PO_LIMIT_DEFAULT;
