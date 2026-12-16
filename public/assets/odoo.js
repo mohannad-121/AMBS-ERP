@@ -136,13 +136,13 @@ const Chat={
     try{await crmAct({op:'pipeAnswer',id,text});box.value='';crmDraw();toast('Answer sent.','ok');}catch(e){btn.disabled=false;toast(e.message,'bad');}},
   /* a free message to the customer, in WhatsApp or the email program; noted here */
   send(t,id){
-    const r=crmRow(t,id), c=t==='sales'?crmRow('customers',r.customerId):t==='customers'?r:null, p=t==='leads'?{name:r.contact||'',phone:r.phone||'',email:r.email||''}:c&&!c.partial?crmPerson(c):{name:'',phone:'',email:''};
-    const first=p.phone||!p.email?'whatsapp':'email', way=(v,icon,l,sub)=>`<label class="sd-way"><input type="radio" name="channel" value="${v}"${v===first?' checked':''}><span class="sd-ic">${APP_ART[icon]||ic('send')}</span><span><b>${l}</b><small>${esc(sub)}</small></span></label>`;
-    formModal('Send message · '+(t==='leads'?r.company:c?.name||r.no),`<div class="sd-ways" role="radiogroup" aria-label="Send by">${way('whatsapp','whatsapp','WhatsApp',p.phone||'No phone saved')}${way('email','invoices','Email',p.email||'No email saved')}</div>
+    const r=crmRow(t,id), c=t==='sales'?crmRow('customers',r.customerId):t==='customers'?r:null, who=t==='sales'&&personOf(c,r.contact), p=t==='leads'?{name:r.contact||'',phone:r.phone||'',email:r.email||'',mobile:leadMobile(r)}:c&&!c.partial?who?{...who,phone:who.phone||c.phone,email:who.email||c.email}:crmPerson(c):{name:'',phone:'',email:''}, tel=waBest(p)||p.phone;
+    const first=tel||!p.email?'whatsapp':'email', way=(v,icon,l,sub)=>`<label class="sd-way"><input type="radio" name="channel" value="${v}"${v===first?' checked':''}><span class="sd-ic">${APP_ART[icon]||ic('send')}</span><span><b>${l}</b><small>${esc(sub)}</small></span></label>`;
+    formModal('Send message · '+(t==='leads'?r.company:c?.name||r.no),`<div class="sd-ways" role="radiogroup" aria-label="Send by">${way('whatsapp','whatsapp','WhatsApp',tel?tel+(tel===p.mobile?' · personal number':''):'No phone saved')}${way('email','invoices','Email',p.email||'No email saved')}</div>
       <div class="form-grid">${area('Message','msg','Dear '+(p.name||'Sir / Madam')+',\n\n')}</div>`,async f=>{
       const mail=valOf(f,'channel')==='email', text=f.elements.msg.value.trim();need(text,'Write the message.');
       if(mail){need(p.email,'This contact has no email yet. Add it first.');window.open(crmMailUrl(crmStore.get('via','Gmail'),{to:p.email,subject:t==='leads'?oppName(r):SET.company+' · '+r.no,body:text}),'_blank','noopener');}
-      else{need(waNumber(p.phone).length>=8,'This contact has no phone number yet. Add it first.');window.open('https://wa.me/'+waNumber(p.phone)+'?text='+encodeURIComponent(text),'_blank','noopener');}
+      else{need(waNumber(tel).length>=8,'This contact has no phone number yet. Add it first.');window.open('https://wa.me/'+waNumber(tel)+'?text='+encodeURIComponent(text),'_blank','noopener');}
       const line=((mail?'Email':'WhatsApp')+': '+text).slice(0,500);
       await Quo.settle();
       await commit(s=>{const x=(s[t]||[]).find(y=>y.id===id);need(x,'This record no longer exists.');
@@ -177,17 +177,21 @@ const Opp={q:Promise.resolve(),
       if(n==='company'){need(v,'Choose the customer.');const c=oppCustomer(v);fn=l=>{l.company=(c?.name||v).slice(0,120);put(l,'customerId',c?.id);};
         const who=el.closest('[data-cb]')?._person;if(who){more={contact:who.name};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}
         else if(c){const p=crmPerson(c);more={};for(const [k,x] of [['phone',p.phone],['email',p.email],['contact',p.name]])if(!f.elements[k].value&&x)more[k]=x;}}
-      else if(n==='contact'){const who=el.closest('[data-cb]')?._person;if(who&&who.name===v){more={};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}}
+      else if(n==='contact'){const who=el.closest('[data-cb]')?._person;if(who&&who.name===v){more={};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}
+        // somebody else now: the phone and the email of the person before do not stay
+        else if(v){const l=leadOf(id), c=get(state,'customers',l.customerId), o=personOf(c,l.contact);if(o&&contactLow(o.name)!==contactLow(v)){const p=personOf(c,v);more={};for(const k of ['phone','email'])if(l[k]&&l[k]===o[k])more[k]=p?.[k]||c[k]||'';}}}
       else if(n==='email'){v=v.toLowerCase();need(!v||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),'Enter a valid email address.');await crmCheckEmail(v,leadOf(id)?.email);}
       else if(n==='phone')v=phoneText(v);
+      // the personal number belongs to the person: it is kept on the contact of the customer
+      else if(n==='mobile'){v=phoneText(v);fn=(l,s)=>{if(l.customerId&&l.contact&&personPut(s,l.customerId,{name:l.contact,phone:l.phone,email:l.email,mobile:v},true))delete l.mobile;else put(l,'mobile',v);};}
       else if(n==='value')v=v===''?null:qty(v,'Expected revenue',true);
       else if(n==='prob'){const col=pipeRow('leads',leadOf(id)).col, p=v===''?null:qty(v,'Probability',true);need(p==null||p<=100,'The probability is between 0 and 100%.');fn=l=>put(l,'prob',p==null||p===pipePct(col)?'':{v:p,col});if(p==null)v=String(pipePct(col));}
       else if(n==='expMonth')need(!v||/^\d{4}-\d{2}$/.test(v),'Choose the month.');
       else if(n==='owner')fn=l=>{const k=PRIV.lc(v);if(k){l.owner=k;l.ownedAt=now();l.salesperson=ownerLabel(k);}else{delete l.owner;delete l.ownedAt;delete l.salesperson;}};
       const max={title:120,contact:80,salesperson:80,notes:1000,interest:600}[n];if(max)v=String(v).slice(0,max);
-      await this.change(id,l=>{if(fn)fn(l);else put(l,n,v);for(const [k,x] of Object.entries(more||{}))l[k]=x;});
+      await this.change(id,(l,s)=>{if(fn)fn(l,s);else put(l,n,v);for(const [k,x] of Object.entries(more||{}))put(l,k,x);leadLink(s,l);});
       const keep=(e,x)=>{e.value=x??'';if(e.tagName==='SELECT')[...e.options].forEach(o=>{o.defaultSelected=o.selected;});else e.defaultValue=e.value;};
-      const l=leadOf(id);keep(el,n==='company'?l.company:v);for(const [k,x] of Object.entries(more||{}))keep(f.elements[k],x);
+      const l=leadOf(id);keep(el,n==='company'?l.company:v);for(const [k,x] of Object.entries(more||{}))keep(f.elements[k],x);if(['company','contact'].includes(n))keep(f.elements.mobile,leadMobile(l));
       this.saved();const cur=$('#view .o-bc-cur');if(cur)cur.textContent=App.recordTitle=oppName(l);
       Chat.paint('leads',id);App.sig='';
     }catch(e){if(f.isConnected)showFieldError(el,e.message);else toast(e.message,'bad');}
@@ -208,7 +212,7 @@ const Opp={q:Promise.resolve(),
     const b=openModal(`<div class="modal-head"><h3>${esc('Quotations · '+oppName(l))}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Number','Date','Total (AED)','Status'],list.map(o=>[`<b>${esc(o.no)}</b><button type="button" class="o-open" onclick="pipeOpen('sales',${escapeArg(o.id)})">View</button>`,esc(fmtDate(o.date)),fmt2(round2(salesTotal(o)+salesVat(o))),saleChip(o)]))}</div>`,'lg');
     b.querySelectorAll('tbody tr').forEach(tr=>{tr.classList.add('o-row');tr.onclick=()=>tr.querySelector('.o-open').click();});},
   /* other opportunities of the same customer, email or phone */
-  alike(l){const ph=waNumber(l.phone||'').slice(-9), em=(l.email||'').toLowerCase();return seen(state.leads).filter(x=>x.id!==l.id&&(l.customerId&&x.customerId===l.customerId||x.company.trim().toLowerCase()===l.company.trim().toLowerCase()||em&&(x.email||'').toLowerCase()===em||ph.length===9&&waNumber(x.phone||'').slice(-9)===ph));},
+  alike(l){const ph=waNumber(l.phone||'').slice(-9), own=waNumber(leadMobile(l)).slice(-9), em=(l.email||'').toLowerCase();return seen(state.leads).filter(x=>x.id!==l.id&&(l.customerId&&x.customerId===l.customerId||x.company.trim().toLowerCase()===l.company.trim().toLowerCase()||em&&(x.email||'').toLowerCase()===em||ph.length===9&&waNumber(x.phone||'').slice(-9)===ph||own.length===9&&waNumber(leadMobile(x)).slice(-9)===own));},
   similar(id){const l=leadOf(id), list=this.alike(l);if(!list.length)return toast('No similar leads.','ok');
     const b=openModal(`<div class="modal-head"><h3>Similar Leads</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Opportunity','Customer','Expected revenue (AED)','Stage'],list.map(x=>[`<b>${esc(oppName(x))}</b><button type="button" class="o-open" onclick="pipeOpen('leads',${escapeArg(x.id)})">View</button>`,esc(x.company),x.value?esc(nfmt(x.value,0)):'—',esc(leadOpen(x)?pipeRow('leads',x).col:x.stage)]))}</div>`,'lg');
     b.querySelectorAll('tbody tr').forEach(tr=>{tr.classList.add('o-row');tr.onclick=()=>tr.querySelector('.o-open').click();});},
@@ -231,7 +235,7 @@ function leadView(id){
     <input class="od-title" name="title" aria-label="Opportunity" maxlength="120" placeholder="${esc(l.company+'\'s opportunity')}" value="${esc(l.title||'')}" ${ro}>
     <div class="od-rev"><label>Expected revenue<span><input class="inp" name="value" aria-label="Expected revenue" type="number" min="0" step="1" placeholder="0" value="${esc(l.value??'')}" ${ro}> AED</span></label>${col?`<label class="od-prob">Probability<span><input class="inp" name="prob" aria-label="Probability" type="number" min="0" max="100" step="1" value="${esc(oppPct(l,col))}" ${ro||col==='Won'?'disabled':''}> %</span></label>`:''}</div>
     <fieldset class="od-cols" ${ro}><div>${odF('Customer',coBox('company','Customer',{value:l.company}))}${odF('Contact',odIn('Contact','contact',l.contact,{extra:'maxlength="80" placeholder="e.g. Ahmed, site engineer"'}))}
-      ${odF('Email',odIn('Email','email',l.email,{extra:'inputmode="email" maxlength="120" placeholder="e.g. name@company.com"'}))}${odF('Phone',odIn('Phone','phone',l.phone,{extra:'inputmode="tel" maxlength="40" placeholder="e.g. 50 123 4567"'})+(l.phone?`<a class="od-ext" href="tel:${esc(l.phone.replace(/[^\d+]/g,''))}" title="Call" aria-label="Call">${ic('phone')}</a>`:''))}</div>
+      ${odF('Email',odIn('Email','email',l.email,{extra:'inputmode="email" maxlength="120" placeholder="e.g. name@company.com"'}))}${odF('Phone',odIn('Phone','phone',l.phone,{extra:'inputmode="tel" maxlength="40" placeholder="e.g. 50 123 4567"'})+(l.phone?`<a class="od-ext" href="tel:${esc(l.phone.replace(/[^\d+]/g,''))}" title="Call" aria-label="Call">${ic('phone')}</a>`:''))}${odF('Personal number',odIn('Personal number','mobile',leadMobile(l),{extra:'inputmode="tel" maxlength="40" placeholder="e.g. 50 123 4567"'})+(leadMobile(l)?`<a class="od-ext" href="https://wa.me/${esc(waNumber(leadMobile(l)))}" target="_blank" rel="noopener noreferrer" title="WhatsApp" aria-label="WhatsApp">${APP_ART.whatsapp||ic('send')}</a>`:''))}</div>
     <div>${odF('Salesperson',who)}${odF('Expected closing',odIn('Expected closing','expMonth',l.expMonth,{type:'month'}))}${odF('Priority',oppStars(l.priority,own?'':'Opp.star(this)'))}
       ${odF('Tags',`<span class="od-tagbox">${tags.map((t,i)=>`<span class="od-tag">${esc(t)}${own?'':`<button type="button" aria-label="Remove ${esc(t)}" onclick="Opp.tags(${A},leadOf(${A}).interests.filter((_,i)=>i!==${i}))">×</button>`}</span>`).join('')}${own?'':`<input type="text" list="od-int" aria-label="Add a tag" placeholder="${tags.length?'Add…':'e.g. Safety nets'}" onchange="if(this.value.trim())Opp.tags(${A},[...(leadOf(${A}).interests||[]),this.value.trim()])"><datalist id="od-int">${crmInterests().filter(t=>!tags.includes(t)).map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`}</span>`)}</div></fieldset>
     ${odTabs([['notes','Notes',`<fieldset ${ro}>${l.interest?odF('Looking for',odIn('Looking for','interest',l.interest,{extra:'maxlength="600"'})):''}<textarea class="inp od-area" name="notes" rows="5" maxlength="1000" aria-label="Notes" placeholder="Add a description…">${esc(l.notes||'')}</textarea></fieldset>`],
@@ -240,13 +244,13 @@ function leadView(id){
   view.querySelector('.o-bc').insertAdjacentHTML('afterend','<span id="od-saved" class="od-saved" role="status" hidden>✓ Saved</span>');
   const form=view.querySelector('.od-opp'), coNowOf=()=>{const x=leadOf(id);return x&&(get(state,'customers',x.customerId)||oppCustomer(x.company))||null;};if(!own)subBox(form.elements.contact,{cust:coNowOf});form.addEventListener('change',e=>Opp.field(e.target));
   form.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();e.target.blur();}});
-  if(!own)crmLock(form,'leads',l,['company','contact','phone','email']);
+  if(!own)crmLock(form,'leads',l,['company','contact','phone','email']);if(!own&&leadMobile(l)&&!crmMay('customers',get(state,'customers',l.customerId))){form.elements.mobile.readOnly=true;form.elements.mobile.classList.add('crm-locked');}
   return view;
 }
 /* a quotation is written for this opportunity: it moves to Proposition, and an empty expected revenue takes the total (was = the total before) */
 function leadQuoted(s,lid,o,was=null){
   const L=(s.leads||[]).find(x=>x.id===lid);if(!L||!leadOpen(L))return;
-  L.customerId=L.customerId||o.customerId;const total=round2(salesTotal(o));if(total&&(!L.value||was!=null&&L.value===was))L.value=total;
+  L.customerId=L.customerId||o.customerId;leadLink(s,L,true);const total=round2(salesTotal(o));if(total&&(!L.value||was!=null&&L.value===was))L.value=total;
   if(was==null&&PIPE_COL[PRIV.board('leads',L).stage]!=='Proposition'){L.stage='Ongoing';leadMove(L,'Quotation');L.pipe={from:'Ongoing',st:'Quotation',n:(Pipe.lane('Proposition',crmPipeRows())[0]?.n??1)-1,at:now(),by:meKey()};}
 }
 /* the order is confirmed: the opportunity is won */

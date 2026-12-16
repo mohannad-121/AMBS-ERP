@@ -26,7 +26,7 @@ const Combo={
   show(cb){
     const inp=this.text(cb);if(inp.readOnly||inp.disabled)return;if(cb._sub)return this.draw(cb,cb._sub(inp.value.trim()));
     const typed=inp.value.trim(), done=this.chosen(cb), w=done&&done.name===typed?'':typed, to=cb.dataset.cb==='to', list=[];
-    if(to){for(const p of sendPeople(cb._party).filter(p=>!w||(p.name+' '+p.email+' '+p.phone).toLowerCase().includes(w.toLowerCase())).slice(0,8))list.push({html:`<span>${this.mark(p.name,w)}</span><small>${this.mark(p.email||p.phone||'no email yet',w)}</small>`,go:()=>cb._add(p)});}
+    if(to){for(const p of sendPeople(cb._party).filter(p=>!w||(p.name+' '+p.email+' '+p.phone+' '+(p.mobile||'')).toLowerCase().includes(w.toLowerCase())).slice(0,8))list.push({html:`<span>${this.mark(p.name,w)}</span><small>${this.mark(p.email||p.phone||'no email yet',w)}</small>`,go:()=>cb._add(p)});}
     // the company first, then its people as "Company, Person", the way Odoo lists them
     else for(const x of contactRows({pick:true,only:cb.dataset.what==='company'?'company':''}).filter(x=>!w||contactNamed(x,w)).sort(contactOrder).slice(0,8))list.push({html:`<span>${this.mark(x.name,w)}</span>`,on:x.c===done&&!x.person,go:()=>this.pick(cb,x.c,x.person)});
     if(cb._more)list.push(...cb._more(w));
@@ -60,7 +60,7 @@ const Combo={
     this.close();x.go();},
   /* person: one of the people of this company was chosen; the form takes the name, email and phone of that person */
   pick(cb,c,person){
-    if(cb.dataset.cb==='to')return cb._add(person?{name:c.name+', '+(person.label||person.name),email:person.email,phone:person.phone}:{name:c.name,email:crmPerson(c).email,phone:crmPerson(c).phone,id:c.id});
+    if(cb.dataset.cb==='to')return cb._add(person?{name:c.name+', '+(person.label||person.name),email:person.email,phone:person.phone,mobile:person.mobile||''}:{name:c.name,email:crmPerson(c).email,phone:crmPerson(c).phone,id:c.id});
     cb._hold=false;const t=this.text(cb), h=cb.querySelector('input[type=hidden]');t.value=c.name;if(h)h.value=c.id;cb._person=person||null;
     (h||t).dispatchEvent(new Event('change',{bubbles:true}));this.arrow(cb);if(!h)t.dispatchEvent(new Event('input',{bubbles:true}));this.close();
     cb.closest('form')?.querySelectorAll('.is-bad').forEach(b=>{if(b.contains(cb)||cb.contains(b)){b.classList.remove('is-bad');b.parentNode.querySelectorAll('.field-err').forEach(e=>e.remove());}});},
@@ -93,7 +93,7 @@ function subBox(el,{cust,make=async()=>cust()}){
   const setMan=p=>{cb._hold=false;t.value=p.name;cb._person=p;t.dispatchEvent(new Event('input',{bubbles:true}));t.dispatchEvent(new Event('change',{bubbles:true}));Combo.close();};
   cb._sub=typed=>{const c=cust(), w=site&&typed===now()?'':typed, hit=x=>!w||contactHas(x,w), list=[];
     if(site)for(const o of opts().filter(o=>hit(o.textContent)).slice(0,8))list.push({html:`<span>${Combo.mark(o.textContent,w)}</span>`,on:o.value===el.value,go:()=>setSite({id:o.value,name:o.textContent})});
-    else for(const p of personList(c).filter(p=>!w||w===p.name||hit(p.name+' '+(p.email||''))).slice(0,8))list.push({html:`<span>${Combo.mark(p.name,w)}</span><small>${esc(p.job||p.phone||'')}</small>`,on:p.name===typed,go:()=>setMan(p)});
+    else for(const p of personList(c).filter(p=>!w||w===p.name||hit(p.name+' '+(p.email||''))).slice(0,8))list.push({html:`<span>${Combo.mark(p.name,w)}</span><small>${esc(p.job||p.mobile||p.phone||'')}</small>`,on:p.name===typed,go:()=>setMan(p)});
     const same=site?opts().some(o=>contactLow(o.textContent)===contactLow(w)):personList(c).some(p=>contactLow(p.name)===contactLow(w));
     if(w&&!same)list.push({cls:'is-new',html:`Create “${esc(w)}”`,go:()=>has(async c=>{site?setSite(await siteMake(c.id,w)):setMan(await contactMake(c.id,{name:w}));toast(w+' added.','ok');})});
     list.push({cls:'is-new',html:'Create and edit…',go:()=>has(c=>site?projectEdit(c.id,'',{name:same?'':w,done:l=>setSite(l)}):contactWindow({name:same?'':w,home:c.address||'',save:async p=>setMan(await contactMake(c.id,p))}))});
@@ -142,4 +142,4 @@ function coSearch(words,done,what='customer'){
   if(!matchMedia('(hover:none)').matches)l.inp.focus();
 }
 /* one of the people of a customer, by name */
-const personOf=(c,name)=>{const n=contactLow(name);return !c||!n?null:contactPeople(c).find(p=>contactLow(p.name)===n)||(crmIndex().sites.get(c.id)||[]).filter(l=>contactLow(l.contactName)===n).map(l=>({name:l.contactName,phone:l.contactPhone||'',email:''}))[0]||null;};
+const personOf=(c,name)=>{const n=contactLow(name), m=contactLow(manName(name)), l=c&&n?contactPeople(c):[];return !c||!n?null:l.find(p=>contactLow(p.name)===n)||l.find(p=>contactLow(manName(p.name))===m)||(crmIndex().sites.get(c.id)||[]).filter(l=>contactLow(l.contactName)===n).map(l=>({name:l.contactName,phone:l.contactPhone||'',email:''}))[0]||null;};

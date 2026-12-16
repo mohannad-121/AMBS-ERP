@@ -14,10 +14,10 @@ function contactRows({archived=false,only='',pick=false}={}){
     if((c.active===false)!==archived||pick&&c.partial)continue;
     const boss=c.employer&&contactLow(c.employer)!==contactLow(c.name)?names.get(contactLow(c.employer))?.name||c.employer:'', group=boss||c.name;
     const base={cust:c.id,c,group,owner:PRIV.lc(c.owner),tags:c.interests||[],country:c.country||'',city:c.city||'',state:c.state||'',street:c.street||c.address||''};
-    out.push({...base,id:c.id,isCompany:!boss,parent:boss,short:c.name,name:boss?boss+', '+c.name:c.name,job:c.job||'',email:c.email||'',phone:c.phone||'',ref:[c.code,c.trn,c.short].filter(Boolean).join(' '),trn:c.trn||'',main:true,depth:boss?1:0});
+    out.push({...base,id:c.id,isCompany:!boss,parent:boss,short:c.name,name:boss?boss+', '+c.name:c.name,job:c.job||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',ref:[c.code,c.trn,c.short].filter(Boolean).join(' '),trn:c.trn||'',main:true,depth:boss?1:0});
     if(only==='company')continue;
     const had=new Set(), put=(p,i)=>{const n=contactLow(p.name);if(!n||typeof i==='string'&&had.has(n))return;had.add(n);const own=p.type&&p.type!=='contact'?p:null;
-      out.push({...base,id:c.id+'/'+i,isCompany:false,parent:c.name,short:p.name.trim(),name:c.name+', '+p.name.trim(),job:p.job||'',email:p.email||'',phone:p.phone||'',ref:'',trn:'',...(own?{country:own.country||base.country,city:own.city||'',state:own.state||'',street:own.street||''}:{}),type:own?own.type:'',depth:boss?2:1,at:i,person:{name:ctNamed(p)?p.name.trim():'',label:p.name.trim(),email:p.email||'',phone:p.phone||''}});};
+      out.push({...base,id:c.id+'/'+i,isCompany:false,parent:c.name,short:p.name.trim(),name:c.name+', '+p.name.trim(),job:p.job||'',email:p.email||'',phone:p.phone||'',mobile:p.mobile||'',ref:'',trn:'',...(own?{country:own.country||base.country,city:own.city||'',state:own.state||'',street:own.street||''}:{}),type:own?own.type:'',depth:boss?2:1,at:i,person:{name:ctNamed(p)?p.name.trim():'',label:p.name.trim(),email:p.email||'',phone:p.phone||'',mobile:p.mobile||''}});};
     contactPeople(c).forEach((p,i)=>put(p,i));
     (ix.sites.get(c.id)||[]).forEach((l,i)=>{if(!l.masked&&l.active!==false&&l.contactName)put({name:l.contactName,phone:l.contactPhone,job:l.name},'s'+i);});
   }
@@ -33,13 +33,13 @@ const CF={   /* what can be searched, in Odoo's order */
   name:{l:'Name',hit:(x,v)=>contactNamed(x,v)},
   company:{l:'Related Company',more:w=>[...new Map(contactRows({only:'company'}).filter(x=>contactHas(x.name,w)).sort(contactOrder).map(x=>[x.name,x.name])).keys()],hit:(x,v,exact)=>exact?contactLow(x.group)===contactLow(v):contactHas(x.group,v)},
   email:{l:'Email',hit:(x,v)=>contactLow(x.email).includes(contactLow(v))},
-  phone:{l:'Phone',hit:(x,v)=>{const d=v.replace(/\D/g,'').replace(/^(00971|971|0)/,'');return d?x.phone.replace(/\D/g,'').includes(d):contactLow(x.phone).includes(contactLow(v));}},
+  phone:{l:'Phone',hit:(x,v)=>{const d=v.replace(/\D/g,'').replace(/^(00971|971|0)/,'');return [x.phone,x.mobile].some(p=>d?p.replace(/\D/g,'').includes(d):contactLow(p).includes(contactLow(v)));}},
   tag:{l:'Tag',more:w=>[...new Set(contactRows().flatMap(x=>x.tags))].filter(t=>contactHas(t,w)).sort(),hit:(x,v,exact)=>x.tags.some(t=>exact?t===v:contactHas(t,v))},
   owner:{l:'Salesperson',office:true,more:w=>[...new Set(contactRows().map(x=>ownerLabel(x.owner)).filter(Boolean))].filter(t=>contactHas(t,w)).sort(),hit:(x,v,exact)=>exact?ownerLabel(x.owner)===v:contactHas(ownerLabel(x.owner),v)}
 };
 const CF_FILTERS=[['person','Persons'],['company','Companies'],null,['archived','Archived']];
 const CF_GROUPS=[['owner','Salesperson',x=>ownerLabel(x.owner)],['company','Company',x=>x.group],['country','Country',x=>x.country]];
-const CF_COLS=[['email','Email'],['phone','Phone'],['activity','Activities'],['country','Country'],['trn','TRN'],['owner','Salesperson'],['job','Job position'],['street','Street'],['city','City'],['state','Emirate'],['tags','Tags']], CF_SHOWN=['email','phone','activity','country'];
+const CF_COLS=[['email','Email'],['phone','Phone'],['mobile','Personal number'],['activity','Activities'],['country','Country'],['trn','TRN'],['owner','Salesperson'],['job','Job position'],['street','Street'],['city','City'],['state','Emirate'],['tags','Tags']], CF_SHOWN=['email','phone','mobile','activity'];
 const CF_IC={funnel:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.500V20l-4-2.200v-5.300z"/></svg>',group:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>',
   star:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2.500l2.900 6.200 6.600.8-4.900 4.600 1.300 6.700L12 17.500l-5.900 3.300 1.300-6.700L2.500 9.500l6.600-.8z"/></svg>',down:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   list:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',cards:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>',
@@ -77,7 +77,7 @@ class ContactList{
     return b(o,CF_IC.star,'Opportunities','opps')+b(s,ic('cart'),'Quotations and orders','sales');}
   cell(x,k){
     if(k==='email')return !x.email?'':this.pickOne?esc(x.email):`<a class="co-link" href="mailto:${esc(x.email)}" title="Write an email">${esc(x.email)}</a>`;
-    if(k==='phone')return !x.phone?'':this.pickOne?`<span class="nw">${esc(x.phone)}</span>`:Lists.tel(x.phone);
+    if(k==='phone'||k==='mobile')return !x[k]?'':this.pickOne?`<span class="nw">${esc(x[k])}</span>`:Lists.tel(x[k]);
     if(k==='activity')return x.main?this.pickOne?(x.c.next?crmNextTag(x.c.next):''):actButton('customers',x.cust,x.c.next,x.c.nextWhat):'';
     if(k==='owner')return esc(ownerLabel(x.owner));
     if(k==='tags')return x.tags.map(t=>`<span class="od-tag">${esc(t)}</span>`).join(' ');
@@ -92,7 +92,7 @@ class ContactList{
       return [...m].sort(([a],[b])=>!a-!b||a.localeCompare(b,undefined,{sensitivity:'base'})).map(([v,l])=>{const p=path+'/'+gs[0]+':'+v, on=z.open[p];return `<tr class="oc-g" tabindex="0" data-grp="${esc(p)}" aria-expanded="${!!on}"><td colspan="${n}" style="padding-left:${10+(path.split('/').length-1)*18}px"><i aria-hidden="true">${on?'▾':'▸'}</i><b>${esc(v||'None')}</b> (${l.length})</td></tr>`+(on?tree(l,gs.slice(1),p):'');}).join('');};
     return `<div class="oc-scroll"><table class="oc-t"><thead><tr>${th('name','Name')}${cols.map(k=>th(k,CF_COLS.find(c=>c[0]===k)[1])).join('')}<th class="oc-st">${this.pickOne?'':`<button type="button" data-ok class="oc-cb" aria-label="Choose the columns" title="Choose the columns">${CF_IC.cols}</button>`}</th></tr></thead><tbody>${z.groups.length?tree(rows,z.groups,''):body(rows)}</tbody></table></div>`;
   }
-  card(x){return `<article class="oc-card" ${this.attr(x)}>${this.face(x)}<div><b>${esc(x.name)}</b>${x.job?`<small>${esc(x.job)}</small>`:''}${x.email?`<span>${CF_ICON.mail}${this.cell(x,'email')}</span>`:''}${x.phone?`<span>${ic('phone')}${this.cell(x,'phone')}</span>`:''}${x.city||x.country?`<span>${ic('pin')}${esc([x.city,x.country].filter(Boolean).join(', '))}</span>`:''}<footer>${this.stats(x)}${this.cell(x,'activity')}</footer></div></article>`;}
+  card(x){return `<article class="oc-card" ${this.attr(x)}>${this.face(x)}<div><b>${esc(x.name)}</b>${x.job?`<small>${esc(x.job)}</small>`:''}${x.email?`<span>${CF_ICON.mail}${this.cell(x,'email')}</span>`:''}${x.phone?`<span>${ic('phone')}${this.cell(x,'phone')}</span>`:''}${x.mobile?`<span title="Personal number">${ic('phone')}${this.cell(x,'mobile')}<small>Personal</small></span>`:''}${x.city||x.country?`<span>${ic('pin')}${esc([x.city,x.country].filter(Boolean).join(', '))}</span>`:''}<footer>${this.stats(x)}${this.cell(x,'activity')}</footer></div></article>`;}
   draw(){
     const z=this.z, all=this.rows(), grouped=z.groups.length>0&&z.view!=='cards', last=Math.max(1,Math.ceil(all.length/this.SIZE));z.page=Math.min(z.page,last);
     const from=(z.page-1)*this.SIZE, rows=grouped?all:all.slice(from,from+this.SIZE), h=this.host;

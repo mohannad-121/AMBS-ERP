@@ -195,7 +195,7 @@
 
   /* ---- the one-day rule: after `edit` hours a salesman needs the owner's permission to change a contact ---- */
   const FREE = ['noMail', 'priority', 'interests', 'tags', 'next', 'nextWhat', 'log', 'notes', 'owner', 'ownedAt', 'addedAt', 'hold', 'at', 'masked', 'partial'];
-  const LOCKED = { customers: null, leads: ['company', 'contact', 'phone', 'email'], locations: ['contactName', 'contactPhone'] };
+  const LOCKED = { customers: null, leads: ['company', 'contact', 'phone', 'mobile', 'email'], locations: ['contactName', 'contactPhone'] };
   const granted = (s, table, id, me, stamp) => (s.crmReqs || []).find(r => r.type === 'edit' && r.table === table && r.id2 === id && r.by === lc(me) && r.status === 'Approved' && r.until > stamp);
   function mayEdit(s, table, row, me, stamp) {
     if (!row) return true;
@@ -203,10 +203,11 @@
     return Date.parse(stamp) - added < times(s).edit * 3600000 || !!granted(s, table, row.id, me, stamp);
   }
   /* the contact fields that change between two versions; filling in an empty field is always fine */
+  const kept = (x, y) => same(x, y) || !!x && !!y && typeof x === 'object' && typeof y === 'object' && Object.keys(x).every(k => empty(x[k]) || same(x[k], y[k]));
   function contactChanges(table, was, now) {
     const keys = LOCKED[table] || [...new Set([...Object.keys(was), ...Object.keys(now)])].filter(k => !FREE.includes(k));
     return keys.filter(k => !same(was[k], now[k]) && !empty(was[k]) &&
-      !(['positions', 'contacts'].includes(k) && Array.isArray(now[k]) && Array.isArray(was[k]) && was[k].every((x, i) => same(x, now[k][i]))));
+      !(['positions', 'contacts'].includes(k) && Array.isArray(now[k]) && Array.isArray(was[k]) && was[k].every((x, i) => kept(x, now[k][i]))));
   }
   function checkContact(s, table, was, now, me, stamp) {
     const diff = contactChanges(table, was, now);
@@ -307,7 +308,7 @@
     s.crmLog = [...(s.crmLog || []), { id: newId(), at: stamp, by: lc(who), kind, text: txt(text, 400), ...(ref ? { ref } : {}) }].slice(-CAP.crmLog);
   }
   const FIELD = { name: 'name', company: 'company', phone: 'phone', email: 'email', contact: 'contact person', contactName: 'contact person', contactPhone: 'contact phone', address: 'address',
-    positions: 'contact people', website: 'website', active: 'archived / active', owner: 'salesman', trn: 'TRN' };
+    positions: 'contact people', mobile: 'personal number', website: 'website', active: 'archived / active', owner: 'salesman', trn: 'TRN' };
   const show = v => Array.isArray(v) ? v.map(x => [x?.position, x?.phone].filter(Boolean).join(' ')).join(', ') : v === undefined || v === '' ? '(empty)' : String(v).slice(0, 80);
   /* after any save: `next` is about to be stored over `cur` by `who` {email, role} */
   function finish(cur, next, who, stamp) {

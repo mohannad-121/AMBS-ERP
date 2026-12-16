@@ -115,7 +115,7 @@ const crmLevel=p=>p?`<span class="lv lv-${p.toLowerCase()}">${p.toUpperCase()}</
 const crmHold=h=>h?statusChip(h.state==='Cancelled'?'bad':'warn',h.state+(h.until?' until '+fmtDate(h.until):'')):'';
 function crmPerson(r){
   const c=companyContacts(r).find(x=>!x.type||x.type==='contact'), p=companyPositions(r)[0], l=(crmIndex().sites.get(r.id)||[]).find(x=>x.contactName);
-  return {name:c?.name||l?.contactName||p?.position||'',phone:r.phone||c?.phone||p?.phone||l?.contactPhone||'',email:r.email||c?.email||''};
+  return {name:c?.name||l?.contactName||p?.position||'',phone:r.phone||c?.phone||p?.phone||l?.contactPhone||'',email:r.email||c?.email||'',mobile:c?.mobile||r.mobile||''};
 }
 const crmInterests=()=>[...new Set(['Safety nets','Scaffolding','Formwork',...seen(state.customers).flatMap(r=>r.interests||[]),...seen(state.leads).flatMap(r=>r.interests||[]),...current(state,'products').map(p=>p.category).filter(Boolean)])].slice(0,80);
 const crmTags=v=>[...new Set(String(v||'').split(',').map(x=>x.trim().slice(0,60)).filter(Boolean))].slice(0,20);
@@ -127,13 +127,13 @@ function zl(kind){return ZLS[kind]||(ZLS[kind]={kind,q:'',fq:'',f:{},sort:'next'
 function zlRows(kind){
   const ix=crmIndex(), A=Ages(), me=meKey(), sm=isSalesman(), t=crmT();
   return seen(state[kind]).filter(r=>kind!=='customers'||r.active!==false).map(r=>{
-    const cust=kind==='customers', p=cust?crmPerson(r):{name:r.contact||'',phone:r.phone||'',email:r.email||''}, sales=cust&&ix.sales.get(r.id)||[], vis=ix.visits.get(r.id)||[], mails=ix.mails.get(r.id)||[];
+    const cust=kind==='customers', p=cust?crmPerson(r):{name:r.contact||'',phone:r.phone||'',email:r.email||'',mobile:leadMobile(r)}, sales=cust&&ix.sales.get(r.id)||[], vis=ix.visits.get(r.id)||[], mails=ix.mails.get(r.id)||[];
     const a=cust?A.customer(r):A.lead(r), added=r.addedAt||r.ownedAt||r.at||'';
     let last='';const up=v=>{v=String(v||'');if(v>last)last=v;};
     for(const x of r.log||[])up(x.at);for(const v of vis)if(v.status==='Done')up(v.doneAt);for(const m of mails)up(m.at);
     for(const o of sales){up(o.touchedAt||o.at);for(const x of o.talks||[])up(x.at);}
     const zones=sales.map(crmZone).filter(Boolean);
-    return {r,id:r.id,kind,name:crmName(kind,r)||'',person:p.name,phone:p.phone,email:p.email,priority:r.priority||'',interests:r.interests||[],owner:PRIV.lc(r.owner),a,added,last,next:r.hold?.state==='Postponed'&&r.hold.until&&!(r.next>r.hold.until)?r.hold.until:r.next||'',what:r.nextWhat||'',
+    return {r,id:r.id,kind,name:crmName(kind,r)||'',person:p.name,phone:p.phone,mobile:p.mobile||'',email:p.email,priority:r.priority||'',interests:r.interests||[],owner:PRIV.lc(r.owner),a,added,last,next:r.hold?.state==='Postponed'&&r.hold.until&&!(r.next>r.hold.until)?r.hold.until:r.next||'',what:r.nextWhat||'',
       hold:r.hold,stage:cust?'':leadOpen(r)?leadStage(r.stage):r.stage,source:r.source||'',value:cust?sales.filter(o=>o.status==='Draft').reduce((n,o)=>n+salesTotal(o),0):r.value||0,
       quotes:zones.length,red:zones.some(z=>z.zone==='red'),orders:sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)).length,visits:vis.filter(v=>v.status==='Done').length,plan:vis.some(v=>v.status==='Planned'),
       mails:mails.length,noMail:!!r.noMail,projects:cust?(ix.sites.get(r.id)||[]).length:0,partial:!!r.partial,
@@ -161,7 +161,7 @@ function zlGroups(kind,rows){
 const ZL_SORT=[['next','Next activity'],['last','Last activity'],['name','Name'],['added','Date added'],['priority','Priority'],['value','Value']];
 function zlFind(kind){
   const z=zl(kind), all=zlRows(kind), groups=zlGroups(kind,all), q=z.q.trim().toLowerCase();
-  let rows=all.filter(x=>!q||[x.name,x.person,x.phone,x.email,x.r.code,x.r.no,...x.interests,ownerLabel(x.owner),x.r.interest].join(' ').toLowerCase().includes(q));
+  let rows=all.filter(x=>!q||[x.name,x.person,x.phone,x.mobile,x.email,x.r.code,x.r.no,...x.interests,ownerLabel(x.owner),x.r.interest].join(' ').toLowerCase().includes(q));
   // closed leads only show when their stage is ticked
   if(kind==='leads'&&!z.f.stage?.size&&!q)rows=rows.filter(x=>leadOpen(x.r));
   for(const [k,,opts,every] of groups){const on=z.f[k];if(!on?.size)continue;const t=opts.filter(o=>on.has(o[0]));if(t.length)rows=rows.filter(x=>every?t.every(o=>o[2](x)):t.some(o=>o[2](x)));}
@@ -174,7 +174,7 @@ function zlFind(kind){
 const zlCols=kind=>[['next','Next activity',x=>crmNextTag(x.next,x.what)+(x.what?`<div class="sub zl-what">${esc(x.what)}</div>`:'')],
   ['name',kind==='customers'?'Customer':'Company',x=>`<b class="zl-name">${esc(x.name)}</b>${x.hold?crmHold(x.hold):''}${x.a.state!=='Active'?ageChip(x.a):''}${x.partial?'<span class="o-tag">shared project</span>':''}`],
   ['person','Contact name',x=>esc(x.person||'—')],['email','Email',x=>x.email?`<a class="co-link" href="mailto:${esc(x.email)}" onclick="event.stopPropagation();event.preventDefault();crmMail('${kind}',${escapeArg(x.id)})">${esc(x.email)}</a>`:'—'],
-  ['phone','Phone',x=>x.phone?`<span class="zl-tel">${esc(x.phone)}<a href="tel:${esc(x.phone.replace(/[^\d+]/g,''))}" class="zl-ic" title="Call" aria-label="Call ${esc(x.name)}" onclick="event.stopPropagation()">${ic('phone')}</a></span>`:'—'],
+  ['phone','Phone',x=>x.phone?`<span class="zl-tel">${esc(x.phone)}<a href="tel:${esc(x.phone.replace(/[^\d+]/g,''))}" class="zl-ic" title="Call" aria-label="Call ${esc(x.name)}" onclick="event.stopPropagation()">${ic('phone')}</a></span>`+(x.mobile?`<div class="sub">${telLink(x.mobile,true)} personal</div>`:''):x.mobile?telLink(x.mobile,true)+'<div class="sub">personal</div>':'—'],
   ['priority','Priority',x=>crmLevel(x.priority)||'—'],['interests','Interested in',x=>x.interests.length?x.interests.map(i=>`<span class="o-tag">${esc(i)}</span>`).join(''):'—'],
   ...(kind==='leads'?[['stage','Stage',x=>esc(x.stage)],['value','Expected value',x=>x.value?esc(nfmt(x.value,0))+' AED':'—']]:[['projects','Projects',x=>esc(x.projects||'—')]]),
   ...(isSalesman()?[]:[['owner','Salesman',x=>x.owner?crmWho(x.owner):'Office']]),['last','Last activity',x=>x.last?esc(fmtDate(x.last.slice(0,10))):'Not touched']];
@@ -262,10 +262,10 @@ const ZL={
 /* the owner's copy of every contact, as an Excel file; noted in the log */
 async function crmDownload(){
   if(!crmBoss())return;
-  const line=(t,r)=>{const p=t==='customers'?crmPerson(r):{name:r.contact||'',phone:r.phone||'',email:r.email||''};return [crmName(t,r)||'',p.name,p.phone,p.email,r.priority||'',(r.interests||[]).join(', '),ownerLabel(r.owner)||'Office',(r.addedAt||r.at||'').slice(0,10)];};
-  const cols=['Company','Contact','Phone','Email','Priority','Interested in','Salesman','Added'];
+  const line=(t,r)=>{const p=t==='customers'?crmPerson(r):{name:r.contact||'',phone:r.phone||'',email:r.email||'',mobile:leadMobile(r)};return [crmName(t,r)||'',p.name,p.phone,p.mobile||'',p.email,r.priority||'',(r.interests||[]).join(', '),ownerLabel(r.owner)||'Office',(r.addedAt||r.at||'').slice(0,10)];};
+  const cols=['Company','Contact','Phone','Personal number','Email','Priority','Interested in','Salesman','Added'];
   XLSX.save('AMBS_Contacts_'+todayISO(),[{name:'Customers',columns:cols,rows:state.customers.map(r=>line('customers',r))},{name:'Leads',columns:cols,rows:(state.leads||[]).map(r=>line('leads',r))},
-    {name:'Project contacts',columns:['Customer','Project','Address','Contact','Phone','Consultant'],rows:state.locations.filter(l=>l.ownerType==='customers').map(l=>[get(state,'customers',l.ownerId)?.name||'',l.name||'',l.address||'',l.contactName||'',l.contactPhone||'',l.consultant||''])}]);
+    {name:'Project contacts',columns:['Customer','Project','Address','Contact','Phone','Personal number','Consultant'],rows:state.locations.filter(l=>l.ownerType==='customers').map(l=>[get(state,'customers',l.ownerId)?.name||'',l.name||'',l.address||'',l.contactName||'',l.contactPhone||'',siteMobile(l),l.consultant||''])}]);
   try{await crmAct({op:'export',what:'the contact list ('+state.customers.length+' customers, '+(state.leads||[]).length+' leads)'});}catch(e){console.warn('export log',e);}
 }
 
@@ -481,10 +481,12 @@ function crmVisitSkip(id){
     async f=>{await crmAct({op:'visitSkip',id,kind:valOf(f,'kind'),date:valOf(f,'date'),reason:valOf(f,'reason')});return 'Saved.';},{text:'Save',page:false});
 }
 const crmVisitChip=v=>statusChip({Planned:'info',There:'warn',Done:'ok',Postponed:'warn',Cancelled:'bad'}[v.status],v.status==='There'?'There now':v.status);
+/* the number of the person of a visit, one tap away */
+const visitTel=v=>{if(!v.contact)return '';const l=v.leadId&&crmRow('leads',v.leadId), c=get(state,'customers',v.customerId||l?.customerId), p=personOf(c,v.contact), n=waBest(p)||(l&&contactLow(l.contact)===contactLow(v.contact)?leadMobile(l)||l.phone:'');return n?`<div>${Lists.tel(n)}</div>`:'';};
 function crmVisitCard(v){
   const A=escapeArg(v.id), site=v.siteId&&get(state,'locations',v.siteId), open=['Planned','There'].includes(v.status), go=v.leadId?crmOpen('leads',v.leadId):v.customerId?crmOpen('customers',v.customerId):'';
   return `<article class="vs vs-${v.status.toLowerCase()}"><div class="vs-m"><div>${crmLevel(v.level)} ${go?`<button type="button" class="link-btn" onclick="${v.leadId?'':"App.go('customers');"}${go}"><b>${esc(v.company)}</b></button>`:`<b>${esc(v.company)}</b>`} ${crmVisitChip(v)}</div>
-    <span>${esc([v.date===todayISO()?'':fmtDate(v.date),v.contact,site?.name,v.purpose,v.value?nfmt(v.value,0)+' AED':''].filter(Boolean).join(' · ')||'No purpose written')}</span>${v.result||v.reason?`<p>${esc(v.result||v.reason)}</p>`:''}${v.startAt?`<small>Arrived ${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint)}</small>`:''}</div>
+    <span>${esc([v.date===todayISO()?'':fmtDate(v.date),v.contact,site?.name,v.purpose,v.value?nfmt(v.value,0)+' AED':''].filter(Boolean).join(' · ')||'No purpose written')}</span>${v.result||v.reason?`<p>${esc(v.result||v.reason)}</p>`:''}${open?visitTel(v):''}${v.startAt?`<small>Arrived ${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint)}</small>`:''}</div>
     ${open?`<div class="vs-b">${v.status==='Planned'&&v.date<=todayISO()?button('I am here',`crmArrive(${A},this)`,'btn-sm'):''}${v.date<=todayISO()?button('Visit done',`crmVisitDone(${A})`,'btn-sm btn-primary'):''}${small('Postpone or cancel',`crmVisitSkip(${A})`)}</div>`:''}</article>`;
 }
 const crmPot=list=>list.filter(v=>!['Cancelled','Postponed'].includes(v.status)).reduce((n,v)=>n+(v.value||0),0);
@@ -630,7 +632,7 @@ const Tree={who:null,open:'',q:'',more:{},
   async fill(on,also=[]){this.open='';this.who=null;await crmDo({op:'demo',on,full:true,also},on?'The demo data is added.':'The demo data is removed.');},
 };
 const treePeople=()=>[...new Set([...salesmen(),...state.customers.map(c=>PRIV.lc(c.owner)),...(state.leads||[]).map(c=>PRIV.lc(c.owner))])].filter(Boolean).concat([...state.customers,...(state.leads||[])].some(r=>!r.owner)?['']:[]);
-const treeText=r=>[r.name,r.company,r.code,r.no,r.phone,r.email,r.contact,...companyPositions(r).flatMap(p=>[p.position,p.phone]),...(r.interests||[]),...(crmIndex().sites.get(r.id)||[]).flatMap(l=>[l.name,l.address,l.contactName,l.contactPhone]),...(crmIndex().sales.get(r.id)||[]).map(o=>o.no)].filter(Boolean).join(' ').toLowerCase();
+const treeText=r=>[r.name,r.company,r.code,r.no,r.phone,r.email,r.contact,...companyPositions(r).flatMap(p=>[p.position,p.phone]),...companyContacts(r).map(p=>p.mobile),r.mobile,...(r.interests||[]),...(crmIndex().sites.get(r.id)||[]).flatMap(l=>[l.name,l.address,l.contactName,l.contactPhone]),...(crmIndex().sales.get(r.id)||[]).map(o=>o.no)].filter(Boolean).join(' ').toLowerCase();
 function treeContacts(t,who){const q=Tree.q.trim().toLowerCase(), name=r=>String(crmName(t,r));
   return (t==='customers'?state.customers.filter(r=>r.active!==false):(state.leads||[]).filter(leadOpen)).filter(r=>PRIV.lc(r.owner)===who&&(!q||treeText(r).includes(q))).sort((a,b)=>name(a).localeCompare(name(b)));}
 /* one line inside an open branch */
@@ -641,7 +643,7 @@ const treeBox=(icon,title,sub,lines,act='',tags='')=>`<section class="ct-p">${ac
 /* what is behind one contact */
 function treeBranch(t,r){
   const cust=t==='customers', ix=crmIndex(), sites=cust?ix.sites.get(r.id)||[]:[], sales=cust?ix.sales.get(r.id)||[]:[], ids=new Set(sites.map(l=>l.id)), loose=sales.filter(o=>!ids.has(o.siteId)), p=cust?crmPerson(r):{name:r.contact||'',phone:r.phone||'',email:r.email||''};
-  const people=cust?companyPositions(r).filter(x=>x.phone).map(x=>({n:x.position||'Contact',p:x.phone})):r.phone?[{n:r.contact||'Contact person',p:r.phone}]:[], visits=(ix.visits.get(r.id)||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
+  const people=cust?contactPeople(r).filter(x=>ctType(x)[0]==='contact').flatMap(x=>[[x.phone,''],[x.mobile,' · personal']].filter(y=>y[0]).map(y=>({n:([x.name,x.job].filter(Boolean).join(' · ')||'Contact')+y[1],p:y[0]}))):[[r.phone,''],[leadMobile(r),' · personal']].filter(y=>y[0]).map(y=>({n:(r.contact||'Contact person')+y[1],p:y[0]})), visits=(ix.visits.get(r.id)||[]).slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4);
   if(cust&&r.phone&&!people.some(x=>x.p===r.phone))people.unshift({n:p.name||'Main number',p:r.phone});
   const boxes=sites.map(l=>{const files=[['proposals','Proposal'],['drawings','Drawing']].flatMap(([k,w])=>(l[k]||[]).map(d=>treeLine({icon:'file',title:d.name,sub:w,act:`Tree.go('file',${escapeArg(l.id)},${escapeArg(k+'|'+d.id)})`})));
     return treeBox('pin',l.name,l.address||'Project',sales.filter(o=>o.siteId===l.id).map(treeSale).join('')+files.join('')+(l.contactPhone?treeLine({icon:'person',title:l.contactName||'Contact person',sub:l.contactPhone,tel:l.contactPhone}):''),`Tree.go('project',${escapeArg(l.id)})`,
