@@ -12,7 +12,7 @@ const crmPlus=n=>new Date(Date.parse(todayISO())+n*864e5).toISOString().slice(0,
 const crmN=(n,one,many=one+'s')=>n+' '+(n===1?one:many);
 const crmRow=(t,id)=>(state[t]||[]).find(r=>r.id===id);
 const crmName=(t,r)=>t==='leads'?r?.company:r?.name;
-const crmOpen=(t,id)=>t==='leads'?`leadView(${escapeArg(id)})`:`masterView('customers',${escapeArg(id)})`;
+const crmOpen=(t,id)=>t==='leads'?`pipeOpen('leads',${escapeArg(id)})`:`masterView('customers',${escapeArg(id)})`;
 const crmWho=k=>esc(ownerLabel(k)||'Office');
 const crmStore={get(k,d){try{return localStorage.getItem('ambs-crm-'+k)??d;}catch{return d;}},set(k,v){try{localStorage.setItem('ambs-crm-'+k,v);}catch{}}};
 function crmDraw(){const y=scrollY;App.render();scrollTo(0,y);}
@@ -181,7 +181,7 @@ const zlCols=kind=>[['next','Next activity',x=>crmNextTag(x.next,x.what)+(x.what
 function zlPage(kind){
   const cust=kind==='customers', all=zlRows(kind), T=todayISO(), open=cust?all:all.filter(x=>leadOpen(x.r)), due=open.filter(x=>x.next&&x.next<=T).length, value=open.reduce((n,x)=>n+x.value,0);
   const stats=[[open.length,cust?'customers':'open leads'],[due,'activities due'],[value?nfmt(value,0)+' AED':'—',cust?'open quotations':'expected value'],[open.filter(x=>x.a.state==='Sleeping').length,'sleeping']];
-  return head('Sales',TITLES[kind],isSalesman()&&cust?okBtn('Ask for a project','crmAskProject()',''):'',crmBoss()?okBtn('Download contacts','crmDownload()','','download'):'',button(cust?'New':'New lead',cust?"masterEdit('customers')":'leadEdit()','btn-primary',cust?'':'plus'))+
+  return head('Sales',TITLES[kind],isSalesman()&&cust?okBtn('Ask for a project','crmAskProject()',''):'',crmBoss()?okBtn('Download contacts','crmDownload()','','download'):'',button('New',cust?"masterEdit('customers')":'Pipe.add()','btn-primary','plus'))+
     `<div class="ld-stats">${stats.map(([v,t],i)=>`<div class="${i===1&&v?'bad':''}"><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('')}</div><div class="zl${zl(kind).side?'':' no-side'}" id="zl" data-kind="${kind}">${zlInner(kind)}</div>`;
 }
 function zlInner(kind){
@@ -211,7 +211,7 @@ function zlBody(kind,{rows}){
   for(const id of z.sel)if(!crmRow(kind,id))z.sel.delete(id);
   const sel=z.sel.size?`<div class="zl-sel"><b>${z.sel.size} selected</b>${okBtn('Send email',`MK.from('${kind}')`,'btn-sm','send')}${isOwner()?'':`<select class="sel" aria-label="Set priority" onchange="ZL.prio('${kind}',this.value)"><option value="">Set priority…</option>${PRIV.LEVELS.map(l=>`<option>${l}</option>`).join('')}</select>`}
     ${crmBoss()&&salesmen().length?`<select class="sel" aria-label="Move to salesman" onchange="ZL.move('${kind}',this.value)"><option value="">Move to…</option>${salesmen().map(k=>`<option value="${esc(k)}">${crmWho(k)}</option>`).join('')}<option value="-">Office (no salesman)</option></select>`:''}<button type="button" data-ok class="link-btn" onclick="zl('${kind}').sel.clear();ZL.body('${kind}')">Clear</button></div>`:'';
-  if(!rows.length)return sel+`<div class="ld-empty big">${zlRows(kind).length?'Nothing matches these filters.':kind==='leads'?'No leads yet. Click “New lead” after a visit or a call with a company that might buy.':'No customers yet. Click New to add the first one.'}</div>`;
+  if(!rows.length)return sel+`<div class="ld-empty big">${zlRows(kind).length?'Nothing matches these filters.':kind==='leads'?'No opportunities yet.':'No customers yet. Click New to add the first one.'}</div>`;
   if(z.view==='board')return sel+zlBoard(kind,rows);
   if(z.view==='chart')return sel+zlChart(kind,rows);
   const cols=zlCols(kind).filter(c=>!z.hide.has(c[0]));
@@ -271,14 +271,13 @@ async function crmDownload(){
 
 /* ================= One contact: notes, next activity, email, postpone or cancel ================= */
 function crmNote(table,id){
-  if(table==='leads'&&leadOpen(crmRow(table,id)))return leadLog(id);
   const r=crmRow(table,id);if(!r)return;
   formModal('Call, visit or note · '+crmName(table,r),`<div class="form-grid">${area('What happened','text','')}${input('Next activity (optional)','next',crmPlus(7),{type:'date'})}${input('What to do then (optional)','nextWhat','',{extra:'maxlength="120" placeholder="e.g. Call to ask about the tower project"'})}</div>`+
     note('Empty the date when nothing more is planned. You get a reminder on that day.'),async f=>{
     const text=valOf(f,'text').slice(0,600), next=valOf(f,'next'), what=valOf(f,'nextWhat').slice(0,120);need(text,'Write what happened.');need(!next||isoDate(next),'Enter a valid date.');
     await commit(s=>{const x=(s[table]||[]).find(y=>y.id===id);need(x,'This contact no longer exists.');x.log=[...(x.log||[]),{at:now(),by:whoami(),text}].slice(-500);
       if(isSalesman()&&!mineRow(x)){x.owner=meKey();x.ownedAt=now();}   // a floating customer belongs to the salesman who works on it
-      if(table==='customers'){if(next){x.next=next;if(what)x.nextWhat=what;else delete x.nextWhat;}else{delete x.next;delete x.nextWhat;}}});
+      if(table==='customers'||leadOpen(x)){if(next){x.next=next;if(what)x.nextWhat=what;else delete x.nextWhat;}else{delete x.next;delete x.nextWhat;}}});
     return 'Saved.';},{text:'Save',page:false});
 }
 /* priority, interests and marketing can be changed at any time: they are the salesman's own opinion, not the contact */
@@ -321,7 +320,7 @@ function crmTimeline(table,r){
   for(const m of ix.mails.get(r.id)||[])push(m.at,'Email','Email “'+m.subject+'”','written in '+m.via,ownerLabel(m.by));
   if(r.hold)push(r.hold.at,'Change',r.hold.state+(r.hold.until?' until '+fmtDate(r.hold.until):''),r.hold.reason,ownerLabel(r.hold.by));
   if(table==='customers'){
-    for(const l of seen(state.leads))if(l.customerId===r.id)for(const x of l.log||[])push(x.at,'Note','Lead '+l.no,x.text,x.by);
+    for(const l of seen(state.leads))if(l.customerId===r.id)for(const x of l.log||[])push(x.at,'Note',oppName(l),x.text,x.by);
     for(const o of ix.sales.get(r.id)||[]){if(!(o.talks||[]).some(t=>t.kind==='request'))push(o.at,'Sale',(o.status==='Draft'?'Quotation ':'Order ')+o.no,'',o.by);
       for(const t of o.talks||[])push(t.at,'Sale',{request:'Customer request',sent:'Quotation sent · Rev '+t.rev,reply:'Customer answered',accepted:'Accepted · PO '+(t.po||''),lost:'Declined: '+(t.reason||'')}[t.kind]||'Quotation',[o.no,t.note].filter(Boolean).join(' · '),t.by);}
     for(const l of ix.sites.get(r.id)||[]){push(l.addedAt,'File','Project '+l.name+' added','','');for(const [k,w] of [['drawings','Drawing'],['proposals','Proposal']])for(const d of l[k]||[])push(d.at,'File',w+' added to '+l.name,d.name,d.by);
@@ -341,8 +340,7 @@ function crmTimelineHtml(table,r,kind=''){
 const CRMR={cur:null,
   after(rec){
     Pipe.after();this.cur=null;if(!rec)return;
-    if(rec.fn==='salesView')return this.sale(rec.args[0]);
-    const t=rec.fn==='leadView'?'leads':['masterView','companyView'].includes(rec.fn)&&rec.args[0]==='customers'?'customers':'';if(!t)return;
+        const t=['masterView','companyView'].includes(rec.fn)&&rec.args[0]==='customers'?'customers':'';if(!t)return;
     const id=t==='leads'?rec.args[0]:rec.args[1], r=crmRow(t,id), view=$('#view'), wrap=view.querySelector('.o-form-wrap'), sheet=wrap?.querySelector('.o-sheet');if(!r||!sheet)return;
     this.cur={t,id};const A=escapeArg(id), own=isOwner(), part=r.partial, boss=crmBoss(), p=t==='customers'?crmPerson(r):r, cp=view.querySelector('.o-cp-actions');
     // related list
@@ -352,7 +350,7 @@ const CRMR={cur:null,
     item('Notes and calls',n('Note'),()=>this.tab('Note'));item('Visits',n('Visit'),()=>this.tab('Visit'));item('Emails',n('Email'),()=>this.tab('Email'));
     if(t==='customers'){const ps=crmIndex().sites.get(id)||[];item('Projects',ps.length,()=>{this.tab(null);document.getElementById('co-projects')?.scrollIntoView({behavior:'smooth'});});
       item('Drawings and proposals',ps.reduce((a,l)=>a+(l.drawings?.length||0)+(l.proposals?.length||0),0),()=>this.tab('File'));
-      const ls=seen(state.leads).filter(l=>l.customerId===id);if(ls.length)item('Leads',ls.length,()=>{App.go('leads');leadView(ls[ls.length-1].id);});}
+      const ls=seen(state.leads).filter(l=>l.customerId===id);if(ls.length)item('Opportunities',ls.length,()=>pipeOpen('leads',ls[ls.length-1].id));}
     if(!part)for(const x of tiles){const num=x.querySelector('b')?.textContent||'';item(x.querySelector('small')?.textContent||'',num==='0'?'':num,()=>{this.tab(null);x.click();});}
     item('Changes',n('Change'),()=>this.tab('Change'));
     if(tiles[0])tiles[0].closest('.co-smart-row').classList.add('cr-hide');
@@ -383,10 +381,7 @@ const CRMR={cur:null,
     if(at>=0&&ids.length>1)add(`<span class="cr-pn"><button type="button" data-ok class="btn btn-sm" aria-label="Previous" ${at?'':'disabled'} onclick="${crmOpen(t,ids[at-1]||id)}">‹</button><button type="button" data-ok class="btn btn-sm" aria-label="Next" ${at<ids.length-1?'':'disabled'} onclick="${crmOpen(t,ids[at+1]||id)}">›</button></span>`);
   },
   tab(kind){const s=$('#view .o-sheet'), on=kind!==null;if(!s)return;if(s.classList.contains('o-drilled'))s.querySelector('.o-drill-back')?.click();s.classList.toggle('cr-tl',on);s.querySelectorAll('.cr-tabs .mv-tab').forEach(b=>b.classList.toggle('on',(b.dataset.t==='t')===on));const b=$('#crm-timeline');b.hidden=!on;if(on)this.tl(kind);},
-  tl(kind){const {t,id}=this.cur;$('#crm-timeline').innerHTML=crmTimelineHtml(t,crmRow(t,id),kind);},
-  /* a quotation nobody touched for a week says so on its own page */
-  sale(id){const o=get(state,'sales',id), z=o&&crmZone(o), sheet=$('#view .o-sheet');if(!z||z.zone==='green'||!sheet)return;
-    sheet.insertAdjacentHTML('afterbegin',`<div class="note ${z.zone==='red'?'bad':'warn'} crm-hold"><span>${crmZoneTag(z)} ${z.zone==='red'?'Edit it, send it again or note the customer’s answer. If it is over, turn it off.':'It turns red in '+crmN(z.left,'day')+'.'}</span>${isOwner()?'':small('Turn off',`salesLost(${escapeArg(id)})`)}</div>`);}
+  tl(kind){const {t,id}=this.cur;$('#crm-timeline').innerHTML=crmTimelineHtml(t,crmRow(t,id),kind);}
 };
 function crmMove(table,id){const r=crmRow(table,id);if(!r)return;
   formModal('Move to another salesman · '+crmName(table,r),`<div class="form-grid">${select('Give it to','to',[...salesmen().map(k=>[k,ownerLabel(k)]),['-','Office (no salesman)']],PRIV.lc(r.owner)||'-',true)}</div>`+(table==='customers'?note('The leads, requests and quotations of this customer move with it.'):''),
@@ -463,7 +458,7 @@ function crmVisitSkip(id){
 const crmVisitChip=v=>statusChip({Planned:'info',There:'warn',Done:'ok',Postponed:'warn',Cancelled:'bad'}[v.status],v.status==='There'?'There now':v.status);
 function crmVisitCard(v){
   const A=escapeArg(v.id), site=v.siteId&&get(state,'locations',v.siteId), open=['Planned','There'].includes(v.status), go=v.leadId?crmOpen('leads',v.leadId):v.customerId?crmOpen('customers',v.customerId):'';
-  return `<article class="vs vs-${v.status.toLowerCase()}"><div class="vs-m"><div>${crmLevel(v.level)} ${go?`<button type="button" class="link-btn" onclick="App.go('${v.leadId?'leads':'customers'}');${go}"><b>${esc(v.company)}</b></button>`:`<b>${esc(v.company)}</b>`} ${crmVisitChip(v)}</div>
+  return `<article class="vs vs-${v.status.toLowerCase()}"><div class="vs-m"><div>${crmLevel(v.level)} ${go?`<button type="button" class="link-btn" onclick="${v.leadId?'':"App.go('customers');"}${go}"><b>${esc(v.company)}</b></button>`:`<b>${esc(v.company)}</b>`} ${crmVisitChip(v)}</div>
     <span>${esc([v.date===todayISO()?'':fmtDate(v.date),site?.name,v.purpose,v.value?nfmt(v.value,0)+' AED':''].filter(Boolean).join(' · ')||'No purpose written')}</span>${v.result||v.reason?`<p>${esc(v.result||v.reason)}</p>`:''}${v.startAt?`<small>Arrived ${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint)}</small>`:''}</div>
     ${open?`<div class="vs-b">${v.status==='Planned'&&v.date<=todayISO()?button('I am here',`crmArrive(${A},this)`,'btn-sm'):''}${v.date<=todayISO()?button('Visit done',`crmVisitDone(${A})`,'btn-sm btn-primary'):''}${small('Postpone or cancel',`crmVisitSkip(${A})`)}</div>`:''}</article>`;
 }
@@ -596,7 +591,7 @@ const Tree={who:null,open:'',q:'',more:{},
     if(this.open){const d=document.querySelector('.ct-d');if(d&&d.getBoundingClientRect().bottom>innerHeight)e.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});}},
   draw(){const box=document.querySelector('.ct');if(box)box.innerHTML=treeHtml();},
   go(kind,id,id2){
-    if(kind==='customers'){App.go('customers');masterView('customers',id);}else if(kind==='leads'){App.go('leads');leadView(id);}
+    if(kind==='customers'){App.go('customers');masterView('customers',id);}else if(kind==='leads')pipeOpen('leads',id);
     else if(kind==='project')projectView(id);else if(kind==='sales'){App.go('sales');salesView(id);}
     else if(kind==='visits'){Vis.day=id;App.go('visits');}else if(kind==='file')fileOpen('locations',id,...id2.split('|'));},
   /* the demo data of the whole system (demo.js): also the button in Settings & Data */
@@ -627,7 +622,7 @@ function treeBranch(t,r){
   if(loose.length)boxes.push(treeBox('doc',sites.length?'Other quotations and orders':'Quotations and orders','',loose.map(treeSale).join('')));
   if(people.length)boxes.push(treeBox('person','People','Click to call',people.map(x=>treeLine({icon:'person',title:x.n,sub:x.p,tel:x.p})).join('')));
   if(visits.length)boxes.push(treeBox('visit','Last visits','',visits.map(v=>treeLine({icon:'visit',title:fmtDate(v.date)+' · '+v.status,sub:v.result||v.reason||v.purpose||'',act:`Tree.go('visits',${escapeArg(v.date)})`})).join('')));
-  return `<div class="ct-d"><div class="ct-dh"><div><h4>${esc(crmName(t,r))}</h4><div class="ct-tags">${cust?'':statusChip('info',leadStage(r.stage))}${crmNextTag(r.next,r.nextWhat)}${r.nextWhat?`<small>${esc(r.nextWhat)}</small>`:''}</div></div>${okBtn(cust?'Open customer':'Open lead',`Tree.go('${t}',${escapeArg(r.id)})`,'btn-sm btn-primary')}</div>
+  return `<div class="ct-d"><div class="ct-dh"><div><h4>${esc(crmName(t,r))}</h4><div class="ct-tags">${cust?'':statusChip('info',PIPE_COL[leadStage(r.stage)]||leadStage(r.stage))}${crmNextTag(r.next,r.nextWhat)}${r.nextWhat?`<small>${esc(r.nextWhat)}</small>`:''}</div></div>${okBtn(cust?'Open customer':'Open opportunity',`Tree.go('${t}',${escapeArg(r.id)})`,'btn-sm btn-primary')}</div>
     ${boxes.length?`<div class="ct-boxes">${boxes.join('')}</div>`:'<div class="ld-empty">No project, quotation or visit yet.</div>'}</div>`;
 }
 function treeContact(t,r){
@@ -641,9 +636,9 @@ function treeHtml(){
   const team=order.map(k=>({k,c:treeContacts('customers',k),l:treeContacts('leads',k),aed:crmPipeRows().filter(x=>!x.won&&x.owner===k).reduce((n,x)=>n+x.value,0)})), total=team.reduce((n,x)=>n+x.c.length+x.l.length,0), key=k=>k||'-';
   const shown=q?team.filter(x=>x.c.length+x.l.length):Tree.who?team.filter(x=>key(x.k)===Tree.who):team;
   const group=(x,t)=>{const l=t==='customers'?x.c:x.l, id=t+x.k, max=Tree.more[id]||24;if(!l.length)return '';
-    return `<h4 class="ct-h">${treeIc(t==='customers'?'building':'lead')}${t==='customers'?'Customers':'Leads'}<b>${l.length}</b></h4><div class="ct-grid">${l.slice(0,max).map(r=>treeContact(t,r)).join('')}</div>${l.length>max?okBtn('Show '+(l.length-max)+' more',`Tree.more[${escapeArg(id)}]=${max+60};Tree.draw()`):''}`;};
+    return `<h4 class="ct-h">${treeIc(t==='customers'?'building':'lead')}${t==='customers'?'Customers':'Opportunities'}<b>${l.length}</b></h4><div class="ct-grid">${l.slice(0,max).map(r=>treeContact(t,r)).join('')}</div>${l.length>max?okBtn('Show '+(l.length-max)+' more',`Tree.more[${escapeArg(id)}]=${max+60};Tree.draw()`):''}`;};
   return `<div class="ct-top"><button type="button" data-ok class="ct-root${!q&&!Tree.who?' is-on':''}" aria-pressed="${!q&&!Tree.who}" onclick="Tree.set('')"><span>AM</span><b>${esc(SET.company||'AM Building Solutions')}</b><small>${crmN(total,q?'match':'contact',q?'matches':'contacts')} · show everyone</small></button>
-      <div class="ct-team">${team.map(x=>`<button type="button" data-ok class="ct-man${shown.includes(x)&&(q||Tree.who)?' is-on':''}" style="${cols(x.k)}" aria-pressed="${shown.includes(x)}" onclick="Tree.set(${escapeArg(key(x.k))})"><span class="ct-f">${esc(initials(name(x.k)))}</span><span class="ct-t"><b>${esc(name(x.k))}</b><small>${crmN(x.c.length,'customer')} · ${crmN(x.l.length,'lead')}</small>${x.aed?`<small class="ct-aed">${esc(nfmt(x.aed,0))} AED open</small>`:''}</span></button>`).join('')}</div></div>
+      <div class="ct-team">${team.map(x=>`<button type="button" data-ok class="ct-man${shown.includes(x)&&(q||Tree.who)?' is-on':''}" style="${cols(x.k)}" aria-pressed="${shown.includes(x)}" onclick="Tree.set(${escapeArg(key(x.k))})"><span class="ct-f">${esc(initials(name(x.k)))}</span><span class="ct-t"><b>${esc(name(x.k))}</b><small>${crmN(x.c.length,'customer')} · ${crmN(x.l.length,'opportunity','opportunities')}</small>${x.aed?`<small class="ct-aed">${esc(nfmt(x.aed,0))} AED open</small>`:''}</span></button>`).join('')}</div></div>
     ${shown.map(x=>`<section class="ct-branch" style="${cols(x.k)}">${shown.length>1||q?`<h3>${esc(name(x.k))}</h3>`:''}${group(x,'customers')+group(x,'leads')||'<div class="ld-empty">No contacts yet.</div>'}</section>`).join('')||`<div class="ld-empty big">${q?'Nothing matches “'+esc(Tree.q)+'”.':'No contacts yet.'}</div>`}`;
 }
 function crmTreePage(){

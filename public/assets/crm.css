@@ -194,7 +194,7 @@ body.pk-on,body.pk-on *{cursor:grabbing!important}body.pk-on{-webkit-user-select
   .pk-board{grid-auto-columns:82vw;scroll-snap-type:x proximity}.pk-lane{scroll-snap-align:center;height:max(380px,calc(100dvh - 250px))}body.pk-on .pk-board{scroll-snap-type:none}
   .pk-tot{margin-left:0;width:100%;gap:4px 16px}.pk-bar .sel{flex:1 1 130px;min-width:0}.pk-mv{padding:8px 10px}.pk-grip{width:42px;height:42px;top:0;right:0}.pk-grip::before{left:20px;top:12px}
   .pk-side{inset:auto 0 0;width:auto;height:92dvh;border-radius:22px 22px 0 0;animation-name:pk-up}.pk-hh .inp{width:150px}
-  .pk-table th:nth-child(n+3):not(.num),.pk-table td:nth-child(n+4){display:none}.pk-table td,.pk-table th{padding:10px 8px}
+  .pk-table :is(th,td):nth-child(n+3):not(.num){display:none}.pk-table td,.pk-table th{padding:10px 8px}
 }
 @keyframes pk-up{from{transform:translateY(60px);opacity:0}}
 

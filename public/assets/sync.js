@@ -116,7 +116,7 @@ const Sync={
   /* ---- what happened, in words: the bell keeps the last 30, and the owner and the office see it for a moment ---- */
   news(a,b){
     const me=meKey(), out=[], had=(t,f=x=>x.id)=>new Map((a[t]||[]).map(x=>[f(x),x])), add=(text,go,who)=>out.push({text,go,who:who||'',at:new Date().toISOString()});
-    const page={customers:'customers',leads:'leads',sales:'sales',locations:'customers'};
+    const page={customers:'customers',leads:'pipeline',sales:'sales',locations:'customers'};
     const logs=had('crmLog');for(const l of b.crmLog||[])if(!logs.has(l.id)&&l.by!==me&&l.kind!=='security')add(l.text,l.ref&&page[l.ref[0]]||{time:'clock',visit:'visits',ask:'control',stage:'pipeline',sale:'sales'}[l.kind]||'customers',l.by);
     const say=(t,word,go,label,status)=>{const was=had(t);let n=0;for(const x of b[t]||[]){const o=was.get(x.id);if(x.masked||o&&status(o)===status(x))continue;if(++n>6)break;
       add(word+' '+label(x)+(o?': '+status(x):' added'),go,!o&&x.by?x.by:'');}};
