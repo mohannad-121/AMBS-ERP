@@ -6,7 +6,8 @@ The AMBS Production System is the production planning and stock control web app 
 Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigation, القائمة
 - The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
   - **Overview**: Dashboard
-  - **Sales**: Leads, Quotations & Orders, Customers, Invoices
+  - **CRM**: Pipeline, Customers, Contact Tree, Daily Visits, Time Clock, Marketing, Sales Control
+  - **Sales**: Quotations & Orders, Invoices
   - **Purchase**: Purchasing, Vendors
   - **Manufacturing**: Production, Bills of Materials, Work Centers
   - **Inventory**: Inventory, Deliveries, Packing & Dispatch, Replenishment, Lots & Serials
@@ -91,9 +92,9 @@ Keywords: work center, workcenter, operations, labour, labor, minutes, hourly co
 
 ## Confirm a sales order: AMBS plans what is missing (Dec 2026) 📋
 Keywords: confirm sales order, confirm order, what is missing, plan production, make purchase requests, تأكيد الطلب
-- On a **sales order**, the customer's **PO / LPO number** and its date are typed when you click **Customer accepted** (the customer sends the PO when they accept the quotation). A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add another item** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
+- On a **sales order**, the customer's **PO / LPO number** and its date are typed when you click **Confirm** (the customer sends the PO when they accept the quotation). A product with options (Capacity, Finish…) gets one picker per option on its order line. **Several lines per order**: click **Add a product** for each configuration. The same product can be on several lines with different options (e.g. RPC, BPC and YHD sets on one order); only two lines with the same product *and* the same options are refused (put them on one line). Each line is delivered, invoiced and shown on the delivery note separately.
 - **Invoice address (optional)** on the sales order: where the invoice goes when it is not the project (e.g. the customer's accounts department, PO box). A new order for the same customer fills it from their last order. The tax invoice PDF prints it as **Invoice to**; empty = the project address.
-- **Customer accepted** shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
+- **Confirm** shows what will be created, then checks every open line against free stock (on hand, plus what is already being made or bought, minus what other confirmed orders need):
   - a **product** that is short is broken down into its parts with the chosen options;
   - **parts we make** that are short get a **draft production order** (with its raw materials and work steps);
   - **raw materials and bought items** that are short get a **draft purchase request per vendor** (the **1st choice** vendor that lists the item under **What this vendor supplies**, or else the vendor you last bought it from; bundle sizes round the quantity up). Items with no vendor at all are named in the message, so you can buy them by hand.
@@ -514,7 +515,7 @@ Keywords: menu, sidebar, navigation, pages, where is, find page, القائمة,
 The left sidebar is grouped by app, in the order of the work:
 
 1. **Overview**: **Dashboard** (`#/dashboard`).
-2. **Sales**: **Quotations & Orders** (`#/sales`), **Customers** (`#/customers`), **Invoices** (`#/invoices`).
+2. **CRM**: **Pipeline** (`#/pipeline`), **Customers** (`#/customers`). **Sales**: **Quotations & Orders** (`#/sales`), **Invoices** (`#/invoices`).
 3. **Purchase**: **Purchasing** (`#/purchase`), **Vendors** (`#/suppliers`, previously Suppliers; processing companies are vendors now).
 4. **Manufacturing**: **Production** (`#/production`), **Bills of Materials** (`#/bom`), **Work Centers** (`#/workcenters`).
 5. **Inventory**: **Inventory** (`#/inventory`), **Deliveries** (`#/deliveries`), **Packing & Dispatch** (`#/dispatch`), **Replenishment** (`#/replenish`), **Lots & Serials** (`#/lots`).
@@ -1234,16 +1235,16 @@ A sales order can contain **any stock item**: products, parts (for example loose
 Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 104 days, 3 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only stock, salesman stock, خصوصية, عملاء, مندوب
 
 A user with the business role **Sales** (set by an administrator in **Settings & Data › Users & approvals**) is a **salesman**.
-- **His menu**: Dashboard, **Daily Visits**, **Sales › Leads, Customers, Pipeline, Quotations & Orders, Permissions, Marketing**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
+- **His menu**: Dashboard, **Daily Visits**, **CRM › Pipeline, Customers, Marketing, Permissions**, **Sales › Quotations & Orders**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
 - **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
 - **Margin** (our profit) on an order is not shown to a salesman; the office and the owner see it.
 - **Stock is view-only** for a salesman: one list with the item, its code and how much is in our stores. There are no movements and no add, edit or delete button.
 - **Short form**: on a new request or quotation a salesman does not see *Customer's reference, Order date, Requested delivery date, Expected month* or *Invoice address*. The office still sees them and can fill them in.
 - **Whose is it?** What a salesman adds is his. The office gives a customer to a salesman with the **Salesman** field on the customer form (*Office (no salesman)* takes it back); his leads and orders for that customer move with him. A customer with no salesman belongs to the office and salesmen do not see it. Leads have the same **Salesman** field for the office.
-- **His work** is the normal flow: lead → **Got a request** → **Make quotation** → **Send quotation** → the customer accepts → **Customer accepted** with the customer's PO / LPO number. Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
+- **His work** is the normal flow: opportunity on the Pipeline → **New Quotation** → **Send** → the customer accepts → **Confirm** with the customer's PO / LPO number. Delivery, drivers and invoices are then done by the store and accounts, so those buttons are not shown to him.
 - **Sleeping**: no call, visit, request or quotation for **90 days**. Still private. It is listed on the salesman's Dashboard under *Your sleeping customers*.
 - **Floating**: after **104 days** every salesman gets a notice and sees the customer (or open lead). The owner changes all these days in **Sales Control › Time limits**. The first salesman who saves a **request** for it (or logs a call on a floating lead) becomes its owner and it is private again. A customer with a confirmed order still being delivered never floats.
-- The office and the owner see a **Salesmen** table at the top of **Sales › Customers**: customers, open leads, requests & quotations, orders, sleeping and floating per salesman.
+- The office and the owner see a **Salesmen** table at the top of **CRM › Customers**: customers, open leads, requests & quotations, orders, sleeping and floating per salesman.
 - Administrators no longer have the **Owner view** menu; only the owner account (super admin, view-only) has it.
 
 ## Locked contacts, Ask to edit and Sales Control (Dec 2026) 🛡️
@@ -1253,12 +1254,12 @@ Keywords: locked, contact locked, edit contact, ask to edit, permission, one day
 - Always allowed: filling in an **empty** field, logging calls, the next action, priority and interests.
 - **Nobody except an administrator can delete a customer or a lead.** A salesman and the office staff cannot.
 - **Sales Control** (owner and administrators) has four tabs: **Requests**, **Contact list** (download all contacts, move them between salesmen, switch off the sign-in of somebody who leaves), **What changed** (only the important things: new and changed contacts, visits, reasons, quotations, approvals) and **Time limits** (sleeping, floating, quotation warning, hours to edit).
-- **Move contacts**: on **Customers** or **Leads** choose the board view, columns **Salesman**, and drag the card; or **Move everything of one salesman**. His open orders move too.
+- **Move contacts**: on **Customers** choose the board view, columns **Salesman**, and drag the card; or **Move everything of one salesman**. His open orders move too.
 
 ## Contact lists: filters, sort, board, priority and interests (Dec 2026) 🗂️
 Keywords: filter customers, filter leads, filter contacts, sort, columns, board, kanban, chart, high, med, medium, low, priority, interest, interests, interested in, safety nets, touched, untouched, timeline, related list, notes, log a call, next action, select many, bulk
 
-**Sales › Customers** and **Sales › Leads** work the same way.
+**CRM › Customers** has these tools. Opportunities are on **CRM › Pipeline**.
 - **Filter panel** (left; on a phone click **Filters**): system filters, last action, related records, emails, then the fields: priority, interested in, added, salesman and more. Click a title to fold it. The number is how many contacts match.
 - **Search, Sort, Columns, pages** above and under the list. Three views: **list**, **board** (drag cards between HIGH, MED and LOW) and **chart**.
 - Tick several contacts to **send an email** or **set the priority** for all of them.
@@ -1269,9 +1270,9 @@ Keywords: filter customers, filter leads, filter contacts, sort, columns, board,
 ## Contact tree and demo data (Dec 2026) 🌳
 Keywords: tree, contact tree, tree view, see salesman contacts, noman contacts, sanoob contacts, contact list as a tree, hierarchy, demo, demo data, add demo data, remove demo data, practice data, test data, example contacts
 
-**Sales CRM › Contact Tree** (owner; administrators find it under **Sales**): company → salesman → Customers / Leads → contact → projects, quotations, files, contact people and the last visits.
+**CRM › Contact Tree**: company → salesman → Customers / Leads → contact → projects, quotations, files, contact people and the last visits.
 - It reads from top to bottom: the company, the salesmen, then the customers and leads of the chosen salesman. **Click a salesman** to see his contacts; click the company to see everyone. *Office* holds the contacts without a salesman.
-- **Click a contact** to open its branch under it: projects with their quotations and files, other quotations, people (a phone number starts a call) and the last visits. Click any line to open it, or **Open customer** / **Open lead** for the full page. One contact is open at a time.
+- **Click a contact** to open its branch under it: projects with their quotations and files, other quotations, people (a phone number starts a call) and the last visits. Click any line to open it, or **Open customer** / **Open opportunity** for the full page. One contact is open at a time.
 - **Search** (name, project, phone, order number) looks in all salesmen.
 - **Add demo data** (top right): four months of practice work for the whole system, marked *(Demo)*: customers, leads, projects with drawings and proposals, quotations, confirmed and delivered orders, invoices, visits, one sleeping and one floating customer, and two requests to approve, plus the purchases, production and deliveries behind them. It has its own items and store, so real stock does not change; totals and reports count it until it is removed. The phone numbers and emails are not real.
 - **Remove demo data** takes all of it away, also what was made on demo customers for practice. If real stock was moved for a demo order, or a real record uses a demo item, the message says which one: undo that first.
@@ -1308,44 +1309,47 @@ Keywords: visit, visits, daily visit, plan a visit, daily potential, potential, 
 - The owner and administrators see each salesman's day: in, out, hours, visits done, places on a map, results and reasons.
 
 ## Pipeline, quotation colours, shared projects (Dec 2026) 📊
-Keywords: pipeline, drag, drag and drop, pull card, move card, kanban, board, ask why, question to salesman, log activity, reschedule, forecast, expected project, expected projects, chance, probability, opportunity, zone, zones, green, amber, red, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
+Keywords: pipeline, crm, kanban, board, drag, drag and drop, pull card, move card, stage, stages, new, qualified, proposition, won, clock, activity, activities, stars, priority, expected revenue, ask salesman, question to salesman, forecast, chance, probability, opportunity, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
 
-**Sales › Pipeline** shows every expected project by step: New contact 10%, Negotiating 30%, Customer request 40%, Quotation ready 50%, Quotation sent 60%, Won this month. **Forecast** = value × chance, also by month.
-- **Pull a card** (drag and drop) to any open column, at any place in it: salesmen with their own cards, the office and the owner with all. On a phone hold the card for a moment first, or pull the six dots. **Move** on the card does the same. Escape puts it back.
-- Pulling changes only the **place on the board**. The quotation itself moves on with Make quotation, Send quotation and Confirm, and then the card follows it. It does not count as an update of the quotation. A lead between New contact and Negotiating does change its stage.
-- **Won** fills itself with the confirmed orders of this month. Dropping a quotation on Won opens Confirm, where the customer's PO number is needed. The owner cannot confirm.
-- **Click a card** to open it at the side: contact, value, next action, **Log activity** (what happened and the next date), **Reschedule**, Close as lost, and the **History** with a search.
-- **Ask** (owner, administrator): a question about one card. The salesman gets a notification and answers on the card. Only he, the owner and the administrators see it.
-- **+** on a column adds a lead or a request. **List** shows the same projects as a table. The lists on top filter by salesman and priority.
-- **Quotation colours**: green = fresh, amber = getting old, **red = no update for 7 days**. The salesman gets a warning for a red one: change it, log what the customer said, or **turn it off** with the reason.
+**CRM › Pipeline** (`#/pipeline`) works like Odoo CRM: one card per opportunity, in four columns: **New** (10% chance), **Qualified** (30%), **Proposition** (60%, they have our quotation) and **Won** (this month). On top of each column is the total expected revenue.
+- **New** (or **+** on a column) opens a small card in the column: customer, opportunity, email, phone, expected revenue, stars. **Add** saves it, **Edit** saves it and opens the full page.
+- **Pull a card** (drag and drop) to another column. On a phone hold the card for a moment first. Escape puts it back.
+- The card also moves **by itself**: to Proposition when a quotation is made for it, and to Won when the order is confirmed. Pulling a quotation to Won asks for the customer's PO number.
+- The **clock** on a card is the next activity: **green** planned, **orange** today, **red** late, **grey** nothing planned. Click it to plan one. The coloured bar on top of a column counts them. The **stars** are the priority.
+- **Click a card** to open the opportunity (see *Leads: possible customers and follow-ups*). A quotation made without an opportunity is a card too and opens the quotation.
+- The buttons at the top right change the view: **cards, list, forecast** (expected revenue × chance, by month). Next to the search you filter by activity, stars, question, **Lost**, or salesman.
+- **Ask** (owner, administrator), on the page of the opportunity or quotation: a question to the salesman. He gets a notification and answers on the same page. Only he, the owner and the administrators see it.
+- **Quotation warning**: a quotation with no update for **7 days** warns the salesman: change it, log a note, or **turn it off** with the reason.
 - **Assign** (on the project's page) shares the project with the other salesman. Both see its drawings, quotations and orders. The customer's other projects stay private.
 - **Ask for a project** (Customers or Requests): write the project and why. The salesman of that project or the owner approves; then it is shared. The page never shows who the customer belongs to.
-- **Postpone or cancel** a customer, lead or project: the reason is required and the owner reads it. **Make active again** brings it back.
+- **Postpone or cancel** a customer, opportunity or project: the reason is required and the owner reads it. **Make active again** brings it back.
 
 ## Marketing: email to many contacts (Dec 2026) 📣
 Keywords: marketing, campaign, bulk email, mass email, newsletter, ads, advertisement, gmail, outlook, bcc, send email to all, check emails, wrong email, unsubscribe, no marketing
 
-**Sales › Marketing**: 1. choose who gets it (customers, leads, priority, interest), 2. write the subject and message, 3. open it in **Gmail**, **Outlook** or the **Email app** and press Send there. AMBS prepares the email; your own mailbox sends it.
+**CRM › Marketing**: 1. choose who gets it (customers, leads, priority, interest), 2. write the subject and message, 3. open it in **Gmail**, **Outlook** or the **Email app** and press Send there. AMBS prepares the email; your own mailbox sends it.
 - The addresses go in **BCC**, 40 in each email, so nobody sees the others.
 - **Check all emails** tests every address and lists the wrong ones.
 - *Does not want marketing emails* (contact → Change) leaves a contact out. A salesman writes only to his own contacts.
 
 ## Leads: possible customers and follow-ups (Dec 2026) 🎯
-Keywords: leads, lead, initial, ongoing, on going, initial customer, existing customer, negotiating, lead stages, add a lead, add lead, new lead, create a lead, how do I add a lead, sales lead, crm, prospect, prospects, possible customer, potential customer, pipeline, follow up, follow-up, call back, visit, sales visit, won, lost, عميل محتمل, متابعة, زيارة
+Keywords: opportunity, opportunities, leads, lead, add a lead, new lead, create a lead, how do I add a lead, new opportunity, sales lead, crm, prospect, prospects, possible customer, potential customer, follow up, follow-up, call back, activity, schedule activity, mark done, log note, send message, visit, sales visit, won, lost, restore, reopen, عميل محتمل, متابعة, زيارة
 
-**Sales › Leads** (`#/leads`) keeps the companies that **might** buy from us, before they send a request (the CRM part).
-- **New lead**: the company (or pick it under *Already a customer?*), contact person, phone, email, **How we found them** (Visit, Phone call, Email, WhatsApp, Referral, Exhibition, Website, Other), the stage, the **Expected value** (AED), the salesperson, the **Next follow-up** date and what to do then, and what they might buy.
-- The page is a list, a board or a chart (see *Contact lists*). The board has two open stages: **Initial** (a new contact) and **Ongoing** (a customer we are already negotiating with; picking an existing customer sets it), each with its count and expected value. The stage can be changed on the lead's form or when logging a call. A card shows the company, contact, value and the next follow-up (**Call today** in orange, **Late** in red). Above it: open leads, expected value, follow-ups due and won.
-- **Log call / visit** (on the lead): write what happened, choose the stage now and the next follow-up date (a week ahead by default; empty it when no call is planned). Every call and visit is kept under **Calls and visits**.
-- **Follow-up reminders**: leads due today or late show as a red number on the **Leads** menu and in **Needs your attention** on the Dashboard.
-- **Got a request**: the company sent a request. If it is not a customer yet, AMBS makes it a customer (with the lead's phone and email), then the **New quotation** form opens with the customer and salesperson filled in. When you save the request the lead is **Won** and linked to it (**Open SO-…** on the lead). Then go on with *Make quotation* (see *Customer request → quotation → customer's PO*).
-- **Mark as lost** (⚙ Actions) with the reason (not interested, price too high, chose another supplier, no project now, no answer, other). **Reopen** brings it back to Ongoing. **Won** and **Lost** tabs list the closed leads.
-- The owner sees Leads (view only).
+A lead is now called an **opportunity** and lives on **CRM › Pipeline** (`#/pipeline`).
+- **Add one**: click **New** on the Pipeline, type the customer, the opportunity (e.g. *Safety nets for Tower B*) and the expected revenue, then **Add**.
+- **The page of an opportunity**: click its card. Type on the page: title, expected revenue, customer, contact, email, phone, salesperson, expected closing, stars, tags, notes. **Every box saves by itself** (✓ Saved).
+- **Stages** are at the top right: New, Qualified, Proposition, Won. Click one to move it.
+- **New Quotation** opens a quotation with the customer filled in. A company that is not a customer yet becomes one when the quotation is saved. The opportunity moves to Proposition, and it is **Won** when the order is confirmed. The box **Quotation** on the page opens it.
+- **Won** marks it as won without a quotation. **Lost** asks for the reason (not interested, price too high, chose another supplier, no project now, no answer, other). **Restore** brings a lost one back; find them with the filter **Lost** on the Pipeline.
+- **The column on the right** keeps everything that happened: **Send message** (WhatsApp or email), **Log note**, and **Activity** (call, meeting, email or to do, with a date). **Mark done** asks what happened and plans the next one. Late activities show as a red number on the **Pipeline** menu and on the Dashboard.
+- **Meetings** (the box on top) lists the visits and plans a new one.
+- ⚙ Actions: plan a visit, postpone or cancel, move to another salesman (administrators), delete (administrators).
+- The owner sees everything (view only) and can **Ask** the salesman.
 
 ## Project page: drawings and proposals (Dec 2026) 📁
 Keywords: project drawings, project files, proposal, proposals, proposal sent, upload proposal, add proposal, upload drawings, project details, project page, what did we send, old offer, project notes, remember, customer project
 
-Everything about a customer's project is on one page: **Sales › Customers** → open the customer → click the project under **Projects**.
+Everything about a customer's project is on one page: **CRM › Customers** → open the customer → click the project under **Projects**.
 - **Details**: address and map, contact person and phone, **Consultant** and **Notes** (change them with **Edit project**).
 - **Project drawings**: **Add drawings** uploads the project's drawings (PDF or picture, up to 6 MB each, with an optional note). They can also be attached while creating the project. Drawings attached to a request of this project are listed here too.
 - **Proposals sent**: **Add proposal** uploads a proposal file that was sent to the customer, with the date it was sent and a note (e.g. the price offered). Save Word or Excel files as PDF first. Every **quotation sent from AMBS** for this project is listed here by itself: revision, date, value and the customer's answer.
@@ -1354,36 +1358,35 @@ Everything about a customer's project is on one page: **Sales › Customers** �
 - A salesman sees only the projects of his own customers; the owner sees all of them and can open the files but not change them.
 
 ## Customer request → quotation → customer's PO (Dec 2026) 📨
-Keywords: customer request, drawing, drawings, upload drawing, attach drawing, quantity from drawing, materials only, without price, no price, price optional, consultant, consulter, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer replied, customer declined, lost, customer po, purchase order from customer, lpo, طلب عرض سعر, عرض سعر, تخفيض السعر
+Keywords: customer request, drawing, drawings, upload drawing, attach drawing, quantity from drawing, materials only, without price, no price, price optional, consultant, consulter, request for quotation, rfq, enquiry, inquiry, quotation, quote, send quotation, revision, rev 1, price too high, lower price, negotiate, customer accepted, customer declined, cancel quotation, lost, customer po, purchase order from customer, lpo, expiration, payment terms, catalog, طلب عرض سعر, عرض سعر, تخفيض السعر
 
-Selling goes in this order, and AMBS keeps it all on **one document with one number** (SO-…):
-1. **The customer asks** (usually by email, e.g. "we need 20 safety nets"). Click **New quotation** on Quotations & Orders. Choose the customer, the **Project**, **Request came by** (Email, Phone, WhatsApp, Visit, Other), the customer's **Drawings** (PDF or picture, up to 6 MB each) and a line per item with its quantity. The office also sees **Customer's reference**. Prices can wait. If the quantities are not known yet, save the request with the drawings only and add the items after studying them. Status: **Request**.
-2. **Make quotation**: put the unit prices (they fill themselves from the sales price + option extras) and save. Status: **Quotation**.
-3. **Send quotation** (WhatsApp or email): the PDF says **QUOTATION** with **Rev 0**. AMBS keeps exactly what was sent (prices and total). Status: **Quotation sent** (tab *Waiting for customer*). **The price is optional**: tick **Materials only: this customer does not need prices** and the PDF shows only code, description and quantity. Either every line has a price or none has; a half-priced quotation is refused.
-4. **The customer answers**:
-   - **Price too high / wants changes** → click **Customer wants a change**: what they said, how it came, the total they ask for (optional) and their message. The quotation opens to change the prices; **Send quotation** again sends **Rev 1**, then Rev 2 … Changing a sent quotation's lines or prices also makes it the next revision.
-   - **Accepted** → they send their **PO** (purchase order). Click **Customer accepted** and type the **Customer PO number** and **PO date**: an order cannot be confirmed without the PO. Confirm then plans what is missing as before.
-   - **Said no** → **Customer said no** with the reason (price too high, chose another supplier, project cancelled or on hold, no answer, other). It closes as **Cancelled (lost)**. **Set to Quotation** opens it again if they come back.
-5. The order's tab **Request and quotations** lists every step: the request, each revision sent with its total, each answer, the acceptance with the PO, or why it was lost.
+The quotation works like in Odoo. It is **one document with one number** (SO-…) and three statuses at the top right: **Quotation → Quotation Sent → Sales Order**.
+1. **Make it**: **New Quotation** on an opportunity, or **New** on Quotations & Orders (see *Create a sales order*).
+2. **Send**: WhatsApp or email. The PDF says **QUOTATION** with the revision, the expiration date and the payment terms. AMBS keeps exactly what was sent. **Preview** shows the PDF first.
+3. **The customer answers**:
+   - **Wants another price or quantity** → change it on the same page and click **Send** again. That is the next revision (**Rev 1**, Rev 2 …).
+   - **Accepts** → click **Confirm** and type the **Customer PO number** and **PO date**: an order cannot be confirmed without the PO. The quotation becomes a Sales Order, its opportunity is **Won**, and AMBS plans what is missing.
+   - **Says no** → click **Cancel** and choose the reason. **Set to Quotation** opens it again if they come back.
+4. **The column on the right** lists every step: each revision sent with its total, notes, activities, the PO, or why it was lost. **Send message**, **Log note** and **Activity** work here too.
 
-- **Drawings** are listed on the order: open them, add more or remove one. AutoCAD (DWG) files must be exported as PDF first.
+- **No prices yet?** Save it anyway and add the prices later. Before Send or Confirm every line needs a price, or tick **Materials only** under **Other Info**: then the PDF shows only code, description and quantity.
+- **Drawings** (tab on the quotation): PDF or pictures, up to 6 MB each. With drawings you can save before the products are known. AutoCAD (DWG) files must be exported as PDF first.
 - **Consultant**: the form **New project** (on the customer) has an optional **Consultant name**; it shows on the project.
-- **Customer accepted** also works on a quotation that was never sent (e.g. a regular customer sends a PO without asking for a price). A request needs its prices first: **Make quotation**.
-- The Customer PO boxes are on the form only after the order is confirmed (to correct a typo); before that the PO is asked at **Confirm**.
-- Quotations & Orders tabs: **Requests**, **Quotations**, **Waiting for customer**. The Dashboard shows requests waiting for a quotation, quotations ready to send and quotations waiting for the customer's answer.
-- Requests and quotations still count as expected orders in Purchase Planning (see *Quotations as expected orders and Purchase Planning*).
+- **Confirm** also works on a quotation that was never sent (e.g. a regular customer sends a PO without asking for a price).
+- Tabs of Quotations & Orders: **All, Quotations, Sales Orders, To Invoice, Late**. The Dashboard shows requests waiting for a price, quotations to send and quotations waiting for the customer.
+- Quotations count as expected orders in Purchase Planning (see *Quotations as expected orders and Purchase Planning*).
 
 ## Create a sales order
-Keywords: new sales order, add sales order, record customer order, create order for customer, quotation, PO from customer, طلبية جديدة, اضافة طلب
+Keywords: new sales order, add sales order, record customer order, create order for customer, make a quotation, new quotation, how to make a quotation, save quotation, discard, add a product, catalog, PO from customer, طلبية جديدة, اضافة طلب
 
-1. Open **Quotations & Orders** (`#/sales`) and click **New quotation**.
-2. **Step 1, Who is it for?** Choose the **Customer** and the **Project** (where it is delivered). A new customer? Click **The customer is not in the list** and type the name and phone: it is added to Customers when you save.
-3. **Step 2, What do they want?** One line per item. The box under the lines shows the total before VAT, the VAT and the total, and says if a price is missing. All prices in = it is saved as a **quotation**. Prices missing = it is saved as a **customer request** and you add them later.
-4. For each line pick the item, choose each **option** (Colour, Finish, Support…), and the **Quantity**; **Price each** fills itself (sales price + option extras). Click **Add another item** for the next one.
-5. **Step 3, More details** is optional: how the request came, the customer's reference, dates, invoice address, notes, the **Salesperson** and the **Expected month** (see *Quotations as expected orders and Purchase Planning*).
-6. Click **Save quotation** (or **Save request** when prices are missing). The quotation opens, with a **Next step** box on top that always says what to do now: **Send quotation**, then **Customer accepted**, **Customer wants a change** or **Customer said no** (see *Customer request → quotation → customer's PO*).
+1. Open **Quotations & Orders** (`#/sales`) and click **New** (or **New Quotation** on an opportunity). The page is the quotation itself: type on it.
+2. Choose the **Customer** and the **Project** (where it is delivered). A new customer? Type the name and click **Create “…”** in the list, then the phone.
+3. **Add a product**: choose it, choose each **option** (Colour, Finish, Support…) and type the quantity. The **unit price** fills itself (sales price + option extras). **Catalog** shows the products as pictures with + and −.
+4. The untaxed amount, VAT 5% and the total add up at the bottom. Terms or a note for the customer go in the box on the left.
+5. Optional: **Expiration** (30 days by itself) and **Payment terms** at the top; under **Other Info** the **Salesperson**, delivery date, **Expected month**, customer reference and invoice address.
+6. **Save**. You cannot lose it: it also saves with every button of the page and when you leave the page. What cannot be saved yet (no customer, no product) waits on the list as **Not saved yet** → **Continue**. **Discard** undoes the changes.
 
-When the customer accepts, click **Customer accepted** and type their **PO number** and date: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
+When the customer accepts, click **Confirm** and type their **PO number** and date: AMBS checks free stock and makes draft production orders and purchase requests for what is missing (see *Confirm a sales order*). A confirmed order appears automatically in **Deliveries → Waiting for a driver**.
 
 ## Deliver a sales order (full or partial)
 Keywords: deliver sales order, ship order, send to customer, partial delivery, give customer, deduct stock, delivery note, تسليم طلبية, تسليم جزئي, شحن للزبون
@@ -1408,8 +1411,8 @@ Errors:
 ## Sales order statuses
 Keywords: sales order status, draft, confirmed, partially delivered, delivered, cancelled, cancel sales order, حالة الطلبية
 
-- **Request / Quotation / Quotation sent** (not confirmed yet, a *Draft*): **Make quotation**, **Send quotation**, **Customer accepted** (asks the customer's PO), **Customer wants a change**, **Customer said no**, **Edit**; ⚙ Actions → **Duplicate**, **Delete**.
-- **Confirmed**: ready to ship — it is in **Deliveries → Waiting for a driver**. **Assign driver**, **Create invoice**, **Edit** (until the first delivery, and while no invoice is confirmed); ⚙ Actions → **Partial delivery**, **Packing list**, **Delivery note**, **Remove / replace parts**, **Cancel order**, **Delete** (no deliveries yet).
+- **Quotation / Quotation Sent** (not confirmed yet): type on the page to change it. **Send**, **Confirm** (asks the customer's PO), **Preview**, **Cancel** (asks the reason); ⚙ Actions → **Duplicate**, **Delete**.
+- **Confirmed**: ready to ship — it is in **Deliveries → Waiting for a driver**. The status is **Sales Order**. **Assign driver**, **Create invoice**, **Cancel**; you can type on it until the first delivery and while it has no invoice; ⚙ Actions → **Partial delivery**, **Packing list**, **Delivery note**, **Remove / replace parts**, **Delete** (no deliveries yet).
 - **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or click **Close the rest (no backorder)**. It can no longer be edited, cancelled or deleted.
 - **Delivered**: everything shipped (or the rest closed with no backorder).
 - **Cancelled**: only possible while nothing is delivered and no invoice is confirmed. A quotation the customer declined is Cancelled with the reason (lost). **Set to Quotation** brings it back.
@@ -1420,7 +1423,7 @@ The order page shows each line's ordered, delivered and outstanding quantities, 
 Keywords: receive 20 give 13, part of stock to customer, split stock, sell some nets, deliver some, جزء من الكمية, استلمت وبدي اعطي
 
 1. **Receive the 20**: on **Purchasing** (`#/purchase`) click **New** for the safety net with quantity 20, open it → **Mark ordered**, then **Receive** when it arrives. Stock = 20 at your custody location.
-2. **Record the customer's order**: on **Quotations & Orders** (`#/sales`) click **New quotation**, choose the customer, add the safety net with quantity 13, save and click **Customer accepted**.
+2. **Record the customer's order**: on **Quotations & Orders** (`#/sales`) click **New**, choose the customer, add the safety net with quantity 13 and click **Confirm**.
 3. **Deliver**: **Assign driver** → trip **Start trip** → **Delivered** (or ⚙ Actions → **Partial delivery** with 13). Stock = 7.
 
 You can also deliver 8 now and 5 later; the order shows **Partially delivered** until all 13 are shipped.
@@ -1519,7 +1522,7 @@ Note that option 2 doesn't consume the parts automatically. If you assemble kits
 Keywords: workflow, process, step by step, full cycle, how to start, دورة العمل
 
 1. **Setup** (once): company profile, store (**Settings & Data → Add Custody Location**), attributes, raw materials, work centers, vendors and subcontractors, customers with projects, drivers, parts and products with their BOMs. See *Get started*.
-2. **Sell**: **Quotations & Orders → New quotation** with the customer, project and the sets in each configuration → **Customer accepted** (type the LPO number).
+2. **Sell**: **Quotations & Orders → New** with the customer, project and the sets in each configuration → **Confirm** (type the LPO number).
 3. **Plan**: confirming makes draft production orders and draft purchase requests for what is missing (open the order → **Created by this order**). Replenishment adds drafts for items below their minimum.
 4. **Buy**: check the purchase drafts → **Mark ordered** → **Receive** with the vendor's delivery note.
 5. **Make**: **Release** the production orders → **Send materials** to subcontractors → **Start** / **Done** on the work steps → **Receive pieces**.
