@@ -507,8 +507,8 @@ function crmTeamDay(){
   const pts=[...sh.flatMap(x=>[x.inAt&&[x.inAt,ownerLabel(x.by)+' checked in '+crmTime(x.in)],x.outAt&&[x.outAt,ownerLabel(x.by)+' checked out '+crmTime(x.out)]]),...vs.map(v=>(v.startPoint||v.donePoint)&&[v.startPoint||v.donePoint,ownerLabel(v.by)+' at '+v.company+' '+crmTime(v.startAt||v.doneAt)])].filter(Boolean);
   if(pts.length)setTimeout(()=>crmMap(pts));
   return head('Sales',TITLES.visits)+`<div class="zl-by vs-nav"><button type="button" data-ok class="btn btn-sm" aria-label="Day before" onclick="Vis.by(-1)">‹</button><input type="date" class="inp" aria-label="Day" value="${esc(D)}" onchange="if(this.value)Vis.go(this.value)"><button type="button" data-ok class="btn btn-sm" aria-label="Day after" onclick="Vis.by(1)">›</button>${D===T?'':'<button type="button" data-ok class="btn btn-sm" onclick="Vis.go(\'\')">Today</button>'}</div>`+
-    (people.length?(pts.length?'<section class="card"><div class="card-head"><div class="card-title">Where they were</div></div><div id="crm-map" class="crm-map"></div></section>':'')+panel('Visits',crmVisitTable(vs,true))+
-      panel('Last 7 days',table(['Salesman','Days at work','Hours','Visits done','Postponed','Cancelled','Potential (AED)'],wk)):note('No salesmen yet. Give a person the role Sales in Settings → Users & approvals.'));
+    (people.length?panel('Visits',crmVisitTable(vs,true))+
+      panel('Last 7 days',table(['Salesman','Days at work','Hours','Visits done','Postponed','Cancelled','Potential (AED)'],wk))+(pts.length?'<section class="card"><div class="card-head"><div class="card-title">Where they were</div></div><div id="crm-map" class="crm-map"></div></section>':''):note('No salesmen yet. Give a person the role Sales in Settings → Users & approvals.'));
 }
 async function crmMap(pts){
   const box=$('#crm-map');if(!box)return;let L;try{L=await loadLeaflet();}catch{box.innerHTML='<div class="ld-empty">The map could not load.</div>';return;}if(!box.isConnected)return;
