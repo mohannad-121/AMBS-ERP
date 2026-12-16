@@ -917,7 +917,7 @@ window.Guide={
   /* on a salesman's Home and Dashboard until he did it once */
   banner(){
     if(!selling()||P.done.sz&&!prac()||run&&!run.end)return '';const i=placeOf(SZ), fin=P.done.sz;
-    return `<div class="g-az g-home"><div class="g-az-t"><b>${fin?'Your practice data is still here':'🤝 Try it once: '+esc(SZ.t)}</b><span>${fin?'Remove it when you are done looking.':esc(SZ.about)}</span></div><div class="g-az-b">${fin?'<button type="button" class="btn btn-primary" onclick="Guide.azRemove()">Remove practice data</button>':`<button type="button" class="btn btn-primary" onclick="Guide.start('sz',${i})">${i?'Continue · step '+(i+1):'Start the guide'} →</button>`}</div></div>`;
+    return `<div class="g-az g-home"><div class="g-az-t"><b>${fin?'Your practice data is still here':'🤝 Try it once: '+esc(SZ.t)}</b><span>${fin?'Remove it when you are done looking.':'Customer, contact, project, visit, quotation and order. The practice data goes away with one click.'}</span></div><div class="g-az-b">${fin?'<button type="button" class="btn btn-primary" onclick="Guide.azRemove()">Remove practice data</button>':`<button type="button" class="btn btn-primary" onclick="Guide.start('sz',${i})">${i?'Continue · step '+(i+1):'Start the guide'} →</button>`}</div></div>`;
   },
   button(){
     if(typeof isOwner==='function'&&isOwner())return '';
