@@ -1330,7 +1330,7 @@ Keywords: time clock, check in, check out, clock in, clock out, timer, late, lat
 - **Correct my hours** and **Ask for a day off** go to the owner.
 
 **The owner**
-- *Today*: who checked in, who is late, not checked in, did not end the shift, day off. Click a number to see only these people; the paper plane next to it sends them a message.
+- *Today*: who checked in, who is late, not checked in, did not end the shift, day off. Click a number to see only these people; the paper plane next to it opens a message: the people of that group are already chosen, tap a name to add or remove somebody, or **Everyone**.
 - *Map*: the route of each salesman with the place and time of check in and end of shift. Today it refreshes by itself every 15 seconds. Click a name for his whole day: route, visits, notes and files.
 - *Timesheets*: hours per day and week, late days, Export to Excel. *Requests*: approve or deny corrections and days off.
 - The work hours are set in **Sales Control › Time limits**.

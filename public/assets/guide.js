@@ -235,7 +235,7 @@ const CH=[
   {id:'timeclock',min:3,t:'Time Clock: check in, day log, end shift, live route',
    why:['A salesman presses <b>Check in</b>. AMBS saves where he is and the timer starts from zero. After 08:45 (UAE time) the check-in is <b>late</b>: AMBS warns him and asks for the reason.',
         'During the day he writes his <b>Day log</b> with photos and files, and takes a break when needed. <b>End shift</b> stops the timer and the route.',
-        'The owner sees on the same page who is at work, who is late, where they checked in, the route on the map, the day log with its files, and the weekly <b>Timesheets</b>. He can send a message to the people who are late.',
+        'The owner sees on the same page who is at work, who is late, where they checked in, the route on the map, the day log with its files, and the weekly <b>Timesheets</b>. He can send a message (the paper plane) and tap the names to choose who gets it.',
         'Forgot to check in or out? <b>Correct my hours</b> asks the owner. <b>Ask for a day off</b> too: an approved day off is never late.',
         'The <b>AMBS Sales</b> app for Android is the same system. It also follows the route while the phone is locked and shows notifications.'],
    steps:[go('clock','Time Clock','Overview')],
