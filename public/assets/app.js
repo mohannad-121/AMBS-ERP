@@ -3685,10 +3685,10 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing',
-  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock'};
+  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1403';
+const AMBS_VERSION='2026.12.16-1414';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3716,10 +3716,10 @@ const seen=rows=>(rows||[]).filter(r=>!r?.masked);
 const salesmen=(s=state)=>Object.entries(s?.settings?.roles||{}).filter(([,r])=>r==='Sales').map(([k])=>k);
 const ownerLabel=k=>{k=PRIV.lc(k);if(!k)return '';const e=(state?.employees||[]).find(e=>PRIV.lc(e.email)===k||PRIV.lc(e.name)===k);return e?.name||k.split('@')[0];};
 const mineRow=r=>PRIV.lc(r?.owner)===meKey();
-const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['clock','clock'],['visits','pin']]],['CRM',[['pipeline','chart'],['customers','users'],['marketing','send'],['requests','ok']]],['Sales',[['sales','invoice']]],['Stock',[['inventory','layers']]]];
+const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['clock','clock'],['visits','pin']]],['Lists',[['contacts','users'],['quotations','invoice']],true],['CRM',[['pipeline','chart'],['customers','users'],['marketing','send'],['requests','ok']]],['Sales',[['sales','invoice']]],['Stock',[['inventory','layers']]]];
 const SALES_ROUTES=new Set(['home','leads',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock'].includes(x))]);
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock'].includes(x))]);
 const lookOnly=()=>isOwner()||isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
 function Ages(){if(!_ages||_ages.s!==state||_ages.d!==todayISO())_ages={s:state,d:todayISO(),a:PRIV.ages(state,todayISO())};return _ages.a;}
@@ -3771,6 +3771,7 @@ const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
 /* the owner starts with the sales system: the same folders and pages the salesmen use, with everybody's work in them */
 const OWNER_GROUPS=[
+  ['Lists',[['contacts','users'],['quotations','invoice']],true],
   ['CRM',[['pipeline','chart'],['customers','users'],['tree','tree'],['visits','pin'],['clock','clock'],['marketing','send'],['control','ok']]],
   ['Sales',[['sales','invoice']]],
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
@@ -3792,6 +3793,7 @@ function stripWrites(root){
    Tracking and Transport are inside Inventory in Odoo; here they are their own groups so they are one click away. */
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
+  ['Lists',[['contacts','users'],['quotations','invoice']],true],   // true: no folder, the pages stand by themselves in the menu
   ['CRM',[['pipeline','chart'],['customers','users'],['tree','tree'],['visits','pin'],['clock','clock'],['marketing','send'],['control','ok']]],
   ['Sales',[['sales','invoice'],['invoices','invoice']]],
   ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
@@ -15852,6 +15854,8 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   pipeline:`<rect x="5" y="8" width="10" height="32" rx="3.5" fill="${c.t}"/><rect x="19" y="8" width="10" height="23" rx="3.5" fill="${c.y}"/><rect x="33" y="8" width="10" height="14" rx="3.5" fill="${c.o}"/>`,
   marketing:`<path d="M6 19v10l8 1 3 11h6l-3-11 18 8V10L14 18z" fill="${c.p}"/><path d="M14 18v12l-8-1V19z" fill="${c.y}"/><path d="M41 20a6 6 0 0 1 0 9" fill="none" stroke="${c.o}" stroke-width="3.5" stroke-linecap="round"/>`,
   requests:`<path d="M6 8h36v25H22l-9 8v-8H6z" fill="${c.b}"/><path d="M16 21l5 5 11-11" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`,
+  contacts:`<rect x="9" y="5" width="32" height="38" rx="6" fill="${c.t}"/><path d="M5 14h7M5 24h7M5 34h7" stroke="${c.d}" stroke-width="3.5" stroke-linecap="round"/><circle cx="26" cy="18" r="5.5" fill="${c.w}"/><path d="M15.500 35a10.500 9.500 0 0 1 21 0z" fill="${c.w}"/>`,
+  quotations:`<path d="M9 4h21l10 10v30H9z" fill="${c.o}"/><path d="M30 4l10 10H30z" fill="${c.y}"/><path d="M16 21h17M16 28h17M16 35h10" stroke="${c.w}" stroke-width="3.4" stroke-linecap="round"/>`,
   tree:`<rect x="3" y="18" width="13" height="12" rx="4" fill="${c.r}"/><path d="M16 24h7M23 10v28M23 10h6M23 24h6M23 38h6" fill="none" stroke="${c.d}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><rect x="29" y="4" width="16" height="11" rx="4" fill="${c.b}"/><rect x="29" y="18.5" width="16" height="11" rx="4" fill="${c.t}"/><rect x="29" y="33" width="16" height="11" rx="4" fill="${c.y}"/>`,
   control:`<path d="M24 4l17 6v13c0 11-8 18-17 21C15 41 7 34 7 23V10z" fill="${c.d}"/><path d="M16 23l6 6 11-12" fill="none" stroke="${c.y}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
@@ -16283,6 +16287,7 @@ const App={
     Mobile.closeMore();document.body.classList.remove('m-searching');
     const previous=this.route;this.record=null;this.editing=false;
     if(r==='sales'&&previous!=='sales')Sal.tab='';   // the menu always opens the full list
+    if(r==='contacts'||r==='quotations')Lists.fresh(r);
     if(r==='movement'){Inv.view='moves';r='inventory';}   // Stock Movements is now a tab of Inventory; old links still work
     else if(r==='inventory'&&previous!=='inventory')Inv.view='';
     this.route=r==='purchase-new'?'purchase':r==='plan-new'?'production':r;
@@ -16298,7 +16303,7 @@ const App={
     const ownerMenu=isOwner();
     const groups=navGroups();
     return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
-      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows])=>`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.icon}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>
+      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.icon}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
         <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
           onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div></div></div>`).join('')}</nav>
       <div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
@@ -16348,11 +16353,11 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,contacts:()=>Lists.page('contacts'),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage};
     if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
-    if(['control','requests','tree','clock'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
+    if(['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
     document.body.classList.toggle('o-viewonly',lookOnly());
