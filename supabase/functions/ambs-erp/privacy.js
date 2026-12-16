@@ -411,7 +411,7 @@
     });
     log(s, me, stamp, 'owner', 'Added the demo data');
   }
-  function demoOff(s, me, stamp) { root.AMBS_DEMO.clear(s); log(s, me, stamp, 'owner', 'Removed the demo data'); }
+  function demoOff(s, me, stamp, also) { root.AMBS_DEMO.clear(s, Array.isArray(also) ? also : []); log(s, me, stamp, 'owner', 'Removed the demo data'); }
 
   /* ---- sales actions ---- who = {email, role: 'owner'|'admin'|'staff'}; returns {state, message} ---- */
   const point = o => { const n = (v, m) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m ? Math.round(v * 1e6) / 1e6 : null;
@@ -606,7 +606,7 @@
         s.crmMail.push({ id: newId(), by: me, at: stamp, subject, via: ['Gmail', 'Outlook'].includes(op.via) ? op.via : 'Email app', to: to.map(([t, id]) => [t, id]) });
         log(s, me, stamp, 'mail', 'Email “' + subject + '” to ' + (to.length === 1 ? find(to[0][0], to[0][1]).name || find(to[0][0], to[0][1]).company : to.length + ' contacts'));
         break; }
-      case 'demo': { need(boss); if (op.on !== true) { demoOff(s, me, stamp); break; }
+      case 'demo': { need(boss); if (op.on !== true) { demoOff(s, me, stamp, op.also); break; }
         // full: the whole system too (demo.js); a smaller demo that is already there is replaced
         const sellers = Object.entries(s.settings?.roles || {}).filter(([, r]) => r === 'Sales').map(([k]) => lc(k));
         if (op.full) { must(!(s.suppliers || []).some(r => r.demo), 'The demo data is already here.'); if ((s.customers || []).some(c => c.demo)) demoOff(s, me, stamp); }
