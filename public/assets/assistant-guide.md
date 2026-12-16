@@ -1264,8 +1264,24 @@ Keywords: filter customers, filter leads, filter contacts, sort, columns, board,
 - **Search, Sort, Columns, pages** above and under the list. Three views: **list**, **board** (drag cards between HIGH, MED and LOW) and **chart**.
 - Tick several contacts to **send an email** or **set the priority** for all of them.
 - **Priority and interests**: open the contact → **Change**. Interests are words separated by commas, for example *Safety nets, Scaffolding*. They become filters by themselves.
-- A contact's page has the **Related list**, **Log call / visit**, the next action and the **Timeline** (notes, visits, emails, files, sales, changes; newest first).
+- **A customer's page** works like Odoo: **New Quotation** and **Log a visit** at the top, the buttons **Opportunities, Sales, Visits** open what is linked, then the details, the **Contacts** and the **Projects**. The column on the right has *Send message*, *Log note*, *Activity* and everything that happened, newest first. Calls are under ⚙ Actions › *Log call*.
 - A contact **email** is checked when it is saved: typing mistakes such as *gmial.com* and domains that take no mail are refused. Whether one mailbox exists inside a correct domain cannot be known without writing to it.
+
+## New customer on one page: contacts, projects, terms (Dec 2026) 🧾
+Keywords: new customer, add customer, create customer, contact person, add contact, related contacts, add project while creating customer, project in customer form, payment terms, credit limit, tags, job position, emirate, zip, address, notes, smart buttons, customer form, odoo contact
+
+**CRM › Customers › New** (or *Add a customer* on Home) is one page, like a contact in Odoo. Fill what you know and press **Save customer** once: the customer, the contact people and the projects are saved together.
+- Top: logo, **name** (type 3 letters to find the company), company (only when the customer is a person), email, phone. Left: address (street, city, emirate, ZIP, country) and TRN. Right: job position, website, **Tags** (Enter adds a tag).
+- Tab **Contacts**: **+ Add Related Contacts** for each person: name, job position, email, phone.
+- Tab **Projects**: **+ Add Project**: name, location, contact person, phone, Google Maps link, consultant, notes, drawings. An empty location takes the address of the customer. Choosing a contact person fills the phone.
+- Tab **Sales & Purchase**: salesperson, **payment terms** (they fill every new quotation), priority, reference (code), short name. Tab **Accounting**: credit limit (office) and what is invoiced. Tab **Notes**.
+- The buttons on top (**Opportunities, Sales, Visits**) save the customer and go straight to a new opportunity, quotation or visit.
+- **Edit** opens the same page; contacts and projects can be added there too. After 24 hours a salesman can still add people and projects and fill empty fields; other changes need *Ask to edit*.
+
+## The salesman's practice guide (Dec 2026) 🤝
+Keywords: guide for salesman, practice, training, test the system, how to start, learn, noman, sanoob, new customer to confirmed order, remove practice data
+
+A salesman sees **Try it once: New customer to confirmed order** on Home and on the Dashboard, and under **Guide**. 12 steps on the real screens: new customer, contact, project, save, log a visit, quotation, send, confirm, pipeline. The red ring shows where to click, or press **Do it for me**. **Remove practice data** at the end deletes everything that was made. Administrators can start it from the Guide button too.
 
 ## Contact tree and demo data (Dec 2026) 🌳
 Keywords: tree, contact tree, tree view, see salesman contacts, noman contacts, sanoob contacts, contact list as a tree, hierarchy, demo, demo data, add demo data, remove demo data, practice data, test data, example contacts
@@ -1300,11 +1316,11 @@ Keywords: time clock, check in, check out, clock in, clock out, timer, late, lat
 **AMBS Sales app (Android)**: the same system as an app. Only the app can follow the route while the phone is locked. It reminds at 08:35 and 08:45 and shows notifications (a message, an answered request). Choose *Allow all the time* for Location. In a normal phone browser the route is only followed while AMBS is open on the screen.
 
 ## Daily visits, check in and check out (Dec 2026) 📍
-Keywords: visit, visits, daily visit, plan a visit, daily potential, potential, check in, check-in, check out, check-out, checkin, checkout, attendance, location, gps, map, arrived, postpone visit, cancel visit, reason, where is the salesman, hours worked
+Keywords: visit, visits, daily visit, log a visit, plan a visit, daily potential, potential, check in, check-in, check out, check-out, checkin, checkout, attendance, location, gps, map, arrived, postpone visit, cancel visit, reason, where is the salesman, hours worked
 
 **Overview › Daily Visits**.
-- **Check in** at the start of the day and **End shift** at the end (see *Time Clock*). **Plan a visit**: the customer, lead or a new company, the project, the day, the purpose, the potential (HIGH, MED, LOW) and the value. *Potential today* adds the values up.
-- At the customer: **Arrived**, then **Done** with the result. **Postpone** or **Cancel** always needs a written reason.
+- **Check in** at the start of the day and **End shift** at the end (see *Time Clock*). **Log a visit** (also on the customer, the project and the opportunity): one form. Choose the customer, opportunity or a new company and the project, write **what happened**, and save: the visit is done. Tick *Make a quotation now* to go straight on with the quotation. Choose a **later day** to plan a visit instead. The potential (HIGH, MED, LOW), the value and the next activity are optional. *Potential today* adds the values up.
+- A planned visit: **I am here** at the customer, then **Visit done** with the result. **Postpone** or **Cancel** always needs a written reason.
 - The place is saved at check in (location is required), at a visit and at the end of the shift, and the route in between. Nothing is saved before check in or after End shift. A visit without location still works and shows *no location*.
 - The owner and administrators see each salesman's day: in, out, hours, visits done, places on a map, results and reasons.
 
@@ -1343,7 +1359,7 @@ A lead is now called an **opportunity** and lives on **CRM › Pipeline** (`#/pi
 - **Won** marks it as won without a quotation. **Lost** asks for the reason (not interested, price too high, chose another supplier, no project now, no answer, other). **Restore** brings a lost one back; find them with the filter **Lost** on the Pipeline.
 - **The column on the right** keeps everything that happened: **Send message** (WhatsApp or email), **Log note**, and **Activity** (call, meeting, email or to do, with a date). **Mark done** asks what happened and plans the next one. Late activities show as a red number on the **Pipeline** menu and on the Dashboard.
 - **Meetings** (the box on top) lists the visits and plans a new one.
-- ⚙ Actions: plan a visit, postpone or cancel, move to another salesman (administrators), delete (administrators).
+- ⚙ Actions: log a visit, postpone or cancel, move to another salesman (administrators), delete (administrators).
 - The owner sees everything (view only) and can **Ask** the salesman.
 
 ## Project page: drawings and proposals (Dec 2026) 📁

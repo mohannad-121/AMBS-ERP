@@ -206,7 +206,7 @@
   function contactChanges(table, was, now) {
     const keys = LOCKED[table] || [...new Set([...Object.keys(was), ...Object.keys(now)])].filter(k => !FREE.includes(k));
     return keys.filter(k => !same(was[k], now[k]) && !empty(was[k]) &&
-      !(k === 'positions' && Array.isArray(now[k]) && was[k].every((x, i) => same(x, now[k][i]))));
+      !(['positions', 'contacts'].includes(k) && Array.isArray(now[k]) && Array.isArray(was[k]) && was[k].every((x, i) => same(x, now[k][i]))));
   }
   function checkContact(s, table, was, now, me, stamp) {
     const diff = contactChanges(table, was, now);
@@ -429,6 +429,12 @@
     const visible = (table, id) => { const r = find(table, id); must(r && (!p || !p.hidden(table, r)), 'This record no longer exists.'); return r; };
     const need = ok => must(ok, 'Only the owner can do this.');
     const reason = v => { const r = txt(v, 400); must(r.length >= 3, 'Write the reason.'); return r; };
+    /* a visit is over: the result goes to the contact, with the next activity */
+    const visited = (v, at = point(op)) => { v.result = reason(op.result); v.status = 'Done'; v.doneAt = stamp; if (at) v.donePoint = at; if (LEVELS.includes(op.level)) v.level = op.level;
+      const line = { at: stamp, by: me, text: 'Visit: ' + v.result };
+      const next = isDay(op.next) ? op.next : ''; if (next) must(day(next) >= day(today), 'The next follow-up cannot be in the past.');
+      for (const [t, id] of [['leads', v.leadId], ['customers', v.customerId]]) if (id && find(t, id)) edit(t, id, r => { if (t === 'leads') r.log = [...(r.log || []), line].slice(-500); if (next) { r.next = next; r.nextWhat = txt(op.nextWhat, 120); if (!r.nextWhat) delete r.nextWhat; } });
+      log(s, me, stamp, 'visit', 'Visited ' + v.company + ': ' + v.result, ['visits', v.id]); };
     switch (op?.op) {
       case 'times': { need(boss);
         const t = {}, lim = { sleep: [1, 1000, 'Sleeping'], float: [2, 2000, 'Floating'], quote: [1, 365, 'Quotation reminder'], edit: [1, 8760, 'Edit window'] };
@@ -569,22 +575,29 @@
         must(isDay(op.date) && day(op.date) >= day(today) - 7 * DAY, 'Choose the day of the visit.');
         must(LEVELS.includes(op.level), 'Choose the potential: High, Med or Low.');
         const value = op.value === '' || op.value == null ? null : Number(op.value); must(value === null || value >= 0 && value < 1e10, 'Enter the potential value as a number.');
-        s.visits.push({ id: newId(), by: me, date: op.date, company, ...(c ? { customerId: c.id } : {}), ...(l ? { leadId: l.id } : {}), ...(op.siteId && visible('locations', op.siteId) ? { siteId: op.siteId } : {}),
-          purpose: txt(op.purpose, 300), level: op.level, ...(value ? { value } : {}), status: 'Planned', at: stamp });
+        const v = { id: newId(), by: me, date: op.date, company, ...(c ? { customerId: c.id } : {}), ...(l ? { leadId: l.id } : {}), ...(op.siteId && visible('locations', op.siteId) ? { siteId: op.siteId } : {}),
+          purpose: txt(op.purpose, 300), level: op.level, ...(value ? { value } : {}), status: 'Planned', at: stamp, ...(op.guide ? { guide: true } : {}) };
+        if (txt(op.result, 1)) { must(day(op.date) <= day(today), 'A visit that is still to come has no result yet.'); visited(v); }   // logged afterwards: done at once
+        s.visits.push(v);
         break; }
       case 'visitStart': case 'visitDone': case 'visitSkip': { const i = s.visits.findIndex(x => x.id === op.id && (x.by === me || boss)); must(i >= 0 && ['Planned', 'There'].includes(s.visits[i].status), 'This visit is already closed.');
         const v = { ...s.visits[i] }, at = point(op);
         if (op.op === 'visitStart') { v.status = 'There'; v.startAt = stamp; if (at) v.startPoint = at; log(s, me, stamp, 'visit', 'Arrived at ' + v.company + (at ? '' : ' (no location)'), ['visits', v.id]); }
-        else if (op.op === 'visitDone') { v.result = reason(op.result); v.status = 'Done'; v.doneAt = stamp; if (at) v.donePoint = at; if (LEVELS.includes(op.level)) v.level = op.level;
-          const line = { at: stamp, by: me, text: 'Visit: ' + v.result };
-          const next = isDay(op.next) ? op.next : ''; if (next) must(day(next) >= day(today), 'The next follow-up cannot be in the past.');
-          for (const [t, id] of [['leads', v.leadId], ['customers', v.customerId]]) if (id && find(t, id)) edit(t, id, r => { if (t === 'leads') r.log = [...(r.log || []), line].slice(-500); if (next) { r.next = next; r.nextWhat = txt(op.nextWhat, 120); if (!r.nextWhat) delete r.nextWhat; } });
-          log(s, me, stamp, 'visit', 'Visited ' + v.company + ': ' + v.result, ['visits', v.id]); }
+        else if (op.op === 'visitDone') visited(v, at);
         else { v.reason = reason(op.reason); v.status = op.kind === 'Postponed' ? 'Postponed' : 'Cancelled'; v.doneAt = stamp;
           if (v.status === 'Postponed') { must(isDay(op.date) && day(op.date) > day(today), 'Choose the new day.');
             const n = { ...v, id: newId(), date: op.date, status: 'Planned', at: stamp, from: v.id }; for (const k of ['reason', 'doneAt', 'startAt', 'startPoint']) delete n[k]; s.visits.push(n); v.moved = op.date; }
           log(s, me, stamp, 'visit', v.status + ' the visit to ' + v.company + (v.moved ? ' to ' + v.moved : '') + ': ' + v.reason, ['visits', v.id]); }
         s.visits[i] = v; break; }
+      /* the guide's practice records go away again: only rows that are marked as practice, and for a salesman only his own */
+      case 'practiceClear': {
+        const mine = r => !!r.guide && (boss || lc(r.owner || r.by) === me), gone = new Set();
+        for (const t of ['customers', 'leads', 'sales', 'visits']) s[t] = (s[t] || []).filter(r => { if (!mine(r)) return true; gone.add(r.id); return false; });
+        s.locations = (s.locations || []).filter(r => { if (!(r.guide && gone.has(r.ownerId))) return true; gone.add(r.id); return false; });
+        for (const t of ['orders', 'purchases', 'transfers', 'trips']) s[t] = (s[t] || []).filter(r => !(r.guide && ['Draft', 'Ready', 'Next', 'Cancelled', 'Waiting for approval'].includes(r.status) && gone.has(r.salesId)));
+        s.sendLog = (s.sendLog || []).filter(r => !(r.guide && gone.has(r.partyId)));
+        s.crmLog = (s.crmLog || []).filter(r => !gone.has(r.ref?.[1])); s.crmMsgs = (s.crmMsgs || []).filter(r => !gone.has(r.ref?.[1])); s.crmReqs = (s.crmReqs || []).filter(r => !gone.has(r.id2));
+        break; }
       case 'mail': { const subject = txt(op.subject, 200); must(subject, 'Write the subject of the email.');
         const to = (Array.isArray(op.to) ? op.to : []).slice(0, 3000).filter(x => Array.isArray(x) && ['customers', 'leads'].includes(x[0]));
         must(to.length, 'Choose who gets the email.');

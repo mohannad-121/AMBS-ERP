@@ -331,57 +331,38 @@ function crmTimeline(table,r){
   for(const x of state.crmLog||[])if(x.ref?.[1]===r.id&&['contact','owner','ask'].includes(x.kind)&&!/^Added /.test(x.text))push(x.at,'Change',x.text,'',ownerLabel(x.by));
   return out.sort((a,b)=>b.at.localeCompare(a.at));
 }
-function crmTimelineHtml(table,r,kind=''){
-  const all=crmTimeline(table,r), kinds=[...new Set(all.map(x=>x.kind))], rows=kind?all.filter(x=>x.kind===kind):all;let day='';
-  return `<div class="tl-tabs"><button type="button" data-ok class="mv-tab${kind?'':' on'}" onclick="CRMR.tl('')">All <b>${all.length}</b></button>${kinds.map(k=>`<button type="button" data-ok class="mv-tab${k===kind?' on':''}" onclick="CRMR.tl('${k}')">${k}s <b>${all.filter(x=>x.kind===k).length}</b></button>`).join('')}</div>
-    <div class="tl">${rows.slice(0,200).map(x=>{const d=x.at.slice(0,10), h=d===day?'':`<h5>${esc(fmtDate(d))}</h5>`;day=d;return h+`<div class="tl-i tl-${x.kind.toLowerCase()}"><time>${x.at.length>10?esc(crmTime(x.at)):''}</time><i></i><div><b>${esc(x.title)}</b>${x.text?`<p>${esc(x.text)}</p>`:''}${x.by?`<small>${esc(x.by)}</small>`:''}</div></div>`;}).join('')||'<div class="ld-empty">Nothing here yet.</div>'}</div>`;
-}
-/* the record page of a customer or a lead gets the CRM layout: related list on the left, Overview / Timeline, next action, previous / next */
+/* the page of a customer, the way Odoo shows a contact: smart buttons on top, messages, notes and activities beside it */
 const CRMR={cur:null,
   after(rec){
-    Pipe.after();this.cur=null;if(!rec)return;
-        const t=['masterView','companyView'].includes(rec.fn)&&rec.args[0]==='customers'?'customers':'';if(!t)return;
-    const id=t==='leads'?rec.args[0]:rec.args[1], r=crmRow(t,id), view=$('#view'), wrap=view.querySelector('.o-form-wrap'), sheet=wrap?.querySelector('.o-sheet');if(!r||!sheet)return;
-    this.cur={t,id};const A=escapeArg(id), own=isOwner(), part=r.partial, boss=crmBoss(), p=t==='customers'?crmPerson(r):r, cp=view.querySelector('.o-cp-actions');
-    // related list
-    const tiles=[...sheet.querySelectorAll('.co-smart-row .co-smart')], tl=crmTimeline(t,r), n=k=>tl.filter(x=>x.kind===k).length, aside=document.createElement('aside');aside.className='cr-side card';
-    aside.innerHTML='<h5>Related list</h5>';
-    const item=(label,count,fn)=>{const b=document.createElement('button');b.type='button';b.dataset.ok='';b.className='cr-i';b.innerHTML=`<span>${esc(label)}</span>${count?`<b>${esc(count)}</b>`:''}`;b.onclick=fn;aside.append(b);};
-    item('Notes and calls',n('Note'),()=>this.tab('Note'));item('Visits',n('Visit'),()=>this.tab('Visit'));item('Emails',n('Email'),()=>this.tab('Email'));
-    if(t==='customers'){const ps=crmIndex().sites.get(id)||[];item('Projects',ps.length,()=>{this.tab(null);document.getElementById('co-projects')?.scrollIntoView({behavior:'smooth'});});
-      item('Drawings and proposals',ps.reduce((a,l)=>a+(l.drawings?.length||0)+(l.proposals?.length||0),0),()=>this.tab('File'));
-      const ls=seen(state.leads).filter(l=>l.customerId===id);if(ls.length)item('Opportunities',ls.length,()=>pipeOpen('leads',ls[ls.length-1].id));}
-    if(!part)for(const x of tiles){const num=x.querySelector('b')?.textContent||'';item(x.querySelector('small')?.textContent||'',num==='0'?'':num,()=>{this.tab(null);x.click();});}
-    item('Changes',n('Change'),()=>this.tab('Change'));
-    if(tiles[0])tiles[0].closest('.co-smart-row').classList.add('cr-hide');
-    wrap.classList.add('cr-wrap');wrap.prepend(aside);
-    // overview: tabs, postponed note, next action, priority and interests
+    Pipe.after();this.cur=null;if(!rec||!['masterView','companyView'].includes(rec.fn)||rec.args[0]!=='customers')return;
+    const id=rec.args[1], r=crmRow('customers',id), view=$('#view'), wrap=view.querySelector('.o-form-wrap'), sheet=wrap?.querySelector('.o-sheet');if(!r||!sheet)return;
+    this.cur={t:'customers',id};const A=escapeArg(id), own=isOwner(), part=r.partial, boss=crmBoss(), p=crmPerson(r), cp=view.querySelector('.o-cp-actions');
+    const row=sheet.querySelector('.co-smart-row');
+    if(row&&!part){const add=(icon,n,t,k)=>`<button type="button" data-ok class="co-smart" onclick="Cust.open('${k}',${A})">${ic(icon)}<span><b>${esc(n)}</b><small>${t}</small></span></button>`;
+      row.querySelectorAll('.co-smart').forEach(b=>{if(/^(Contacts|Sales orders|Item movements)$/.test(b.querySelector('small')?.textContent||''))b.remove();});
+      row.insertAdjacentHTML('afterbegin',add('chart',Cust.opps(id).length,'Opportunities','opps')+add('invoice',Cust.sales(id).length,'Sales','sales')+add('pin',(crmIndex().visits.get(id)||[]).length,'Visits','visits'));}
+    wrap.classList.add('od-wrap');const side=document.createElement('aside');side.className='od-chat';side.innerHTML=part?`<div class="od-log">${Chat.list('customers',r)}</div>`:Chat.html('customers',r);wrap.append(side);
     const top=document.createElement('div');top.className='cr-top';
-    top.innerHTML=`<div class="cr-tabs" role="tablist"><button type="button" data-ok class="mv-tab on" data-t="o" onclick="CRMR.tab(null)">Overview</button><button type="button" data-ok class="mv-tab" data-t="t" onclick="CRMR.tab('')">Timeline</button><span class="sub">Last update ${esc(tl[0]?fmtDate(tl[0].at.slice(0,10)):'—')}</span></div>
-      <div class="cr-over">${crmHoldNote(t,r)}${part?note('You see this customer because a project was shared with you. The contact belongs to '+ownerLabel(r.owner)+'.'):''}
-      ${part?'':`<div class="cr-next"><div><small>Next action</small>${crmNextTag(r.next,r.nextWhat)} <span>${esc(r.nextWhat||(r.next?'':'Plan the next call or visit.'))}</span></div><div><small>Priority</small>${crmLevel(r.priority)||'<span class="sub">Not set</span>'}</div>
-        <div><small>Interested in</small>${(r.interests||[]).map(i=>`<span class="o-tag">${esc(i)}</span>`).join('')||'<span class="sub">Not set</span>'}</div>${own?'':`<button type="button" class="co-mini" onclick="crmClass('${t}',${A})">Change</button>`}</div>`}</div><div id="crm-timeline" hidden></div>`;
-    const hero=sheet.querySelector(':scope > .co-hero,:scope > .o-rec-title');hero?hero.after(top):sheet.prepend(top);
+    top.innerHTML=`<div class="cr-over">${crmHoldNote('customers',r)}${part?note('You see this customer because a project was shared with you. The contact belongs to '+ownerLabel(r.owner)+'.'):''}
+      ${part?'':`<div class="cr-next"><div><small>Priority</small>${oppStars(r.priority)}</div>
+        <div><small>Tags</small>${(r.interests||[]).map(i=>`<span class="od-tag">${esc(i)}</span>`).join(' ')||'<span class="sub">None</span>'}</div>${own?'':`<button type="button" class="co-mini" onclick="crmClass('customers',${A})">Change</button>`}</div>`}</div>`;
+    const hero=sheet.querySelector(':scope > .co-strip')||sheet.querySelector(':scope > .co-hero,:scope > .o-rec-title');hero?hero.after(top):sheet.prepend(top);
     if(part)sheet.querySelectorAll('.co-acts,[data-studio]').forEach(e=>e.remove());
-    // header buttons
-    const add=(html,first)=>cp.insertAdjacentHTML(first?'afterbegin':'beforeend',html);
+    // header buttons: the two things done every day stay visible, the rest is under Actions
     if(part)cp.querySelectorAll('button,details').forEach(b=>b.remove());
     else{
-      if(t==='customers'&&!own)add(button('Log call / visit',`crmNote('customers',${A})`,'btn-sm'),true);
-      const more=[own?'':['Plan a visit',`crmVisitEdit({${t==='leads'?'leadId':'customerId'}:${A}})`],p.email?['Send email',`crmMail('${t}',${A})`]:'',r.hold?'':['Postpone or cancel',`crmHoldAsk('${t}',${A})`],
-        isSalesman()&&!crmMay(t,r)&&!crmAsked(t,id)?['Ask to edit',`crmAsk('${t}',${A})`]:'',boss&&salesmen().length?['Move to another salesman',`crmMove('${t}',${A})`]:''].filter(Boolean);
-      // the two things done every day stay visible, the rest is under Actions
+      const more=[own?'':['Log call',`crmNote('customers',${A})`],p.email?['Send email',`crmMail('customers',${A})`]:'',r.hold?'':['Postpone or cancel',`crmHoldAsk('customers',${A})`],
+        isSalesman()&&!crmMay('customers',r)&&!crmAsked('customers',id)?['Ask to edit',`crmAsk('customers',${A})`]:'',boss&&salesmen().length?['Move to another salesman',`crmMove('customers',${A})`]:''].filter(Boolean);
       let gear=cp.querySelector('details.o-gear');if(!gear&&more.length){gear=document.createElement('details');gear.className='o-gear';gear.innerHTML=`<summary class="btn btn-sm" title="More actions">${ic('gear')}Actions</summary><div class="o-gear-menu" role="menu"></div>`;gear.addEventListener('click',e=>{if(e.target.closest('.o-gear-item'))gear.open=false;});cp.prepend(gear);}
       const menu=gear?.querySelector('.o-gear-menu');more.reverse().forEach(([l,a])=>menu.insertAdjacentHTML('afterbegin',okBtn(l,a).replace('class="btn btn-sm"','class="o-gear-item" role="menuitem"')));
-      cp.querySelectorAll(':scope > button').forEach(b=>{if(/^Statement of account/.test(b.textContent.trim())&&menu){b.className='o-gear-item';menu.querySelector('.o-gear-sep')?menu.querySelector('.o-gear-sep').before(b):menu.append(b);}});
+      cp.querySelectorAll('button:not(.o-gear-item)').forEach(b=>{const t=b.textContent.trim();if(/^Statement of account/.test(t)&&menu){b.className='o-gear-item';menu.querySelector('.o-gear-sep')?menu.querySelector('.o-gear-sep').before(b):menu.append(b);}else if(t==='Edit')b.classList.remove('btn-primary');});
+      if(!own)cp.insertAdjacentHTML('afterbegin',button('New Quotation',`salesEdit('','',{customerId:${A}})`,'btn-sm btn-primary')+button('Log a visit',`crmVisitEdit({customerId:${A}})`,'btn-sm'));
     }
-    if(!boss)view.querySelectorAll('button').forEach(b=>{if(/^Delete$/.test(b.textContent.trim())){b.previousElementSibling?.matches('.o-gear-sep')&&b.previousElementSibling.remove();b.remove();}});   // contacts are never deleted by the team
+    if(!boss)view.querySelectorAll('button').forEach(b=>{if(/^Delete$/.test(b.textContent.trim())&&!r.guide){b.previousElementSibling?.matches('.o-gear-sep')&&b.previousElementSibling.remove();b.remove();}});   // contacts are never deleted by the team
     view.querySelectorAll('details.o-gear').forEach(g=>{if(!g.querySelector('.o-gear-item'))g.remove();});
-    const ids=zl(t).ids, at=ids.indexOf(id);
-    if(at>=0&&ids.length>1)add(`<span class="cr-pn"><button type="button" data-ok class="btn btn-sm" aria-label="Previous" ${at?'':'disabled'} onclick="${crmOpen(t,ids[at-1]||id)}">‹</button><button type="button" data-ok class="btn btn-sm" aria-label="Next" ${at<ids.length-1?'':'disabled'} onclick="${crmOpen(t,ids[at+1]||id)}">›</button></span>`);
-  },
-  tab(kind){const s=$('#view .o-sheet'), on=kind!==null;if(!s)return;if(s.classList.contains('o-drilled'))s.querySelector('.o-drill-back')?.click();s.classList.toggle('cr-tl',on);s.querySelectorAll('.cr-tabs .mv-tab').forEach(b=>b.classList.toggle('on',(b.dataset.t==='t')===on));const b=$('#crm-timeline');b.hidden=!on;if(on)this.tl(kind);},
-  tl(kind){const {t,id}=this.cur;$('#crm-timeline').innerHTML=crmTimelineHtml(t,crmRow(t,id),kind);}
+    const ids=zl('customers').ids, at=ids.indexOf(id);
+    if(at>=0&&ids.length>1)cp.insertAdjacentHTML('beforeend',`<span class="cr-pn"><button type="button" data-ok class="btn btn-sm" aria-label="Previous" ${at?'':'disabled'} onclick="${crmOpen('customers',ids[at-1]||id)}">‹</button><button type="button" data-ok class="btn btn-sm" aria-label="Next" ${at<ids.length-1?'':'disabled'} onclick="${crmOpen('customers',ids[at+1]||id)}">›</button></span>`);
+  }
 };
 function crmMove(table,id){const r=crmRow(table,id);if(!r)return;
   formModal('Move to another salesman · '+crmName(table,r),`<div class="form-grid">${select('Give it to','to',[...salesmen().map(k=>[k,ownerLabel(k)]),['-','Office (no salesman)']],PRIV.lc(r.owner)||'-',true)}</div>`+(table==='customers'?note('The leads, requests and quotations of this customer move with it.'):''),
@@ -407,7 +388,7 @@ function crmAskProject(){
 function crmProjectTop(l){return crmHoldNote('locations',l)+((l.sharedWith||[]).length?`<div class="crm-chips"><span class="sub">Shared with</span>${l.sharedWith.map(k=>`<span class="o-tag">${crmWho(k)}</span>`).join('')}</div>`:'');}
 function crmProjectActs(l){
   const c=get(state,'customers',l.ownerId), A=escapeArg(l.id);if(!c||c.partial)return '';
-  return (c.owner&&(crmBoss()||isSalesman()&&mineRow(c))&&salesmen().length>1?okBtn('Assign',`crmShare(${A})`):'')+(isOwner()?'':button('Plan a visit',`crmVisitEdit({customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm'))+
+  return (c.owner&&(crmBoss()||isSalesman()&&mineRow(c))&&salesmen().length>1?okBtn('Assign',`crmShare(${A})`):'')+(isOwner()?'':button('Log a visit',`closeModal();crmVisitEdit({customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+button('New Quotation',`closeModal();salesEdit('','',{customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm'))+
     (l.hold?'':okBtn('Postpone or cancel',`crmHoldAsk('locations',${A})`));
 }
 /* ---- requests ---- */
@@ -435,14 +416,31 @@ function crmRequestsPage(){
 /* ================= Daily visits and check-in ================= */
 const crmShift=(who=meKey())=>(state.shifts||[]).find(x=>x.by===who&&!x.out&&x.day===todayISO());
 const Vis={day:'',go(d){this.day=d;App.render();},by(n){this.go(new Date(Date.parse(this.day||todayISO())+n*864e5).toISOString().slice(0,10));}};
+/* One form for the whole visit: today or earlier = what happened, saved as done at once; a later day = a planned visit. */
 function crmVisitEdit(pre={}){
-  const c=pre.customerId&&get(state,'customers',pre.customerId), l=pre.leadId&&crmRow('leads',pre.leadId), site=pre.siteId&&get(state,'locations',pre.siteId);
-  const who=[...seen(state.customers).filter(r=>r.active!==false&&!r.partial).map(r=>['c:'+r.id,r.name]),...seen(state.leads).filter(leadOpen).map(r=>['l:'+r.id,r.company+' (lead)'])];
-  formModal('Plan a visit',`<div class="form-grid">${c||l?input('Who','shown',(c?.name||l.company)+(site?' · '+site.name:''),{full:true,extra:'readonly'}):searchable('Customer or lead','who',who)+input('Or a new company','company','',{extra:'maxlength="120" placeholder="when it is not in the list yet"'})}
-    ${input('Day','date',pre.date||todayISO(),{type:'date'})}${select('Potential','level',PRIV.LEVELS.map(x=>[x,x.toUpperCase()]),c?.priority||l?.priority||'Med',true)}${input('Potential value (AED, optional)','value',l?.value||'',{type:'number',extra:'min="0" step="1"'})}
-    ${input('Why you go (optional)','purpose','',{full:true,extra:'maxlength="300" placeholder="e.g. Measure the 3rd floor for safety nets"'})}</div>`,async f=>{
-    const w=valOf(f,'who');await crmAct({op:'visitAdd',date:valOf(f,'date'),level:valOf(f,'level'),value:valOf(f,'value'),purpose:valOf(f,'purpose'),...(c?{customerId:c.id}:l?{leadId:l.id}:w.startsWith('c:')?{customerId:w.slice(2)}:w.startsWith('l:')?{leadId:w.slice(2)}:{company:valOf(f,'company')}),...(site?{siteId:site.id}:{})});
-    return 'Visit planned.';},{text:'Save visit',page:false});
+  const c=pre.customerId&&get(state,'customers',pre.customerId), l=pre.leadId&&crmRow('leads',pre.leadId), pid=c?.id||l?.customerId||'';
+  const who=[...seen(state.customers).filter(r=>r.active!==false&&!r.partial).map(r=>['c:'+r.id,r.name]),...seen(state.leads).filter(leadOpen).map(r=>['l:'+r.id,oppName(r)+(r.title?' · '+r.company:'')+' (opportunity)'])];
+  const sitesOf=id=>(crmIndex().sites.get(id)||[]).filter(x=>x.active!==false&&!x.masked);
+  const form=formModal('Log a visit'+(c||l?' · '+(c?.name||oppName(l)):''),`<div class="form-grid">${c||l?'':searchable('Customer or opportunity','who',who)+input('Or a new company','company','',{extra:'maxlength="120" placeholder="when it is not in the list yet"'})}
+    <div class="field" data-site hidden><label>Project<select class="sel" name="site" aria-label="Project"></select></label></div>${input('Day','date',pre.date||todayISO(),{type:'date'})}
+    <div class="full" data-done>${area('What happened?','result','')}</div>
+    <div class="full" data-later hidden>${input('Why you go (optional)','purpose','',{full:true,extra:'maxlength="300" placeholder="e.g. Measure the 3rd floor for safety nets"'})}</div>
+    ${select('Potential','level',PRIV.LEVELS.map(x=>[x,x.toUpperCase()]),c?.priority||l?.priority||'Med',true)}${input('Potential value (AED, optional)','value',l?.value||'',{type:'number',extra:'min="0" step="1"'})}
+    <div class="field" data-done>${input('Next activity (optional)','next','',{type:'date'})}</div><div class="field" data-done>${input('What to do then (optional)','nextWhat','',{extra:'maxlength="120"'})}</div></div>
+    <div data-done>${tick('Make a quotation now','quote',false)}</div>`,async f=>{
+    const w=valOf(f,'who'), date=valOf(f,'date'), T=todayISO(), later=date>T, result=later?'':valOf(f,'result'), site=valOf(f,'site');
+    need(c||l||w||valOf(f,'company'),'Choose the customer.');need(isoDate(date),'Choose the day.');need(later||result,'Write what happened. For a visit you still have to make, choose a later day.');
+    const to=c?{customerId:c.id}:l?{leadId:l.id}:w.startsWith('c:')?{customerId:w.slice(2)}:w.startsWith('l:')?{leadId:w.slice(2)}:{company:valOf(f,'company')};
+    const at=result&&date===T?await crmPoint():{};
+    await crmAct({op:'visitAdd',date,level:valOf(f,'level'),value:valOf(f,'value'),purpose:later?valOf(f,'purpose'):'',...(result?{result,next:valOf(f,'next'),nextWhat:valOf(f,'nextWhat'),...at}:{}),...to,...(site?{siteId:site}:{}),...(typeof Guide!=='undefined'&&Guide.tagging()?{guide:true}:{})});
+    if(!later&&checked(f,'quote'))setTimeout(()=>salesEdit('','',to.company?null:{...to,...(site&&to.customerId?{siteId:site}:{})}),0);
+    return later?'Visit planned for '+fmtDate(date)+'.':'Visit saved.';},{text:'Save visit',page:false});
+  const day=()=>{const later=valOf(form,'date')>todayISO();form.querySelectorAll('[data-done]').forEach(e=>{e.hidden=later;});form.querySelector('[data-later]').hidden=!later;};
+  const sites=()=>{const w=valOf(form,'who'), id=pid||(w.startsWith('c:')?w.slice(2):w.startsWith('l:')?crmRow('leads',w.slice(2))?.customerId:''), list=id?sitesOf(id):[], was=form.elements.site.value||pre.siteId||'';
+    form.querySelector('[data-site]').hidden=!list.length;form.elements.site.innerHTML='<option value="">No project</option>'+list.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');form.elements.site.value=list.some(x=>x.id===was)?was:list.length===1?list[0].id:'';};
+  form.addEventListener('change',e=>{if(e.target.name==='date')day();if(e.target.name==='who')sites();});day();sites();
+  if(c||l)setTimeout(()=>form.elements.result.focus(),60);
+  return form;
 }
 async function crmArrive(id,btn){btn.disabled=true;btn.textContent='Finding your location…';const at=await crmPoint();if(!await crmDo({op:'visitStart',id,...at},'Arrival saved.'))crmDraw();}
 function crmVisitDone(id){
@@ -467,9 +465,9 @@ function crmVisitsPage(){return isSalesman()?crmMyVisits():crmTeamDay();}
 function crmMyVisits(){
   const T=todayISO(), all=(state.visits||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)), open=v=>['Planned','There'].includes(v.status);
   const today=all.filter(v=>v.date===T), late=all.filter(v=>v.date<T&&open(v)), next=all.filter(v=>v.date>T&&open(v)), past=all.filter(v=>v.date<T&&!open(v)).reverse(), pot=crmPot(today);
-  return head('Overview',TITLES.visits,button('Plan a visit','crmVisitEdit()','btn-primary','plus'))+crmClockCard()+
+  return head('Overview',TITLES.visits,button('Log a visit','crmVisitEdit()','btn-primary','plus'))+crmClockCard()+
     `<div class="ld-stats"><div><b>${today.length}</b><span>visits today</span></div><div><b>${today.filter(v=>v.status==='Done').length}</b><span>done</span></div><div><b>${pot?esc(nfmt(pot,0))+' AED':'—'}</b><span>potential today</span></div><div><b>${today.filter(v=>v.level==='High').length}</b><span>high potential</span></div></div>`+
-    (late.length?panel('Not closed yet: write the result or the reason',late.map(crmVisitCard).join('')):'')+panel('Today',today.map(crmVisitCard).join('')||'<div class="ld-empty big">No visits planned for today. Click “Plan a visit”.</div>')+
+    (late.length?panel('Not closed yet: write the result or the reason',late.map(crmVisitCard).join('')):'')+panel('Today',today.map(crmVisitCard).join('')||'<div class="ld-empty big">No visits today yet. Click “Log a visit”.</div>')+
     (next.length?panel('Next visits',next.slice(0,20).map(crmVisitCard).join('')):'')+(past.length?panel('Past visits',crmVisitTable(past.slice(0,60))):'');
 }
 const crmVisitTable=(rows,who=false)=>table(['Day',...(who?['Salesman']:[]),'Visit to','Potential','Status','Result or reason'],rows.map(v=>[esc(fmtDate(v.date)),...(who?[crmWho(v.by)]:[]),`<b>${esc(v.company)}</b><div class="sub">${esc(v.purpose||'')}</div>`,crmLevel(v.level)+(v.value?` <span class="sub">${esc(nfmt(v.value,0))} AED</span>`:''),

@@ -124,11 +124,12 @@ const CH=[
    recap:'You can now buy from this vendor or send work to it.'},
   {id:'customers',min:4,t:'Customers and their projects',
    why:['Customers are who you sell and deliver to. Each customer can have several <b>projects</b> (sites), each with its delivery address, Google Maps link and contact person. The driver goes to the project, not the head office.',
+        'It is one page, like Odoo. The tabs under the form hold the <b>Contacts</b>, the <b>Projects</b>, Sales &amp; Purchase (payment terms, priority), Accounting and Notes: fill them before you save, everything is saved together. The buttons on top (<b>Opportunities, Sales, Visits</b>) save the customer and go straight on.',
         'Type the first letters of the company in <b>Name</b>: customers that are already in AMBS come first, then companies from <b>Google Maps</b> with their address. Click one and the name, address, phone and website are filled in. Check them and save. Not in the list? Type the details yourself.',
         'Optional: a <b>Short name</b> (e.g. Emaar) used in lists, planning sheets and messages, and the customer’s <b>TRN</b>, printed on tax invoices.'],
    steps:[go('customers','Customers','CRM'),tapNew('customer','customers'),
-    save('Save the customer','Enter the name, phone (+971 is already there), email and logo, and if you have them the short name and TRN.','customers','Save customer'),
-    {t:'Add a project',at:['btn:^\\+? ?Project$','css:.proj-add'],say:'On the customer page click <b>+ Project</b>: project name, delivery address, Google Maps link, contact person and phone, then save.',tip:'Projects live here',done:more('sites')}],
+    save('Save the customer','Enter the name and the phone (+971 is already there). Under the tab <b>Contacts</b> add the people, under <b>Projects</b> the sites.','customers','Save customer'),
+    {t:'Add a project later',at:['btn:^\\+? ?Project$','css:.proj-add'],say:'A new site for the same customer? On the customer page click <b>+ Project</b>: project name, delivery address, Google Maps link, contact person and phone, then save.',tip:'Projects live here',done:more('sites')}],
    recap:'The customer and the site to deliver to are ready.'},
   {id:'drivers',min:3,t:'Drivers and hired trucks',
    why:['Every delivery needs a driver. A driver <b>works for</b> your company or for a hired transport company (a vendor), and has a <b>vehicle category</b> (1 TON … 12 M TRAILER) and <b>Plate no.</b>, which set the trip price.',
@@ -212,7 +213,7 @@ const CH=[
   {id:'contactlist',min:4,t:'Contact lists: filter, sort, priority',
    why:['<b>Customers</b> and <b>Leads</b> have a filter panel on the left: <b>System filters</b> (touched, locked, sleeping, floating, postponed), what was done last, emails, <b>Priority</b> (HIGH, MED, LOW), <b>Interested in</b> (for example <i>Safety nets</i>), salesman and more. Click a title to open or close it. Several filters work together.',
         'Above the list: search, <b>Sort</b>, <b>Columns</b>, and three views: list, board and chart. On the board, drag a card to another priority. The owner and the administrator can also drag a contact from one salesman to the other.',
-        'Open a contact to see its <b>Related list</b> (notes, visits, emails, projects, orders) and the <b>Timeline</b>: everything that happened, newest first.',
+        'Open a customer: the buttons on top open its opportunities, sales and visits, and everything that happened is in the column on the right, newest first.',
         'A wrong email is refused: AMBS finds typing mistakes (<i>gmial.com</i>) and companies that cannot receive email.'],
    steps:[go('customers','Customers','CRM'),
     {t:'Filter the list',at:'css:.zl-side',say:'Tick a filter, for example <b>HIGH</b> under Priority. The list changes at once. On a phone click <b>Filters</b> first.',tip:'Tick a filter'}],
@@ -232,8 +233,8 @@ const CH=[
    steps:[go('clock','Time Clock','Overview')],
    recap:'Check in before 08:45, write the day log, end the shift. The route is only saved in between.'},
   {id:'visits',min:3,t:'Daily visits, check in and check out',
-   why:['A salesman starts the day with <b>Check in</b> and ends it with <b>End shift</b> (see Time Clock). He writes his visits with <b>Plan a visit</b>: the customer, the project, how likely it is (HIGH, MED, LOW) and the value.',
-        'At the customer he clicks <b>Arrived</b>, then <b>Done</b> and writes what was said. To postpone or cancel a visit, a customer or a project he must write the <b>reason</b>.',
+   why:['A salesman starts the day with <b>Check in</b> and ends it with <b>End shift</b> (see Time Clock). He writes his visits with <b>Log a visit</b>: the customer, the project and <b>what happened</b>. One form and the visit is done. Tick <b>Make a quotation now</b> to go on with the price.',
+        'A visit on a <b>later day</b> is planned: on that day he clicks <b>I am here</b>, then <b>Visit done</b> and writes the result. To postpone or cancel a visit, a customer or a project he must write the <b>reason</b>.',
         'The place is saved at check in, at every visit and at the end of the shift, and the route in between. Nothing is saved before check in or after End shift.',
         'The owner opens <b>Daily Visits</b> to see the day of each salesman: the times, the places on a map, the results and the reasons.'],
    steps:[go('visits','Daily Visits')],
@@ -551,15 +552,15 @@ const CH=[
  ]}
 ];
 const ALL=CH.flatMap(c=>c.lessons.map(l=>({...l,ch:c})));
-const byId=id=>id==='az'?AZ:ALL.find(l=>l.id===id);
+const byId=id=>JOB[id]?JOB[id]:ALL.find(l=>l.id===id);
 
 /* ---------- saved progress ---------- */
 let P;
 try{P=JSON.parse(localStorage.getItem(KEY))||{};}catch(e){P={};}
 P.done=P.done||{};
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(P));}catch(e){}};
-const doneCount=()=>ALL.filter(l=>P.done[l.id]).length;
-const nextLesson=after=>{const i=after?ALL.indexOf(after):-1;return ALL.slice(i+1).find(l=>!P.done[l.id])||ALL.find(l=>!P.done[l.id]);};
+const doneCount=()=>LS().filter(l=>P.done[l.id]).length;
+const nextLesson=after=>{const L=LS(), i=after?L.indexOf(after):-1;return L.slice(i+1).find(l=>!P.done[l.id])||L.find(l=>!P.done[l.id]);};
 const val=x=>typeof x==='function'?x():x;
 /* ================= The whole job, A to Z =================
    One continuous journey: the guide follows ONE practice order through the whole system, from the first master record to
@@ -599,10 +600,11 @@ const make=(k,after)=>async()=>{if(!made(k)())await commit(s=>MAKE[k](s));persis
 const setup=(k,t,say,show)=>({t,stage:'Set up',say,done:made(k),auto:make(k,show),only:true});
 const stepDone=(m,w,f)=>{try{return !!f();}catch(e){return false;}};
 const AZ={id:'az',min:20,t:'The whole job, A to Z',ch:{icon:'🚀',t:'A to Z'},
+  about:'One practice order through the whole system: set up, sell, plan, buy, make, deliver, invoice, get paid, check the books. Click each button yourself or let the guide do it while you watch. The practice data is removed with one click.',
   recap:'You have run one order through the whole system: set up, sold, planned, bought, made, delivered, invoiced, paid and booked. Your real orders work exactly the same way.',
   steps:[
   {t:'How this works',stage:'Start',say:'This journey follows <b>one practice order</b> through the whole system, from the first customer record to the money in the bank. Everything it creates is named <b>Practice …</b> and can be removed with one click at the end, so your real data and stock are not touched.<br><br>At every step the guide points at the real button. Click it yourself, or press <b>Do it for me</b> and watch. Press <b>Next</b> to begin.'},
-  setup('customer','The customer and the project','First, who buys. A <b>customer</b> has one or more <b>projects</b> (sites): the driver delivers to the project, and its address prints on the packing list. Press <b>Do it for me</b>: the guide makes <i>Practice Contracting LLC</i> with the project <i>Practice Tower</i> and opens it. (Typing one yourself: Sales › Customers › New, then + Project.)',rec('customers','masterView',()=>'customers',()=>jx().customer)),
+  setup('customer','The customer and the project','First, who buys. A <b>customer</b> has one or more <b>projects</b> (sites): the driver delivers to the project, and its address prints on the packing list. Press <b>Do it for me</b>: the guide makes <i>Practice Contracting LLC</i> with the project <i>Practice Tower</i> and opens it. (Typing one yourself: CRM › Customers › New, with the tabs Contacts and Projects.)',rec('customers','masterView',()=>'customers',()=>jx().customer)),
   setup('material','The raw material','What you buy and cut. A <b>raw material</b> has a unit and a <b>rate</b> (here 50 AED per piece) used for costing and stock value. Press <b>Do it for me</b>.',rec('materials','masterView',()=>'materials',()=>jx().material)),
   setup('vendor','The vendor who supplies it','A <b>vendor</b> lists <b>what it supplies</b> and its price. That is how AMBS knows where to send a purchase request by itself. Press <b>Do it for me</b>: <i>Practice Steel Supplier</i> sells the tube at 50 AED.',rec('suppliers','masterView',()=>'suppliers',()=>jx().vendor)),
   setup('part','The part and its recipe (BOM)','A <b>part</b> you make has a <b>Bill of Materials</b>: here one <i>Practice bracket</i> uses <b>2 tubes</b>. The BOM is what turns a sales order into production and purchases. Press <b>Do it for me</b>.',rec('parts','masterView',()=>'parts',()=>jx().part)),
@@ -683,12 +685,71 @@ const AZ={id:'az',min:20,t:'The whole job, A to Z',ch:{icon:'🚀',t:'A to Z'},
   {t:'The Dashboard',stage:'Check',open:()=>{closeAll();App.record=null;App.go('dashboard');},here:()=>App.route==='dashboard'&&!App.record,at:'css:.db-todos',
    say:'Every day starts here. <b>Needs your attention</b> lists what waits for someone, and the red numbers on the menu say where. That is the whole job, from A to Z. Press <b>Next</b> to finish.'}
  ]};
+
+/* ================= The salesman's job: a new customer to a confirmed order =================
+   Shown to the salesmen (and to the office). He uses the real screens; what he makes is tagged as practice and goes away in one click. */
+const cForm=()=>document.querySelector('#view form.o-form-page .ct')?.closest('form')||null;
+const cVal=n=>String(cForm()?.querySelector(`[name="${n}"],[name$="_${n}"]`)?.value||'').trim();
+const typing=()=>/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||'');
+const digits9=v=>v.replace(/\D/g,'').length>=9;
+const cType=async(n,v)=>{const e=cForm()?.querySelector(`[name="${n}"],[name$="_${n}"]`);if(!e)return;e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));await sleep(120);};
+const cTab=k=>cForm()?.querySelector(`.od-tab[data-p="${k}"]`)?.click();
+const cLine=async k=>{cTab(k);await sleep(150);if(!cForm().querySelector(`.od-pane[data-p="${k}"] .erp-line`))cForm().querySelector(`.od-pane[data-p="${k}"] .ct-add`)?.click();await sleep(150);};
+const onTab=k=>!!cForm()?.querySelector(`.od-tab.on[data-p="${k}"]`);
+const cAt=(k,n)=>()=>!onTab(k)?`css:.ct .od-tab[data-p="${k}"]`:!cForm().querySelector(`.od-pane[data-p="${k}"] .erp-line`)?`css:.od-pane[data-p="${k}"] .ct-add`:`css:.od-pane[data-p="${k}"] [name$="_${n}"]`;
+const newForm=()=>{if(cForm())return;closeAll();App.editing=false;App.record=null;App.route='customers';history.replaceState(null,'','#/customers');App.render();masterEdit('customers');};
+const sCust=()=>rowOf('customers',jx().sc), sSale=()=>rowOf('sales',jx().sq), myVisit=()=>(state.visits||[]).some(v=>v.customerId===jx().sc&&v.status==='Done');
+const sFirst=()=>String((typeof whoami==='function'&&whoami())||'').split(/[\s@]/)[0].replace(/^./,c=>c.toUpperCase());
+const formStep=(t,say,at,done,auto)=>({t,stage:'Customer',say,open:newForm,here:()=>!!cForm(),at,done:()=>!!cForm()&&!typing()&&done(),auto,soft:true});
+const SZ={id:'sz',min:5,t:'New customer to confirmed order',ch:{icon:'🤝',t:'Practice'},
+  about:'Make a customer with his contacts and projects, log a visit, send a quotation and confirm the order. Click each button yourself, or let the guide do it while you watch. The practice data goes away with one click.',
+  recap:'That is the whole job: customer, visit, quotation, order. With a real customer it works exactly the same way.',
+  steps:[
+  {t:'How this works',stage:'Start',say:'You do the real work on the real screens with a <b>practice customer</b>. The red ring shows where to click. Do it yourself, or press <b>Do it for me</b> and watch.<br><br>At the end one click removes everything you made here. Press <b>Next</b>.'},
+  {t:'Click New',stage:'Customer',open:()=>{closeAll();App.editing=false;App.record=null;App.go('customers');},here:()=>App.route==='customers'&&(!App.record||!!cForm()),at:'new',say:'This is your list of <b>Customers</b>. Click <b>New</b>.',done:()=>!!cForm(),auto:async()=>newForm()},
+  formStep('Type the name and the phone',()=>`Type a name, for example <b>Practice ${esc(sFirst())} LLC</b>, and a <b>phone</b>. For a real company, choose it in the list that opens: the address and the phone fill themselves. Then press <b>Next</b>.`,()=>cVal('name')?'css:.ct [name=phone]':'css:.ct .cf-name',()=>cVal('name').length>2&&digits9(cVal('phone')),
+    async()=>{await cType('name','Practice '+sFirst()+' LLC');await cType('phone','50 000 '+String(1000+Math.floor(Math.random()*8999)));await cType('address','Business Bay');await cType('city','Dubai');document.activeElement?.blur();}),
+  formStep('Add a contact person','Under the tab <b>Contacts</b> click <b>+ Add Related Contacts</b>: the name, the job, the phone. Add as many people as you want.',cAt('people','cname'),()=>cVal('cname').length>1&&digits9(cVal('cphone')),
+    async()=>{await cLine('people');await cType('cname','Ahmed Ali');await cType('cjob','Project Manager');await cType('cphone','50 000 0002');document.activeElement?.blur();}),
+  formStep('Add a project','Click the tab <b>Projects</b>, then <b>+ Add Project</b>: the name is enough. If you leave the location empty, the address of the customer is used. No need to save the customer first.',cAt('projects','pname'),()=>cVal('pname').length>2&&!!(cVal('paddr')||cVal('address')),
+    async()=>{await cLine('projects');await cType('pname','Practice Tower');await cType('paddr','Business Bay, Dubai');document.activeElement?.blur();}),
+  {t:'Save',stage:'Customer',say:'Click <b>Save customer</b>. The customer, the contact and the project are saved together.',open:newForm,here:()=>!!cForm()||!!sCust(),at:'save',
+    done:()=>{if(cForm())return false;const c=state.customers.filter(x=>x.guide&&!x.masked&&x.code!=='PRAC-C').pop();if(!c)return false;jx().sc=c.id;return true;},auto:sendForm},
+  {t:'Log a visit',stage:'Visit',skip:()=>!sCust(),open:rec('customers','masterView',()=>'customers',()=>jx().sc),here:onRec('masterView',()=>'customers',()=>jx().sc),at:()=>{const r=document.querySelector('.modal [name=result]');return r?(r.value.trim()&&!typing()?'save':'css:.modal [name=result]'):'btn:^Log a visit$';},
+    say:'You visited this customer. Click <b>Log a visit</b>, write <b>what happened</b> and save. That is all: the visit is done. For a visit on a later day, change the day and it is planned.',done:()=>myVisit(),
+    auto:async()=>{closeAll();crmVisitEdit({customerId:jx().sc});await sleep(500);setField('result','Met Ahmed on site. He wants a price for the safety nets.');await sleep(500);await sendForm();}},
+  {t:'Click New Quotation',stage:'Quotation',skip:()=>!sCust(),open:rec('customers','masterView',()=>'customers',()=>jx().sc),here:()=>onRec('masterView',()=>'customers',()=>jx().sc)()||App.record?.fn==='salesNew',at:'btn:^New Quotation$',
+    say:'The customer asks for a price. Click <b>New Quotation</b>. The customer, his project and his payment terms are filled in.',done:()=>App.record?.fn==='salesNew',auto:async()=>{salesEdit('','',{customerId:jx().sc});await sleep(400);}},
+  {t:'Add a product and save',stage:'Quotation',skip:()=>!sCust(),open:()=>{closeAll();salesEdit('','',{customerId:jx().sc});},here:()=>['salesNew','salesView'].includes(App.record?.fn),at:()=>{const f=Quo.form?.(), r=f&&Quo.rows(f)[0];return r&&fieldValue(r,'sku')&&fieldValue(r,'price')&&!typing()?'css:#od-dirty .btn-primary':'css:[data-line] input:not([type=hidden])';},
+    say:'Type the first letters of a product and choose it, then the <b>quantity</b> and the <b>price</b>. Or click <b>Catalog</b> and choose from the pictures. Then click <b>Save</b>.',
+    done:()=>{const o=state.sales.filter(x=>x.customerId===jx().sc&&x.status!=='Cancelled').pop();if(!o||!o.lines.length)return false;jx().sq=o.id;return true;},
+    auto:async()=>{if(!Quo.form()){salesEdit('','',{customerId:jx().sc});await sleep(500);}
+      const ids=pair(skus()).map(x=>x[0]), sku=ids.find(i=>{try{stockItem(state,i);return !salesOptionPickers(i);}catch(e){return false;}})||ids[0];if(!sku)throw Error('There is no product yet. Ask the office to add one.');
+      const tr=Quo.rows()[0], h=tr.querySelector('input[type=hidden]'), s=tr.querySelector('input:not([type=hidden])'), put=(n,v)=>{const e=tr.querySelector(`[name$="_${n}"]`);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));};
+      h.value=sku;s.value=labelOf(state,sku);h.dispatchEvent(new Event('change',{bubbles:true}));await sleep(300);
+      tr.querySelectorAll('[data-sopts] select').forEach(x=>{if(!x.value){x.selectedIndex=[...x.options].findIndex(o=>o.value);x.dispatchEvent(new Event('change',{bubbles:true}));}});
+      put('qty','5');if(!(Number(fieldValue(tr,'price'))>0))put('price','100');await sleep(500);await Quo.save();}},
+  {t:'Send it',stage:'Quotation',skip:()=>!sSale(),open:rec('sales','salesView',()=>jx().sq),here:onRec('salesView',()=>jx().sq),at:['css:.modal [type=submit]','btn:^Send$'],
+    say:'With a real customer click <b>Send</b>: AMBS makes the PDF and opens WhatsApp or your email with the message ready. Here press <b>Do it for me</b>: the quotation is marked as sent and nobody gets a message.',done:()=>{const o=sSale();return !!o&&(o.status!=='Draft'||qStage(o)==='Sent');},
+    auto:async()=>{closeAll();await Quo.settle();await commit(s=>{const o=get(s,'sales',jx().sq);o.talks=[...(o.talks||[]),{kind:'sent',rev:qRev(o),channel:'whatsapp',to:'Practice',total:round2(salesTotal(o)),lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price||0,...(l.options?{options:l.options}:{}),...(l.multi?{multi:l.multi}:{})})),at:now(),by:whoami()}];o.stage='Sent';});App.render();}},
+  {t:'Confirm the order',stage:'Order',skip:()=>!sSale(),open:rec('sales','salesView',()=>jx().sq),here:onRec('salesView',()=>jx().sq),at:['css:.modal [type=submit]','btn:^Confirm$'],
+    say:'The customer says yes and sends his PO. Click <b>Confirm</b>, type the <b>PO number</b> and confirm. The quotation is now a sales order, and the office sees what to buy and make.',done:()=>!!sSale()&&sSale().status!=='Draft',
+    auto:async()=>{closeAll();salesStatus(jx().sq,'Confirmed');await sleep(600);setField('poNo','PRACTICE-PO-1');await sleep(400);await sendForm();}},
+  {t:'See it in the Pipeline',stage:'Order',open:()=>{closeAll();App.record=null;App.go('pipeline');},here:()=>App.route==='pipeline'&&!App.record,at:'css:.pk-lane:last-child > header',
+    say:'The <b>Pipeline</b> shows every deal and where it stands. Your order is under <b>Won</b>. The cards move by themselves when you send and confirm. Press <b>Next</b> to finish.'}
+ ]};
+const JOB={az:AZ,sz:SZ}, isJob=l=>l===AZ||l===SZ, selling=()=>typeof isSalesman==='function'&&isSalesman();
+const placeOf=l=>l===AZ?P.az||0:(P.at||{})[l.id]||0, setPlace=(l,i)=>{if(l===AZ)P.az=i;else (P.at||(P.at={}))[l.id]=i;};
+/* a salesman sees only the lessons about his own pages */
+const LS=()=>selling()?ALL.filter(l=>['start','sell'].includes(l.ch.id)&&l.steps.every(s=>!s.go||SALES_ROUTES.has(s.go))&&!['example','contacttree'].includes(l.id)):ALL;
 async function azRemove(){
   if(typeof commit!=='function')return;
   const was=run;run=null;   // tagging off while removing
-  try{await commit(s=>{for(const n of LIVE)if(Array.isArray(s[n]))s[n]=s[n].filter(r=>!r.guide);
+  try{closeAll();
+    if(selling()||(state.visits||[]).some(v=>v.guide))await crmAct({op:'practiceClear'});
+    if(!selling())await commit(s=>{for(const n of LIVE)if(Array.isArray(s[n]))s[n]=s[n].filter(r=>!r.guide);
     const orders=new Set(s.orders.map(o=>o.id));s.events=s.events.filter(e=>!e.orderId||orders.has(e.orderId));});
-    P.j={};delete P.done.az;persist();if(typeof toast==='function')toast('Practice data removed. Your stock is exactly as it was.','ok');
+    P.j={};P.az=0;P.at={};persist();if(typeof toast==='function')toast('Practice data removed. Your stock is exactly as it was.','ok');
   }catch(e){run=was;if(typeof toast==='function')toast(e.message||'Could not remove the practice data.','warn');return;}
   stop();try{App.record=null;App.go('dashboard');}catch(e){}
 }
@@ -729,17 +790,18 @@ function open(view){
   drawer.querySelector('.g-x')?.focus();
 }
 function close(){if(drawer)drawer.hidden=true;document.body.classList.remove('g-drawer-on');}
+const jobCard=l=>`<div class="g-az"><div class="g-az-t"><b>${l.ch.icon} ${esc(l.t)}</b><span>${esc(l.about)} ${l.steps.length} steps, about ${l.min} minutes.</span></div>
+      <div class="g-az-b"><button class="btn btn-primary" onclick="Guide.start('${l.id}',${placeOf(l)})">${P.done[l.id]?'Run it again':placeOf(l)?'Continue · step '+(placeOf(l)+1):'Start'} →</button>${prac()?`<button class="btn btn-ghost btn-sm" onclick="Guide.close();Guide.azRemove()">Remove practice data</button>`:''}</div></div>`;
 function homeView(){
-  const n=doneCount(),tot=ALL.length,pct=Math.round(n/tot*100),nx=nextLesson();
+  const me=selling(),n=doneCount(),tot=LS().length,pct=Math.round(n/tot*100),nx=nextLesson();
   let k=0;
-  return `<div class="g-head"><div><div class="g-kicker">AMBS Guide</div><h2>The whole job, from start to end</h2>
-      <p>Two ways to learn. <b>The A to Z journey</b> runs one practice order through the whole system in one go. <b>The lessons</b> below teach every page in detail, in the order of the work. Either way the guide points at each real button and ticks every step off when it is really done.</p></div>
+  return `<div class="g-head"><div><div class="g-kicker">AMBS Guide</div><h2>${me?'Learn your job in 5 minutes':'The whole job, from start to end'}</h2>
+      <p>${me?'Start with the practice below: one customer from the first visit to the confirmed order. The lessons under it explain each page.':`Two ways to learn. <b>The A to Z journey</b> runs one practice order through the whole system in one go. <b>The lessons</b> below teach every page in detail, in the order of the work. Either way the guide points at each real button and ticks every step off when it is really done.`}</p></div>
       <button class="g-x" aria-label="Close guide" onclick="Guide.close()">×</button></div>
-    <div class="g-az"><div class="g-az-t"><b>🚀 The whole job, A to Z</b><span>One practice order through the whole system: set up, sell, plan, buy, make, deliver, invoice, get paid, check the books. ${AZ.steps.length} steps, about ${AZ.min} minutes. Click each button yourself or let the guide do it while you watch. The practice data is removed with one click.</span></div>
-      <div class="g-az-b"><button class="btn btn-primary" onclick="Guide.start('az',${P.az||0})">${P.done.az?'Run it again':P.az?'Continue · step '+(P.az+1):'Start the journey'} →</button>${prac()?`<button class="btn btn-ghost btn-sm" onclick="Guide.close();Guide.azRemove()">Remove practice data</button>`:''}</div></div>
+    ${me?jobCard(SZ):jobCard(AZ)+jobCard(SZ)}
     <div class="g-prog"><div class="g-prog-row"><b>Lessons · ${n} of ${tot} done</b><span>${pct}%</span></div><div class="g-bar"><i style="width:${pct}%"></i></div>
-      ${nx?`<button class="btn btn-primary g-cta" onclick="Guide.open('${nx.id}')">${n?'Continue':'Start'}: ${esc(nx.t)} →</button>`:'<div class="g-allok">✓ You finished every lesson. Open any of them again whenever you like.</div>'}</div>
-    <div class="g-body">${CH.map((c,ci)=>{
+      ${nx?`<button class="btn ${me?'':'btn-primary '}g-cta" onclick="Guide.open('${nx.id}')">${n?'Continue':'Start'}: ${esc(nx.t)} →</button>`:'<div class="g-allok">✓ You finished every lesson. Open any of them again whenever you like.</div>'}</div>
+    <div class="g-body">${CH.map(c=>({...c,lessons:LS().filter(l=>l.ch.id===c.id)})).filter(c=>c.lessons.length).map((c,ci)=>{
       const dn=c.lessons.filter(l=>P.done[l.id]).length;
       return `<section class="g-ch"><div class="g-ch-h"><span class="g-ch-ic">${c.icon}</span><div><div class="g-ch-t">${ci+1}. ${esc(c.t)}</div><div class="g-ch-d">${esc(c.d)}</div></div><span class="g-ch-n">${dn}/${c.lessons.length}</span></div>
         ${c.lessons.map(l=>{k++;const d=P.done[l.id],cur=nx&&nx.id===l.id;
@@ -778,8 +840,8 @@ function setStep(i){
   const l=run.lesson;
   const dir=i<run.i?-1:1;
   while(i>=0&&i<l.steps.length&&l.steps[i].skip&&l.steps[i].skip())i+=dir;
-  if(i>=l.steps.length){P.done[l.id]=true;run.end=true;P.cur=null;if(l===AZ)P.az=0;persist();paint();return;}
-  if(l===AZ)P.az=Math.max(0,i);
+  if(i>=l.steps.length){P.done[l.id]=true;run.end=true;P.cur=null;if(isJob(l))setPlace(l,0);persist();paint();return;}
+  if(isJob(l))setPlace(l,Math.max(0,i));
   run.i=Math.max(0,i);run.snap=M();run.ok=false;run.scrolled=false;P.cur={id:l.id,i:run.i};persist();paint();
 }
 function paint(){
@@ -791,7 +853,7 @@ function paint(){
     <div class="g-c-btns"><button title="Make small" aria-label="Make small" onclick="Guide.min(true)">–</button><button title="Close guide" aria-label="Close guide" onclick="Guide.stop()">×</button></div></div>`;
   if(run.end){
     const nx=nextLesson(l);
-    if(l===AZ){coach.innerHTML=head+`<div class="g-c-b"><div class="g-done">✓ The whole job, from A to Z</div><p>${esc(l.recap)}</p><p>The practice records (all named <b>Practice …</b>) are still in the system so you can look at them. Remove them when you are done.</p></div>
+    if(isJob(l)){coach.innerHTML=head+`<div class="g-c-b"><div class="g-done">✓ ${esc(l.t)}</div><p>${esc(l.recap)}</p><p>The practice records (all named <b>Practice …</b>) are still in the system so you can look at them. Remove them when you are done.</p></div>
       <div class="g-c-f"><button class="btn btn-ghost btn-sm" onclick="Guide.stop();Guide.open()">Keep for now</button><button class="btn btn-primary" onclick="Guide.azRemove()">Remove practice data</button></div>`;return;}
     coach.innerHTML=head+`<div class="g-c-b"><div class="g-done">✓ Lesson complete</div><p>${esc(l.recap)}</p></div>
       <div class="g-c-f"><button class="btn btn-ghost btn-sm" onclick="Guide.stop();Guide.open()">All lessons</button>
@@ -809,7 +871,7 @@ function paint(){
       <div class="g-hint" data-g-hint hidden>Can't see the highlighted button? ${s.hint?esc(s.hint):'Close any open form first, or press Next to skip this step.'}</div></div>
     <div class="g-c-f"><button class="btn btn-ghost btn-sm" ${run.i?'':'disabled'} onclick="Guide.back()">← Back</button><span class="g-c-n">Step ${run.i+1} of ${n}</span>
       ${s.auto&&!s.only?`<button class="btn btn-ghost btn-sm g-auto" onclick="Guide.auto()">Do it for me</button>`:''}
-      ${s.only?`<button class="btn btn-primary g-auto" onclick="Guide.auto()">Do it for me →</button>`:`<button class="btn btn-primary" onclick="Guide.next()">${!there?'Take me there':s.done&&!already?'Skip':'Next'} →</button>`}</div>`;
+      ${s.only?`<button class="btn btn-primary g-auto" onclick="Guide.auto()">Do it for me →</button>`:`<button class="btn btn-primary" onclick="Guide.next()">${!there?'Take me there':s.done&&!already&&!s.soft?'Skip':'Next'} →</button>`}</div>`;
 }
 function tick(){
   if(!run||run.end){ring.style.display=tip.style.display='none';return;}
@@ -849,9 +911,14 @@ window.Guide={
     try{if(s.open&&s.here&&!s.here()){s.open();await sleep(450);}await s.auto();}
     catch(e){if(typeof toast==='function')toast(e.message||'The guide could not do this step. Try it yourself, or press Skip.','warn');}
     finally{if(run)run.busy=false;}},
-  azRemove,tagging(){return !!(run&&run.lesson===AZ&&!run.end);},practice:prac,
+  azRemove,tagging(){return !!(run&&isJob(run.lesson)&&!run.end);},practice:prac,
   back(){if(run)setStep(run.i-1);},
   min(v){P.min=v;persist();paint();tick();},
+  /* on a salesman's Home and Dashboard until he did it once */
+  banner(){
+    if(!selling()||P.done.sz&&!prac()||run&&!run.end)return '';const i=placeOf(SZ), fin=P.done.sz;
+    return `<div class="g-az g-home"><div class="g-az-t"><b>${fin?'Your practice data is still here':'🤝 Try it once: '+esc(SZ.t)}</b><span>${fin?'Remove it when you are done looking.':esc(SZ.about)}</span></div><div class="g-az-b">${fin?'<button type="button" class="btn btn-primary" onclick="Guide.azRemove()">Remove practice data</button>':`<button type="button" class="btn btn-primary" onclick="Guide.start('sz',${i})">${i?'Continue · step '+(i+1):'Start the guide'} →</button>`}</div></div>`;
+  },
   button(){
     if(typeof isOwner==='function'&&isOwner())return '';
     const fresh=!doneCount()&&!P.cur;

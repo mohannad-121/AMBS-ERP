@@ -87,14 +87,17 @@ function oppStory(l){
   for(const o of oppSales(l))for(const x of saleStory(o))out.push({...x,text:o.no+' · '+x.text});
   return out;
 }
+function custStory(c){
+  return crmTimeline('customers',c).map(x=>({at:x.at,by:x.by,kind:x.kind==='Note'?'note':x.kind==='Email'?'mail':'log',text:x.kind==='Note'?x.text:x.title==='Contact added'?'Customer created':x.title+(x.text?' · '+x.text:'')}));
+}
 const Chat={
-  story(t,r){return (t==='leads'?oppStory(r):saleStory(r).concat((state.crmMsgs||[]).filter(m=>m.ref?.[1]===r.id).flatMap(m=>[{at:m.at,by:ownerLabel(m.by),text:m.text,kind:'note'},...(m.answer?[{at:m.answer.at,by:ownerLabel(m.to),text:m.answer.text,kind:'note'}]:[])]))).sort((a,b)=>b.at.localeCompare(a.at));},
+  story(t,r){return (t==='customers'?custStory(r):t==='leads'?oppStory(r):saleStory(r).concat((state.crmMsgs||[]).filter(m=>m.ref?.[1]===r.id).flatMap(m=>[{at:m.at,by:ownerLabel(m.by),text:m.text,kind:'note'},...(m.answer?[{at:m.answer.at,by:ownerLabel(m.to),text:m.answer.text,kind:'note'}]:[])]))).sort((a,b)=>b.at.localeCompare(a.at));},
   list(t,r){let day='';const T=todayISO(), word=d=>d===T?'Today':d===crmPlus(-1)?'Yesterday':fmtDate(d);
     return this.story(t,r).slice(0,150).map(x=>{const d=x.at.slice(0,10), h=d===day?'':`<h5><span>${esc(word(d))}</span></h5>`;day=d;
       return h+`<div class="od-msg is-${x.kind}"><span class="pk-av">${esc(initials(x.by||'AMBS'))}</span><div><b>${esc(x.by===x.by?.toLowerCase()&&x.by?x.by.replace(/(^|\s)\S/g,c=>c.toUpperCase()):x.by||'AMBS')}</b> <time>${esc(x.at.length>10?crmTime(x.at):'')}</time><p>${esc(x.text.replace(/^Changed (?:lead|customer) .*?: (?=\S)/,'Changed ').replaceAll('(empty) → ','→ ').replace(/→ (Initial|Ongoing)\b/g,(_,k)=>'→ '+PIPE_COL[k]))}</p></div></div>`;}).join('');},
   html(t,r){
     if(!r)return '<p class="od-new">Messages, notes and activities show here after you save.</p>';
-    const A=`'${t}',${escapeArg(r.id)}`, own=isOwner(), h=Act.home(t,r.id), open=t==='leads'?leadOpen(r):r.status!=='Cancelled', me=meKey(), who=t==='leads'?PRIV.lc(r.owner):crmOwnerOf(r), asks=pipeAsks(r.id).filter(m=>!m.answer&&(crmBoss()||m.to===me));
+    const A=`'${t}',${escapeArg(r.id)}`, own=isOwner(), h=Act.home(t,r.id), open=t==='customers'?r.active!==false:t==='leads'?leadOpen(r):r.status!=='Cancelled', me=meKey(), who=t==='customers'?'':t==='leads'?PRIV.lc(r.owner):crmOwnerOf(r), asks=pipeAsks(r.id).filter(m=>!m.answer&&(crmBoss()||m.to===me));
     const w=h&&Act.split(h.r.nextWhat), s=h&&actState(h.r.next), d=h?.r.next?crmDays(h.r.next,todayISO()):0;
     return `<div class="od-cb">${own?'':`<button type="button" class="btn btn-sm btn-primary" onclick="Chat.send(${A})">Send message</button><button type="button" class="btn btn-sm" onclick="Chat.note(this)">Log note</button>${h&&open?`<button type="button" class="btn btn-sm" onclick="Act.plan(${A},true)">Activity</button>`:''}`}
         ${crmBoss()&&salesmen().includes(who)&&!asks.length?okBtn('Ask '+ownerLabel(who),`Chat.ask(${A})`):''}</div>
@@ -116,7 +119,7 @@ const Chat={
     try{await crmAct({op:'pipeAnswer',id,text});box.value='';crmDraw();toast('Answer sent.','ok');}catch(e){btn.disabled=false;toast(e.message,'bad');}},
   /* a free message to the customer, in WhatsApp or the email program; noted here */
   send(t,id){
-    const r=crmRow(t,id), c=t==='sales'?crmRow('customers',r.customerId):null, p=t==='leads'?{name:r.contact||'',phone:r.phone||'',email:r.email||''}:c&&!c.partial?crmPerson(c):{name:'',phone:'',email:''};
+    const r=crmRow(t,id), c=t==='sales'?crmRow('customers',r.customerId):t==='customers'?r:null, p=t==='leads'?{name:r.contact||'',phone:r.phone||'',email:r.email||''}:c&&!c.partial?crmPerson(c):{name:'',phone:'',email:''};
     const first=p.phone||!p.email?'whatsapp':'email', way=(v,icon,l,sub)=>`<label class="sd-way"><input type="radio" name="channel" value="${v}"${v===first?' checked':''}><span class="sd-ic">${APP_ART[icon]||ic('send')}</span><span><b>${l}</b><small>${esc(sub)}</small></span></label>`;
     formModal('Send message · '+(t==='leads'?r.company:c?.name||r.no),`<div class="sd-ways" role="radiogroup" aria-label="Send by">${way('whatsapp','whatsapp','WhatsApp',p.phone||'No phone saved')}${way('email','invoices','Email',p.email||'No email saved')}</div>
       <div class="form-grid">${area('Message','msg','Dear '+(p.name||'Sir / Madam')+',\n\n')}</div>`,async f=>{
@@ -187,7 +190,7 @@ const Opp={q:Promise.resolve(),
     b.querySelectorAll('tbody tr').forEach(tr=>{tr.classList.add('o-row');tr.onclick=()=>tr.querySelector('.o-open').click();});},
   visits(id){const list=crmIndex().visits.get(id)||[];if(!list.length)return crmVisitEdit({leadId:id});
     openModal(`<div class="modal-head"><h3>${esc('Meetings · '+oppName(leadOf(id)))}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Date','Salesperson','Status','Result'],list.slice().reverse().map(v=>[esc(fmtDate(v.date)),crmWho(v.by),esc(v.status),esc(v.result||v.reason||v.purpose||'')]))}</div>
-      <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Close</button>${isOwner()?'':button('Plan a visit',`closeModal();crmVisitEdit({leadId:${escapeArg(id)}})`,'btn-primary')}</div>`,'lg');}
+      <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Close</button>${isOwner()?'':button('Log a visit',`closeModal();crmVisitEdit({leadId:${escapeArg(id)}})`,'btn-primary')}</div>`,'lg');}
 };
 function leadView(id){
   const l=leadOf(id);if(!l||l.masked){toast('This opportunity no longer exists.','warn');if(App.recordRendering)throw Error('gone');return;}
@@ -195,7 +198,7 @@ function leadView(id){
   const A=escapeArg(id), own=isOwner(), open=leadOpen(l), boss=crmBoss(), col=open?pipeRow('leads',l).col:l.stage==='Won'?'Won':'', sales=oppSales(l), visits=(crmIndex().visits.get(id)||[]).length, ro=own?'disabled':'', people=(state.employees||[]).filter(e=>e.active!==false&&e.department==='Sales');
   const smart=(icon,n,t,act)=>`<button type="button" data-ok class="co-smart" onclick="${act}">${ic(icon)}<span><b>${n}</b><small>${t}</small></span></button>`;
   const head=own?'':[open||l.stage==='Won'?button('New Quotation',`salesEdit('','',{leadId:${A}})`,'btn-primary'):'',open?button('Won',`Opp.won(${A})`):'',open?button('Lost',`leadLost(${A})`):'',l.stage==='Lost'?button('Restore',`Opp.stage(${A},'Qualified')`,'btn-primary').replace('<button ','<button data-keep '):''].join('');
-  const gear=odGear([own?0:['Plan a visit',`crmVisitEdit({leadId:${A}})`],l.hold||own?0:['Postpone or cancel',`crmHoldAsk('leads',${A})`],isSalesman()&&!crmMay('leads',l)&&!crmAsked('leads',id)?['Ask to edit',`crmAsk('leads',${A})`]:0,boss&&salesmen().length?['Move to another salesman',`crmMove('leads',${A})`,'ok']:0,!own&&(boss||l.example)?['Delete',`leadDelete(${A})`,'danger']:0]);
+  const gear=odGear([own?0:['Log a visit',`crmVisitEdit({leadId:${A}})`],l.hold||own?0:['Postpone or cancel',`crmHoldAsk('leads',${A})`],isSalesman()&&!crmMay('leads',l)&&!crmAsked('leads',id)?['Ask to edit',`crmAsk('leads',${A})`]:0,boss&&salesmen().length?['Move to another salesman',`crmMove('leads',${A})`,'ok']:0,!own&&(boss||l.example)?['Delete',`leadDelete(${A})`,'danger']:0]);
   const who=isSalesman()?`<span>${crmWho(l.owner)}</span>`:salesmen().length?odSel('Salesperson','owner',salesmen().map(k=>[k,ownerLabel(k)]),PRIV.lc(l.owner),'Office'):odIn('Salesperson','salesperson',l.salesperson,{extra:'maxlength="80" list="od-people"'})+`<datalist id="od-people">${people.map(e=>`<option value="${esc(e.name)}">`).join('')}</datalist>`;
   const tags=l.interests||[], ids=Pipe.rows().filter(r=>r.t==='leads').map(r=>r.id), at=ids.indexOf(id);
   const body=`<div class="co-smart-row">${sales.length?smart('invoice',sales.length,sales.length===1?'Quotation':'Quotations',`Opp.sales(${A})`):''}${visits||!own?smart('pin',visits,visits===1?'Meeting':'Meetings',`Opp.visits(${A})`):''}</div>

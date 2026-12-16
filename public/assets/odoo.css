@@ -85,3 +85,26 @@ html[data-theme=dark] :is(.od-st){color:#a9c5ff}html[data-theme=dark] :is(.od-st
 /* the smart buttons sit in the corner, beside the title */
 @media(min-width:761px){#view .od-sheet>.o-button-box{position:absolute;top:18px;right:20px;margin:0;float:none;max-width:60%}#view .od-sheet:has(.co-smart){min-height:100px}.od-sheet:has(.co-smart) :is(.od-title,.od-no){max-width:calc(100% - 270px)}#view#view .od-sheet:not(:has(.co-smart+.co-smart)) :is(.od-title,.od-no){max-width:calc(100% - 135px)}}
 #view .o-form-header:has(.od-steps){border-radius:16px!important;border-color:var(--od-line)!important;background:var(--g-1)!important}
+
+/* ---- customer form (contact.js): Odoo's contact page ---- */
+#view .ct .ct-smart{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:0 0 14px}
+#view .ct-smart .co-smart{flex:0 1 auto;min-width:0;width:auto;min-height:44px;padding:6px 12px;gap:8px}.ct-smart .co-smart svg{width:20px;height:20px}#view .ct-smart .co-smart b{font-size:14px;line-height:1.2}#view .ct-smart .co-smart small{font-size:11.5px}
+#view#view .ct :is(.cf-top,.cf-groups) input:not([type=checkbox]):not([type=file]),#view#view .ct .cf-groups select{width:100%;min-height:34px;height:auto;padding:5px 2px!important;border:0!important;border-bottom:1px solid var(--od-line)!important;border-radius:0!important;background-color:transparent!important;box-shadow:none!important;font-size:14px!important;color:var(--o-text)}
+#view#view .ct :is(.cf-top,.cf-groups) :is(input,select):hover{border-bottom-color:var(--od-mut)!important}#view#view .ct :is(.cf-top,.cf-groups) :is(input,select):focus{outline:0;border-bottom-color:var(--od-acc)!important;box-shadow:0 1px 0 var(--od-acc)!important}
+#view#view#view .ct .cf-top input.cf-name{font-size:27px!important;font-weight:650;line-height:1.25;min-height:46px;margin-bottom:6px}#view#view .ct .cf-name::placeholder{font-weight:500;opacity:.55}
+#view .ct .cf-pic{width:118px;height:118px}.ct .cf-main{gap:2px}.ct .cf-line{max-width:520px}.ct .cf-line svg{color:var(--od-mut)}
+#view .ct .cf-groups{gap:2px 44px;margin-top:16px}.ct .cf-row{grid-template-columns:128px minmax(0,1fr);align-items:center;padding:1px 0;min-height:38px}.ct .cf-row>label{padding-top:0;font-size:13.5px}.ct .ct-addr{align-items:start}.ct .ct-addr>label{padding-top:8px}
+.ct-3{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.ct-txt{font-size:14px;color:var(--od-mut)}.ct .od-tabs{margin-top:18px}.ct .od-pane .cf-groups{margin-top:0}
+.ct .od-tab b{display:inline-grid;place-items:center;min-width:19px;height:19px;margin-left:5px;padding:0 5px;border-radius:10px;background:color-mix(in srgb,var(--od-acc) 14%,transparent);color:var(--od-acc);font-size:11px}
+.ct [data-chips]{display:contents}#view .ct-add{margin:10px 0 0;color:var(--od-acc);font-weight:650}
+#view .ct [data-projects] .erp-line{position:relative;margin:0 0 10px;padding:12px 46px 12px 14px;border:1px solid var(--od-line)!important;border-radius:10px!important;background:none!important}.ct [data-projects] .od-x{position:absolute;top:8px;right:8px}.ct .od-x[hidden],.ct .erp-remove[hidden]{display:none}
+#view .ct .ct-proj{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 14px}.ct .erp-line .field{margin:0}#view .ct .erp-line .field>label{font-size:12px;font-weight:600;color:var(--od-mut)}
+#view#view .ct .erp-line .inp{width:100%;margin-top:2px;font-size:14px}.ct .rp-tbl .erp-line{align-items:center!important}
+.ct-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;padding:14px 16px}.ct-card{display:grid;grid-template-columns:34px minmax(0,1fr);gap:11px;padding:11px;border:1px solid var(--od-line);border-radius:10px}.ct-card .pk-av{width:34px;height:34px;font-size:12px}.ct-card>div{display:grid;gap:1px;min-width:0;overflow-wrap:anywhere}.ct-card small{color:var(--od-mut);font-size:12.5px}#view .ct-card a{font-size:13px}.ct-none{margin:12px 16px}
+#co-people .card-head{display:flex;align-items:center;justify-content:space-between}
+@media(max-width:1180px){#view .ct .ct-proj{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){#view .ct .ct-smart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#view .ct-smart .co-smart{padding:6px 8px;gap:6px}#view .ct .cf-groups{gap:0;margin-top:12px}.ct .cf-row{grid-template-columns:108px minmax(0,1fr)}
+  #view#view .ct :is(.cf-top,.cf-groups) input:not([type=checkbox]):not([type=file]),#view#view .ct .cf-groups select,#view#view .ct .erp-line .inp{font-size:16px!important;min-height:42px}#view#view#view .ct .cf-top input.cf-name{font-size:22px!important}
+  #view .ct .cf-top{flex-direction:row;gap:14px}#view .ct .cf-pic{width:76px;height:76px}#view .ct .ct-proj{grid-template-columns:1fr}}
+#co-people{margin-bottom:14px}.g-home{margin:0 0 18px}
+@media(max-width:760px){.g-coach .g-c-steps li:not(.on){display:none}}
