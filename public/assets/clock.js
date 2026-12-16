@@ -27,13 +27,13 @@ setInterval(()=>{for(const el of document.querySelectorAll('[data-ck]')){const x
 const CK_PIN='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s7-6.300 7-11.500a7 7 0 10-14 0C5 14.700 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>';
 function crmClockCard(){
   const me=meKey(), T=todayISO(), on=crmShift(), done=ckDayShifts(me,T).filter(x=>x.out), old=(state.shifts||[]).find(x=>x.by===me&&!x.out&&x.day<T), rest=ckBreak(on), late=on?on.late:ckMissing(me), h=ckHours();
-  if(on)return `<section class="card ckc on${rest?' rest':''}"><div class="ckc-l"><small>${rest?'On a break since '+esc(ckUae(rest.from)):'Shift running'}</small><b class="ckc-t" data-ck="${esc(on.id)}"${rest?' data-rest="1"':''}>${ckHMS(rest?Date.now()-Date.parse(rest.from):PRIV.worked(on,new Date().toISOString()))}</b>
-      <span>Checked in at ${esc(ckUae(on.in))} ${ckLate(on.late)}</span><span class="ckc-p">${CK_PIN}${ckWhere(on.inAt,on.inPlace)}</span></div>
-    <div class="ckc-b"><button type="button" class="btn ckc-end" onclick="ckEnd()">End shift</button><button type="button" class="btn" onclick="crmDo({op:'break',on:${!rest}},'${rest?'Welcome back.':'Enjoy your break.'}')">${rest?'End break':'Start break'}</button></div></section>`;
+  if(on)return `<section class="card ckc on${rest?' rest':''}"><div class="ckc-l"><b class="ckc-t" data-ck="${esc(on.id)}"${rest?' data-rest="1"':''}>${ckHMS(rest?Date.now()-Date.parse(rest.from):PRIV.worked(on,new Date().toISOString()))}</b>
+      <span${rest?'':' class="ckc-s"'}>${rest?'On a break since '+esc(ckUae(rest.from)):'Checked in at '+esc(ckUae(on.in))}</span>${ckLate(on.late)}<span class="ckc-p">${CK_PIN}${on.inAt?crmMapLink(on.inAt,on.inPlace||'Location'):ckWhere()}</span></div>
+    <div class="ckc-b"><button type="button" class="btn" onclick="crmDo({op:'break',on:${!rest}},'${rest?'Welcome back.':'Enjoy your break.'}')">${rest?'End break':'Start break'}</button><button type="button" class="btn ckc-end" onclick="ckEnd()">End shift</button></div></section>`;
   const work=PRIV.workDay(state,me,T);
-  return `<section class="card ckc${late?' late':''}"><div class="ckc-l"><small>${done.length?'Shift ended at '+esc(ckUae(done[done.length-1].out)):work?'Work starts at '+esc(h.start):'No work planned today'}</small><b class="ckc-t">${done.length?ckHMS(ckWorked(done)):'00:00:00'}</b>
-      <span>${late?`<b class="ckc-w">You are ${esc(PRIV.span(late))} late.</b> Check in now and write the reason.`:old?`You did not end your shift of ${esc(fmtDate(old.day))}. It closes at ${esc(h.end)} of that day.`:'Your place is saved when you check in, and your route until you end the shift.'}</span></div>
-    <div class="ckc-b"><button type="button" class="btn ckc-in" onclick="ckIn(this)">${done.length?'Check in again':'Check in'}</button></div></section>`;
+  return `<section class="card ckc${late?' late':''}"><div class="ckc-l">${done.length?`<b class="ckc-t">${ckHMS(ckWorked(done))}</b>`:''}<span>${done.length?'Shift ended at '+esc(ckUae(done[done.length-1].out)):work?'Work starts at '+esc(h.start):'No work planned today'}</span>
+      ${late?`<b class="ckc-w">${esc(PRIV.span(late))} late</b>`:old?`<span>You did not end your shift of ${esc(fmtDate(old.day))}. It closes at ${esc(h.end)} of that day.</span>`:''}</div>
+    <div class="ckc-b"><button type="button" class="btn btn-primary ckc-in" onclick="ckIn(this)">${done.length?'Check in again':'Check in'}</button></div></section>`;
 }
 async function ckSend(note=''){
   const at=await crmPoint();
