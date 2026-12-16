@@ -416,20 +416,32 @@ function crmRequestsPage(){
 /* ================= Daily visits and check-in ================= */
 const crmShift=(who=meKey())=>(state.shifts||[]).find(x=>x.by===who&&!x.out&&x.day===todayISO());
 const Vis={day:'',go(d){this.day=d;App.render();},by(n){this.go(new Date(Date.parse(this.day||todayISO())+n*864e5).toISOString().slice(0,10));}};
-/* One form for the whole visit: today or earlier = what happened, saved as done at once; a later day = a planned visit. */
+/* The result of a visit is one tap; the note is optional. A result also fills what comes after it: [name, days until the next activity, what to do, potential] */
+const VISIT_RESULTS=[['Wants a quotation'],['Interested'],['Follow up later',7,'Call back'],['Nobody there',1,'Visit again'],['Not interested',0,'','Low']];
+const visitResult=hint=>`<div class="full vr" data-done><div class="field full"><label>Result</label><div><div class="cw-types vr-list" role="radiogroup" aria-label="Result">${VISIT_RESULTS.map(([t])=>`<label><input type="radio" name="outcome" value="${t}"><span>${t}</span></label>`).join('')}</div>
+  <label class="vr-quote" hidden><input type="checkbox" name="quote"> Make the quotation now</label>${hint?`<small class="sub">${hint}</small>`:''}</div></div>${field('Note (optional)','<textarea class="inp" name="result" aria-label="Note" rows="2" maxlength="350" placeholder="e.g. 20 nets for the 3rd floor"></textarea>',true)}</div>`;
+const visitRead=f=>[f.querySelector('[name=outcome]:checked')?.value,valOf(f,'result')].filter(Boolean).join(': ');
+function visitWire(form){
+  const e=form.elements, level=e.level.value;let on='', auto=null;
+  form.querySelectorAll('[name=outcome]').forEach(r=>r.addEventListener('click',()=>{
+    if(on===r.value){r.checked=false;on='';}else on=r.value;   // a second tap takes it off again
+    const x=VISIT_RESULTS.find(v=>v[0]===on)||[];if(auto){if(e.next.value===auto.next)e.next.value='';if(e.nextWhat.value===auto.what)e.nextWhat.value='';if(auto.level&&e.level.value===auto.level)e.level.value=level;}
+    auto={next:x[1]?crmPlus(x[1]):'',what:x[2]||'',level:x[3]||''};if(auto.next&&!e.next.value){e.next.value=auto.next;if(!e.nextWhat.value)e.nextWhat.value=auto.what;}if(auto.level)e.level.value=auto.level;
+    form.querySelector('.vr-quote').hidden=on!=='Wants a quotation';e.quote.checked=on==='Wants a quotation';}));
+}
+/* One form for the whole visit: a result = the visit is done; no result yet, or a later day = a visit that still has to be made. */
 function crmVisitEdit(pre={}){
   const c=pre.customerId&&get(state,'customers',pre.customerId), l=pre.leadId&&crmRow('leads',pre.leadId), fixed=!!(c||l);
   const sitesOf=id=>(crmIndex().sites.get(id)||[]).filter(x=>x.active!==false&&!x.masked);
   const form=formModal('Log a visit'+(fixed?' · '+(c?.name||oppName(l)):''),`<div class="form-grid">${fixed?'':field('Customer','<div>'+coBox('customer','Customer',{id:'',placeholder:'Type a name, old or new'})+'</div>')}${field('Contact',`<input class="inp" name="contact" aria-label="Contact" maxlength="80" placeholder="Who you met" value="${esc(l?.contact||'')}">`)}
     ${field('Project','<select class="sel" name="site" aria-label="Project"></select>')}${input('Day','date',pre.date||todayISO(),{type:'date'})}
-    <div class="full" data-done>${area('What happened?','result','')}</div>
+    ${visitResult('Not there yet? Leave it empty and add the result after the visit.')}
     <div class="full" data-later hidden>${input('Why you go (optional)','purpose','',{full:true,extra:'maxlength="300" placeholder="e.g. Measure the 3rd floor for safety nets"'})}</div>
     ${select('Potential','level',PRIV.LEVELS.map(x=>[x,x.toUpperCase()]),c?.priority||l?.priority||'Med',true)}${input('Potential value (AED, optional)','value',l?.value||'',{type:'number',extra:'min="0" step="1"'})}
-    <div class="field" data-done>${input('Next activity (optional)','next','',{type:'date'})}</div><div class="field" data-done>${input('What to do then (optional)','nextWhat','',{extra:'maxlength="120"'})}</div></div>
-    <div data-done>${tick('Make a quotation now','quote',false)}</div>`,async f=>{
-    const date=valOf(f,'date'), later=date>todayISO(), result=later?'':valOf(f,'result'), at=(e,m)=>{const x=Error(m);x.at=e;throw x;};
+    <div class="field" data-done>${input('Next activity (optional)','next','',{type:'date'})}</div><div class="field" data-done>${input('What to do then (optional)','nextWhat','',{extra:'maxlength="120"'})}</div></div>`,async f=>{
+    const date=valOf(f,'date'), later=date>todayISO(), result=later?'':visitRead(f), at=(e,m)=>{const x=Error(m);x.at=e;throw x;};
     if(!fixed&&!lead&&!Combo.text(box).value.trim())at(Combo.text(box),'Choose the customer, or type a new name.');
-    need(isoDate(date),'Choose the day.');if(!later&&!result)at(f.elements.result,'Write what happened. For a visit you still have to make, choose a later day.');
+    need(isoDate(date),'Choose the day.');if(!result&&date<todayISO())at(f.elements.result,'This day is over: choose the result.');
     // a name that is not in the list yet is added now: the customer, his contact and his project
     const man=valOf(f,'contact'), place=f.elements.site.value?'':valOf(f,'siteSearch');let who=c||null;
     if(!fixed&&!lead)who=await coNow(box);else if(place)who=await make();else who=who||cust();
@@ -437,8 +449,8 @@ function crmVisitEdit(pre={}){
     const site=place?(await siteMake(who.id,place)).id:valOf(f,'site');
     const to=c?{customerId:c.id}:lead?{leadId:lead.id}:{customerId:who.id}, point=result&&date===todayISO()?await crmPoint():{};
     await crmAct({op:'visitAdd',date,level:valOf(f,'level'),value:valOf(f,'value'),contact:man,purpose:later?valOf(f,'purpose'):'',...(result?{result,next:valOf(f,'next'),nextWhat:valOf(f,'nextWhat'),...point}:{}),...to,...(site?{siteId:site}:{}),...(typeof Guide!=='undefined'&&Guide.tagging()?{guide:true}:{})});
-    if(!later&&checked(f,'quote'))setTimeout(()=>salesEdit('','',{...to,...(site&&who?{siteId:site}:{})}),0);
-    return later?'Visit planned for '+fmtDate(date)+'.':'Visit saved.';},{text:'Save visit',page:false});
+    if(result&&checked(f,'quote'))setTimeout(()=>salesEdit('','',{...to,...(site&&who?{siteId:site}:{})}),0);
+    return later?'Visit planned for '+fmtDate(date)+'.':result?'Visit saved.':'Visit saved for today. Add the result after it, in Daily Visits.';},{text:'Save visit',page:false});
   /* the customer of this visit; make() adds a typed new one first */
   let lead=l||null;const box=form.querySelector('[data-pick=customer]'), ofLead=()=>lead&&(get(state,'customers',lead.customerId)||oppCustomer(lead.company));
   const cust=()=>c||(lead?ofLead():box?coOf(box):null)||null, make=async()=>cust()||(lead?coMake(lead.company):box?coNow(box):null);
@@ -453,14 +465,15 @@ function crmVisitEdit(pre={}){
     box.addEventListener('input',()=>{lead=null;});
   }
   form.addEventListener('change',e=>{if(e.target.name==='date')day();});day();sites();
-  setTimeout(()=>(fixed?form.elements.result:Combo.text(box)).focus(),60);
+  visitWire(form);if(!fixed)setTimeout(()=>Combo.text(box).focus(),60);
   return form;
 }
 async function crmArrive(id,btn){btn.disabled=true;btn.textContent='Finding your location…';const at=await crmPoint();if(!await crmDo({op:'visitStart',id,...at},'Arrival saved.'))crmDraw();}
 function crmVisitDone(id){
   const v=(state.visits||[]).find(x=>x.id===id);if(!v)return;
-  formModal('Visit done · '+v.company,`<div class="form-grid">${area('What was the result?','result','')}${select('Potential now','level',PRIV.LEVELS.map(x=>[x,x.toUpperCase()]),v.level,true)}${input('Next activity (optional)','next','',{type:'date'})}${input('What to do then (optional)','nextWhat','',{extra:'maxlength="120"'})}</div>`,
-    async f=>{need(valOf(f,'result'),'Write the result.');const at=v.startPoint?{}:await crmPoint();await crmAct({op:'visitDone',id,result:valOf(f,'result'),level:valOf(f,'level'),next:valOf(f,'next'),nextWhat:valOf(f,'nextWhat'),...at});return 'Visit saved.';},{text:'Save result',page:false});
+  const form=formModal('Visit done · '+v.company,`<div class="form-grid">${visitResult('')}${select('Potential now','level',PRIV.LEVELS.map(x=>[x,x.toUpperCase()]),v.level,true)}${input('Next activity (optional)','next','',{type:'date'})}${input('What to do then (optional)','nextWhat','',{extra:'maxlength="120"'})}</div>`,
+    async f=>{const result=visitRead(f);need(result.length>2,'Choose the result.');const at=v.startPoint?{}:await crmPoint();await crmAct({op:'visitDone',id,result,level:valOf(f,'level'),next:valOf(f,'next'),nextWhat:valOf(f,'nextWhat'),...at});if(checked(f,'quote'))setTimeout(()=>salesEdit('','',v.leadId?{leadId:v.leadId}:v.customerId?{customerId:v.customerId,...(v.siteId?{siteId:v.siteId}:{})}:null),0);return 'Visit saved.';},{text:'Save result',page:false});
+  visitWire(form);
 }
 function crmVisitSkip(id){
   const v=(state.visits||[]).find(x=>x.id===id);if(!v)return;

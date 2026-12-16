@@ -208,3 +208,6 @@ html:root:root body .o-side-flat{margin-top:4px}html:root:root body .o-side-flat
 .cw-pic{flex:none;width:104px;height:104px;border-radius:10px;display:grid;place-items:center;background:color-mix(in srgb,var(--od-acc) 9%,transparent);color:var(--od-acc)}.cw-pic svg{width:52px;height:52px}.cw [hidden]{display:none!important}
 .cw-foot{justify-content:flex-start}.cw-foot .cw-del{margin-left:auto}
 @media(max-width:760px){.cw-pic{width:64px;height:64px}.cw-pic svg{width:32px;height:32px}.cw-types{display:grid;grid-template-columns:repeat(4,1fr)}.cw-types span{flex-direction:column;gap:3px;padding:7px 2px;font-size:12px}}
+/* result of a visit: one tap */
+.vr{display:grid;gap:inherit}.vr-list{margin:0}.vr .vr-quote{display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:600}.vr .vr-quote[hidden]{display:none}.vr small.sub{display:block;margin-top:8px}
+@media(max-width:760px){.vr-list{grid-template-columns:1fr 1fr}.vr-list span{justify-content:center;min-height:44px;font-size:13.5px}}
