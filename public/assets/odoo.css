@@ -128,3 +128,16 @@ html:root:root:root body #view .ckc{padding:8px 10px 8px 16px;margin-bottom:10px
   .ckc.ckc.on .ckc-l,.ckc.ckc.on .ckc-b{flex:1 1 100%}html:root:root:root body #view .ckc:not(.on) .ckc-b .btn{flex:none}
   .g-home .g-az-t span{display:none}.g-home .g-az-t b{flex:1}
 }
+
+/* Contact List and Quotation List: pages without a folder in the menu */
+html:root:root body .o-side-flat{margin-top:4px}html:root:root body .o-side-flat .o-side-rows>div{padding-left:0}html:root:root body .o-side-flat .o-side-link{font-weight:650}
+.ls .ls-bar{gap:8px 12px}#view .ls .mv-tabs{border:0!important;padding:0;margin:0}.ls-table th button{border:0;background:none;padding:0;color:inherit;font:inherit;cursor:pointer;white-space:nowrap}.ls-table th button:hover{text-decoration:underline}
+.ls-table .ls-n{font-weight:650}.ls-table .lc-total{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.ls-table :is(.lc-no,.lc-date,.lc-next,.lc-owner){white-space:nowrap}.ls-table td.lc-email{overflow-wrap:anywhere}.ls-table .zl-tel{white-space:nowrap}.ls-st:hover{filter:brightness(.95)}
+.ls-table .zl-ic .app-art{width:17px;height:17px}.ls-table tr:focus-visible{outline:2px solid #c98a8a;outline-offset:-2px}
+.ls-f{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:5px 11px;background:var(--g-accent);color:#fff;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+@media(max-width:760px){
+  .ls .zl-q{flex:1 1 100%;max-width:none;font-size:16px}.ls .zl-gap{display:none}.ls .mv-tabs{flex-wrap:nowrap;overflow-x:auto;max-width:100%}.ls .mv-tab{flex:none}
+  .ls-table.zl-table tr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 14px}.ls-table.zl-table td{display:block;font-size:13px}.ls-table.zl-table td.ls-no{display:none}
+  .ls-table.zl-table td:is(.lc-name,.lc-no){font-size:14.5px}.ls-contacts.zl-table td.lc-name{flex:1 1 100%}.ls-contacts.zl-table td.lc-company{flex:1 1 100%}.ls-quotations.zl-table td.lc-company{flex:1 1 100%;order:-1;font-size:14.5px}
+  .ls-contacts.zl-table td.lc-quotes::before{content:"Quotations: ";opacity:.7}.ls-table .co-link{display:inline-block;padding:3px 0}.ls-table .zl-ic{width:34px;height:34px}
+}

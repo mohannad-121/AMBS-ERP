@@ -1267,6 +1267,14 @@ Keywords: filter customers, filter leads, filter contacts, sort, columns, board,
 - **A customer's page** works like Odoo: **New Quotation** and **Log a visit** at the top, the buttons **Opportunities, Sales, Visits** open what is linked, then the details, the **Contacts** and the **Projects**. The column on the right has *Send message*, *Log note*, *Activity* and everything that happened, newest first. Calls are under ⚙ Actions › *Log call*.
 - A contact **email** is checked when it is saved: typing mistakes such as *gmial.com* and domains that take no mail are refused. Whether one mailbox exists inside a correct domain cannot be known without writing to it.
 
+## Contact List and Quotation List (Dec 2026) 📇
+Keywords: contact list, contacts list, all contacts, phone book, people, quotation list, quotations list, list of quotations, all quotations, sort, filter by salesman, call, whatsapp, sidebar
+
+Two pages that stand by themselves in the left menu, for the salesmen, the administrators and the owner. A salesman sees only his own.
+- **Contact List**: every person from the customers, their projects and the open opportunities. Tabs **All, Customers, Projects, Opportunities**.
+- **Quotation List**: every quotation with its customer, contact, project, activity, total and status. Tabs **All, To send, Sent, Accepted, Cancelled**.
+- **Everything is clickable**: a line opens the customer, opportunity or quotation; the customer and the project open their own page; a phone number calls and the icon beside it opens WhatsApp; an email writes; the number under *Quotations* shows that customer's quotations; the contact of a quotation shows that customer's contacts; a status or a salesperson filters the list; a column title sorts it. Click the × of a filter to remove it.
+
 ## New customer on one page: contacts, projects, terms (Dec 2026) 🧾
 Keywords: new customer, add customer, create customer, contact person, add contact, related contacts, add project while creating customer, project in customer form, payment terms, credit limit, tags, job position, emirate, zip, address, notes, smart buttons, customer form, odoo contact
 

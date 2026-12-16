@@ -25,6 +25,8 @@
     parts:['Add a part (manufactured, purchased or stocked)','Part variants (size / color SKUs)','Adding an attribute to a part already in use (Dec 2026)'],
     products:['Add a finished product','Create a Product BOM (parts per product)','How do I get finished product stock?'],
     bom:['Create a Part BOM (raw material consumption)','Create a Product BOM (parts per product)','BOM formula rules and errors'],
+    contacts:['Contact List and Quotation List (Dec 2026)'],
+    quotations:['Contact List and Quotation List (Dec 2026)','Customer request → quotation → customer\'s PO (Dec 2026)'],
     tree:['Contact tree and demo data (Dec 2026)','Locked contacts, Ask to edit and Sales Control (Dec 2026)'],
     clock:['Time Clock, live route and the AMBS Sales app (Dec 2026)'],
     visits:['Daily visits, check in and check out (Dec 2026)'],
