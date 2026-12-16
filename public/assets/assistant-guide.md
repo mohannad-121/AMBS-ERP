@@ -1235,7 +1235,7 @@ A sales order can contain **any stock item**: products, parts (for example loose
 Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 104 days, 3 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only stock, salesman stock, خصوصية, عملاء, مندوب
 
 A user with the business role **Sales** (set by an administrator in **Settings & Data › Users & approvals**) is a **salesman**.
-- **His menu**: Dashboard, **Daily Visits**, **CRM › Pipeline, Customers, Marketing, Permissions**, **Sales › Quotations & Orders**, and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
+- **His menu**: Dashboard, **Daily Visits**, **CRM › Pipeline, Customers, Marketing, Permissions**, **Contact List**, **Quotation List** (his quotations and orders), and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
 - **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
 - **Margin** (our profit) on an order is not shown to a salesman; the office and the owner see it.
 - **Stock is view-only** for a salesman: one list with the item, its code and how much is in our stores. There are no movements and no add, edit or delete button.
@@ -1271,13 +1271,13 @@ Keywords: filter customers, filter leads, filter contacts, sort, columns, board,
 Keywords: search contacts, search name for, related company, filters, group by, favorites, contact list, contacts list, all contacts, phone book, people, quotation list, quotations list, list of quotations, all quotations, sort, filter by salesman, call, whatsapp, sidebar
 
 Two pages that stand by themselves in the left menu, for the salesmen, the administrators and the owner. A salesman sees only his own.
-- **Contact List** works like Contacts in Odoo: every company and right under it its own contacts, written *Company, Person*. In the owner's account a button for each person comes out under Contact List in the left menu (on a phone: a row of buttons at the top of the page): **Owner** and one for every salesman, with the number of contacts; one click shows only that person's contacts. A new user with the role Sales gets his own button by himself.
+- **Contact List** works like Contacts in Odoo: every company and right under it its own contacts, written *Company, Person*. In the owner's account **Contact List** and **Quotation List** are folders in the left menu: click one and it drops down to **All**, **Owner** and every salesman, with the number of records (on a phone: a row of buttons at the top of the page). One click shows only that person's contacts or quotations. A new user with the role Sales appears there by himself.
   - **Search**: type a word. The list under the box offers *Search Name for*, *Related Company*, *Email*, *Phone*, *Tag* and *Salesperson*; **Enter** takes the first. The search becomes a label: two words in the same label mean *or*, two labels mean *and*. **Backspace** or × removes a label. The small arrow beside *Related Company*, *Tag* and *Salesperson* shows the matches.
   - The arrow in the box opens **Filters** (Persons, Companies, Archived), **Group By** (Salesperson, Company, Country) and **Favorites** (save a search with a name).
   - List or cards (buttons on the right), 80 on a page, the icon at the end of the titles chooses the columns. A line opens the company with that contact marked.
   - The customer box of an opportunity or quotation finds people the same way: choose *Company, Person* and the document is for that person. **Search more…** opens the whole list.
   - The contact of an opportunity without a customer stays in the Pipeline.
-- **Quotation List**: every quotation with its customer, contact, project, activity, total and status. Tabs **All, To send, Sent, Accepted, Cancelled**.
+- **Quotation List**: every quotation with its customer, contact, project, activity, total and status. Tabs **All, To send, Sent, Accepted, Cancelled**, and **Late** or **To invoice** when there is something in them. For salesmen and the owner this is the only page for quotations and orders; the office also has Quotations & Orders with the delivery schedule.
 - **Everything is clickable**: a line opens the customer, opportunity or quotation; the customer and the project open their own page; a phone number calls and the icon beside it opens WhatsApp; an email writes; the number under *Quotations* shows that customer's quotations; the contact of a quotation shows that customer's contacts; a status or a salesperson filters the list; a column title sorts it. Click the × of a filter to remove it.
 
 ## Create new while you search (Dec 2026) ➕
@@ -1425,7 +1425,7 @@ Keywords: new sales order, add sales order, record customer order, create order 
 
 1. Open **Quotations & Orders** (`#/sales`) and click **New** (or **New Quotation** on an opportunity). The page is the quotation itself: type on it.
 2. Choose the **Customer** and the **Project** (where it is delivered). A new customer? Type the name and click **Create “…”** in the list, then the phone.
-3. **Add Line**: choose the product, choose each **option** (Colour, Finish, Support…) and type the quantity. The **unit price** fills itself (sales price + option extras). **Catalog** shows the products as pictures with + and −. **Add Section** and **Add Note** put a title or a text between the lines, and the dots in front of a line move it. **Tax Excl. / Tax Incl.** switches the amounts of the lines.
+3. Choose the product (the next empty line appears by itself; on a phone click **Add Line**), choose each **option** (Colour, Finish, Support…) and type the quantity. The **unit price** fills itself (sales price + option extras). **Catalog** shows the products as pictures with + and −. Under **More**, **Add Section** and **Add Note** put a title or a text between the lines, and the dots in front of a line move it. **Tax Excl. / Tax Incl.** switches the amounts of the lines.
 4. The untaxed amount, VAT 5% and the total add up at the bottom. Terms or a note for the customer go in the box on the left.
 5. Optional: **Expiration** (30 days by itself) and **Payment terms** at the top; under **Other Info** the **Salesperson**, delivery date, **Expected month**, customer reference and invoice address.
 6. **Save**. You cannot lose it: it also saves with every button of the page and when you leave the page. What cannot be saved yet (no customer, no product) waits on the list as **Not saved yet** → **Continue**. **Discard** undoes the changes.
@@ -1455,7 +1455,7 @@ Errors:
 ## Sales order statuses
 Keywords: sales order status, draft, confirmed, partially delivered, delivered, cancelled, cancel sales order, حالة الطلبية
 
-- **Quotation / Quotation Sent** (not confirmed yet): type on the page to change it. **Send**, **Download**, **Confirm** (one click), **Preview**, **Cancel** (asks the reason); ⚙ Actions → **Duplicate**, **Delete**.
+- **Quotation / Quotation Sent** (not confirmed yet): type on the page to change it. **Send**, **Confirm** (one click), **Preview**; ⚙ Actions → **Download PDF**, **Duplicate**, **Cancel quotation** (asks the reason), **Delete**. The quotation date is under **Other Info**.
 - **Confirmed**: ready to ship — it is in **Deliveries → Waiting for a driver**. The status is **Sales Order**. **Assign driver**, **Create invoice**, **Cancel**; you can type on it until the first delivery and while it has no invoice; ⚙ Actions → **Partial delivery**, **Packing list**, **Delivery note**, **Remove / replace parts**, **Delete** (no deliveries yet).
 - **Partially delivered**: some quantity shipped. Assign a driver or use **Partial delivery** for the rest, or click **Close the rest (no backorder)**. It can no longer be edited, cancelled or deleted.
 - **Delivered**: everything shipped (or the rest closed with no backorder).

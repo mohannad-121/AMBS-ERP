@@ -3676,7 +3676,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1831';
+const AMBS_VERSION='2026.12.16-1845';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -3704,8 +3704,10 @@ const seen=rows=>(rows||[]).filter(r=>!r?.masked);
 const salesmen=(s=state)=>Object.entries(s?.settings?.roles||{}).filter(([,r])=>r==='Sales').map(([k])=>k);
 const ownerLabel=k=>{k=PRIV.lc(k);if(!k)return '';const e=(state?.employees||[]).find(e=>PRIV.lc(e.email)===k||PRIV.lc(e.name)===k);return e?.name||k.split('@')[0];};
 const mineRow=r=>PRIV.lc(r?.owner)===meKey();
-const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['clock','clock'],['visits','pin']]],['Lists',[['contacts','users'],['quotations','invoice']],true],['CRM',[['pipeline','chart'],['customers','users'],['marketing','send'],['requests','ok']]],['Sales',[['sales','invoice']]],['Stock',[['inventory','layers']]]];
-const SALES_ROUTES=new Set(['home','leads',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
+const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['clock','clock'],['visits','pin']]],['Lists',[['contacts','users'],['quotations','invoice']],true],['CRM',[['pipeline','chart'],['customers','users'],['marketing','send'],['requests','ok']]],['Stock',[['inventory','layers']]]];
+/* salesmen and the owner have one page for quotations and orders, the Quotation List; a quotation still opens under #/sales */
+const oneList=()=>isOwner()||isSalesman();
+const SALES_ROUTES=new Set(['home','leads','sales',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
 const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock'].includes(x))]);
 const lookOnly=()=>isOwner()||isSalesman()&&SALES_LOOK.includes(App.route);
@@ -3761,11 +3763,10 @@ const OPEN_PUR=['Draft','To approve','Ordered'];
 const OWNER_GROUPS=[
   ['Lists',[['contacts','users'],['quotations','invoice']],true],
   ['CRM',[['pipeline','chart'],['customers','users'],['tree','tree'],['visits','pin'],['clock','clock'],['marketing','send'],['control','ok']]],
-  ['Sales',[['sales','invoice']]],
   ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
   ['View only',[['tracking','route'],['deliveries','truck'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
 ];
-const OWNER_ROUTES=new Set(['leads',...OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
+const OWNER_ROUTES=new Set(['leads','sales',...OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 /* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
 const WRITE_ACTION=/^(New|Edit|Log call|Got a request|Mark as lost|Reopen|Make quotation|Send quotation|Customer accepted|Customer wants|Customer said|Customer replied|Customer declined|Delete|Archive|Restore|Assign driver|Start trip|Start|Delivered|Confirm|Cancel|Mark |Receive|Release|Reserve|Close reservation|Partial delivery|Other trip|Variants|Create BOM|Edit BOM|Add |Save|Import|Export Backup|Transfer Stock|Stock Adjustment|Stock Check|Remove|Copy|Duplicate|\+ New)/;
 /* a salesman sells: delivering, driving and invoicing belong to the store and to accounts */
@@ -3802,7 +3803,7 @@ let NAV_COUNTS=null;
 function navCounts(){
   if(NAV_COUNTS)return NAV_COUNTS;
   const c={};
-  try{if(state&&isSalesman()){for(const [n,,route] of crmAttention())c[route]=(c[route]||0)+n;}
+  try{if(state&&isSalesman()){for(let [n,,route] of crmAttention()){if(route==='sales')route='quotations';c[route]=(c[route]||0)+n;}}
   else if(state&&isOwner()){for(const [n,,route,,k] of crmAttention())if(k==='req')c[route]=n;}
   else if(state){
     if(crmBoss())c.control=crmReqsFor().length;
@@ -3814,7 +3815,7 @@ function navCounts(){
   NAV_COUNTS=c;setTimeout(()=>{NAV_COUNTS=null;});
   return c;
 }
-const NAV_WHY={customers:'need your attention',visits:'to do today',clock:'to look at',pipeline:'need your attention',requests:'to look at',control:'requests waiting for an answer',leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
+const NAV_WHY={quotations:'need your attention',customers:'need your attention',visits:'to do today',clock:'to look at',pipeline:'need your attention',requests:'to look at',control:'requests waiting for an answer',leads:'follow-ups due today or late',deliveries:'ready without transport (no driver yet)',replenish:'below their minimum: to order',sales:'confirmed orders still to invoice'};
 const navBadge=r=>{const n=navCounts()[r];return n?`<b class="o-badge" title="${esc(n+' '+NAV_WHY[r])}">${n>99?'99+':n}</b>`:'';};
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
 const COMPANIES=['customers','suppliers','processors'];
@@ -3830,7 +3831,8 @@ const link=(r,text=TITLES[r])=>button(text,`App.go(${escapeArg(r)})`,'btn-sm');
 const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
   if(['steel','market','prodcalc','prodcalc-new','nesting'].includes(r))return 'System / Tools';
   if(['owner','team','items'].includes(r))return isOwner()?'Super admin':'Owner view';
-  if(isOwner()&&OWNER_ROUTES.has(r))return OWNER_GROUPS.find(([,rows])=>rows.some(([x])=>x===r))[0];
+  if(r==='sales'&&oneList())return 'Lists';
+  if(isOwner()&&OWNER_ROUTES.has(r))return OWNER_GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'CRM';
   if(isSalesman()&&['visits','clock'].includes(r))return 'Overview';
   return GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';};
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
@@ -16140,7 +16142,7 @@ const SideNav={
   count(rows){const n=rows.reduce((t,[r])=>t+(parseInt(String(navBadge(r)).replace(/<[^>]*>/g,''),10)||0),0);return n?`<span class="n">${n}</span>`:'';},
   toggle(b){const box=b.parentElement, shut=box.classList.toggle('shut');b.setAttribute('aria-expanded',String(!shut));
     if(!this.short()){this.cur=shut?'':box.dataset.g;if(!shut)document.querySelectorAll('.o-side-group:not(.shut)').forEach(x=>{if(x!==box){x.classList.add('shut');x.querySelector('.o-side-folder')?.setAttribute('aria-expanded','false');}});return;}
-    const all=this.all();if(shut)all[box.dataset.g]=1;else delete all[box.dataset.g];try{localStorage.setItem('ambs-folders',JSON.stringify(all));}catch{}},
+    const all=this.all();if(shut)all[box.dataset.g]=1;else if('drop' in box.dataset)all[box.dataset.g]=0;else delete all[box.dataset.g];try{localStorage.setItem('ambs-folders',JSON.stringify(all));}catch{}},
 };
 /* Back: every page and record you open is remembered in order, so "Back" always returns to where you came from, at the same
    height. On a computer the browser's own back and forward buttons do the same. */
@@ -16195,13 +16197,13 @@ const App={
     if(r==='purchase-new')purchaseEdit();
   },
   nav(){
-    const selected=['market','steel','prodcalc','prodcalc-new','nesting'].includes(this.route)?'tools':this.route;
+    const selected=['market','steel','prodcalc','prodcalc-new','nesting'].includes(this.route)?'tools':this.route==='sales'&&oneList()?'quotations':this.route;
     const ownerMenu=isOwner();
     const groups=navGroups();
     return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
-      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.icon}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
-        <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r&&!(r==='contacts'&&Contacts.who)?' on':''}"${selected===r?' aria-current="page"':''}
-          onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>${r==='contacts'?Contacts.side(selected===r):''}`).join('')}</div></div></div>`).join('')}</nav>
+      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>flat&&ownerMenu?rows.map(([r,i])=>Owners.folder(r,i,selected)).join(''):`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.icon}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
+        <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
+          onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div></div></div>`).join('')}</nav>
       <div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
   },
   toggleNavigation(open){
@@ -16246,6 +16248,8 @@ const App={
   leaveForm(){this.editing=false;this.render();window.scrollTo(0,0);},
   render(){
     Quo.before();Hist.toggle(false);
+    TITLES.sales=oneList()?TITLES.quotations:'Quotations & Orders';
+    if(this.route==='sales'&&!this.record&&oneList()){this.route='quotations';history.replaceState(history.state,'','#/quotations');}
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
@@ -16297,14 +16301,14 @@ const Mobile={
   on(){return this.query.matches;},
   tabs(){
     return isOwner()?[['owner','grid','Overview'],['clock','clock','Time Clock'],['tree','tree','Contacts'],['pipeline','chart','Pipeline']]:
-      isSalesman()?[['clock','clock','Time Clock'],['pipeline','chart','Pipeline'],['sales','invoice','Quotations'],['customers','users','Customers']]:
+      isSalesman()?[['clock','clock','Time Clock'],['pipeline','chart','Pipeline'],['quotations','invoice','Quotations'],['customers','users','Customers']]:
       [['home','grid','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
   },
   tabbar(){
     let bar=$('#m-tabbar');
     if(!bar){bar=document.createElement('nav');bar.id='m-tabbar';bar.setAttribute('aria-label','App tabs');document.body.append(bar);}
     // pages that belong to a tab light that tab up (Dashboard → Home, stock pages → Stock) instead of "More"
-    const cur={dashboard:'home',inventory:'tracking'}[App.route]||App.route;
+    const cur={dashboard:'home',inventory:'tracking',...(oneList()?{sales:'quotations'}:{})}[App.route]||App.route;
     const tabs=this.tabs(), inTabs=tabs.some(([r])=>r===cur);
     bar.innerHTML=tabs.map(([r,i,l])=>`<button type="button" class="m-tab${cur===r?' on':''}" onclick="Mobile.go('${r}')"${cur===r?' aria-current="page"':''}>${tabArt(r,i,l)}<span>${esc(l)}</span></button>`).join('')+
       `<button type="button" class="m-tab${inTabs?'':' on'}" onclick="Mobile.more()">${APP_ART.apps}<span>More</span></button>`;
