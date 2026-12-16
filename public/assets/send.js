@@ -88,7 +88,7 @@ const isMail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v||'');
 function sendTyped(w){w=String(w||'').trim();return isMail(w)?{name:w,email:w.toLowerCase(),phone:''}:/^\+?[\d\s()-]{8,20}$/.test(w)&&waNumber(w).length>=8?{name:w,email:'',phone:w}:null;}
 /* everybody a document can go to: the customer (or vendor) and his people first, then the others */
 function sendPeople(party){
-  const [t,id]=party||[], out=[], put=(r,t2)=>{const list=companyContacts(r), p=t2==='customers'?crmPerson(r):{phone:r.phone||'',email:r.email||''};out.push({name:r.name,email:p.email,phone:p.phone,id:r.id});for(const c of list)if(c.name&&(c.email||c.phone))out.push({name:r.name+', '+c.name,email:c.email||'',phone:c.phone||''});};
+  const [t,id]=party||[], out=[], put=(r,t2)=>{const list=companyContacts(r), p=t2==='customers'?crmPerson(r):{phone:r.phone||'',email:r.email||''};out.push({name:r.name,email:p.email,phone:p.phone||p.mobile||'',id:r.id});for(const c of list)if(c.name&&(c.email||c.phone||c.mobile))out.push({name:r.name+', '+c.name,email:c.email||'',phone:c.phone||'',mobile:c.mobile||''});};
   const r=t&&get(state,t,id);if(r)put(r,t);for(const x of t==='customers'?coRows():seen(state[t]||[]).filter(y=>y.active!==false))if(x.id!==id)put(x,t);return out;
 }
 function sendInfo(kind,a,b){
@@ -111,7 +111,7 @@ function sendDoc(kind,a,b){
   if(sale&&sale.status==='Draft'){const ls=sale.lines;if(!ls.length)return toast('Add a product before you send the quotation.','warn');
     if(!(ls.every(l=>l.price>0)||ls.every(l=>!l.price)))return toast('Some lines have a price and some do not. Price every line, or tick “Materials only” under Other Info.','warn');}
   if(['sales','invoice'].includes(kind)&&DocLook.first())return DocLook.ask(x.pdf,()=>sendDoc(kind,a,b));
-  const people=sendPeople(x.party), me=people[0], first=x.who&&(x.who.email||x.who.phone)?{name:x.c.name+', '+x.who.name,email:x.who.email||'',phone:x.who.phone||''}:me&&(me.email||me.phone)?me:people.filter(p=>!p.id).find(p=>p.name.startsWith(x.c?.name+', '))||me, to=first?[{...first}]:[];
+  const people=sendPeople(x.party), me=people[0], first=x.who&&(x.who.email||x.who.phone||x.who.mobile)?{name:x.c.name+', '+x.who.name,email:x.who.email||'',phone:x.who.phone||'',mobile:x.who.mobile||''}:me&&(me.email||me.phone)?me:people.filter(p=>!p.id).find(p=>p.name.startsWith(x.c?.name+', '))||me, to=first?[{...first}]:[];
   const text='Hello,\n\n'+x.text+'\n\nDo not hesitate to contact us if you have any questions.\n\n--\n'+whoami()+'\n'+SET.company, via=crmStore.get('via','Gmail');
   const form=formModal('Send',`<div class="sdw">
       <div class="sdw-r"><span>To</span><div class="sdw-to cb" data-cb="to" data-what="customer"><span data-chips></span><input class="inp" name="to" aria-label="To" autocomplete="off" placeholder="Name, email or phone"></div></div>
@@ -123,8 +123,8 @@ function sendDoc(kind,a,b){
     const wa=f._wa;f._wa=false;take();const cc=valOf(f,'cc').split(/[,;\s]+/).filter(Boolean), subject=valOf(f,'subject'), msg=f.elements.msg.value.trim(), bad=(e,m)=>{const x=Error(m);x.at=e;throw x;};
     if(!to.length){toast('Missing required fields','bad');bad(f.elements.to,'Choose who gets it.');}
     let names;
-    if(wa){const p=to.find(p=>waNumber(p.phone).length>=8);if(!p)bad(f.elements.to,to[0].name+' has no phone number yet. Type the number here.');names=p.phone;
-      window.open('https://wa.me/'+waNumber(p.phone)+'?text='+encodeURIComponent(msg),'_blank','noopener');}
+    if(wa){const p=to.find(waBest);if(!p)bad(f.elements.to,to[0].name+' has no phone number yet. Type the number here.');names=waBest(p);
+      window.open('https://wa.me/'+waNumber(waBest(p))+'?text='+encodeURIComponent(msg),'_blank','noopener');}
     else{const no=to.find(p=>!isMail(p.email));if(no)bad(f.elements.to,no.name+' has no email yet. Type the email here.');const c2=cc.find(v=>!isMail(v));if(c2)bad(f.elements.cc,c2+' is not an email address.');names=to.map(p=>p.email).join(', ');
       const v=f.elements.via.value;crmStore.set('via',v);const url=crmMailUrl(v,{to:to.map(p=>p.email).join(','),cc:cc.join(','),subject,body:msg});url.startsWith('mailto:')?location.href=url:window.open(url,'_blank','noopener');}
     const ch=wa?'whatsapp':'email';PdfMode.dl();if(pdf)try{await x.pdf();}catch(e){console.warn(e);}
@@ -139,10 +139,10 @@ function sendDoc(kind,a,b){
     return sale&&sale.status==='Draft'?'Quotation sent.':x.word+' sent.';
   },{text:'Send',page:false,cancel:'Discard',size:'lg sdw-modal'});
   let pdf=true;const back=form.closest('.modal-back'), cb=$('[data-cb]',form), inp=form.elements.to, chips=$('[data-chips]',form);
-  const draw=()=>{chips.innerHTML=to.map((p,i)=>`<span class="sdw-chip${p.email?'':' is-bare'}" title="${esc([p.email||'no email yet',p.phone].filter(Boolean).join(' · '))}"><i class="pk-av">${esc(initials(p.name))}</i>${esc(p.name)}${p.name===p.email?'':`<small>${esc(p.email||p.phone||'no email yet')}</small>`}<button type="button" data-i="${i}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('');inp.placeholder=to.length?'':'Name, email or phone';};
+  const draw=()=>{chips.innerHTML=to.map((p,i)=>`<span class="sdw-chip${p.email?'':' is-bare'}" title="${esc([p.email||'no email yet',p.phone,p.mobile&&'WhatsApp '+p.mobile].filter(Boolean).join(' · '))}"><i class="pk-av">${esc(initials(p.name))}</i>${esc(p.name)}${p.name===p.email?'':`<small>${esc(p.email||p.phone||p.mobile||'no email yet')}</small>`}<button type="button" data-i="${i}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('');inp.placeholder=to.length?'':'Name, email or phone';};
   cb._party=x.party;
   /* a typed email or phone completes the person who has none */
-  cb._add=p=>{const t=sendTyped(p.name), bare=t&&to.find(q=>t.email?!q.email:!q.phone);if(bare)Object.assign(bare,t.email?{email:t.email}:{phone:t.phone});else if(!to.some(q=>q.name===p.name&&q.email===p.email))to.push({...p});inp.value='';clearFieldErrors(form);Combo.close();draw();inp.focus();Combo.close();};
+  cb._add=p=>{const t=sendTyped(p.name), bare=t&&to.find(q=>t.email?!q.email:!waBest(q));if(bare)Object.assign(bare,t.email?{email:t.email}:{phone:t.phone});else if(!to.some(q=>q.name===p.name&&q.email===p.email))to.push({...p});inp.value='';clearFieldErrors(form);Combo.close();draw();inp.focus();Combo.close();};
   const take=()=>{const t=sendTyped(inp.value);if(t){cb._add(t);inp.blur();}};
   inp.addEventListener('keydown',e=>{if([',',';','Enter'].includes(e.key)&&sendTyped(inp.value)){e.preventDefault();e.stopPropagation();take();}if(e.key==='Backspace'&&!inp.value&&to.length){to.pop();draw();}});
   chips.onclick=e=>{const b=e.target.closest('button');if(b){to.splice(+b.dataset.i,1);draw();}};

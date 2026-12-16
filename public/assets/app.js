@@ -3676,7 +3676,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1845';
+const AMBS_VERSION='2026.12.16-1858';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -5214,6 +5214,8 @@ function wireWhatsapp(form){
 }
 const waButton=url=>url?`<a class="wa-link" href="${esc(url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${WA_LOGO}<span>${esc(url.replace('https://',''))}</span></a>`:'';
 function readPhone(form,name){return phoneText(valOf(form,name));}
+/* the number when it is right, empty when it is not */
+phoneText.ok=v=>{try{return phoneText(v);}catch{return '';}};
 function phoneText(raw){
   raw=String(raw||'').trim();
   if(!raw)return '';
@@ -5464,13 +5466,15 @@ function projectEdit(customerId,siteId='',pop=null){
     ${input('Google Maps URL','url',old?.url||'',{full:true,extra:ph('e.g. https://maps.app.goo.gl/…')})}
     ${input('Contact person name','contactName',old?.contactName||'',{extra:ph('e.g. Ahmed · Store Keeper')})}
     ${phoneField('Phone number','contactPhone',old?.contactPhone||'')}
+    ${phoneField('Personal number','mobile',old?siteMobile(old):'')}
     ${input('Consultant name (optional)','consultant',old?.consultant||'',{full:true,extra:'maxlength="120" '+ph('e.g. the consultant company or engineer on this project')})}
     ${area('Notes (optional)','notes',old?.notes||'')}
     ${old?'':`<div class="field full"><label>Project drawings (optional)</label><input class="inp" name="files" type="file" multiple accept="${DRAW_ACCEPT}" aria-label="Project drawings"><div class="sub">PDF or picture, up to 6 MB each. You can add more later on the project.</div></div>`}</div>${mapHelp()}`,async f=>{
     const name=valOf(f,'name').slice(0,90), address=valOf(f,'address');
     need(name,'Enter the project name.');need(address,'Enter the delivery address.');
     let url=valOf(f,'url');try{url=mapText(url);}catch(e){need(false,e.message);}
-    const contactName=valOf(f,'contactName'), contactPhone=readPhone(f,'contactPhone'), consultant=valOf(f,'consultant').slice(0,120), notes=valOf(f,'notes').slice(0,4000);
+    const contactName=valOf(f,'contactName'), contactPhone=readPhone(f,'contactPhone'), consultant=valOf(f,'consultant').slice(0,120), notes=valOf(f,'notes').slice(0,4000), mobile=readPhone(f,'mobile'), own=f.elements.mobile.value!==f.elements.mobile.defaultValue;
+    need(!mobile||contactName,'Type who has this personal number.');
     const drawings=await readFiles(f), newId=siteId||key();
     await commit(s=>{
       need(get(s,'customers',customerId),'This customer no longer exists.');
@@ -5479,6 +5483,7 @@ function projectEdit(customerId,siteId='',pop=null){
       need(!customerProjects(s,customerId).some(l=>l.id!==siteId&&l.name.trim().toLowerCase()===name.toLowerCase()),'This customer already has a project with this name.');
       add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,id:newId,name,address,url,contactName,contactPhone,consultant,notes,...(drawings.length?{drawings}:{}),
         project:true,active:true,delivery:true,ownerType:'customers',ownerId:customerId,at:now()});
+      if(contactName&&(own||contactName!==old?.contactName||contactPhone!==(old?.contactPhone||'')))personPut(s,customerId,{name:contactName,job:contactName.split(' · ')[1]||'',phone:contactPhone,mobile},own);
       const row=get(s,'customers',customerId);
       if(!row.address){row.address=address;row.mapUrl=url;}
     });
@@ -5486,6 +5491,10 @@ function projectEdit(customerId,siteId='',pop=null){
     return old?'Project saved.':'Project added.';
   },{text:old?'Save project':'Add project',page:false,quiet:!!pop});
   crmLock(form,'locations',old,['contactName','contactPhone']);
+  // the name of a contact we know brings his numbers
+  const box=form.elements.mobile, lockOwn=()=>{box.readOnly=!!box.value&&!crmMay('customers',c);box.classList.toggle('crm-locked',box.readOnly);};lockOwn();
+  form.elements.contactName.addEventListener('change',e=>{const p=personOf(get(state,'customers',customerId),e.target.value), t=form.elements.contactPhone;if(p&&!t.value)t.value=uaeLocal(p.phone);
+    if(p||box.value===box.defaultValue){box.value=box.defaultValue=uaeLocal(p?.mobile);lockOwn();}});
 }
 /* a project with any order, job, trip or stock stays: its history must remain readable */
 const projectBusy=id=>{const r=projectRecords(id), l=get(state,'locations',id);return l?.drawings?.length||l?.proposals?.length||locationUsed(state,id)||r.sales.length||r.jobs.length||r.trips.length||r.orders.length||r.stock.length;};
@@ -5548,8 +5557,8 @@ function projectView(siteId){
   const delivered=r.trips.filter(t=>t.status==='Delivered').length, km=tripKm(r.trips.filter(t=>t.status!=='Cancelled'));
   const back=infoModal(l.name+' · '+(c?.name||''),
     crmProjectTop(l)+kv([['Customer',c?.name||'—'],['Project',l.name],['Location (Delivery address)',l.address||'—'],
-      ['Contact person',l.contactName||'—'],['Phone number',l.contactPhone||'—'],['Consultant',l.consultant||'—'],['Notes',l.notes||'']])+
-    `<div class="proj-links">${mapBtn(l.url||mapsLink(l)||'','Open in Google Maps')} ${l.contactPhone?tel(l.contactPhone):''}</div>`+
+      ['Contact person',l.contactName||'—'],['Phone number',l.contactPhone||'—'],...(siteMobile(l)?[['Personal number',siteMobile(l)]]:[]),['Consultant',l.consultant||'—'],['Notes',l.notes||'']])+
+    `<div class="proj-links">${mapBtn(l.url||mapsLink(l)||'','Open in Google Maps')} ${l.contactPhone?tel(l.contactPhone):''} ${siteMobile(l)?Lists.tel(siteMobile(l)):''}</div>`+
     `<div class="co-smart-row">${[['invoice','Requests and orders',r.sales.length],...(sm?[]:[['box','Dispatch jobs',r.jobs.length]]),['truck',sm?'Deliveries':'Trips',r.trips.length],
       ['check','Delivered',delivered],...(sm?[]:[['route','Km driven',km?nfmt(km,1):'0'],['layers','Items on site',r.stock.length]])]
       .map(([i,t,v])=>`<div class="co-smart">${ic(i)}<span><b>${esc(v)}</b><small>${esc(t)}</small></span></div>`).join('')}</div>`+
@@ -5594,7 +5603,7 @@ function projectsPanel(customerId){
   const rows=list.map(l=>{const r=projectRecords(l.id);
     return [`<button type="button" class="link-btn" onclick="projectView(${escapeArg(l.id)})"><b>${esc(l.name)}</b></button>`+openBtn(`projectView(${escapeArg(l.id)})`)+(n=>n.length?`<div class="sub">${esc(n.join(' · '))}</div>`:'')([['drawing',l.drawings],['proposal',l.proposals]].filter(([,x])=>x?.length).map(([w,x])=>x.length+' '+w+(x.length===1?'':'s'))),
       `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,esc(l.contactName||'—')+(l.consultant?'<div class="sub">Consultant: '+esc(l.consultant)+'</div>':''),
-      l.contactPhone?`<a class="co-link" href="tel:${esc(l.contactPhone.replace(/[^\d+]/g,''))}">${esc(l.contactPhone)}</a>`:'—',
+      l.contactPhone?`<a class="co-link" href="tel:${esc(l.contactPhone.replace(/[^\d+]/g,''))}">${esc(l.contactPhone)}</a>`+(siteMobile(l)?`<div class="sub">${telLink(siteMobile(l),true)} personal</div>`:''):siteMobile(l)?telLink(siteMobile(l),true)+'<div class="sub">personal</div>':'—',
       esc(r.sales.length+r.jobs.length),esc(r.trips.length),
       look?'':`<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
   return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Projects</div></div>
@@ -5695,7 +5704,7 @@ function companyView(type,id){
       <button type="button" class="co-mini" onclick="companyContactEdit(${T},${I},${i})">Edit</button></div>`).join('')+
     (type==='customers'?'</div>':`<button type="button" class="co-add" onclick="companyContactEdit(${T},${I})">${ic('plus')}Add contact</button></div>`);
   const liveSites=sites.filter(l=>l.active!==false);
-  const details=simple?[['Code',esc(r.code)],['Phone',tel(r.phone)],['Email',r.email?link('mailto:'+r.email,r.email):'—'],
+  const details=simple?[['Code',esc(r.code)],['Phone',tel(r.phone)],...(r.mobile?[['Personal number',tel(r.mobile)]]:[]),['Email',r.email?link('mailto:'+r.email,r.email):'—'],
     ...(type==='customers'&&r.address?[['Address',esc(r.address)]]:[]),
     ...(type==='customers'?[['Website',r.website&&/^https?:\/\//i.test(r.website)?link(r.website,r.website.replace(/^https?:\/\//i,'')):'—'],
       ...(r.short?[['Short name',esc(r.short)]]:[]),...(r.trn?[['TRN',esc(r.trn)]]:[]),
@@ -15146,7 +15155,7 @@ function gsRecords(){
       text:searchKey([title,sub,...words].filter(Boolean).join(' ')),links:links.filter(x=>x&&!/:(undefined|null)?$/.test(x)),pic,go});
   };
   for(const type of ['customers','suppliers','materials','parts','products'])for(const r of state[type]||[])
-    add(type,r,r.name,r.code||'',[r.phone,r.position,r.category,r.size,r.color,r.address2,r.work],[],
+    add(type,r,r.name,r.code||'',[r.phone,r.position,r.category,r.size,r.color,r.address2,r.work,...(type==='customers'?[r.phone,r.mobile,...contactPeople(r).flatMap(p=>[p.phone,p.mobile])].flatMap(telKeys).concat(contactPeople(r).map(p=>p.name)):[])],[],
       ()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),
       owner&&!OWNER_ROUTES.has(type)?()=>{App.go('items');trackItem(r.id);}:()=>{App.go(type);masterView(type,r.id);});
   for(const d of state.drivers||[])add('drivers',d,d.name,[d.code,d.plateNo].filter(Boolean).join(' · '),[d.phone,d.kind,d.vehicleType],[],
