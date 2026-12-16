@@ -122,12 +122,14 @@ const Clk={tab:'today',day:'',who:'',f:'',week:0,hide:new Set(),routes:{},rday:'
 setInterval(()=>{if(typeof App!=='undefined'&&App.route==='clock'&&crmBoss()&&Clk.tab==='today'&&!Clk.day&&document.visibilityState==='visible')Clk.load(true);},60000);
 
 function clockPage(){return isSalesman()?ckMine():crmBoss()?ckTeam():note('Only the salesmen and the owner use this page.');}
+/* two columns that start and end on the same lines; nothing for the right: one after the other */
+const ckTwo=(l,r)=>r?`<div class="ck-my"><div class="ck-my-l">${l}</div><div class="ck-my-l">${r}</div></div>`:l;
 function ckMine(){
   const T=todayISO(), me=meKey(), on=crmShift(), msgs=(state.crmMsgs||[]).filter(m=>m.to===me&&!m.ref).slice(-5).reverse(), ask=(state.crmReqs||[]).filter(r=>r.by===me&&['time','off'].includes(r.type)).slice(-8);
   if(msgs.length)crmStore.set('msg-seen',msgs[0].at);
-  return head('Overview',TITLES.clock)+crmClockCard()+Track.hint()+(msgs.length?panel('Messages from the office',`<div class="ck-msgs" role="status">${msgs.map(m=>`<div><p>${esc(m.text)}</p><small>${crmWho(m.by)} · ${esc(stamp(m.at))}</small></div>`).join('')}</div>`):'')+
-    panel('Day log',(on||ckDayShifts(me,T).length?CkBox.html():'')+ckLog(me,T,'Your day log is empty. It starts when you check in.'))+
-    `<section class="card is-fit"><div class="card-head"><div class="card-title">My last 7 days</div><div class="ck-acts">${button('Correct my hours','ckAskTime()','btn-sm')}${button('Ask for a day off','ckAskOff()','btn-sm')}</div></div>${table(['Day','In','Out','Break','Hours'],[...Array(7)].map((_,i)=>ckRow(me,crmPlus(-i))))}</section>`+
+  return head('Overview',TITLES.clock)+Track.hint()+ckTwo(crmClockCard()+(msgs.length?panel('Messages from the office',`<div class="ck-msgs" role="status">${msgs.map(m=>`<div${ckDay(m.at)===T?'':' class="old"'}><p>${esc(m.text)}</p><small>${crmWho(m.by)} · ${esc(stamp(m.at))}</small></div>`).join('')}</div>`):'')+
+    panel('Day log',(on||ckDayShifts(me,T).length?CkBox.html():'')+ckLog(me,T,'Your day log is empty. It starts when you check in.')),
+    `<section class="card no-sbox"><div class="card-head"><div class="card-title">My last 7 days</div><div class="ck-acts">${button('Correct my hours','ckAskTime()','btn-sm')}${button('Ask for a day off','ckAskOff()','btn-sm')}</div></div><table class="ck-7"><thead><tr>${['Day','In','Out','Break','Hours'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${[...Array(7)].map((_,i)=>`<tr>${ckRow(me,crmPlus(-i)).map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`)+
     (ask.length?panel('My requests',crmReqTable(ask)):'');
 }
 function ckRow(who,d){const l=ckDayShifts(who,d), a=l[0], z=l[l.length-1];

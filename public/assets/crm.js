@@ -496,8 +496,8 @@ function crmMyVisits(){
   const today=all.filter(v=>v.date===T), late=all.filter(v=>v.date<T&&open(v)), next=all.filter(v=>v.date>T&&open(v)), past=all.filter(v=>v.date<T&&!open(v)).reverse(), pot=crmPot(today);
   return head('Overview',TITLES.visits,button('Log a visit','crmVisitEdit()','btn-primary','plus'))+crmClockCard()+
     `<div class="ld-stats"><div><b>${today.length}</b><span>visits today</span></div><div><b>${today.filter(v=>v.status==='Done').length}</b><span>done</span></div><div><b>${pot?esc(nfmt(pot,0))+' AED':'—'}</b><span>potential today</span></div><div><b>${today.filter(v=>v.level==='High').length}</b><span>high potential</span></div></div>`+
-    (late.length?panel('Not closed yet: write the result or the reason',late.map(crmVisitCard).join('')):'')+panel('Today',today.map(crmVisitCard).join('')||'<div class="ld-empty big">No visits today yet. Click “Log a visit”.</div>')+
-    (next.length?panel('Next visits',next.slice(0,20).map(crmVisitCard).join('')):'')+(past.length?panel('Past visits',crmVisitTable(past.slice(0,60))):'');
+    ckTwo((late.length?panel('Not closed yet: write the result or the reason',late.map(crmVisitCard).join('')):'')+panel('Today',today.map(crmVisitCard).join('')||'<div class="ld-empty big">No visits today yet. Click “Log a visit”.</div>'),
+    next.length?panel('Next visits',next.slice(0,20).map(crmVisitCard).join('')):'')+(past.length?panel('Past visits',crmVisitTable(past.slice(0,60))):'');
 }
 const crmVisitTable=(rows,who=false)=>table(['Day',...(who?['Salesman']:[]),'Visit to','Potential','Status','Result or reason'],rows.map(v=>[esc(fmtDate(v.date)),...(who?[crmWho(v.by)]:[]),`<b>${esc(v.company)}</b><div class="sub">${esc([v.contact,v.purpose].filter(Boolean).join(' · '))}</div>`,crmLevel(v.level)+(v.value?` <span class="sub">${esc(nfmt(v.value,0))} AED</span>`:''),
   crmVisitChip(v)+(v.startAt?`<div class="sub">${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint||v.donePoint)}</div>`:v.donePoint?`<div class="sub">${crmMapLink(v.donePoint)}</div>`:''),esc(v.result||v.reason||'—')+(v.moved?`<div class="sub">moved to ${esc(fmtDate(v.moved))}</div>`:'')]),'No visits on this day.');
