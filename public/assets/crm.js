@@ -595,10 +595,12 @@ const Tree={who:null,open:'',q:'',more:{},
   /* the demo data of the whole system (demo.js): also the button in Settings & Data */
   full:()=>state.suppliers.some(r=>r.demo),
   demo(on){
+    let used=[];if(!on)try{used=AMBS_DEMO.uses(state);}catch(e){return toast(e.message,'bad');}
+    const docs=used.filter(u=>u.t!=='events'), names=docs.slice(0,12).map(u=>esc(u.name)).join(', ')+(docs.length>12?' and '+(docs.length-12)+' more':'');
     confirmModal(on?{title:'Add demo data for everyone?',message:'Four months of practice work are added next to your real data: customers, leads, quotations, orders, purchases, production, deliveries, invoices, payments and visits. The names end in (Demo) and the codes start with DEMO. <b>Everyone signed in will see it, and the totals and reports count it</b> until you remove it. Your own stock and records do not change.',confirmText:'Add demo data',onConfirm:()=>this.fill(true)}
-      :{title:'Remove the demo data?',message:'All demo records go, with everything made on top of them for practice. Your real records stay.',confirmText:'Remove demo data',onConfirm:()=>this.fill(false)});
+      :{title:'Remove the demo data?',message:'All demo records go, with everything made on top of them for practice. '+(docs.length?'<br><br>These use demo items, so they are deleted too: <b>'+names+'</b>.<br><br>All other records stay.':'Your real records stay.'),confirmText:'Remove demo data',onConfirm:()=>this.fill(false,used.map(u=>u.id))});
   },
-  async fill(on){this.open='';this.who=null;await crmDo({op:'demo',on,full:true},on?'The demo data is added.':'The demo data is removed.');},
+  async fill(on,also=[]){this.open='';this.who=null;await crmDo({op:'demo',on,full:true,also},on?'The demo data is added.':'The demo data is removed.');},
 };
 const treePeople=()=>[...new Set([...salesmen(),...state.customers.map(c=>PRIV.lc(c.owner)),...(state.leads||[]).map(c=>PRIV.lc(c.owner))])].filter(Boolean).concat([...state.customers,...(state.leads||[])].some(r=>!r.owner)?['']:[]);
 const treeText=r=>[r.name,r.company,r.code,r.no,r.phone,r.email,r.contact,...companyPositions(r).flatMap(p=>[p.position,p.phone]),...(r.interests||[]),...(crmIndex().sites.get(r.id)||[]).flatMap(l=>[l.name,l.address,l.contactName,l.contactPhone]),...(crmIndex().sales.get(r.id)||[]).map(o=>o.no)].filter(Boolean).join(' ').toLowerCase();

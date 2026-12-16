@@ -186,26 +186,38 @@
     s.events.push(...moves.map((e, i) => [e, i]).sort(([a, i], [b, k]) => a.at < b.at ? -1 : a.at > b.at ? 1 : i - k).map(x => x[0]));
   }
 
-  /* Everything marked demo goes, with what was made on top of it for a demo company, order or item. Real work is never touched:
-     when a real record uses something of the demo, nothing is removed and the message names that record. */
+  /* Everything marked demo goes, with what was made on top of it for a demo company, order or item. Real work is never touched
+     by surprise: when a real order uses something of the demo, nothing is removed until a person agreed to that order by
+     name (`also`, its ids; uses() lists them for the question). A real item, company or store that uses it always stops. */
   const LINKS = ['customerId', 'supplierId', 'salesId', 'purchaseId', 'orderId', 'jobId', 'ownerId', 'id2', 'leadId', 'partyId', 'returnOf', 'transferId', 'partId', 'productId', 'docId'];
   const FOLLOW = ['locations', 'variants', 'recipes', 'sales', 'purchases', 'orders', 'jobs', 'plans', 'pplans', 'trips', 'events', 'transfers', 'visits', 'leads', 'crmReqs', 'waAsks'];
   const LOGS = ['crmLog', 'crmMsgs', 'sendLog', 'planSnaps', 'shifts', 'crmMail', 'crmReqs'];
-  function clear(s) {
-    const tables = Object.keys(s).filter(t => Array.isArray(s[t])), gone = new Set(), stop = text => { throw new Error(text); };
+  const CAN = ['sales', 'purchases', 'orders', 'jobs', 'plans', 'pplans', 'trips', 'events', 'transfers', 'visits', 'leads', 'waAsks', 'certs'];
+  function scan(s, also) {
+    const tables = Object.keys(s).filter(t => Array.isArray(s[t])), gone = new Set(), used = [], stop = text => { throw new Error(text); };
     for (const t of tables) for (const r of s[t]) if (r?.demo) gone.add(r.id);
     if (!gone.size) stop('There is no demo data.');
     const items = new Set(['materials', 'parts', 'products', 'variants'].flatMap(t => (s[t] || []).filter(r => gone.has(r.id) || gone.has(r.partId)).map(r => r.id)));
+    const ids = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
     for (let more = true; more;) { more = false;
       for (const t of FOLLOW) for (const r of s[t] || []) if (r && !gone.has(r.id) && LINKS.some(k => r[k] && gone.has(r[k]))) {
         // practice on a demo order may have moved real goods: a person must undo that first, in the right order
         if (t === 'events' && (r.lines || []).some(l => !items.has(l.sku))) stop('Real stock was moved for a demo order (' + (r.note || r.type) + '). Cancel that first, then remove the demo data.');
         if (['purchases', 'orders', 'transfers'].includes(t) && !['Draft', 'Ready', 'Cancelled', 'To approve'].includes(r.status) && !(r.lines || r.materials || []).every(l => items.has(l.sku))) stop((r.no || 'A document') + ' was made for a demo order and already has work in progress. Cancel that first, then remove the demo data.');
-        gone.add(r.id); more = true; } }
-    const ids = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
-    // a BOM has the id of its part, so it goes with the part
-    for (const t of tables) if (!LOGS.includes(t)) for (const r of s[t]) if (r && !gone.has(r.id) && (JSON.stringify(r).match(ids) || []).some(id => gone.has(id))) stop((r.no || r.code || r.name || 'A record') + ' uses something of the demo data. Change or remove that first.');
+        gone.add(r.id); more = true; }
+      if (more) continue;
+      // a BOM has the id of its part, so it goes with the part
+      for (const t of tables) if (!LOGS.includes(t)) for (const r of s[t]) if (r && !gone.has(r.id) && (JSON.stringify(r).match(ids) || []).some(id => gone.has(id))) {
+        const name = r.no || r.code || r.name || r.company || r.note || r.type || 'A record';
+        if (!CAN.includes(t) || also && !also.includes(r.id)) stop(name + ' uses something of the demo data. Change or remove that first.');
+        if (t === 'events' && (r.lines || []).some(l => !items.has(l.sku))) stop('Real stock was moved together with demo goods (' + name + '). Cancel that first, then remove the demo data.');
+        used.push({ t, id: r.id, name }); gone.add(r.id); more = true; } }
+    return { tables, gone, used };
+  }
+  const uses = s => scan(s, null).used;
+  function clear(s, also = []) {
+    const { tables, gone } = scan(s, also);
     for (const t of tables) s[t] = s[t].filter(r => !(r && gone.has(r.id)) && !(t === 'crmLog' && Array.isArray(r?.ref) && gone.has(r.ref[1])));
   }
-  root.AMBS_DEMO = { fill, clear };
+  root.AMBS_DEMO = { fill, clear, uses };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
