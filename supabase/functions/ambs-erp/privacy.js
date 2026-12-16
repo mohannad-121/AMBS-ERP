@@ -577,7 +577,7 @@
         must(LEVELS.includes(op.level), 'Choose the potential: High, Med or Low.');
         const value = op.value === '' || op.value == null ? null : Number(op.value); must(value === null || value >= 0 && value < 1e10, 'Enter the potential value as a number.');
         const v = { id: newId(), by: me, date: op.date, company, ...(c ? { customerId: c.id } : {}), ...(l ? { leadId: l.id } : {}), ...(op.siteId && visible('locations', op.siteId) ? { siteId: op.siteId } : {}),
-          purpose: txt(op.purpose, 300), level: op.level, ...(value ? { value } : {}), status: 'Planned', at: stamp, ...(op.guide ? { guide: true } : {}) };
+          ...(txt(op.contact, 80) ? { contact: txt(op.contact, 80) } : {}), purpose: txt(op.purpose, 300), level: op.level, ...(value ? { value } : {}), status: 'Planned', at: stamp, ...(op.guide ? { guide: true } : {}) };
         if (txt(op.result, 1)) { must(day(op.date) <= day(today), 'A visit that is still to come has no result yet.'); visited(v); }   // logged afterwards: done at once
         s.visits.push(v);
         break; }

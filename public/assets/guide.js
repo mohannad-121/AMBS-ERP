@@ -239,7 +239,7 @@ const CH=[
    steps:[go('clock','Time Clock','Overview')],
    recap:'Check in before 08:45, write the day log, end the shift. The route is only saved in between.'},
   {id:'visits',min:3,t:'Daily visits, check in and check out',
-   why:['A salesman starts the day with <b>Check in</b> and ends it with <b>End shift</b> (see Time Clock). He writes his visits with <b>Log a visit</b>: the customer, the project and <b>what happened</b>. One form and the visit is done. Tick <b>Make a quotation now</b> to go on with the price.',
+   why:['A salesman starts the day with <b>Check in</b> and ends it with <b>End shift</b> (see Time Clock). He writes his visits with <b>Log a visit</b>: the customer, the contact, the project and <b>what happened</b>. A new customer? Type the name and save: the customer, the contact and the project are added by themselves. One form and the visit is done. Tick <b>Make a quotation now</b> to go on with the price.',
         'A visit on a <b>later day</b> is planned: on that day he clicks <b>I am here</b>, then <b>Visit done</b> and writes the result. To postpone or cancel a visit, a customer or a project he must write the <b>reason</b>.',
         'The place is saved at check in, at every visit and at the end of the shift, and the route in between. Nothing is saved before check in or after End shift.',
         'The owner opens <b>Daily Visits</b> to see the day of each salesman: the times, the places on a map, the results and the reasons.'],

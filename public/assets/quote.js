@@ -73,7 +73,11 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   async store(quiet,full){
     const f=this.form();if(!f)return this.id;
     if(this.id&&!this.dirty&&!full)return this.id;
-    clearTimeout(this.t);this.d=this.read(f);f.querySelector('.erp-error').textContent='';clearFieldErrors(f);
+    clearTimeout(this.t);f.querySelector('.erp-error').textContent='';clearFieldErrors(f);
+    // a customer or a project that was typed and is not in the list yet is added now
+    const cb=f.querySelector('[data-pick=customer]'), w=f.elements.site&&!f.elements.site.value?valOf(f,'siteSearch'):'';try{if(cb&&!f.elements.customer.value&&!cb.dataset.made&&Combo.text(cb).value.trim())await coNow(cb);const c=f.elements.customer?.value;if(w&&c){const l=await siteMake(c,w), s=f.elements.site;if(![...s.options].some(o=>o.value===l.id))s.add(new Option(l.name,l.id));s.value=l.id;}}
+    catch(e){showFieldError(Combo.text(cb),e.message);e.shown=true;throw e;}
+    this.d=this.read(f);
     let id;try{id=await this.write(this.d,this.id,this.base,this.files,full);}catch(e){this.fail(e);e.shown=true;throw e;}
     this.drop(this.key);this.dirty=false;this.files=[];App.editing=false;
     if(!this.id){Trail.swap=true;App.route='sales';App.record={fn:'salesView',args:[id]};if(location.hash!=='#/sales')history.replaceState(history.state,'','#/sales');}
@@ -219,7 +223,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const box=f.querySelector('[data-pick=customer]');if(this.d.newCust){box.dataset.made=this.d.newCust;f.elements.customerSearch.value=this.d.newCust;f.elements.customerSearch.defaultValue=this.d.newCust;}
     else if(this.d.typed)f.elements.customerSearch.value=this.d.typed;
     this.drag(f.querySelector('.od-lines tbody'));
-    wirePicks(f);wireCompanySite(f,'customers','customer','site',this.d.site);
+    wirePicks(f);wireCompanySite(f,'customers','customer','site',this.d.site);subBox(f.elements.site,{cust:()=>get(state,'customers',f.elements.customer.value),make:()=>coNow(box)})._late=true;
     f.elements.customer.addEventListener('change',()=>{const id=f.elements.customer.value, c=get(state,'customers',id);
       if(id||valOf(f,'customerSearch')!==box.dataset.made){delete box.dataset.made;f.querySelector('[data-newcust]').hidden=true;}
       f.elements.contact.value=box._person?.name||'';$('[data-addr]',f).textContent=this.addr(id,f.elements.contact.value);if(!c)return;const t=f.elements.terms, last=state.sales.filter(o=>o.customerId===id&&!o.masked).sort(dateSort)[0], v=c.paymentTerms||last?.terms||'';if(t&&(!t.value||t.dataset.auto)){t.value=v;t.dataset.auto='1';}

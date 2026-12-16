@@ -1280,6 +1280,15 @@ Two pages that stand by themselves in the left menu, for the salesmen, the admin
 - **Quotation List**: every quotation with its customer, contact, project, activity, total and status. Tabs **All, To send, Sent, Accepted, Cancelled**.
 - **Everything is clickable**: a line opens the customer, opportunity or quotation; the customer and the project open their own page; a phone number calls and the icon beside it opens WhatsApp; an email writes; the number under *Quotations* shows that customer's quotations; the contact of a quotation shows that customer's contacts; a status or a salesperson filters the list; a column title sorts it. Click the × of a filter to remove it.
 
+## Create new while you search (Dec 2026) ➕
+Keywords: create new, create while searching, new customer from visit, new project from quotation, not in the list, create and edit, add customer without leaving the page
+
+Every **Customer**, **Contact** and **Project** box in CRM and Sales works like Odoo: type a name; when it is not in the list, click **Create “name”** (added at once) or **Create and edit…** (the full form opens on top and comes back). No need to open the customer page first.
+- **Log a visit** and **New Quotation**: a new customer or project can also just be typed. It is added when you press Save. In a visit the new contact is added too.
+- Type *Company, Person* to add a new person to a company that is already there: **Create contact “Person” in Company**.
+- A new project takes the address of the customer; change it later on the project.
+- The delivery trip, production plan, production order and dispatch job have the same **Create** for the customer and the project.
+
 ## New customer on one page: contacts, projects, terms (Dec 2026) 🧾
 Keywords: new customer, add customer, create customer, contact person, add contact, related contacts, add project while creating customer, project in customer form, payment terms, credit limit, tags, job position, emirate, zip, address, notes, smart buttons, customer form, odoo contact
 
@@ -1333,7 +1342,7 @@ Keywords: time clock, check in, check out, clock in, clock out, timer, late, lat
 Keywords: visit, visits, daily visit, log a visit, plan a visit, daily potential, potential, check in, check-in, check out, check-out, checkin, checkout, attendance, location, gps, map, arrived, postpone visit, cancel visit, reason, where is the salesman, hours worked
 
 **Overview › Daily Visits**.
-- **Check in** at the start of the day and **End shift** at the end (see *Time Clock*). **Log a visit** (also on the customer, the project and the opportunity): one form. Choose the customer, opportunity or a new company and the project, write **what happened**, and save: the visit is done. Tick *Make a quotation now* to go straight on with the quotation. Choose a **later day** to plan a visit instead. The potential (HIGH, MED, LOW), the value and the next activity are optional. *Potential today* adds the values up.
+- **Check in** at the start of the day and **End shift** at the end (see *Time Clock*). **Log a visit** (also on the customer, the project and the opportunity): one form. Choose the customer (or an opportunity), the **contact** you met and the **project**, write **what happened**, and save: the visit is done. Tick *Make a quotation now* to go straight on with the quotation. Choose a **later day** to plan a visit instead. The potential (HIGH, MED, LOW), the value and the next activity are optional. *Potential today* adds the values up.
 - A planned visit: **I am here** at the customer, then **Visit done** with the result. **Postpone** or **Cancel** always needs a written reason.
 - The place is saved at check in (location is required), at a visit and at the end of the shift, and the route in between. Nothing is saved before check in or after End shift. A visit without location still works and shows *no location*.
 - The owner and administrators see each salesman's day: in, out, hours, visits done, places on a map, results and reasons.

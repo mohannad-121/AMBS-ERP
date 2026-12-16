@@ -3676,7 +3676,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1742';
+const AMBS_VERSION='2026.12.16-1755';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -4135,6 +4135,9 @@ function wirePicks(root){
     box.dataset.wired='1';
     const text=box.querySelector('input'), hidden=box.querySelector('input[type=hidden]'), menu=box.querySelector('.erp-options');
     const choices=[...box.querySelector('template').content.querySelectorAll('option')].filter(o=>o.value);
+    // a customer that is not in the list yet is added right here, and so is his project
+    if(box.dataset.pick==='customer'&&!box._create)box._create=async n=>{try{const c=await coMake(n), o=new Option(c.name,c.id);choices.push(o);choose(o);toast(c.name+' added.','ok');}catch(e){toast(e.message,'bad');}};
+    if(box.dataset.pick==='customer'){const f=box.closest('form');if(f)setTimeout(()=>['toLocation','destination','customerSite'].forEach(n=>{const e=f.elements[n];if(e?.tagName==='SELECT')subBox(e,{cust:()=>get(state,'customers',hidden.value),make:async()=>{if(!hidden.value&&text.value.trim())await box._create(text.value.trim());return get(state,'customers',hidden.value);}});}));}
     function choose(o){hidden.value=o.value;text.value=o.textContent;menu.replaceChildren();hidden.dispatchEvent(new Event('change',{bubbles:true}));}
     function show(){
       const query=hidden.value?'':text.value.toLowerCase().trim();
@@ -5449,12 +5452,13 @@ function projectRecords(siteId){
   const orders=state.orders.filter(o=>o.customerSiteId===siteId), stock=stockRows(state).filter(b=>b.location===siteId);
   return {sales,jobs,trips,orders,stock};
 }
-function projectEdit(customerId,siteId=''){
+/* pop = {name, done(project)}: opened from a project box, the form behind it stays as it is */
+function projectEdit(customerId,siteId='',pop=null){
   const c=get(state,'customers',customerId);if(!c)return;
   const old=siteId?get(state,'locations',siteId):null, ph=x=>`placeholder="${esc(x)}"`;
   const form=formModal((old?'Edit project · ':'New project · ')+c.name,`<div class="form-grid">
-    ${input('Project Name','name',old?.name||'',{full:true,required:true,extra:ph('e.g. Dubai Hills Tower B')})}
-    ${input('Location (Delivery address)','address',old?.address||'',{full:true,required:true,extra:ph('e.g. Dubai Hills Estate, Building 3, Gate 2')})}
+    ${input('Project Name','name',old?.name||pop?.name||'',{full:true,required:true,extra:ph('e.g. Dubai Hills Tower B')})}
+    ${input('Location (Delivery address)','address',old?.address||(pop?c.address:'')||'',{full:true,required:true,extra:ph('e.g. Dubai Hills Estate, Building 3, Gate 2')})}
     ${input('Google Maps URL','url',old?.url||'',{full:true,extra:ph('e.g. https://maps.app.goo.gl/…')})}
     ${input('Contact person name','contactName',old?.contactName||'',{extra:ph('e.g. Ahmed · Store Keeper')})}
     ${phoneField('Phone number','contactPhone',old?.contactPhone||'')}
@@ -5465,19 +5469,20 @@ function projectEdit(customerId,siteId=''){
     need(name,'Enter the project name.');need(address,'Enter the delivery address.');
     let url=valOf(f,'url');try{url=mapText(url);}catch(e){need(false,e.message);}
     const contactName=valOf(f,'contactName'), contactPhone=readPhone(f,'contactPhone'), consultant=valOf(f,'consultant').slice(0,120), notes=valOf(f,'notes').slice(0,4000);
-    const drawings=await readFiles(f);
+    const drawings=await readFiles(f), newId=siteId||key();
     await commit(s=>{
       need(get(s,'customers',customerId),'This customer no longer exists.');
       const prior=siteId?get(s,'locations',siteId):null;
       need(!siteId||prior&&prior.ownerType==='customers'&&prior.ownerId===customerId,'This project no longer exists.');
       need(!customerProjects(s,customerId).some(l=>l.id!==siteId&&l.name.trim().toLowerCase()===name.toLowerCase()),'This customer already has a project with this name.');
-      add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,id:siteId||key(),name,address,url,contactName,contactPhone,consultant,notes,...(drawings.length?{drawings}:{}),
+      add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,id:newId,name,address,url,contactName,contactPhone,consultant,notes,...(drawings.length?{drawings}:{}),
         project:true,active:true,delivery:true,ownerType:'customers',ownerId:customerId,at:now()});
       const row=get(s,'customers',customerId);
       if(!row.address){row.address=address;row.mapUrl=url;}
     });
+    if(pop)setTimeout(()=>pop.done(get(state,'locations',newId)));
     return old?'Project saved.':'Project added.';
-  },{text:old?'Save project':'Add project',page:false});
+  },{text:old?'Save project':'Add project',page:false,quiet:!!pop});
   crmLock(form,'locations',old,['contactName','contactPhone']);
 }
 /* a project with any order, job, trip or stock stays: its history must remain readable */

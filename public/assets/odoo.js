@@ -177,6 +177,7 @@ const Opp={q:Promise.resolve(),
       if(n==='company'){need(v,'Choose the customer.');const c=oppCustomer(v);fn=l=>{l.company=(c?.name||v).slice(0,120);put(l,'customerId',c?.id);};
         const who=el.closest('[data-cb]')?._person;if(who){more={contact:who.name};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}
         else if(c){const p=crmPerson(c);more={};for(const [k,x] of [['phone',p.phone],['email',p.email],['contact',p.name]])if(!f.elements[k].value&&x)more[k]=x;}}
+      else if(n==='contact'){const who=el.closest('[data-cb]')?._person;if(who&&who.name===v){more={};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}}
       else if(n==='email'){v=v.toLowerCase();need(!v||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),'Enter a valid email address.');await crmCheckEmail(v,leadOf(id)?.email);}
       else if(n==='phone')v=phoneText(v);
       else if(n==='value')v=v===''?null:qty(v,'Expected revenue',true);
@@ -237,7 +238,7 @@ function leadView(id){
       ['extra','Extra information',`<fieldset class="od-cols" ${ro}><div>${odF('Source',odSel('Source','source',LEAD_SOURCES.map(v=>[v,v]),l.source||'Other'))}${odF('Reference',`<span>${esc(l.no)}</span>`)}</div><div>${odF('Created',`<span>${esc(stamp(l.at)+(l.by?' · '+l.by:''))}</span>`)}${l.lost?odF('Lost because',`<span>${esc(l.lost.reason+(l.lost.note?' — '+l.lost.note:''))}</span>`):''}</div></fieldset>`]])}</form>`;
   const view=odPage(oppName(l),[head,odSteps(PIPE.map(p=>[p[0],p[0],ages[p[0]]?ageText(ages[p[0]]):'']),col,own?null:k=>`Opp.stage(${A},'${k}')`)],body,(own?'':`<button type="button" class="btn btn-sm" onclick="Pipe.add('New')">New</button>`)+gear+(at>=0&&ids.length>1?`<span class="cr-pn"><button type="button" data-ok class="btn btn-sm" aria-label="Previous" ${at?'':'disabled'} onclick="leadView(${escapeArg(ids[at-1]||id)})">‹</button><button type="button" data-ok class="btn btn-sm" aria-label="Next" ${at<ids.length-1?'':'disabled'} onclick="leadView(${escapeArg(ids[at+1]||id)})">›</button></span>`:''),Chat.html('leads',l));
   view.querySelector('.o-bc').insertAdjacentHTML('afterend','<span id="od-saved" class="od-saved" role="status" hidden>✓ Saved</span>');
-  const form=view.querySelector('.od-opp');form.addEventListener('change',e=>Opp.field(e.target));
+  const form=view.querySelector('.od-opp'), coNowOf=()=>{const x=leadOf(id);return x&&(get(state,'customers',x.customerId)||oppCustomer(x.company))||null;};if(!own)subBox(form.elements.contact,{cust:coNowOf});form.addEventListener('change',e=>Opp.field(e.target));
   form.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();e.target.blur();}});
   if(!own)crmLock(form,'leads',l,['company','contact','phone','email']);
   return view;

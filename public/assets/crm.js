@@ -418,28 +418,42 @@ const crmShift=(who=meKey())=>(state.shifts||[]).find(x=>x.by===who&&!x.out&&x.d
 const Vis={day:'',go(d){this.day=d;App.render();},by(n){this.go(new Date(Date.parse(this.day||todayISO())+n*864e5).toISOString().slice(0,10));}};
 /* One form for the whole visit: today or earlier = what happened, saved as done at once; a later day = a planned visit. */
 function crmVisitEdit(pre={}){
-  const c=pre.customerId&&get(state,'customers',pre.customerId), l=pre.leadId&&crmRow('leads',pre.leadId), pid=c?.id||l?.customerId||'';
-  const who=[...seen(state.customers).filter(r=>r.active!==false&&!r.partial).map(r=>['c:'+r.id,r.name]),...seen(state.leads).filter(leadOpen).map(r=>['l:'+r.id,oppName(r)+(r.title?' · '+r.company:'')+' (opportunity)'])];
+  const c=pre.customerId&&get(state,'customers',pre.customerId), l=pre.leadId&&crmRow('leads',pre.leadId), fixed=!!(c||l);
   const sitesOf=id=>(crmIndex().sites.get(id)||[]).filter(x=>x.active!==false&&!x.masked);
-  const form=formModal('Log a visit'+(c||l?' · '+(c?.name||oppName(l)):''),`<div class="form-grid">${c||l?'':searchable('Customer or opportunity','who',who)+input('Or a new company','company','',{extra:'maxlength="120" placeholder="when it is not in the list yet"'})}
-    <div class="field" data-site hidden><label>Project<select class="sel" name="site" aria-label="Project"></select></label></div>${input('Day','date',pre.date||todayISO(),{type:'date'})}
+  const form=formModal('Log a visit'+(fixed?' · '+(c?.name||oppName(l)):''),`<div class="form-grid">${fixed?'':field('Customer','<div>'+coBox('customer','Customer',{id:'',placeholder:'Type a name, old or new'})+'</div>')}${field('Contact',`<input class="inp" name="contact" aria-label="Contact" maxlength="80" placeholder="Who you met" value="${esc(l?.contact||'')}">`)}
+    ${field('Project','<select class="sel" name="site" aria-label="Project"></select>')}${input('Day','date',pre.date||todayISO(),{type:'date'})}
     <div class="full" data-done>${area('What happened?','result','')}</div>
     <div class="full" data-later hidden>${input('Why you go (optional)','purpose','',{full:true,extra:'maxlength="300" placeholder="e.g. Measure the 3rd floor for safety nets"'})}</div>
     ${select('Potential','level',PRIV.LEVELS.map(x=>[x,x.toUpperCase()]),c?.priority||l?.priority||'Med',true)}${input('Potential value (AED, optional)','value',l?.value||'',{type:'number',extra:'min="0" step="1"'})}
     <div class="field" data-done>${input('Next activity (optional)','next','',{type:'date'})}</div><div class="field" data-done>${input('What to do then (optional)','nextWhat','',{extra:'maxlength="120"'})}</div></div>
     <div data-done>${tick('Make a quotation now','quote',false)}</div>`,async f=>{
-    const w=valOf(f,'who'), date=valOf(f,'date'), T=todayISO(), later=date>T, result=later?'':valOf(f,'result'), site=valOf(f,'site');
-    need(c||l||w||valOf(f,'company'),'Choose the customer.');need(isoDate(date),'Choose the day.');need(later||result,'Write what happened. For a visit you still have to make, choose a later day.');
-    const to=c?{customerId:c.id}:l?{leadId:l.id}:w.startsWith('c:')?{customerId:w.slice(2)}:w.startsWith('l:')?{leadId:w.slice(2)}:{company:valOf(f,'company')};
-    const at=result&&date===T?await crmPoint():{};
-    await crmAct({op:'visitAdd',date,level:valOf(f,'level'),value:valOf(f,'value'),purpose:later?valOf(f,'purpose'):'',...(result?{result,next:valOf(f,'next'),nextWhat:valOf(f,'nextWhat'),...at}:{}),...to,...(site?{siteId:site}:{}),...(typeof Guide!=='undefined'&&Guide.tagging()?{guide:true}:{})});
-    if(!later&&checked(f,'quote'))setTimeout(()=>salesEdit('','',to.company?null:{...to,...(site&&to.customerId?{siteId:site}:{})}),0);
+    const date=valOf(f,'date'), later=date>todayISO(), result=later?'':valOf(f,'result'), at=(e,m)=>{const x=Error(m);x.at=e;throw x;};
+    if(!fixed&&!lead&&!Combo.text(box).value.trim())at(Combo.text(box),'Choose the customer, or type a new name.');
+    need(isoDate(date),'Choose the day.');if(!later&&!result)at(f.elements.result,'Write what happened. For a visit you still have to make, choose a later day.');
+    // a name that is not in the list yet is added now: the customer, his contact and his project
+    const man=valOf(f,'contact'), place=f.elements.site.value?'':valOf(f,'siteSearch');let who=c||null;
+    if(!fixed&&!lead)who=await coNow(box);else if(place)who=await make();else who=who||cust();
+    if(man&&who)await contactMake(who.id,{name:man});
+    const site=place?(await siteMake(who.id,place)).id:valOf(f,'site');
+    const to=c?{customerId:c.id}:lead?{leadId:lead.id}:{customerId:who.id}, point=result&&date===todayISO()?await crmPoint():{};
+    await crmAct({op:'visitAdd',date,level:valOf(f,'level'),value:valOf(f,'value'),contact:man,purpose:later?valOf(f,'purpose'):'',...(result?{result,next:valOf(f,'next'),nextWhat:valOf(f,'nextWhat'),...point}:{}),...to,...(site?{siteId:site}:{}),...(typeof Guide!=='undefined'&&Guide.tagging()?{guide:true}:{})});
+    if(!later&&checked(f,'quote'))setTimeout(()=>salesEdit('','',{...to,...(site&&who?{siteId:site}:{})}),0);
     return later?'Visit planned for '+fmtDate(date)+'.':'Visit saved.';},{text:'Save visit',page:false});
+  /* the customer of this visit; make() adds a typed new one first */
+  let lead=l||null;const box=form.querySelector('[data-pick=customer]'), ofLead=()=>lead&&(get(state,'customers',lead.customerId)||oppCustomer(lead.company));
+  const cust=()=>c||(lead?ofLead():box?coOf(box):null)||null, make=async()=>cust()||(lead?coMake(lead.company):box?coNow(box):null);
+  const sel=form.elements.site, man=subBox(form.elements.contact,{cust,make}), place=subBox(sel,{cust,make});place._late=true;
   const day=()=>{const later=valOf(form,'date')>todayISO();form.querySelectorAll('[data-done]').forEach(e=>{e.hidden=later;});form.querySelector('[data-later]').hidden=!later;};
-  const sites=()=>{const w=valOf(form,'who'), id=pid||(w.startsWith('c:')?w.slice(2):w.startsWith('l:')?crmRow('leads',w.slice(2))?.customerId:''), list=id?sitesOf(id):[], was=form.elements.site.value||pre.siteId||'';
-    form.querySelector('[data-site]').hidden=!list.length;form.elements.site.innerHTML='<option value="">No project</option>'+list.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');form.elements.site.value=list.some(x=>x.id===was)?was:list.length===1?list[0].id:'';};
-  form.addEventListener('change',e=>{if(e.target.name==='date')day();if(e.target.name==='who')sites();});day();sites();
-  if(c||l)setTimeout(()=>form.elements.result.focus(),60);
+  let last='';const sites=()=>{const id=cust()?.id||'', list=id?sitesOf(id):[], was=id===last?sel.value:pre.siteId||'';last=id;sel.innerHTML='<option value="">No project</option>'+list.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');sel.value=list.some(x=>x.id===was)?was:list.length===1?list[0].id:'';};
+  if(box){
+    // the open opportunities are under the customers in the same list
+    box._more=w=>!w?[]:seen(state.leads).filter(x=>leadOpen(x)&&contactHas(x.company+' '+(x.title||''),w)).slice(0,3).map(x=>({html:`<span>${Combo.mark(oppName(x),w)}</span><small>Opportunity</small>`,go:()=>{const h=box.querySelector('input[type=hidden]');h.value=x.customerId||'';Combo.text(box).value=oppName(x);lead=x;man._clear();form.elements.contact.value=x.contact||'';if(x.value)form.elements.value.value=x.value;sites();Combo.arrow(box);}}));
+    box.addEventListener('change',e=>{if(e.target.name!=='customer')return;const id=e.target.value, moved=id!==last;lead=null;if(moved&&(id||last)){man._clear();if(box._person)form.elements.contact.value=box._person.name;if(last)place._clear();}else if(box._person)form.elements.contact.value=box._person.name;
+      const p=get(state,'customers',id)?.priority;if(p)form.elements.level.value=p;sites();});
+    box.addEventListener('input',()=>{lead=null;});
+  }
+  form.addEventListener('change',e=>{if(e.target.name==='date')day();});day();sites();
+  setTimeout(()=>(fixed?form.elements.result:Combo.text(box)).focus(),60);
   return form;
 }
 async function crmArrive(id,btn){btn.disabled=true;btn.textContent='Finding your location…';const at=await crmPoint();if(!await crmDo({op:'visitStart',id,...at},'Arrival saved.'))crmDraw();}
@@ -457,7 +471,7 @@ const crmVisitChip=v=>statusChip({Planned:'info',There:'warn',Done:'ok',Postpone
 function crmVisitCard(v){
   const A=escapeArg(v.id), site=v.siteId&&get(state,'locations',v.siteId), open=['Planned','There'].includes(v.status), go=v.leadId?crmOpen('leads',v.leadId):v.customerId?crmOpen('customers',v.customerId):'';
   return `<article class="vs vs-${v.status.toLowerCase()}"><div class="vs-m"><div>${crmLevel(v.level)} ${go?`<button type="button" class="link-btn" onclick="${v.leadId?'':"App.go('customers');"}${go}"><b>${esc(v.company)}</b></button>`:`<b>${esc(v.company)}</b>`} ${crmVisitChip(v)}</div>
-    <span>${esc([v.date===todayISO()?'':fmtDate(v.date),site?.name,v.purpose,v.value?nfmt(v.value,0)+' AED':''].filter(Boolean).join(' · ')||'No purpose written')}</span>${v.result||v.reason?`<p>${esc(v.result||v.reason)}</p>`:''}${v.startAt?`<small>Arrived ${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint)}</small>`:''}</div>
+    <span>${esc([v.date===todayISO()?'':fmtDate(v.date),v.contact,site?.name,v.purpose,v.value?nfmt(v.value,0)+' AED':''].filter(Boolean).join(' · ')||'No purpose written')}</span>${v.result||v.reason?`<p>${esc(v.result||v.reason)}</p>`:''}${v.startAt?`<small>Arrived ${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint)}</small>`:''}</div>
     ${open?`<div class="vs-b">${v.status==='Planned'&&v.date<=todayISO()?button('I am here',`crmArrive(${A},this)`,'btn-sm'):''}${v.date<=todayISO()?button('Visit done',`crmVisitDone(${A})`,'btn-sm btn-primary'):''}${small('Postpone or cancel',`crmVisitSkip(${A})`)}</div>`:''}</article>`;
 }
 const crmPot=list=>list.filter(v=>!['Cancelled','Postponed'].includes(v.status)).reduce((n,v)=>n+(v.value||0),0);
@@ -470,7 +484,7 @@ function crmMyVisits(){
     (late.length?panel('Not closed yet: write the result or the reason',late.map(crmVisitCard).join('')):'')+panel('Today',today.map(crmVisitCard).join('')||'<div class="ld-empty big">No visits today yet. Click “Log a visit”.</div>')+
     (next.length?panel('Next visits',next.slice(0,20).map(crmVisitCard).join('')):'')+(past.length?panel('Past visits',crmVisitTable(past.slice(0,60))):'');
 }
-const crmVisitTable=(rows,who=false)=>table(['Day',...(who?['Salesman']:[]),'Visit to','Potential','Status','Result or reason'],rows.map(v=>[esc(fmtDate(v.date)),...(who?[crmWho(v.by)]:[]),`<b>${esc(v.company)}</b><div class="sub">${esc(v.purpose||'')}</div>`,crmLevel(v.level)+(v.value?` <span class="sub">${esc(nfmt(v.value,0))} AED</span>`:''),
+const crmVisitTable=(rows,who=false)=>table(['Day',...(who?['Salesman']:[]),'Visit to','Potential','Status','Result or reason'],rows.map(v=>[esc(fmtDate(v.date)),...(who?[crmWho(v.by)]:[]),`<b>${esc(v.company)}</b><div class="sub">${esc([v.contact,v.purpose].filter(Boolean).join(' · '))}</div>`,crmLevel(v.level)+(v.value?` <span class="sub">${esc(nfmt(v.value,0))} AED</span>`:''),
   crmVisitChip(v)+(v.startAt?`<div class="sub">${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint||v.donePoint)}</div>`:v.donePoint?`<div class="sub">${crmMapLink(v.donePoint)}</div>`:''),esc(v.result||v.reason||'—')+(v.moved?`<div class="sub">moved to ${esc(fmtDate(v.moved))}</div>`:'')]),'No visits on this day.');
 /* the owner's view of one day: who checked in where, and every visit with its result or reason */
 function crmTeamDay(){
