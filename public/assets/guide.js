@@ -219,7 +219,7 @@ const CH=[
     {t:'Filter the list',at:'css:.zl-side',say:'Tick a filter, for example <b>HIGH</b> under Priority. The list changes at once. On a phone click <b>Filters</b> first.',tip:'Tick a filter'}],
    recap:'You find the right contacts in two clicks, and every contact shows its whole story.'},
   {id:'lists',min:2,t:'Contact List and Quotation List',
-   why:['<b>Contact List</b> and <b>Quotation List</b> stand by themselves in the left menu. Contact List has every company and, right under it, its own contacts. Quotation List has every quotation and where it stands.',
+   why:['<b>Contact List</b> and <b>Quotation List</b> stand by themselves in the left menu. Contact List has every company and, right under it, its own contacts. In the owner's account a button for each person comes out under Contact List: <b>Owner</b> and every salesman, so one click shows only that person's contacts. Quotation List has every quotation and where it stands.',
         'Search like in Odoo: type a word and press <b>Enter</b>. The company comes first, then its people. In the list that opens you can also search by <b>Related Company</b>, <b>Email</b>, <b>Phone</b> or <b>Tag</b>. The arrow in the box opens <b>Filters</b>, <b>Group By</b> and <b>Favorites</b>.',
         'Everything in them opens with a click: the <b>name</b> or <b>number</b>, the customer, the project. A <b>phone number</b> calls, an <b>email</b> writes, and a <b>column title</b> sorts the list.'],
    steps:[go('contacts','Contact List'),go('quotations','Quotation List')],
