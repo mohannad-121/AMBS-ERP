@@ -40,7 +40,9 @@ function M(){
 const more=k=>(m,w)=>m[k]>w[k];
 
 /* ---------- step helpers ---------- */
-const go=(route,name,where)=>({t:'Open '+name,go:route,at:'nav:'+route,
+/* salesmen and the owner have the quotations on one page, the Quotation List */
+const go=(route,name,where)=>route==='sales'?{get t(){return 'Open '+(oneList()?'Quotation List':name);},get go(){return oneList()?'quotations':route;},get at(){return 'nav:'+this.go;},
+  get say(){return oneList()?'Open <b>Quotation List</b> from the left menu.':`Open <b>${esc(name)}</b> — it is in the left menu under <b>${esc(where)}</b>.`;},tip:'Click here'}:({t:'Open '+name,go:route,at:'nav:'+route,
   say:`Open <b>${esc(name)}</b>${where?' — it is in the left menu under <b>'+esc(where)+'</b>':' from the left menu'}.`,tip:'Click here'});
 const tapNew=(what,k,label='New')=>({t:'Click '+label,at:'new',say:`Click <b>${esc(label)}</b> to start a new ${esc(what)}.`,tip:'Click '+label,
   done:(m,w)=>!!document.querySelector('.modal-back form, #view form.o-form-page')||(k&&m[k]>w[k])});
@@ -219,7 +221,7 @@ const CH=[
     {t:'Filter the list',at:'css:.zl-side',say:'Tick a filter, for example <b>HIGH</b> under Priority. The list changes at once. On a phone click <b>Filters</b> first.',tip:'Tick a filter'}],
    recap:'You find the right contacts in two clicks, and every contact shows its whole story.'},
   {id:'lists',min:2,t:'Contact List and Quotation List',
-   why:['<b>Contact List</b> and <b>Quotation List</b> stand by themselves in the left menu. Contact List has every company and, right under it, its own contacts. In the owner account a button for each person comes out under Contact List: <b>Owner</b> and every salesman, so one click shows only the contacts of that person. Quotation List has every quotation and where it stands.',
+   why:['<b>Contact List</b> and <b>Quotation List</b> stand by themselves in the left menu. Contact List has every company and, right under it, its own contacts. Quotation List has every quotation and where it stands. In the owner account both are folders: click one and it drops down to <b>All</b>, <b>Owner</b> and every salesman. One click shows only the work of that person.',
         'Search like in Odoo: type a word and press <b>Enter</b>. The company comes first, then its people. In the list that opens you can also search by <b>Related Company</b>, <b>Email</b>, <b>Phone</b> or <b>Tag</b>. The arrow in the box opens <b>Filters</b>, <b>Group By</b> and <b>Favorites</b>.',
         'Everything in them opens with a click: the <b>name</b> or <b>number</b>, the customer, the project. A <b>phone number</b> calls, an <b>email</b> writes, and a <b>column title</b> sorts the list.'],
    steps:[go('contacts','Contact List'),go('quotations','Quotation List')],
@@ -259,11 +261,11 @@ const CH=[
    steps:[go('marketing','Marketing','CRM')],
    recap:'An advert to every contact interested in safety nets takes a minute.'},
   {id:'salesorder',min:5,t:'Make a quotation',
-   why:['From an opportunity click <b>New Quotation</b>: the customer is filled in. Or open <b>Sales › Quotations &amp; Orders</b> and click <b>New</b>. The page you see is the quotation itself: type on it.',
-        'Choose the <b>Customer</b>. A new one? Type the name and click <b>Create</b> in the list, or <b>Create and edit…</b> for the full form. Then <b>Add Line</b>: choose it, type the quantity, and the price fills itself. <b>Catalog</b> shows the products as pictures with + and −. <b>Add Section</b> and <b>Add Note</b> put a title or a text between the lines; pull a line by its dots to move it. The total and the VAT add up by themselves.',
+   why:['From an opportunity click <b>New Quotation</b>: the customer is filled in. Or open the <b>Quotation List</b> and click <b>New quotation</b>. The page you see is the quotation itself: type on it.',
+        'Choose the <b>Customer</b>. A new one? Type the name and click <b>Create</b> in the list, or <b>Create and edit…</b> for the full form. Then choose the product and type the quantity: the price fills itself, and the next empty line is already there (on a phone click <b>Add Line</b>). <b>Catalog</b> shows the products as pictures with + and −. Under <b>More</b>, <b>Add Section</b> and <b>Add Note</b> put a title or a text between the lines; pull a line by its dots to move it. The total and the VAT add up by themselves.',
         'You cannot lose it: it saves with <b>Save</b>, with any button on the page, and by itself when you leave the page. <b>Discard</b> undoes what you changed. No prices yet? Save anyway and add them later. The PDF or pictures of the customer go under <b>Drawings</b>.',
-        'Click <b>Send</b>: the message opens with the customer, the text and the PDF ready. Click <b>Send</b> for email or <b>WhatsApp</b>: the status becomes <b>Quotation Sent</b>. The customer wants another price? Change it on the same page and <b>Send</b> again: that is the next revision. They say no? Click <b>Cancel</b> and choose the reason.',
-        'The prepayment, the salesperson, the tags, the payment method, the invoice address, the incoterm and <b>Materials only</b> (no prices) are under <b>Other Info</b>.'],
+        'Click <b>Send</b>: the message opens with the customer, the text and the PDF ready. Click <b>Send</b> for email or <b>WhatsApp</b>: the status becomes <b>Quotation Sent</b>. The customer wants another price? Change it on the same page and <b>Send</b> again: that is the next revision. They say no? ⚙ Actions → <b>Cancel quotation</b> and choose the reason. <b>Download PDF</b> is there too.',
+        'The quotation date, the prepayment, the salesperson, the tags, the payment method, the invoice address, the incoterm and <b>Materials only</b> (no prices) are under <b>Other Info</b>.'],
    steps:[go('sales','Quotations & Orders','Sales'),{t:'Click New',at:'new',say:'Click <b>New</b>. An empty quotation opens.',tip:'Click New',done:()=>!!document.querySelector('form.od-so')},
     {t:'Fill it in and save',at:'css:#od-dirty .btn-primary',say:'Choose the customer, add a product with its quantity and price. Then click <b>Save</b>.',tip:'Fill it, then Save',done:more('sales')}],
    recap:'Send it with the red Send button. When the customer says yes, click Confirm.'},

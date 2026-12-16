@@ -178,16 +178,26 @@ class ContactList{
   }
 }
 /* the page in the left menu; what was searched stays while a contact is open and you come back */
+/* the owner's buttons for one person's records: under the page in the menu, and as a row on the page on a phone */
+const Owners={
+  list(rows){if(!isOwner())return [];const n=new Map();for(const x of rows){const w=Contacts.whose(x.owner);n.set(w,(n.get(w)||0)+1);}
+    const nice=k=>ownerLabel(k).replace(/^./,c=>c.toUpperCase());return [['-','Owner'],...salesmen().map(k=>[PRIV.lc(k),nice(k)])].map(([k,t])=>[k,t,n.get(k)||0]);},
+  at:r=>r==='contacts'?[Contacts,'Contacts',Contacts.who]:r==='quotations'?[Lists,'Lists',Lists.quotations.who]:null,
+  /* a folder like CRM: a click drops the people down, another click closes it; this device remembers it */
+  folder(r,i,sel){const [o,name,who]=this.at(r), here=sel===r, shut=!here&&SideNav.all()[r]!==0, l=o.lists();
+    return `<div class="o-side-group${shut?' shut':''}" data-g="${r}" data-drop><button type="button" class="o-side-folder" data-ok aria-expanded="${!shut}" onclick="SideNav.toggle(this)">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${SideNav.chev}</button>
+      <div class="o-side-rows"><div>${[['','All',l.reduce((n,x)=>n+x[2],0)],...l].map(([k,t,n])=>{const on=here&&who===k;return `<a href="#/${r}" class="o-side-link${on?' on':''}"${on?' aria-current="page"':''} onclick="event.preventDefault();App.toggleNavigation(false);${name}.show(${escapeArg(k)})"><i class="oc-av" aria-hidden="true">${k?esc(t[0]):ic('users')}</i><span>${esc(t)}</span><small>${n}</small></a>`;}).join('')}</div></div></div>`;},
+  pills(name,l){const who=name==='Contacts'?Contacts.who:Lists.quotations.who;
+    return l.length?`<nav class="oc-who" aria-label="One person">${[['','All'],...l].map(([k,t])=>`<button type="button" data-ok class="${who===k?'on':''}" aria-pressed="${who===k}" onclick="${name}.show(${escapeArg(k)})">${esc(t)}</button>`).join('')}</nav>`:'';}
+};
 const Contacts={keep:null,who:'',
   fresh(){this.keep=null;this.who='';},
   /* the owner opens the list of one person: the salesmen come from Settings > Users & approvals, so a new one appears by himself;
      what belongs to no salesman is the owner's */
   whose(k){k=PRIV.lc(k);return k&&salesmen().some(s=>PRIV.lc(s)===k)?k:'-';},
-  lists(){if(!isOwner())return [];const n=new Map();for(const x of contactRows()){const w=this.whose(x.owner);n.set(w,(n.get(w)||0)+1);}
-    const nice=k=>ownerLabel(k).replace(/^./,c=>c.toUpperCase());return [['-','Owner'],...salesmen().map(k=>[PRIV.lc(k),nice(k)])].map(([k,t])=>[k,t,n.get(k)||0]);},
+  lists(){return Owners.list(contactRows());},
   show(who){App.go('contacts');this.who=who;this.keep=null;App.render();scrollTo(0,0);},
-  side(on){const l=this.lists();return !l.length?'':`<div class="oc-side">${l.map(([k,t,n])=>`<button type="button" data-ok class="o-side-link${on&&this.who===k?' on':''}"${on&&this.who===k?' aria-current="page"':''} onclick="App.toggleNavigation(false);Contacts.show(${escapeArg(k)})"><span>${esc(t)}</span><small>${n}</small></button>`).join('')}</div>`;},
-  page(){setTimeout(()=>this.mount());const l=this.lists(), me=l.find(x=>x[0]===this.who);return head('Lists',TITLES.contacts+(me?' · '+me[1]:''),button('New',"masterEdit('customers')",'btn-primary','plus'))+(l.length?`<nav class="oc-who" aria-label="Contact lists">${[['','All'],...l].map(([k,t])=>`<button type="button" data-ok class="${this.who===k?'on':''}" aria-pressed="${this.who===k}" onclick="Contacts.show(${escapeArg(k)})">${esc(t)}</button>`).join('')}</nav>`:'')+'<section class="card ls" id="ls" data-k="contacts"></section>';},
+  page(){setTimeout(()=>this.mount());const l=this.lists(), me=l.find(x=>x[0]===this.who);return head('Lists',TITLES.contacts+(me?' · '+me[1]:''),button('New',"masterEdit('customers')",'btn-primary','plus'))+Owners.pills('Contacts',l)+'<section class="card ls" id="ls" data-k="contacts"></section>';},
   mount(){const h=document.querySelector('#ls[data-k=contacts]');if(!h||h.dataset.on)return;h.dataset.on='1';const first=!this.keep, l=new ContactList(h,{keep:this.keep,who:this.who});this.keep=l.z;this.now=l;if(l.z.q){l.inp.value=l.z.q;l.inp.focus({preventScroll:true});l.suggest();}else if(first&&!matchMedia('(hover:none)').matches&&!document.querySelector('.modal-back'))l.inp.focus({preventScroll:true});},
   of(cust){const c=get(state,'customers',cust);App.go('contacts');this.keep={facets:c?[{k:'company',vals:[{v:c.name,exact:true}]}]:[],filters:[],groups:[],open:{},sort:'name',dir:1,page:1,view:'list'};const h=document.querySelector('#ls[data-k=contacts]');if(h){h.replaceWith(Object.assign(document.createElement('section'),{className:'card ls',id:'ls'}));const n=document.getElementById('ls');n.dataset.k='contacts';this.mount();}}
 };
