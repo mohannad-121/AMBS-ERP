@@ -3688,7 +3688,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-1306';
+const AMBS_VERSION='2026.12.16-1331';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -4219,6 +4219,9 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page,studi
       App.render();
       toast(message||'Saved.','ok');
     }catch(err){
+      if(form._next)form._next='';
+      const tab=el=>{const p=el.closest('.od-pane[hidden]');if(p)odTab(form.querySelector(`.od-tab[data-p="${p.dataset.p}"]`));};
+      if(err.at?.isConnected){tab(err.at);error.textContent='';showFieldError(err.at,err.message);err.at.scrollIntoView({block:'center'});err.at.focus({preventScroll:true});return;}
       // the error shows once: under the field it is about (cursor moves there), or in the top banner when it is not about one field
       if(markFieldError(form,err.message))error.textContent='';
       else{error.textContent=err.message;error.scrollIntoView({block:'nearest'});}
@@ -4272,7 +4275,7 @@ function markFieldError(form,message){
   const text=String(message||'').toLowerCase();
   let best=null,score=0;
   for(const el of form.querySelectorAll(CTRL)){
-    if(!el.offsetParent&&!el.closest('details:not([open])'))continue;
+    if(!el.offsetParent&&!el.closest('details:not([open])')&&!el.closest('.od-pane[hidden]'))continue;
     const title=ctrlTitle(el).toLowerCase(), name=String(el.name||'').toLowerCase().replace(/^.*_/,'').replace(/[^a-z0-9]/g,'');
     let sc=0;
     if(title.length>2&&hasWord(text,title))sc=title.length+10;
@@ -4280,6 +4283,7 @@ function markFieldError(form,message){
     if(sc>score){score=sc;best=el;}
   }
   if(!best)return false;
+  {const p=best.closest('.od-pane[hidden]');if(p)odTab(form.querySelector(`.od-tab[data-p="${p.dataset.p}"]`));}
   for(let d=best.closest('details:not([open])');d;d=d.parentElement.closest('details:not([open])'))d.open=true;
   showFieldError(best,message);
   ctrlBox(best).scrollIntoView({block:'center',behavior:'smooth'});best.focus({preventScroll:true});
@@ -5315,55 +5319,7 @@ function cfCode(table,old){
           <span class="k-desk">Press <kbd>Tab</kbd> to use ${esc(next)}</span><span class="k-touch">Tap to use ${esc(next)}</span></button>`:''}</div></div>`;
 }
 const cfRow=(label,id,inner)=>`<div class="cf-row"><label for="${id}">${esc(label)}</label><div class="cf-val">${inner}</div></div>`;
-function customerEdit(id){
-  const old=get(state,'customers',id), row=old||{};
-  const form=formModal((old?'Edit ':'Add ')+'Customer',`<div class="cf">
-    ${cfHead(row,'Customer name')}
-    <div class="cf-groups">
-      <div class="cf-group">
-        ${cfCode('customers',old)}
-        ${cfRow('Address','cf-cadr',`<input id="cf-cadr" name="address" value="${esc(row.address||'')}" maxlength="300" placeholder="e.g. Al Quoz Industrial Area 3, Dubai" autocomplete="off"><input type="hidden" name="placeId" value="${esc(row.placeId||'')}"><input type="hidden" name="mapUrl" value="${esc(row.mapUrl||'')}">`)}
-        ${studioSlot('customers',row,'left')}
-      </div>
-      <div class="cf-group">
-        <div class="cf-row"><label for="cf-web">Website</label><div class="cf-val"><input id="cf-web" name="website" value="${esc(row.website||'')}" placeholder="e.g. https://www.emaar.com" autocomplete="off"></div></div>
-        ${cfRow('Short name','cf-short',`<input id="cf-short" name="short" value="${esc(row.short||'')}" maxlength="30" placeholder="e.g. Emaar — used in lists and messages" autocomplete="off">`)}
-        ${cfRow('TRN (tax number)','cf-trn',`<input id="cf-trn" name="trn" value="${esc(row.trn||'')}" maxlength="30" placeholder="printed on the tax invoice" autocomplete="off">`)}
-        ${!isSalesman()&&salesmen().length?cfRow('Salesman','cf-owner',`<select id="cf-owner" name="owner"><option value="">Office (no salesman)</option>${salesmen().map(k=>`<option value="${esc(k)}"${PRIV.lc(row.owner)===k?' selected':''}>${esc(ownerLabel(k))}</option>`).join('')}</select>`):''}
-        ${studioSlot('customers',row,'right')}
-      </div>
-    </div>
-    ${studioSlot('customers',row,'more')}
-  </div>`,async f=>{
-    const data={...old,id:id||(f._id||=key()),name:valOf(f,'name'),code:valOf(f,'code'),phone:readPhone(f,'phone'),active:old?.active!==false,
-      address:valOf(f,'address').slice(0,300),mapUrl:valOf(f,'mapUrl'),placeId:valOf(f,'placeId')};if(!data.placeId)delete data.placeId;
-    data.email=valOf(f,'email');need(!data.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email),'Enter a valid email address.');
-    await crmCheckEmail(data.email,old?.email);
-    data.website=websiteText(valOf(f,'website'));
-    data.trn=valOf(f,'trn').slice(0,30);if(!data.trn)delete data.trn;
-    data.short=valOf(f,'short').slice(0,30);if(!data.short)delete data.short;
-    data.x=studioRead(f,'customers',old);
-    data.image=await imageValue(f,old?.image);
-    need(data.name.trim(),'Enter a name.');await Places.check(f,data,old);
-    const pick=f.elements.namedItem('owner'), owner=pick?PRIV.lc(pick.value):isSalesman()&&!old?meKey():PRIV.lc(old?.owner), moved=owner!==PRIV.lc(old?.owner);
-    if(owner){data.owner=owner;if(moved||!data.ownedAt)data.ownedAt=now();}else{data.owner=null;delete data.ownedAt;}
-    await commit(s=>{
-      const existing=get(s,'customers',data.id);
-      need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
-      codeCheck(s,'customers',data);
-      need(PRIV.taken(s,data)?.kind!=='place'||old?.placeId===data.placeId,'This company was just added by a colleague. Open that customer instead.');
-      add(s.customers,{...data,at:now()});
-      const saved=get(s,'customers',data.id);if(!owner){delete saved.owner;delete saved.ownedAt;}
-      // the office moved the customer to another salesman: his leads and sales go with him
-      if(old&&moved)for(const t of ['sales','leads'])for(const r of s[t]||[])if(r.customerId===data.id){if(owner){r.owner=owner;if(t==='leads')r.ownedAt=now();}else{delete r.owner;delete r.ownedAt;}}
-    });
-    return old?'Saved.':'Customer added.';
-  },{text:old?'Save changes':'Save customer',studio:'customers',row});
-  Places.wire(form,old);
-  crmLock(form,'customers',old);
-  setTimeout(()=>{if(!old)form.querySelector('.cf-name')?.focus();},0);
-  return form;
-}
+/* The customer form itself is in contact.js. */
 /* Vendor form in the same Odoo contact layout: logo, name, email, phone; Address + Google Maps link | Code;
    general info only — factory addresses are added on the vendor page (+ Location). */
 function vendorEdit(id){
@@ -5746,7 +5702,8 @@ function companyView(type,id){
     ...(type==='customers'&&r.address?[['Address',esc(r.address)]]:[]),
     ...(type==='customers'?[['Website',r.website&&/^https?:\/\//i.test(r.website)?link(r.website,r.website.replace(/^https?:\/\//i,'')):'—'],
       ...(r.short?[['Short name',esc(r.short)]]:[]),...(r.trn?[['TRN',esc(r.trn)]]:[]),
-      ...(companyPositions(r).length?[['Contact people',contactList()]]:[])]:[]),
+      ...(r.paymentTerms?[['Payment terms',esc(r.paymentTerms)]]:[]),...(r.employer?[['Company',esc(r.employer)]]:[]),...(r.job?[['Job position',esc(r.job)]]:[]),
+      ]:[]),
     ...(type==='processors'?[['Their work',esc(r.work||r.details||'—')]]:[]),
     ...(type==='suppliers'&&r.import?[['VAT',esc('Import supplier: no VAT charged; reverse charge on your VAT return')]]:[]),
     ...(type==='suppliers'&&simple?[['Lead time',r.leadTime!=null?esc(r.leadTime+' days'):'—']]:[]),
@@ -5769,7 +5726,7 @@ function companyView(type,id){
       ${ic(icon)}<span><b>${esc(value)}</b><small>${esc(labelText)}</small><em>${esc(sub)}</em></span></button>`).join('')}</div>`+
     `<div data-studio="${type}:details"><div class="co-details">${details.map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}${studioDetailRows(type,r)}</div></div>`+
     // projects (customers) / locations (vendors), under the details
-    `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
+    `<div class="co-top" id="${type==='customers'?'co-projects':'co-locations'}">${type==='customers'?contactsPanel(id)+projectsPanel(id):companyLocationsPanel(type,id)}</div>`+
     (r.notes?note(r.notes):'')+
     (type==='suppliers'?section('co-supplies',panel('What this vendor supplies',table(['Item','Type','Price (AED)','Bundles','Units per bundle','Total units','On hand now'],
       supplies.map(x=>{const m=item(state,x.sku), per=Number(m.bundle)||0;
@@ -5777,7 +5734,7 @@ function companyView(type,id){
           x.bundles?`<strong class="num">${esc(nfmt(x.bundles,2))}</strong>`:'—',esc(per?qfmt(per,m.unit):'—'),
           esc(per?qfmt(per*x.bundles,m.unit):'—'),esc(qfmt(physical(state,m.id),m.unit))];}),
       'Nothing listed yet. Click Edit and add the raw materials and parts you buy from this vendor.'))):'')+
-    (simple&&!contacts.length?'':section('co-contacts',panel('Contacts',table(['Name','Job title','Phone','Email'],contacts.map(c=>[
+    (type==='customers'||simple&&!contacts.length?'':section('co-contacts',panel('Contacts',table(['Name','Job title','Phone','Email'],contacts.map(c=>[
       `<strong>${esc(c.name)}</strong>`,esc(c.job||'—'),c.phone?link('tel:'+c.phone.replace(/[^\d+]/g,''),c.phone):'—',c.email?link('mailto:'+c.email,c.email):'—']),
       'No contact people yet. Click Edit → Contacts to add them.'))))+
 
@@ -5804,9 +5761,9 @@ function companyView(type,id){
       esc(o.no)+openBtn(`orderView(${escapeArg(o.id)})`),esc(labelOf(state,o.sku)),esc(o.qty),chip(o.status)])))):'')+
     section('co-stock',panel(subcon?'Our material at this subcontractor':'Stock at this company’s sites',textTable(['Item / SKU','Location','Balance'],stock.map(b=>[
       labelOf(state,b.sku),locName(state,b.location),qfmt(b.qty,item(state,b.sku)?.unit)]),'No stock is held at this company’s sites.')))+
-    section('co-activity',panel('Report by dates',reportBar(fmt=>`companyReport(${escapeArg(type)},${escapeArg(id)},'${fmt}',this)`))+
+    (type==='customers'&&!events.length&&!sales.length?'':section('co-activity',panel('Report by dates',reportBar(fmt=>`companyReport(${escapeArg(type)},${escapeArg(id)},'${fmt}',this)`))+
       panel('What moved with them · by period',companyActivity(type,flow)))+
-    section('co-moves',panel('Recent stock movements',events.length?eventsTable(events.slice(0,15)):table(['Movement'],[],'No stock movements linked to this company yet.'))),
+    section('co-moves',panel('Recent stock movements',events.length?eventsTable(events.slice(0,15)):table(['Movement'],[],'No stock movements linked to this company yet.')))),
     actionGroup(button('Edit',`closeModal();masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
       ['customers','suppliers'].includes(type)?button('Statement of account',`statementAsk(${escapeArg(type)},${escapeArg(id)})`,'btn-sm','pdf'):'',
       dangerSmall('Delete',`closeModal();deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
@@ -15186,7 +15143,7 @@ function attentionItems(){
     [out+warn,`⚠️ ${plural(out+warn,'item is','items are')} out of stock or running low`,'materials','Check']].filter(x=>x[0]).map(x=>[...x,x[2]+':'+x[3]]);
 }
 function dashboard(){
-  if(isSalesman())return salesHome();
+  if(isSalesman())return (typeof Guide!=='undefined'?Guide.banner():'')+salesHome();
   Live.start();
   const balances=stockRows(state), held=new Set(balances.filter(b=>b.qty>EPS).map(b=>b.sku)).size;
   const moving=state.trips.filter(t=>t.status==='On the way'), ready=state.trips.filter(t=>t.status==='Next');
@@ -16202,8 +16159,8 @@ function waGive(askId,driverId){
 function homeJobs(){
   const J=(icon,t,s,act)=>[icon,t,s,act];
   if(isOwner())return [];
-  if(isSalesman())return [J('sales','Make a quotation','A customer asks for a price',"App.go('sales');salesEdit()"),J('customers','Find a customer','Phone, projects and history',"App.go('customers')"),
-    J('tree','Add an opportunity','A new company you met or called','Pipe.add()'),J('visits','Plan a visit','Who you see today',"App.go('visits')"),
+  if(isSalesman())return [J('sales','Make a quotation','A customer asks for a price',"App.go('sales');salesEdit()"),J('customers','Add a customer','With the contacts and the projects',"App.go('customers');masterEdit('customers')"),
+    J('tree','Add an opportunity','A new company you met or called','Pipe.add()'),J('visits','Log a visit','Where you went and what happened',"App.go('visits');crmVisitEdit()"),
     J('pipeline','See my pipeline','Every deal and where it stands',"App.go('pipeline')"),J('inventory','Check the stock','What is in the store now',"App.go('inventory')")];
   return [J('sales','Make a quotation','A customer asks for a price',"App.go('sales');salesEdit()"),J('deliveries','Send a delivery','Choose a driver and start the trip',"App.go('deliveries')"),
     J('purchase','Buy something','Order from a vendor',"App.go('purchase');purchaseEdit()"),J('production','Make parts','Start a production order',"App.go('production');orderEdit()"),
@@ -16213,7 +16170,7 @@ function homePage(){
   let k=0;const jobs=homeJobs();
   const tile=(r,i,g)=>`<a href="#/${r}" class="o-app" data-k="${k++}" data-search="${esc(TITLES[r]+' '+g)}"
       onclick="event.preventDefault();App.go('${r}')"><span class="o-app-ic">${appArt(r,i)}${navBadge(r)}</span><span class="o-app-name">${esc(TITLES[r])}</span></a>`;
-  return `<div class="o-home">${jobs.length?`<h1 class="hm-q">What do you want to do?</h1>
+  return `<div class="o-home">${typeof Guide!=='undefined'?Guide.banner():''}${jobs.length?`<h1 class="hm-q">What do you want to do?</h1>
     <div class="hm-jobs">${jobs.map(([icon,t,s,act])=>`<button type="button" class="hm-job" onclick="${act}"><span class="hm-ic">${appArt(icon,'plus')}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div>`:''}
     <div class="o-home-search"><div class="search">${ic('search')}<input id="home-search" class="inp" autocomplete="off" spellcheck="false"
       placeholder="Or type the name of a page…" aria-label="Search pages"><div class="o-sdrop o-home-drop" id="home-drop" role="listbox" hidden></div></div></div>
