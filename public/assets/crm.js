@@ -298,10 +298,10 @@ function crmHoldAsk(table,id){
 async function crmHoldOff(table,id){if(await crmDo({op:'hold',table,id,state:''},'Active again.')&&table==='locations')projectReload(id);}
 const crmHoldNote=(table,r)=>r?.hold?`<div class="note warn crm-hold"><span><b>${esc(r.hold.state)}${r.hold.until?' until '+esc(fmtDate(r.hold.until)):''}</b> · ${esc(r.hold.reason)} <small>(${crmWho(r.hold.by)}, ${esc(stamp(r.hold.at))})</small></span>${okBtn('Make active again',`crmHoldOff('${table}',${escapeArg(r.id)})`)}</div>`:'';
 /* write to one contact in Gmail, Outlook or the email program; noted on the contact */
-const crmMailUrl=(via,{to='',bcc='',subject='',body=''})=>{const e=encodeURIComponent;
-  return via==='Gmail'?`https://mail.google.com/mail/?view=cm&fs=1&to=${e(to)}${bcc?'&bcc='+e(bcc):''}&su=${e(subject)}&body=${e(body)}`:
-    via==='Outlook'?`https://outlook.office.com/mail/deeplink/compose?to=${e(to)}${bcc?'&bcc='+e(bcc):''}&subject=${e(subject)}&body=${e(body)}`:
-    `mailto:${e(to)}?${bcc?'bcc='+e(bcc)+'&':''}subject=${e(subject)}&body=${e(body)}`;};
+const crmMailUrl=(via,{to='',cc='',bcc='',subject='',body=''})=>{const e=encodeURIComponent;
+  return via==='Gmail'?`https://mail.google.com/mail/?view=cm&fs=1&to=${e(to)}${cc?'&cc='+e(cc):''}${bcc?'&bcc='+e(bcc):''}&su=${e(subject)}&body=${e(body)}`:
+    via==='Outlook'?`https://outlook.office.com/mail/deeplink/compose?to=${e(to)}${cc?'&cc='+e(cc):''}${bcc?'&bcc='+e(bcc):''}&subject=${e(subject)}&body=${e(body)}`:
+    `mailto:${e(to)}?${cc?'cc='+e(cc)+'&':''}${bcc?'bcc='+e(bcc)+'&':''}subject=${e(subject)}&body=${e(body)}`;};
 function crmMail(table,id){
   const r=crmRow(table,id), p=table==='customers'?crmPerson(r):{name:r.contact||'',email:r.email||''};
   if(!p.email)return toast('This contact has no email yet. Add it first.','warn');
@@ -322,7 +322,7 @@ function crmTimeline(table,r){
   if(table==='customers'){
     for(const l of seen(state.leads))if(l.customerId===r.id)for(const x of l.log||[])push(x.at,'Note',oppName(l),x.text,x.by);
     for(const o of ix.sales.get(r.id)||[]){if(!(o.talks||[]).some(t=>t.kind==='request'))push(o.at,'Sale',(o.status==='Draft'?'Quotation ':'Order ')+o.no,'',o.by);
-      for(const t of o.talks||[])push(t.at,'Sale',{request:'Customer request',sent:'Quotation sent · Rev '+t.rev,reply:'Customer answered',accepted:'Accepted · PO '+(t.po||''),lost:'Declined: '+(t.reason||'')}[t.kind]||'Quotation',[o.no,t.note].filter(Boolean).join(' · '),t.by);}
+      for(const t of o.talks||[])push(t.at,'Sale',{request:'Customer request',sent:'Quotation sent · Rev '+t.rev,reply:'Customer answered',accepted:'Accepted'+(t.po?' · PO '+t.po:''),lost:'Declined: '+(t.reason||'')}[t.kind]||'Quotation',[o.no,t.note].filter(Boolean).join(' · '),t.by);}
     for(const l of ix.sites.get(r.id)||[]){push(l.addedAt,'File','Project '+l.name+' added','','');for(const [k,w] of [['drawings','Drawing'],['proposals','Proposal']])for(const d of l[k]||[])push(d.at,'File',w+' added to '+l.name,d.name,d.by);
       if(l.hold)push(l.hold.at,'Change','Project '+l.name+' '+l.hold.state.toLowerCase(),l.hold.reason,ownerLabel(l.hold.by));}
   }
