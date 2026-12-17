@@ -4,10 +4,16 @@
    A card leaves Won the same way (Pipe.unwin): its order becomes a quotation again, unless something is delivered or invoiced.
    The sums count to their new value, and a win shows the Win card. The place of a card is saved by the server action "pipe" (privacy.js), which knows five finer stages: see PIPE_COL. */
 'use strict';
-const PIPE=[['New',10],['Qualified',30],['Proposition',60],['Won',100]];
+const PIPE_BASE=[['New',10,'New'],['Qualified',30,'Qualified'],['Proposition',60,'Proposition'],['Won',100,'Won']];
+/* the columns as the owner set them (CRM › Configuration › Stages): [key, chance to win, name]. An own column has a key that starts with c_ */
+const pipeCols=()=>{const l=state?.settings?.stages;return Array.isArray(l)&&l.length?l.map(x=>[x.k,x.pct,x.name]):PIPE_BASE;};
+const pipeName=k=>pipeCols().find(p=>p[0]===k)?.[2]||k;
+const pipeAt=k=>pipeCols().findIndex(p=>p[0]===k);
 const PIPE_COL={Initial:'New',Ongoing:'Qualified',Request:'Qualified',Quotation:'Proposition',Sent:'Proposition',Won:'Won'};
-const pipePct=k=>PIPE.find(p=>p[0]===k)?.[1]||0;
-const pipeStage=(t,col,real)=>t==='leads'?{New:'Initial',Qualified:'Ongoing',Proposition:'Quotation'}[col]:{New:'Initial',Qualified:'Request',Proposition:real==='Sent'?'Sent':'Quotation'}[col];
+/* the column of a stage; '' when an own column was deleted */
+const pipeCol=st=>PIPE_COL[st]||(PRIV.ownStage(st)&&pipeAt(st)>=0?st:'');
+const pipePct=k=>pipeCols().find(p=>p[0]===k)?.[1]||0;
+const pipeStage=(t,col,real)=>PRIV.ownStage(col)?col:t==='leads'?{New:'Initial',Qualified:'Ongoing',Proposition:'Quotation'}[col]:{New:'Initial',Qualified:'Request',Proposition:real==='Sent'?'Sent':'Quotation'}[col];
 const pipeAed=v=>nfmt(v||0,0)+' AED', pipeMonth=m=>m?new Date(m+'-15').toLocaleDateString('en-GB',{month:'long',year:'numeric'}):'No month yet';
 /* questions about one card: the owner asks, the salesman answers */
 const pipeAsks=id=>(state.crmMsgs||[]).filter(m=>{if(!m.ref||id&&m.ref[1]!==id)return false;const r=crmRow(...m.ref);return !!r&&!r.masked;});
@@ -22,8 +28,8 @@ const saleWonAt=o=>[...(o.talks||[])].reverse().find(t=>t.kind==='accepted')?.at
 function pipeRow(t,r){
   if(!r||r.masked)return null;
   const b=PRIV.board(t,r), put=Pipe.local.get(r.id), lead=t==='leads', c=get(state,'customers',r.customerId), l=!lead&&r.siteId?get(state,'locations',r.siteId):null, v=lead?r.value||0:salesTotal(r);
-  const won=lead?r.stage==='Won':['Confirmed','Partially delivered','Delivered'].includes(r.status), home=lead?r:c||{}, holds=lead?[r.hold]:[l?.hold,c?.hold], stage=put?.st||b.stage||(won?'Won':'');
-  return {t,id:r.id,r,c,stage,col:PIPE_COL[stage]||'',real:b.real,n:won?-(Date.parse(lead?r.closedAt:saleWonAt(r))||0):put?.n??b.n??-v-pipeSeed(r.id),value:v,won,off:holds.some(h=>h?.state==='Cancelled'),
+  const won=lead?r.stage==='Won':['Confirmed','Partially delivered','Delivered'].includes(r.status), home=lead?r:c||{}, holds=lead?[r.hold]:[l?.hold,c?.hold], at=put?.st||b.stage||(won?'Won':''), stage=pipeCol(at)?at:b.real||at;
+  return {t,id:r.id,r,c,stage,col:pipeCol(stage),real:b.real,n:won?-(Date.parse(lead?r.closedAt:saleWonAt(r))||0):put?.n??b.n??-v-pipeSeed(r.id),value:v,won,off:holds.some(h=>h?.state==='Cancelled'),
     cust:lead?r.company:c?.name||'—',name:lead?oppName(r):l?.name?l.name+' · '+r.no:r.no,tags:(lead?r.interests:c?.interests)||[],month:lead?r.expMonth||'':r.expMonth||String(r.due||'').slice(0,7),
     owner:lead?PRIV.lc(r.owner):crmOwnerOf(r),level:home.priority||'',hold:holds.find(Boolean),next:home.next||'',what:home.nextWhat||'',q:pipeAsks(r.id).filter(m=>crmBoss()||m.to===meKey())};
 }
@@ -44,10 +50,12 @@ const actState=next=>!next?'none':next<todayISO()?'late':next===todayISO()?'toda
 const ACT_WORD={late:'Overdue',today:'Today',next:'Planned',none:'No activity'};
 const PIPE_FILTERS=[['','All opportunities'],['late','Late activities'],['today','Activities today'],['none','No activity planned'],['High','★★★ only'],['ask','With a question'],['lost','Lost']];
 
+/* whose cards: one salesperson, the office (-) or a whole team (t:id) */
+const pipeWho=k=>{const w=Pipe.who;return !w||(w.startsWith('t:')?teamHas(w.slice(2),k):k===(w==='-'?'':w));};
 const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve(),drag:null,pos:{},adding:'',
   set(k,v){this[k]=v;if(k==='view')crmStore.set('pipe-view2',v);App.render();},
   search(v){this.find=v;this.draw();},
-  rows(){const w=this.find.trim().toLowerCase();return crmPipeRows().filter(x=>(!this.who||x.owner===(this.who==='-'?'':this.who))&&
+  rows(){const w=this.find.trim().toLowerCase();return crmPipeRows().filter(x=>pipeWho(x.owner)&&
     (!this.flt||(this.flt==='High'?x.level==='High':this.flt==='ask'?x.q.some(m=>!m.answer):!x.won&&actState(x.next)===this.flt))&&
     (!w||[x.name,x.cust,x.r.no,x.tags.join(' '),ownerLabel(x.owner),x.r.contact,x.r.phone,x.r.email].join(' ').toLowerCase().includes(w)));},
   /* the last deal that was won is on top of Won */
@@ -107,11 +115,11 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
           s.orders=s.orders.filter(p=>!(p.salesId===o.id&&p.status==='Draft'&&!p.received));s.purchases=s.purchases.filter(p=>!(p.salesId===o.id&&!p.salesIds?.length&&p.status==='Draft'&&p.lines.every(l=>!l.received)));
           if(x.t==='sales')r.pipe={from:'Quotation',...(st!=='Quotation'?{st}:{}),n:at,at:now(),by:meKey()};}
         if(x.t==='leads'){const l=s.leads.find(l=>l.id===x.id);need(l&&l.stage==='Won','This opportunity is no longer in Won.');const from=st==='Initial'?'Initial':'Ongoing';
-          l.stage=from;delete l.closedAt;delete l.lost;leadMove(l,st);l.pipe={from,...(st!==from?{st}:{}),n:at,at:now(),by:meKey()};l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Opened again: from Won to '+col,stage:from}].slice(-500);}
+          l.stage=from;delete l.closedAt;delete l.lost;leadMove(l,st);l.pipe={from,...(st!==from?{st}:{}),n:at,at:now(),by:meKey()};l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Opened again: from Won to '+pipeName(col),stage:from}].slice(-500);}
       });}catch(e){this.local.delete(x.id);this.draw();throw e;}
       this.local.delete(x.id);App.render();this.flash(x.id);};
     if(!sold)return work().catch(e=>{this.draw();toast(e.message,'bad');});
-    formModal('Move back to '+col,note(o.no+' is a confirmed sales order. It becomes a quotation again, and its planned trips are cancelled.'),async()=>{await work();return o.no+' is a quotation again.';},{text:'Move back',page:false});},
+    formModal('Move back to '+pipeName(col),note(o.no+' is a confirmed sales order. It becomes a quotation again, and its planned trips are cancelled.'),async()=>{await work();return o.no+' is a quotation again.';},{text:'Move back',page:false});},
   flash(id,go=true){const e=this.el(id);if(!e)return;e.classList.add('is-new');if(go)e.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
     clearTimeout(this.ft);this.ft=setTimeout(()=>document.querySelectorAll('.pk.is-new').forEach(k=>k.classList.remove('is-new')),2200);},
   el:id=>[...document.querySelectorAll('#pk [data-id]')].find(e=>e.dataset.id===id),
@@ -156,18 +164,18 @@ const pipeQuick=col=>`<form class="od-qc" data-v="${col}" autocomplete="off" ons
   <div class="od-qv"><label>Expected revenue (AED)<input class="inp" name="value" type="number" min="0" step="1" placeholder="0"></label>${oppStars('','Pipe.star(this)')}</div>
   <div class="od-qb"><button type="submit" class="btn btn-sm btn-primary">Add</button><button type="button" class="btn btn-sm" onclick="Pipe.save(this.form,true)">Edit</button><button type="button" class="od-x" aria-label="Discard" title="Discard" onclick="Pipe.stop()">${ic('trash')}</button></div></form>`;
 function pipeBoard(all){
-  return `<div class="pk-board">${PIPE.map(([k,p])=>{const list=Pipe.lane(k,all), sum=list.reduce((n,x)=>n+x.value,0), part=s=>list.filter(x=>actState(x.next)===s).length;
+  return `<div class="pk-board">${pipeCols().map(([k,p,nm])=>{const list=Pipe.lane(k,all), sum=list.reduce((n,x)=>n+x.value,0), part=s=>list.filter(x=>actState(x.next)===s).length;
     const bar=k==='Won'?`<i class="is-won" style="flex-grow:${list.length?1:0}"></i>`:['next','today','late','none'].map(s=>`<i class="is-${s}" style="flex-grow:${part(s)}" title="${part(s)} ${ACT_WORD[s]}"></i>`).join('');
-    return `<section class="pk-lane${k==='Won'?' is-won':''}" data-v="${k}"><header><b>${k}</b><span class="pk-n">${list.length}</span>${k==='Won'?'':`<button type="button" class="pk-add" aria-label="New opportunity in ${k}" title="New opportunity" onclick="Pipe.add('${k}')">+</button>`}</header>
+    return `<section class="pk-lane${k==='Won'?' is-won':''}" data-v="${k}"><header><b>${esc(nm)}</b><span class="pk-n">${list.length}</span>${k==='Won'?'':`<button type="button" class="pk-add" aria-label="New opportunity in ${esc(nm)}" title="New opportunity" onclick="Pipe.add('${k}')">+</button>`}</header>
       <div class="pk-sum"><span class="od-bar">${bar}</span><b data-sum="${Math.round(sum)}" title="${p}% chance to win">${esc(nfmt(sum,0))}</b></div><div class="pk-list">${Pipe.adding===k?pipeQuick(k):''}${list.slice(0,300).map(pipeCard).join('')}</div></section>`;}).join('')}</div>`;
 }
 function pipeList(all){
-  const rows=PIPE.flatMap(p=>Pipe.lane(p[0],all));
+  const rows=pipeCols().flatMap(p=>Pipe.lane(p[0],all));
   return `<div class="pk-scroll"><table class="pk-table"><thead><tr><th>Opportunity</th><th>Customer</th><th>Salesperson</th><th>Activity</th><th class="num">Expected revenue</th><th>Stage</th></tr></thead><tbody>${rows.map(x=>`<tr ${pipeClick(x)}>
-    <td><b>${esc(x.name)}</b></td><td>${esc(x.cust)}</td><td>${crmWho(x.owner)}</td><td>${x.won?'':crmNextTag(x.next)+(x.what?`<small>${esc(x.what)}</small>`:'')}${pipeAskTag(x)}</td><td class="num">${esc(pipeAed(x.value))}</td><td><span class="od-st is-${x.col.toLowerCase()}">${esc(x.col)}</span></td></tr>`).join('')||'<tr><td colspan="6"><div class="ld-empty">Nothing here.</div></td></tr>'}</tbody></table></div>`;
+    <td><b>${esc(x.name)}</b></td><td>${esc(x.cust)}</td><td>${crmWho(x.owner)}</td><td>${x.won?'':crmNextTag(x.next)+(x.what?`<small>${esc(x.what)}</small>`:'')}${pipeAskTag(x)}</td><td class="num">${esc(pipeAed(x.value))}</td><td><span class="od-st is-${x.col.toLowerCase()}">${esc(pipeName(x.col))}</span></td></tr>`).join('')||'<tr><td colspan="6"><div class="ld-empty">Nothing here.</div></td></tr>'}</tbody></table></div>`;
 }
 function pipeLost(){
-  const w=Pipe.find.trim().toLowerCase(), rows=seen(state.leads).filter(l=>l.stage==='Lost'&&(!Pipe.who||PRIV.lc(l.owner)===(Pipe.who==='-'?'':Pipe.who))&&(!w||(oppName(l)+' '+l.company).toLowerCase().includes(w))).sort((a,b)=>String(b.closedAt||'').localeCompare(String(a.closedAt||'')));
+  const w=Pipe.find.trim().toLowerCase(), rows=seen(state.leads).filter(l=>l.stage==='Lost'&&pipeWho(PRIV.lc(l.owner))&&(!w||(oppName(l)+' '+l.company).toLowerCase().includes(w))).sort((a,b)=>String(b.closedAt||'').localeCompare(String(a.closedAt||'')));
   return `<div class="pk-scroll"><table class="pk-table"><thead><tr><th>Opportunity</th><th>Customer</th><th>Lost because</th><th class="num">Expected revenue</th><th>Salesperson</th></tr></thead><tbody>${rows.map(l=>`<tr tabindex="0" onclick="pipeOpen('leads',${escapeArg(l.id)})" onkeydown="if(event.key==='Enter')this.click()">
     <td><b>${esc(oppName(l))}</b></td><td>${esc(l.company)}</td><td>${esc(l.lost?.reason||'')}${l.lost?.note?`<small>${esc(l.lost.note)}</small>`:''}</td><td class="num">${esc(pipeAed(l.value))}</td><td>${crmWho(l.owner)}</td></tr>`).join('')||'<tr><td colspan="5"><div class="ld-empty">No lost opportunities.</div></td></tr>'}</tbody></table></div>`;
 }
@@ -175,7 +183,7 @@ function pipeForecast(all){
   const sum=(r,f=x=>x.value)=>r.reduce((n,x)=>n+f(x),0), w=x=>x.value*(x.t==='leads'?oppPct(x.r,x.col):pipePct(x.col))/100, open=all.filter(x=>!x.won), won=all.filter(x=>x.won), months=[...new Set(open.map(x=>x.month))].sort((a,b)=>(a||'9999').localeCompare(b||'9999'));
   return `<div class="pk-tot"><span><b>${open.length} open</b> ${esc(pipeAed(sum(open)))}</span><span title="Expected revenue × chance"><b>Forecast</b> ${esc(pipeAed(sum(open,w)))}</span><span class="ok"><b>${won.length} won this month</b> ${esc(pipeAed(sum(won)))}</span></div>`+
     panel('Forecast by month','<div class="crm-pad">'+hbars(months.map(m=>{const r=open.filter(x=>x.month===m);return {label:pipeMonth(m),value:sum(r,w),sub:' of '+nfmt(sum(r),0)};}),{fmt:v=>nfmt(v,0)+' AED',empty:'No open opportunities.'})+'</div>')+
-    crmQuotePanel(isSalesman()?meKey():Pipe.who==='-'?'':Pipe.who);
+    crmQuotePanel(isSalesman()?meKey():/^(-$|t:)/.test(Pipe.who)?'':Pipe.who);
 }
 function pipeHtml(){
   const all=Pipe.rows(), wait=pipeWaiting();
@@ -189,7 +197,7 @@ function crmPipelinePage(){
   return head('CRM',TITLES.pipeline,button('New',"Pipe.add('New')",'btn-primary','plus'))+`<div class="pk-bar">
     <label class="od-find">${ic('search')}<input class="inp" type="search" aria-label="Search the pipeline" placeholder="Search…" value="${esc(Pipe.find)}" oninput="Pipe.search(this.value)"></label>
     <select class="sel" aria-label="Filter" onchange="Pipe.set('flt',this.value)">${PIPE_FILTERS.map(([v,l])=>opt(v,l,v===Pipe.flt)).join('')}</select>
-    ${isSalesman()?'':`<select class="sel" aria-label="Salesperson" onchange="Pipe.set('who',this.value)">${opt('','All salespeople',!Pipe.who)}${salesmen().map(k=>opt(k,crmWho(k),Pipe.who===k)).join('')}${opt('-','Office',Pipe.who==='-')}</select>`}
+    ${isSalesman()?'':`<select class="sel" aria-label="Salesperson" onchange="Pipe.set('who',this.value)">${opt('','All salespeople',!Pipe.who)}${salesmen().map(k=>opt(k,crmWho(k),Pipe.who===k)).join('')}${opt('-','Office',Pipe.who==='-')}${crmTeams().length>1||Pipe.who.startsWith('t:')?crmTeams().map(t=>opt('t:'+t.id,'Team '+esc(t.name),Pipe.who==='t:'+t.id)).join(''):''}</select>`}
     <div class="od-views" role="group" aria-label="View">${PIPE_VIEWS.map(([k,l,d])=>`<button type="button" data-ok class="${Pipe.view===k?'on':''}" aria-pressed="${Pipe.view===k}" aria-label="${l}" title="${l}" onclick="Pipe.set('view','${k}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}</div></div>
     <div id="pk">${pipeHtml()}</div>`;
 }

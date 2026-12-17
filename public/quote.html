@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#cc0605">
+<meta name="color-scheme" content="light">
+<title>Quotation</title>
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#f3f4f6;color:#1b1f24;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+header{background:#cc0605;color:#fff;border-bottom:4px solid #ffad00;padding:14px max(16px,env(safe-area-inset-left))}
+header div{max-width:760px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:12px}
+header b{font-size:17px}
+header a{color:#fff;text-decoration:none;font-size:14px;white-space:nowrap}
+main{max-width:760px;margin:0 auto;padding:16px 12px 130px}
+.card{background:#fff;border:1px solid #e3e6ea;border-radius:16px;padding:18px;margin-bottom:12px}
+h1{font-size:22px;line-height:1.25;margin:0 0 2px}
+.muted{color:#5c6570}
+.big{font-size:30px;font-weight:750;letter-spacing:-.01em;margin:12px 0 0}
+.big small{font-size:15px;font-weight:600;color:#5c6570}
+dl.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:14px 0 0}
+dl.facts dt{color:#5c6570}
+dl.facts dd{margin:0;overflow-wrap:anywhere}
+.line{display:grid;grid-template-columns:1fr auto;gap:2px 14px;padding:11px 0;border-top:1px solid #eceef1}
+.line:first-of-type{border-top:0;padding-top:2px}
+.line b{font-weight:600;overflow-wrap:anywhere}
+.line span{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.line small{grid-column:1/-1;color:#5c6570;font-size:14px}
+.sum{border-top:2px solid #e3e6ea;margin-top:6px;padding-top:10px}
+.sum div{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
+.sum .t{font-size:18px;font-weight:700;padding-top:6px}
+.pdf{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid #d3d7dc;border-radius:12px;background:#fff;font-weight:600}
+.warn{background:#fff6df;border-color:#f3d58a}
+.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #dfe3e8;padding:12px max(12px,env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom))}
+.bar>div{max-width:736px;margin:auto;display:flex;gap:10px}
+.btn{min-height:50px;border-radius:14px;border:1px solid #d3d7dc;background:#fff;font-weight:650;font-size:16px;padding:0 20px;flex:1}
+.btn.yes{background:#1f8a4c;border-color:#1f8a4c;color:#fff;flex:2}
+.btn.no{color:#b3261e}
+.btn.red{background:#b3261e;border-color:#b3261e;color:#fff}
+.btn:disabled{opacity:.55;cursor:default}
+button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #2a6fd0;outline-offset:2px}
+.done{text-align:center;padding:30px 18px}
+.done svg{width:64px;height:64px}
+.done h1{margin-top:10px}
+dialog{border:0;border-radius:18px;padding:20px;width:min(440px,calc(100vw - 24px));box-shadow:0 20px 60px #0005;color:inherit}
+dialog::backdrop{background:#0007}
+dialog h2{margin:0 0 8px;font-size:19px}
+dialog p{margin:0 0 14px}
+.why{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.why button{min-height:44px;padding:0 14px;border:1px solid #d3d7dc;border-radius:22px;background:#fff}
+.why button[aria-pressed=true]{background:#1b1f24;border-color:#1b1f24;color:#fff}
+textarea{width:100%;border:1px solid #cfd4da;border-radius:12px;padding:10px 12px;font-size:16px;resize:vertical;margin-bottom:14px}
+.err{color:#b3261e;font-weight:600}
+.row{display:flex;gap:10px}
+</style>
+</head>
+<body>
+<header><div><b id="co">Quotation</b><a id="tel" hidden></a></div></header>
+<main id="m" aria-live="polite"><div class="card">Opening your quotation…</div></main>
+<div class="bar" id="bar" hidden><div><button type="button" class="btn no" id="no">Decline</button><button type="button" class="btn yes" id="yes">Accept</button></div></div>
+<dialog id="dlg" aria-labelledby="dh"></dialog>
+<script src="/assets/config.js"></script>
+<script>
+'use strict';
+(()=>{
+  /* The customer's page of a quotation. Everything comes from the server route /quote-web; the link holds the key. */
+  const $=id=>document.getElementById(id), token=location.hash.slice(1), esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+  const money=n=>Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}), num=n=>Number(n||0).toLocaleString('en-US',{maximumFractionDigits:3});
+  const day=d=>d?new Date(String(d).slice(0,10)+'T00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}):'';
+  const WHY=['Price too high','Chose another supplier','Project cancelled or on hold','Other'];
+  let q=null;
+  async function ask(body){
+    let r;try{r=await fetch(CLOUD_CONFIG.url.replace(/\/$/,'')+'/functions/v1/ambs-erp/quote-web',{method:'POST',headers:{apikey:CLOUD_CONFIG.key,'Content-Type':'application/json'},body:JSON.stringify({q:token,...body})});}
+    catch{throw Error('There is no internet connection. Please try again.');}
+    const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(Error(d.message||'This page is not reachable right now. Please try again shortly.'),{quote:d.quote});return d;
+  }
+  const mark=(c,p)=>`<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="${c}"/><path d="${p}" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const say=(pic,h,p)=>`<div class="card done">${pic}<h1>${esc(h)}</h1><p class="muted">${esc(p)}</p></div>`;
+  const TICK=mark('#1f8a4c','M19 33l9 9 17-19'), WAIT=mark('#b7791f','M32 18v16l10 6'), STOP=mark('#6b7280','M22 22l20 20M42 22L22 42');
+  function draw(){
+    const s=q.state, call=q.phone?' You can call us on '+q.phone+'.':'';document.title=(q.company?q.company+' · ':'')+'Quotation '+q.no;$('co').textContent=q.company||'Quotation';
+    if(q.phone){const t=$('tel');t.hidden=false;t.textContent='Call '+q.phone;t.href='tel:'+q.phone.replace(/[^\d+]/g,'');}
+    $('bar').hidden=s!=='open';
+    const top={accepted:()=>say(TICK,'Thank you! The quotation is accepted.','Your order is '+q.no+'. We will contact you about the delivery.'),declined:()=>say(STOP,'The quotation is declined.','Thank you for telling us.'+call),
+      changing:()=>say(WAIT,'We are changing this quotation.','You will get the new one from us soon.'+call),expired:()=>say(WAIT,'This quotation has expired.','Please ask us for a new one.'+call),closed:()=>say(STOP,'This quotation is closed.','Please contact us if you still need it.'+call)}[s]?.()||'';
+    if(!q.lines){$('m').innerHTML=top;return;}
+    const priced=q.total!=null;
+    $('m').innerHTML=top+`<section class="card"><h1>${s==='accepted'?'Order':'Quotation'} ${esc(q.no)}</h1><div class="muted">${esc(q.customer)}</div>${priced?`<div class="big">${money(q.total)} <small>AED with VAT</small></div>`:''}
+        <dl class="facts">${[['Project',q.project],['Date',day(q.date)],['Valid until',s==='open'||s==='expired'?day(q.valid):''],['Payment',q.terms],['From',q.by]].filter(x=>x[1]).map(([a,b])=>`<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}</dl></section>
+      <section class="card" aria-label="Products">${q.lines.map(([n,k,u,p,a])=>`<div class="line"><b>${esc(n)}</b><span>${priced?money(a):num(k)+(u?' '+esc(u):'')}</span>${priced?`<small>${num(k)}${u?' '+esc(u):''} × ${money(p)} AED</small>`:''}</div>`).join('')}
+        ${priced?`<div class="sum"><div><span>Untaxed amount</span><span>${money(q.sub)}</span></div><div><span>VAT</span><span>${money(q.vat)}</span></div><div class="t"><span>Total</span><span>${money(q.total)} AED</span></div></div>`:''}</section>
+      ${q.bare&&s==='open'?'<section class="card warn"><b>Untreated steel.</b> This quotation has bare steel: without paint or galvanizing it can rust. When you accept, you agree to this.</section>':''}
+      ${q.pdf?'<button type="button" class="pdf" id="pdf">Open the PDF</button>':''}`;
+    if($('pdf'))$('pdf').onclick=pdf;
+  }
+  async function pdf(){
+    const b=$('pdf'), w=window.open('','_blank');b.disabled=true;b.textContent='Opening…';
+    try{const {file}=await ask({op:'file'}), raw=atob(file.split(',')[1]), url=URL.createObjectURL(new Blob([Uint8Array.from(raw,c=>c.charCodeAt(0))],{type:'application/pdf'}));
+      if(w)w.location=url;else location.href=url;b.textContent='Open the PDF';}
+    catch(e){w?.close();b.textContent=e.message;}
+    b.disabled=false;
+  }
+  function box(html,send){
+    const d=$('dlg');d.innerHTML=html+'<p class="err" role="alert" hidden></p><div class="row"><button type="button" class="btn" data-x>Back</button></div>';d.querySelector('.row').append(send.b);d.querySelector('[data-x]').onclick=()=>d.close();
+    send.b.onclick=async()=>{const all=d.querySelectorAll('button'), er=d.querySelector('.err');all.forEach(b=>b.disabled=true);er.hidden=true;
+      try{q=(await ask({op:'answer',seen:q.at,...send.body()})).quote;d.close();draw();scrollTo(0,0);}
+      catch(e){all.forEach(b=>b.disabled=false);if(e.quote&&(e.quote.state!=='open'||e.quote.at!==q.at)){q=e.quote;d.close();draw();scrollTo(0,0);if(q.state==='open')$('m').insertAdjacentHTML('afterbegin','<div class="card warn" role="alert">The quotation was changed. Please read the new one.</div>');}else{er.textContent=e.message;er.hidden=false;}}};
+    d.showModal();
+  }
+  const btn=(t,c)=>{const b=document.createElement('button');b.type='button';b.className='btn '+c;b.textContent=t;return b;};
+  $('yes').onclick=()=>box(`<h2 id="dh">Accept quotation ${esc(q.no)}?</h2><p>${q.total!=null?`Total ${money(q.total)} AED with VAT. `:''}It becomes your order.</p>`,{b:btn('Accept','yes'),body:()=>({accept:true})});
+  $('no').onclick=()=>{let why='';const b=btn('Decline','red');b.disabled=true;
+    box(`<h2 id="dh">Why do you decline?</h2><div class="why">${WHY.map(w=>`<button type="button" aria-pressed="false" data-w="${w}">${w}</button>`).join('')}</div><textarea id="note" rows="2" maxlength="400" aria-label="Note (optional)" placeholder="Note (optional)"></textarea>`,{b,body:()=>({accept:false,reason:why,note:$('note').value.trim()})});
+    $('dlg').querySelectorAll('[data-w]').forEach(x=>x.onclick=()=>{why=x.dataset.w;b.disabled=false;$('dlg').querySelectorAll('[data-w]').forEach(y=>y.setAttribute('aria-pressed',y===x));});};
+  addEventListener('hashchange',()=>location.reload());
+  (async()=>{try{if(!token)throw Error('This link is not complete. Please open the link from our message again.');q=(await ask({})).quote;draw();}
+    catch(e){$('m').innerHTML=say(WAIT,'The quotation could not be opened.',e.message);}})();
+})();
+</script>
+</body>
+</html>

@@ -181,6 +181,15 @@ function validateState(s){
     Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Operations','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
   need(s.settings.poLimit==null||Number.isFinite(s.settings.poLimit)&&s.settings.poLimit>=0,'Invalid purchase approval limit.');
   need(s.settings.goals==null||s.settings.goals&&typeof s.settings.goals==='object'&&!Array.isArray(s.settings.goals)&&Object.values(s.settings.goals).every(l=>Array.isArray(l)&&l.length<=60&&l.every(x=>x&&/^\d{4}-\d{2}$/.test(x.from)&&Number.isFinite(x.v)&&x.v>=0)),'Invalid sales targets.');
+  {const st=s.settings, name=(v,n)=>typeof v==='string'&&v.trim()!==''&&v.length<=n, list=(v,n,f)=>v==null||Array.isArray(v)&&v.length<=n&&v.every(f), base=['New','Qualified','Proposition','Won'];
+  need(list(st.stages,20,x=>x&&(base.includes(x.k)||/^c_[a-z0-9]{3,16}$/.test(x.k))&&name(x.name,40)&&Number.isFinite(x.pct)&&x.pct>=0&&x.pct<=100)&&(st.stages==null||base.every(k=>st.stages.filter(x=>x.k===k).length===1)&&st.stages[0].k==='New'&&st.stages[st.stages.length-1].k==='Won'&&new Set(st.stages.map(x=>x.k)).size===st.stages.length),'Invalid pipeline stages.');
+  need(list(st.tags,300,x=>name(x,60))&&list(st.lostWhy,60,x=>name(x,80)),'Invalid tags or lost reasons.');
+  need(list(st.actTypes,40,x=>x&&name(x.name,30)&&!x.name.includes(':')&&Number.isInteger(x.days)&&x.days>=0&&x.days<=365&&typeof x.text==='string'&&x.text.length<=80)&&(st.actTypes==null||st.actTypes.length>0),'Invalid activity types.');
+  need(list(st.actPlans,40,x=>x&&name(x.id,60)&&name(x.name,60)&&Array.isArray(x.steps)&&x.steps.length>0&&x.steps.length<=20&&x.steps.every(y=>y&&name(y.type,30)&&typeof y.text==='string'&&y.text.length<=80&&Number.isInteger(y.days)&&y.days>=0&&y.days<=365)),'Invalid activity plans.');
+  need(list(st.teams,40,x=>x&&name(x.id,60)&&name(x.name,60)&&typeof x.lead==='string'&&Array.isArray(x.people)&&x.people.length<=300&&x.people.every(y=>name(y,200))),'Invalid sales teams.');
+  need((st.web==null||typeof st.web==='boolean')&&(st.validDays==null||Number.isInteger(st.validDays)&&st.validDays>=1&&st.validDays<=365),'Invalid quotation settings.');
+  for(const t of ['customers','leads'])need((s[t]||[]).every(r=>list(r.acts,20,x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&name(x.w,120))),'Invalid planned activities.');
+  need(s.sales.every(o=>o.web==null||typeof o.web.at==='string'&&Array.isArray(o.web.lines)&&o.web.lines.length<=400&&o.web.lines.every(l=>Array.isArray(l)&&l.length===5&&typeof l[0]==='string'&&l[0].length<=400)),'Invalid online quotation.');}
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
@@ -319,7 +328,7 @@ function validateState(s){
   need((s.crmReqs||[]).every(r=>['edit','project','time','off'].includes(r.type)&&['Waiting','Approved','Denied'].includes(r.status)&&typeof r.by==='string'&&str(r.reason,400)),'Invalid sales request.');
   need((s.shifts||[]).every(r=>typeof r.by==='string'&&typeof r.in==='string'&&str(r.out,40)&&str(r.note,400)&&(r.log==null||Array.isArray(r.log)&&r.log.length<=400)),'Invalid check-in.');
   need((s.crmMsgs||[]).every(r=>typeof r.by==='string'&&typeof r.to==='string'&&str(r.text,500)&&(r.ref==null||Array.isArray(r.ref)&&r.ref.length===2&&r.ref.every(x=>typeof x==='string'))&&(r.answer==null||typeof r.answer.at==='string'&&str(r.answer.text,500))),'Invalid message.');
-  need([...(s.leads||[]),...(s.sales||[])].every(({pipe:p})=>{const at=['Initial','Ongoing','Request','Quotation','Sent'];return p==null||typeof p==='object'&&!Array.isArray(p)&&(p.st===undefined||at.includes(p.st))&&at.includes(p.from)&&(p.n===undefined||Number.isFinite(p.n))&&JSON.stringify(p).length<400;}),'Invalid place on the pipeline board.');
+  need([...(s.leads||[]),...(s.sales||[])].every(({pipe:p})=>{const at=['Initial','Ongoing','Request','Quotation','Sent'];return p==null||typeof p==='object'&&!Array.isArray(p)&&(p.st===undefined||at.includes(p.st)||/^c_[a-z0-9]{3,16}$/.test(p.st))&&at.includes(p.from)&&(p.n===undefined||Number.isFinite(p.n))&&JSON.stringify(p).length<400;}),'Invalid place on the pipeline board.');
   need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
   need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
   for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&

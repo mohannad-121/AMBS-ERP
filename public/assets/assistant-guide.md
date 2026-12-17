@@ -1313,6 +1313,31 @@ Keywords: target, targets, sales target, goal, monthly target, how much did the 
 - The owner sees everybody's progress on the **Overview** page. A salesman sees only their own target, on the **Dashboard**. Click a line to see the orders and the months before.
 - To remove a target, empty the box and click **Save**.
 
+## The customer accepts a quotation online (Dec 2026)
+Keywords: online quotation, accept, decline, customer link, online acceptance, sign, signature, approve quotation, customer answer, link, viewed by the customer
+
+- Open a quotation and click **Send**. The message already has a link: **See it and accept it here**. Send it by email or WhatsApp as always.
+- The customer opens the link on a phone or computer, **without a sign-in**. They see the lines and the total, can open the PDF, and click **Accept** or **Decline**. There is no signature.
+- **Accept**: the quotation becomes a **Sales Order** by itself. The salesman and the owner get a notice. The missing items are planned when somebody of the office opens AMBS.
+- **Decline**: the customer picks a reason and can write a note. The notice shows the reason. Change the quotation and send it again: the **same link** shows the new revision.
+- The messages beside the quotation show **Quotation viewed by the customer**, **Accepted online** or **Declined online**.
+- Send the link again: ⚙ **Actions** → **Copy the customer link** on a sent quotation.
+- After the **Expiration** date, or when the quotation is cancelled or being changed, the customer cannot accept; the page says why.
+- The owner switches it off, or changes how many days a new quotation is valid, in **CRM Configuration › Settings**.
+
+## CRM menus of the super admin: Sales, Reporting, Configuration (Dec 2026)
+Keywords: crm configuration, crm reporting, odoo menu, my activities, teams, sales teams, team members, activity types, activity plans, stages, add a stage, tags, lost reasons, forecast, leads report, activities report
+
+Only the owner account (super admin) has these. They are at the top of the CRM pages, like in Odoo, and in the side bar under CRM.
+
+- **Sales**: My Pipeline, **My Activities** (everything planned, with late, today and later), My Quotations, **Teams** (a card per team with its numbers) and Customers.
+- **Reporting**: **Forecast** (opportunities by expected month; pull a card to another month), **Pipeline**, **Leads** and **Activities**. Choose what to measure and how to group; click a bar or a line to see what is in it.
+- **Configuration › Settings**: the online answer on or off, and the days a new quotation is valid.
+- **Configuration › Sales Teams** and **Teams Members**: who is in which team, and the monthly target of each person. The Pipeline can then be filtered by team.
+- **Configuration › Activity Types** and **Activity Plans**: the kinds of activity, and plans of several steps (for example call, then visit, then email). Choose a plan in the window for a new activity.
+- **Configuration › Stages**: add, rename, move or delete your own stages of the pipeline. New, Qualified, Proposition and Won stay, but can be renamed. Cards in a deleted stage go back to the stage before it.
+- **Configuration › Tags** and **Lost Reasons**: the lists everybody chooses from.
+
 ## Locked contacts, Ask to edit and Sales Control (Dec 2026) 🛡️
 Keywords: locked, contact locked, edit contact, ask to edit, permission, one day, 24 hours, request, requests, approve, deny, sales control, super admin, moaath, owner, download contacts, contact list, export contacts, time limits, what changed, log, history, handover, salesman leaves, resign, switch off sign-in, deleted contact, delete customer, protected copy
 
@@ -1418,7 +1443,7 @@ Keywords: visit, visits, daily visit, log a visit, plan a visit, daily potential
 ## Pipeline, quotation colours, shared projects (Dec 2026) 📊
 Keywords: pipeline, crm, kanban, board, drag, drag and drop, pull card, move card, stage, stages, new, qualified, proposition, won, clock, activity, activities, stars, priority, expected revenue, ask salesman, question to salesman, forecast, chance, probability, opportunity, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
 
-**CRM › Pipeline** (`#/pipeline`) works like Odoo CRM: one card per opportunity, in four columns: **New** (10% chance), **Qualified** (30%), **Proposition** (60%, they have our quotation) and **Won** (this month). On top of each column is the total expected revenue.
+**CRM › Pipeline** (`#/pipeline`) works like Odoo CRM: one card per opportunity, in four columns (the owner can add more in **CRM Configuration › Stages**): **New** (10% chance), **Qualified** (30%), **Proposition** (60%, they have our quotation) and **Won** (this month). On top of each column is the total expected revenue.
 - **New** (or **+** on a column) opens a small card in the column: customer, opportunity, email, phone, expected revenue, stars. **Add** saves it, **Edit** saves it and opens the full page.
 - **Pull a card** (drag and drop) to another column. On a phone hold the card for a moment first. Escape puts it back.
 - The card also moves **by itself**: to Proposition when a quotation is made for it, and to Won when the order is confirmed. Pulling a quotation to Won confirms the order and shows the **Deal won!** card (it goes away by itself; a click closes it).

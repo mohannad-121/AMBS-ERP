@@ -24,6 +24,8 @@ function settingsPage(){
     stCard('Change the screens',
       stRow('edit','Add, rename or hide fields','Studio: customers, quotations, items, deliveries and more','studioPick()'),
       stRow('list','Product options',stN(state.attributes.length,'attribute')+', for example colour and size',"App.go('attributes')")),
+    (isOwner()?stCard('CRM',
+      stRow('gear','CRM configuration','Teams, activity types and plans, stages, tags, lost reasons',"App.go('crmset')")):'')+
     stCard('Sales',
       stRow('ok','Requests of the salesmen',wait?stN(wait,'request')+' waiting for your answer':'Nothing is waiting',"stControl('requests')",wait),
       stRow('clock','Time limits and work hours','Sleeping after '+t.sleep+' days, floating after '+t.float+' · work '+h.start+' to '+h.end,"stControl('times')"),

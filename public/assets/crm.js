@@ -117,7 +117,8 @@ function crmPerson(r){
   const c=companyContacts(r).find(x=>!x.type||x.type==='contact'), p=companyPositions(r)[0], l=(crmIndex().sites.get(r.id)||[]).find(x=>x.contactName);
   return {name:c?.name||l?.contactName||p?.position||'',phone:r.phone||c?.phone||p?.phone||l?.contactPhone||'',email:r.email||c?.email||'',mobile:c?.mobile||r.mobile||''};
 }
-const crmInterests=()=>[...new Set(['Safety nets','Scaffolding','Formwork',...seen(state.customers).flatMap(r=>r.interests||[]),...seen(state.leads).flatMap(r=>r.interests||[]),...current(state,'products').map(p=>p.category).filter(Boolean)])].slice(0,80);
+/* the tags: the list of CRM › Configuration › Tags when the owner made one, always with the tags that are used */
+const crmInterests=()=>SET.tags?[...new Set([...SET.tags,...seen(state.customers).flatMap(r=>r.interests||[]),...seen(state.leads).flatMap(r=>r.interests||[])])].slice(0,300):[...new Set(['Safety nets','Scaffolding','Formwork',...seen(state.customers).flatMap(r=>r.interests||[]),...seen(state.leads).flatMap(r=>r.interests||[]),...current(state,'products').map(p=>p.category).filter(Boolean)])].slice(0,80);
 const crmTags=v=>[...new Set(String(v||'').split(',').map(x=>x.trim().slice(0,60)).filter(Boolean))].slice(0,20);
 
 /* ================= Contact lists (Customers, Leads) ================= */
@@ -277,7 +278,7 @@ function crmNote(table,id){
     const text=valOf(f,'text').slice(0,600), next=valOf(f,'next'), what=valOf(f,'nextWhat').slice(0,120);need(text,'Write what happened.');need(!next||isoDate(next),'Enter a valid date.');
     await commit(s=>{const x=(s[table]||[]).find(y=>y.id===id);need(x,'This contact no longer exists.');x.log=[...(x.log||[]),{at:now(),by:whoami(),text}].slice(-500);
       if(isSalesman()&&!mineRow(x)){x.owner=meKey();x.ownedAt=now();}   // a floating customer belongs to the salesman who works on it
-      if(table==='customers'||leadOpen(x)){if(next){x.next=next;if(what)x.nextWhat=what;else delete x.nextWhat;}else{delete x.next;delete x.nextWhat;}}});
+      if(table==='customers'||leadOpen(x)){if(next){x.next=next;if(what)x.nextWhat=what;else delete x.nextWhat;}else actNext(x);}});
     return 'Saved.';},{text:'Save',page:false});
 }
 /* priority, interests and marketing can be changed at any time: they are the salesman's own opinion, not the contact */
@@ -628,7 +629,7 @@ function treeBranch(t,r){
   if(loose.length)boxes.push(treeBox('doc',sites.length?'Other quotations and orders':'Quotations and orders','',loose.map(treeSale).join('')));
   if(people.length)boxes.push(treeBox('person','People','Click to call',people.map(x=>treeLine({icon:'person',title:x.n,sub:x.p,tel:x.p})).join('')));
   if(visits.length)boxes.push(treeBox('visit','Last visits','',visits.map(v=>treeLine({icon:'visit',title:fmtDate(v.date)+' · '+v.status,sub:v.result||v.reason||v.purpose||'',act:`Tree.go('visits',${escapeArg(v.date)})`})).join('')));
-  return `<div class="ct-d"><div class="ct-dh"><div><h4>${esc(crmName(t,r))}</h4><div class="ct-tags">${cust?'':statusChip('info',PIPE_COL[leadStage(r.stage)]||leadStage(r.stage))}${crmNextTag(r.next,r.nextWhat)}${r.nextWhat?`<small>${esc(r.nextWhat)}</small>`:''}</div></div>${okBtn(cust?'Open customer':'Open opportunity',`Tree.go('${t}',${escapeArg(r.id)})`,'btn-sm btn-primary')}</div>
+  return `<div class="ct-d"><div class="ct-dh"><div><h4>${esc(crmName(t,r))}</h4><div class="ct-tags">${cust?'':statusChip('info',leadOpen(r)?pipeName(pipeRow('leads',r)?.col||'New'):r.stage)}${crmNextTag(r.next,r.nextWhat)}${r.nextWhat?`<small>${esc(r.nextWhat)}</small>`:''}</div></div>${okBtn(cust?'Open customer':'Open opportunity',`Tree.go('${t}',${escapeArg(r.id)})`,'btn-sm btn-primary')}</div>
     ${boxes.length?`<div class="ct-boxes">${boxes.join('')}</div>`:'<div class="ld-empty">No project, quotation or visit yet.</div>'}</div>`;
 }
 function treeContact(t,r){
@@ -686,6 +687,8 @@ function crmAttention(){
     const req=crmReqsFor().length, red=crmQuotes().filter(x=>x.z.zone==='red'&&salesmen().includes(crmOwnerOf(x.o))).length, fl=ageRows('').filter(x=>x.a.state==='Floating').length;
     add(req,`🙋 ${crmN(req,'request from a salesman waits','requests from the salesmen wait')} for an answer`,'control','Answer','req');add(red,`⚠️ ${crmN(red,'quotation')} without update for ${crmN(lim.quote,'day')}`,'pipeline','Open','red');add(fl,`🎈 ${crmN(fl,'customer is','customers are')} floating`,'customers','Open','float');
   }
+  if(!isOps()&&(isSalesman()||crmBoss())){const web=Web.fresh(), say=(k,f)=>{const l=web.filter(x=>x.t.kind===k);add(l.length,f(l),'quotations','Open','web-'+k);};
+    say('accepted',l=>`✅ ${l.length===1?esc(l[0].o.no+' · '+(get(state,'customers',l[0].o.customerId)?.name||'')):crmN(l.length,'quotation')} accepted online by the customer`);say('lost',l=>`❌ ${l.length===1?esc(l[0].o.no+' declined online by the customer: '+l[0].t.reason):crmN(l.length,'quotation')+' declined online by the customer'}`);}
   return out;
 }
 /* the phone app calls this when it comes back to the front */

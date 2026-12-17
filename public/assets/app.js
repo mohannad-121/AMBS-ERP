@@ -130,7 +130,8 @@ const SALES_OPEN=['Draft','Confirmed','Partially delivered'];
 const REQ_VIA=['Email','Phone','WhatsApp','Visit','Other'];
 const QUOTE_ANSWERS=[['price','The price is too high'],['change','Wants other items or quantities'],['other','Something else']];
 const QUOTE_STAGES=['Request','Quotation','Sent'];
-const LOST_REASONS=['Price too high','Chose another supplier','Project cancelled or on hold','No answer','Other'];
+const LOST_REASONS=['Price too high','Chose another supplier','Project cancelled or on hold','No answer','Not interested','No project now','Other'];
+const lostWhy=()=>SET.lostWhy?.length?SET.lostWhy:LOST_REASONS;   // the list of CRM › Configuration › Lost Reasons
 const qStage=o=>o?.status==='Draft'?(QUOTE_STAGES.includes(o.stage)?o.stage:'Quotation'):'';
 const qRev=o=>(o?.talks||[]).filter(t=>t.kind==='sent'&&!t.again).length; // quotations sent so far; the next one goes out as Rev qRev
 const qLabel=o=>({Request:'Quotation',Quotation:'Quotation',Sent:'Quotation Sent'})[qStage(o)]||o.status;
@@ -3671,10 +3672,10 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   tools:'Tools',settings:'Settings',users:'Users & sign-ins',places:'Locations',import:'Import from Excel',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing',
-  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
+  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'CRM Reporting',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1721';
+const AMBS_VERSION='2026.12.17-1821';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -3778,7 +3779,8 @@ const GROUPS=[
 /* the owner starts with the sales system (the folders of the salesmen), then his own pages, then every other menu of AMBS.
    Quotations and orders are his Quotation List, so the Sales menu keeps the invoices only. */
 const OWNER_GROUPS=[
-  ...['Lists','CRM'].map(n=>GROUPS.find(([g])=>g===n)),
+  GROUPS.find(([g])=>g==='Lists'),
+  ['CRM',GROUPS.find(([g])=>g==='CRM')[1].flatMap(x=>x[0]==='customers'?[x,['acts','ok'],['teams','users']]:[x]).concat([['crmrep','chart'],['crmset','gear']])],
   ['Super admin',[['owner','chart'],['team','users'],['items','box'],['dashboard','dashboard']]],
   ...GROUPS.filter(([g])=>!['Overview','Lists','CRM'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>r!=='sales')])
 ];
@@ -3831,7 +3833,7 @@ const routeIcon=()=>{const r=typeof App!=='undefined'?App.route:'';for(const [,r
 const vhIcon=(cls='')=>{const r=typeof App!=='undefined'?App.route:'', i=routeIcon(), art=APP_ART[r];
   return art?`<span class="vh-ic vh-art${cls}" aria-hidden="true">${art}</span>`:i?`<span class="vh-ic${cls}" aria-hidden="true">${ic(i)}</span>`:'';};
 const cpIcon=()=>vhIcon(' vh-sm');
-const head=(group,title,...actions)=>{return `${appRow()}<div class="view-head">${vhIcon()}<div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;};
+const head=(group,title,...actions)=>{return `${crmBar()||appRow()}<div class="view-head">${vhIcon()}<div class="o-bc o-bc-list">${crumbParent()}<h1 class="h1">${esc(title)}</h1></div><div class="head-actions">${actions.join('')}</div></div>`;};
 const note=(text,kind='info')=>`<div class="note ${kind}" style="margin-bottom:12px">${esc(text)}</div>`;
 /* Number columns sit on the right in even-width digits; money columns always show two decimals (1.5 → 1.50). */
 const fmt2=x=>(Math.abs(x)<0.005?0:+x||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -9511,16 +9513,15 @@ const LEAD_OLD={New:'Initial',Contacted:'Ongoing',Interested:'Ongoing'};   // na
 const leadStage=x=>LEAD_OLD[x]||x;
 const leadOpen=l=>!!l&&LEAD_STAGES.includes(leadStage(l.stage));
 const LEAD_SOURCES=['Visit','Phone call','Email','WhatsApp','Referral','Exhibition','Website','Other'];
-const LEAD_LOST=['Not interested','Price too high','Chose another supplier','No project now','No answer','Other'];
 const leadOf=id=>(state.leads||[]).find(x=>x.id===id);
 const leadsDue=()=>seen(state?.leads).filter(l=>leadOpen(l)&&l.next&&l.next<=todayISO());
 function leadLost(id){
   const l0=leadOf(id);if(!l0)return;
-  formModal('Mark as lost · '+oppName(l0),`<div class="form-grid">${select('Lost reason','reason',same(LEAD_LOST),'',true,'Choose…')}${area('Note (optional)','note','')}</div>`+
+  formModal('Mark as lost · '+oppName(l0),`<div class="form-grid">${select('Lost reason','reason',same(lostWhy()),'',true,'Choose…')}${area('Note (optional)','note','')}</div>`+
     '',async f=>{
-    const reason=valOf(f,'reason'), text=valOf(f,'note').slice(0,400);need(LEAD_LOST.includes(reason),'Choose why it is lost.');
+    const reason=valOf(f,'reason'), text=valOf(f,'note').slice(0,400);need(lostWhy().includes(reason),'Choose why it is lost.');
     await commit(s=>{const l=(s.leads||[]).find(x=>x.id===id);need(l&&leadOpen(l),'This opportunity is already closed.');
-      l.stage='Lost';leadMove(l,'Lost');l.lost={reason,...(text?{note:text}:{})};l.closedAt=now();delete l.next;delete l.nextWhat;
+      l.stage='Lost';leadMove(l,'Lost');l.lost={reason,...(text?{note:text}:{})};l.closedAt=now();delete l.next;delete l.nextWhat;delete l.acts;
       l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Lost: '+reason+(text?' — '+text:''),stage:'Lost'}];});
     return 'Marked as lost.';
   },{text:'Mark as lost',danger:true});
@@ -11072,10 +11073,10 @@ function drawingRemove(id,did){
 /* the customer said no: the quotation closes as Cancelled with the reason (Set to Quotation brings it back) */
 function salesLost(id){
   const o0=get(state,'sales',id);if(!o0)return;
-  formModal('Cancel quotation · '+o0.no,`<div class="form-grid">${select('Why','reason',LOST_REASONS.map(r=>[r,r]),'',true,'Choose…')}${area('Note (optional)','note','')}</div>`+
+  formModal('Cancel quotation · '+o0.no,`<div class="form-grid">${select('Why','reason',same(lostWhy()),'',true,'Choose…')}${area('Note (optional)','note','')}</div>`+
     note('Set to Quotation opens it again if the customer comes back.'),async f=>{
     const reason=valOf(f,'reason'), text=valOf(f,'note').slice(0,400);
-    need(LOST_REASONS.includes(reason),'Choose why.');
+    need(lostWhy().includes(reason),'Choose why.');
     await commit(s=>{const o=get(s,'sales',id);need(o&&o.status==='Draft','This quotation is no longer open.');
       o.status='Cancelled';delete o.stage;o.lost={reason,...(text?{note:text}:{}),at:now(),by:whoami()};
       o.talks=[...(o.talks||[]),{kind:'lost',reason,...(text?{note:text}:{}),at:now(),by:whoami()}];});
@@ -11090,6 +11091,16 @@ function salesRequote(id){
   },'Set to Quotation');
 }
 let _confirming='';
+/* what a confirmed order starts: the pick in the store, and the drafts of what must be bought or made. Also for an order accepted online (online.js) */
+function saleStart(s,o){
+  const home=homeLocation(s);
+  if(home&&flowSteps(s,home.id,'outSteps')>1){ // pick (Odoo 2-step delivery): Stock → Output, then ship from Output
+    const picks=o.lines.flatMap(l=>{const left=l.qty-l.delivered;if(left<=EPS)return [];
+      if(isKit(s,l.sku))return productParts(s,l.sku,left,{...(l.options||{}),...(l.multi||{})}).map(p=>({sku:p.variantId||p.partId,qty:p.qty}));
+      return [{sku:l.sku,qty:left}];});
+    flowTransfer(s,home.id,flowLoc(s,home.id,'output').id,picks,o.no+' · pick',{salesId:o.id});}
+  return replenishSale(s,o);
+}
 const saleBare=o=>o.lines.filter(l=>/\bbare\b/i.test(optText(state,l)||''));
 function salesStatus(id,status){
   const copy={Cancelled:['Cancel Sales Order','Cancel this order. Possible only while nothing is delivered and no invoice is confirmed. Set to Quotation brings it back.','Cancel Order']}[status];
@@ -11105,13 +11116,7 @@ function salesStatus(id,status){
     }
     if(status==='Cancelled')for(const t of s.transfers)if(t.salesId===id&&['Draft','Ready'].includes(t.status))t.status='Cancelled';
     o.status=status;delete o.stage;
-    if(status==='Confirmed'){const home=homeLocation(s);
-      if(home&&flowSteps(s,home.id,'outSteps')>1){ // pick (Odoo 2-step delivery): Stock → Output, then ship from Output
-        const picks=o.lines.flatMap(l=>{const left=l.qty-l.delivered;if(left<=EPS)return [];
-          if(isKit(s,l.sku))return productParts(s,l.sku,left,{...(l.options||{}),...(l.multi||{})}).map(p=>({sku:p.variantId||p.partId,qty:p.qty}));
-          return [{sku:l.sku,qty:left}];});
-        flowTransfer(s,home.id,flowLoc(s,home.id,'output').id,picks,o.no+' · pick',{salesId:id});}}
-    return status==='Confirmed'?replenishSale(s,o):null;
+    return status==='Confirmed'?saleStart(s,o):null;
   };
   if(status!=='Confirmed')return approval(copy[0],copy[1],work,copy[2]);
   // one click, like Odoo; only untreated steel asks first, because the customer must have accepted it in writing
@@ -12562,6 +12567,15 @@ function validateState(s){
     Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Operations','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
   need(s.settings.poLimit==null||Number.isFinite(s.settings.poLimit)&&s.settings.poLimit>=0,'Invalid purchase approval limit.');
   need(s.settings.goals==null||s.settings.goals&&typeof s.settings.goals==='object'&&!Array.isArray(s.settings.goals)&&Object.values(s.settings.goals).every(l=>Array.isArray(l)&&l.length<=60&&l.every(x=>x&&/^\d{4}-\d{2}$/.test(x.from)&&Number.isFinite(x.v)&&x.v>=0)),'Invalid sales targets.');
+  {const st=s.settings, name=(v,n)=>typeof v==='string'&&v.trim()!==''&&v.length<=n, list=(v,n,f)=>v==null||Array.isArray(v)&&v.length<=n&&v.every(f), base=['New','Qualified','Proposition','Won'];
+  need(list(st.stages,20,x=>x&&(base.includes(x.k)||/^c_[a-z0-9]{3,16}$/.test(x.k))&&name(x.name,40)&&Number.isFinite(x.pct)&&x.pct>=0&&x.pct<=100)&&(st.stages==null||base.every(k=>st.stages.filter(x=>x.k===k).length===1)&&st.stages[0].k==='New'&&st.stages[st.stages.length-1].k==='Won'&&new Set(st.stages.map(x=>x.k)).size===st.stages.length),'Invalid pipeline stages.');
+  need(list(st.tags,300,x=>name(x,60))&&list(st.lostWhy,60,x=>name(x,80)),'Invalid tags or lost reasons.');
+  need(list(st.actTypes,40,x=>x&&name(x.name,30)&&!x.name.includes(':')&&Number.isInteger(x.days)&&x.days>=0&&x.days<=365&&typeof x.text==='string'&&x.text.length<=80)&&(st.actTypes==null||st.actTypes.length>0),'Invalid activity types.');
+  need(list(st.actPlans,40,x=>x&&name(x.id,60)&&name(x.name,60)&&Array.isArray(x.steps)&&x.steps.length>0&&x.steps.length<=20&&x.steps.every(y=>y&&name(y.type,30)&&typeof y.text==='string'&&y.text.length<=80&&Number.isInteger(y.days)&&y.days>=0&&y.days<=365)),'Invalid activity plans.');
+  need(list(st.teams,40,x=>x&&name(x.id,60)&&name(x.name,60)&&typeof x.lead==='string'&&Array.isArray(x.people)&&x.people.length<=300&&x.people.every(y=>name(y,200))),'Invalid sales teams.');
+  need((st.web==null||typeof st.web==='boolean')&&(st.validDays==null||Number.isInteger(st.validDays)&&st.validDays>=1&&st.validDays<=365),'Invalid quotation settings.');
+  for(const t of ['customers','leads'])need((s[t]||[]).every(r=>list(r.acts,20,x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&name(x.w,120))),'Invalid planned activities.');
+  need(s.sales.every(o=>o.web==null||typeof o.web.at==='string'&&Array.isArray(o.web.lines)&&o.web.lines.length<=400&&o.web.lines.every(l=>Array.isArray(l)&&l.length===5&&typeof l[0]==='string'&&l[0].length<=400)),'Invalid online quotation.');}
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
@@ -16002,8 +16016,8 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      owner:ownerPage,team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),users:usersPage,places:placesPage};
-    if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
+      owner:ownerPage,team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
+    if(['owner','team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
     if(['export','import','users'].includes(this.route)&&!isAdmin()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOps()){
@@ -16036,7 +16050,7 @@ const App={
     emptyActions($('#view'));
     this.sig=$('#view').innerHTML;Sync.start();Sync.free();Sync.light();
     Notify.sync();VersionCheck.start();
-    startClock();
+    startClock();Web.run();
     Mobile.sync();Trail.settle();
     if(!Drafts.booted&&state){Drafts.booted=true;Drafts.pull().then(changed=>{
       Drafts.resume();
