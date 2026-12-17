@@ -58,7 +58,7 @@ const CH=[
     {t:'The home button',at:'css:.o-apps-btn',say:'This button always brings you to <b>Home</b>: one search box for everything. Type a customer, a quotation number or a page (for example <i>deliv</i>) and press Enter. The jobs of every day are small buttons under it, and <b>All pages</b> opens the full list. The <b>Back</b> button next to it returns to where you came from.',tip:'Home · all apps'},
     go('dashboard','Dashboard','Overview'),
     {t:'The menu, grouped by app',at:'css:.o-side-nav',say:'The left menu is grouped like Odoo apps, in the order of the work: <b>CRM</b>, <b>Sales</b>, <b>Purchase</b>, <b>Manufacturing</b>, <b>Inventory</b>, <b>Tracking</b>, <b>Transport</b>, <b>Products</b> and <b>System</b>. A <b>red number</b> on a menu means something is waiting for you there.',tip:'The menu'},
-    {t:'Search anything',at:'css:#o-gsearch-input',say:'Type a page, a customer, a trip number, a driver or an item here. Press <b>/</b> or <b>Ctrl+K</b> to jump to it from anywhere.',tip:'Search'},
+    {t:'Search anything',at:'css:#o-gsearch-input',say:'Type a page, something to do (<i>new customer</i>), a customer, a number, a driver or an item here. <b>Enter</b> opens the first result. Press <b>/</b> or <b>Ctrl+K</b> to jump to it from anywhere.',tip:'Search'},
     {t:'Ask AMBS',at:'css:.as-fab',say:'Stuck? <b>Ask AMBS</b> (bottom right; on a phone under <b>More</b>) answers questions about any page, any time, in plain words. The lesson <i>Ask AMBS</i> shows more.',tip:'Your helper'}],
    recap:'You know Home, the menu groups, the red numbers, search and the helper.'},
   {id:'records',min:3,t:'Lists, records and the ⚙ Actions menu',
@@ -141,7 +141,7 @@ const CH=[
     save('Fill and save','Enter the name, phone, who they work for, vehicle category and <b>Plate no.</b> Attach the papers if you have them.','drivers','Save driver')],
    recap:'This driver can now be given trips.'},
   {id:'roles',min:3,t:'Roles and purchase approval',
-   why:['Give each person a <b>role</b>: Manager, Purchase, Sales, Store, Driver or Accounts. With no roles set, everyone counts as a Manager.',
+   why:['Give each person a <b>role</b>: Manager, Operations (products, purchasing, customers, vendors, drivers; no sales, CRM or accounting), Purchase, Sales, Store, Driver or Accounts. With no roles set, everyone counts as a Manager.',
         'Set an <b>approval limit</b> (default 5,000). A purchase at or above it, raised by a non-manager, waits as <b>To approve</b> until a Manager clicks <b>Approve</b> or <b>Send back</b> with a reason.'],
    steps:[go('settings','Settings',''),
     {t:'Users',at:'btn:^Users & sign-ins',say:'Click <b>Users & sign-ins</b> (admins only), click a person, choose the <b>Job</b>, then Save. <b>Add user</b> adds a new person. The limit is under <b>Settings › Purchase approval</b>.',tip:'Admins only'},
@@ -754,10 +754,10 @@ const SZ={id:'sz',min:5,t:'New customer to confirmed order',ch:{icon:'🤝',t:'P
   {t:'See it in the Pipeline',stage:'Order',open:()=>{closeAll();App.record=null;App.go('pipeline');},here:()=>App.route==='pipeline'&&!App.record,at:'css:.pk-lane:last-child > header',
     say:'The <b>Pipeline</b> shows every deal and where it stands. Your order is under <b>Won</b>. The cards move by themselves when you send and confirm. Press <b>Next</b> to finish.'}
  ]};
-const JOB={az:AZ,sz:SZ}, isJob=l=>l===AZ||l===SZ, selling=()=>typeof isSalesman==='function'&&isSalesman();
+const JOB={az:AZ,sz:SZ}, isJob=l=>l===AZ||l===SZ, selling=()=>typeof isSalesman==='function'&&isSalesman(), opsJob=()=>typeof isOps==='function'&&isOps();
 const placeOf=l=>l===AZ?P.az||0:(P.at||{})[l.id]||0, setPlace=(l,i)=>{if(l===AZ)P.az=i;else (P.at||(P.at={}))[l.id]=i;};
 /* a salesman sees only the lessons about his own pages */
-const LS=()=>selling()?ALL.filter(l=>['start','sell'].includes(l.ch.id)&&l.steps.every(s=>!s.go||SALES_ROUTES.has(s.go))&&!['example','contacttree'].includes(l.id)):ALL;
+const LS=()=>selling()?ALL.filter(l=>['start','sell'].includes(l.ch.id)&&l.steps.every(s=>!s.go||SALES_ROUTES.has(s.go))&&!['example','contacttree'].includes(l.id)):opsJob()?ALL.filter(l=>!['sell','invoice'].includes(l.ch.id)&&l.id!=='example'&&l.steps.every(s=>!s.go||opsMay(s.go))):ALL;
 async function azRemove(){
   if(typeof commit!=='function')return;
   const was=run;run=null;   // tagging off while removing
@@ -812,9 +812,9 @@ function homeView(){
   const me=selling(),n=doneCount(),tot=LS().length,pct=Math.round(n/tot*100),nx=nextLesson();
   let k=0;
   return `<div class="g-head"><div><div class="g-kicker">AMBS Guide</div><h2>${me?'Learn your job in 5 minutes':'The whole job, from start to end'}</h2>
-      <p>${me?'Start with the practice below: one customer from the first visit to the confirmed order. The lessons under it explain each page.':`Two ways to learn. <b>The A to Z journey</b> runs one practice order through the whole system in one go. <b>The lessons</b> below teach every page in detail, in the order of the work. Either way the guide points at each real button and ticks every step off when it is really done.`}</p></div>
+      <p>${me?'Start with the practice below: one customer from the first visit to the confirmed order. The lessons under it explain each page.':opsJob()?'The lessons teach every page of your work in detail. The guide points at each real button and ticks every step off when it is really done.':`Two ways to learn. <b>The A to Z journey</b> runs one practice order through the whole system in one go. <b>The lessons</b> below teach every page in detail, in the order of the work. Either way the guide points at each real button and ticks every step off when it is really done.`}</p></div>
       <button class="g-x" aria-label="Close guide" onclick="Guide.close()">×</button></div>
-    ${me?jobCard(SZ):jobCard(AZ)+jobCard(SZ)}
+    ${me?jobCard(SZ):opsJob()?'':jobCard(AZ)+jobCard(SZ)}
     <div class="g-prog"><div class="g-prog-row"><b>Lessons · ${n} of ${tot} done</b><span>${pct}%</span></div><div class="g-bar"><i style="width:${pct}%"></i></div>
       ${nx?`<button class="btn ${me?'':'btn-primary '}g-cta" onclick="Guide.open('${nx.id}')">${n?'Continue':'Start'}: ${esc(nx.t)} →</button>`:'<div class="g-allok">✓ You finished every lesson. Open any of them again whenever you like.</div>'}</div>
     <div class="g-body">${CH.map(c=>({...c,lessons:LS().filter(l=>l.ch.id===c.id)})).filter(c=>c.lessons.length).map((c,ci)=>{

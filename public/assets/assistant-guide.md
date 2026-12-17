@@ -292,7 +292,7 @@ Keywords: menu, top bar, open record, click row, breadcrumb, new button, search
 - Map links are a small 📍 pin next to the address; click it to open Google Maps.
 - **Ask AMBS** is the small round chat button at the bottom right.
 - **New** (top right of a list) adds a record.
-- **Search bar in the top bar** (press `/` or Ctrl+K): works word after word with chips, like Odoo. Type *trips* and press Enter → chip **Show: Trips**; type *shabir* and press Enter → chip **Driver: Shabir Ahmad**; the list now shows only Shabir's trips. Each chip has an **×**; Backspace in the empty box removes the last one. ↑/↓ then Enter (or a click) opens a record, Esc closes.
+- **Search bar in the top bar** (press `/` or Ctrl+K): Type what you want and the best answers are there at once: **pages**, **things to do** (*new customer*, *assign a driver*, *buy*) and every **record** (customers, projects, opportunities, quotations, invoices, vendors, purchases, drivers, trips, items). Press **Enter** to open the first one, or the arrows to choose another. Nothing has to be added or filtered first. Several words work together in any order: *crm pipeline new* → New opportunity; *trips shabir* → the trips of Shabir; a phone number or an order number works too. A small typing mistake is fine. **Show all** under a group shows every match. The large box on **Home** is the same search.
 
 ## Studio: add, rename or hide fields yourself (Dec 2026) 🛠️
 Keywords: studio, custom field, new field, add field, extra field, hide field, rename field, change label, customize form, own fields
@@ -350,7 +350,7 @@ Every save and stock movement records the signed-in person (their name, or their
 ### How do I add a new user?
 
 1. **Settings → Users & sign-ins → Add user**.
-2. Type the name and the email, choose the **Job** (Salesman, Manager, Purchase, Store, Driver, Accounts; the super admin can also choose Administrator) and click **Add user**.
+2. Type the name and the email, choose the **Job** (Salesman, Manager, Operations, Purchase, Store, Driver, Accounts; the super admin can also choose Administrator) and click **Add user**.
 3. Send the message AMBS shows to the new person: open the site, click **Create account**, type the email and a password of 12 letters or more, and type the code that comes by email.
 
 Click a person to change the job or to switch the sign-in off (**Can sign in**). The data of that person stays. Only the super admin can change an administrator; nobody can change their own sign-in.
@@ -563,14 +563,7 @@ A 📍 pin then appears next to the address everywhere (customer page, deliverie
 ## Search bar (find any page or record)
 Keywords: search, global search, find record, find customer, find part, quick search, ctrl k, slash, بحث
 
-Press `/` or **Ctrl+K**, or click the search bar at the top. Search **word after word**: every word you confirm with **Enter** becomes a small chip with an **×**, and each chip narrows the results. You never have to open a page first.
-- **Kind of record**: type *customers*, *trips*, *drivers*, *vendors*, *sales*, *purchase*, *dispatch*, *production*, *parts*, *products* or *materials* and press Enter → chip **Show: Trips**. Several kinds = either one.
-- **One exact customer, vendor, driver or item**: type part of the name; the first suggestion is e.g. **Customer: Emaar Construction LLC** — Enter makes it a chip. It shows that record **and everything linked to it**: its trips, sales orders, dispatch jobs, production and purchase orders.
-- **Any word**: pick **Search everything for: …** to keep a plain word (project, location, plate no., status…).
-- Example: *emaar* Enter, *trips* Enter → only Emaar's trips. *trips* Enter, *shabir* Enter → only Shabir's trips.
-- Remove a chip with its **×**, or press Backspace in the empty box; the **×** at the right clears all. Chips stay while you move between pages.
-- ↓ moves to the records, **Enter** or a click opens one, **Esc** closes. Page names (e.g. *deliveries*) are still listed under **Menus**.
-Inside each list there is also a small search box at the left to filter that list.
+Press `/` or **Ctrl+K**, or click the search bar at the top. Type what you want and the best answers are there at once: **pages**, **things to do** (*new customer*, *assign a driver*, *buy*) and every **record** (customers, projects, opportunities, quotations, invoices, vendors, purchases, drivers, trips, items). Press **Enter** to open the first one, or the arrows to choose another. Nothing has to be added or filtered first. Several words work together in any order: *crm pipeline new* → New opportunity; *trips shabir* → the trips of Shabir; a phone number or an order number works too. A small typing mistake is fine. **Show all** under a group shows every match. The large box on **Home** is the same search.
 
 ## Navigating the app (sidebar and pages)
 Keywords: menu, sidebar, navigation, pages, where is, find page, القائمة, صفحة
@@ -687,7 +680,7 @@ The page refreshes itself every 30 seconds.
 Keywords: search, filter, find record, picker, dropdown, typo, بحث
 
 - **List search**: most lists (materials, parts, products, companies, BOMs, dispatch, stock) have a search box at the top, such as "Search by name, code or size…". It matches code, name, category, size and color. It tolerates small typos and splits letters from numbers, so "shs50" finds "SHS 50". The counter on the right shows how many records match.
-- **List search works word after word, like the top search bar**: type and press **Enter** and the word becomes a chip with an **×**. If what you type is one exact value in a column, Enter makes an exact chip such as **Driver: Shabir Ahmad** or **Customer: Sobha Realty** (the row count is shown next to it). If several values match (e.g. *post* → 3 parts), Enter keeps the plain word (**Has: post**) and the exact values are listed under it to pick. Every new chip narrows the list; two values of the same column mean "either one" (Customer: A **or** B). Backspace in the empty box removes the last chip, the **×** at the right clears them all, ↓ to a record + Enter opens it. Chips stay while the page refreshes and clear when you go to another page. The **Search items** box on Live Tracking works the same way.
+- **List search works word after word**: type and press **Enter** and the word becomes a chip with an **×**. If what you type is one exact value in a column, Enter makes an exact chip such as **Driver: Shabir Ahmad** or **Customer: Sobha Realty** (the row count is shown next to it). If several values match (e.g. *post* → 3 parts), Enter keeps the plain word (**Has: post**) and the exact values are listed under it to pick. Every new chip narrows the list; two values of the same column mean "either one" (Customer: A **or** B). Backspace in the empty box removes the last chip, the **×** at the right clears them all, ↓ to a record + Enter opens it. Chips stay while the page refreshes and clear when you go to another page. The **Search items** box on Live Tracking works the same way.
 - **Searchable pickers** in forms (for example **Item / SKU**, **Product**, **Supplier**, **Raw Material**): click the box to see all choices, type to narrow them, then click one. Arrow-down moves into the list and Enter picks the only match. If you type but don't click a choice, the field stays empty and the form reports a missing selection.
 - **"No matching records"** means nothing active matches. Archived records don't appear in pickers.
 
@@ -1966,7 +1959,7 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 
 ## User roles and purchase approval (Dec 2026) ✅
 Keywords: roles, user roles, manager, approve, approval, approval limit, send for approval, send back, to approve, purchase limit, permission, موافقة
-- **Settings → Users & sign-ins** (administrators only): give each person a role — **Manager, Purchase, Sales, Store, Driver, Accounts** — and set the **approval limit** (default **5,000 AED before VAT**; 0 switches approval off). On the website the person is their sign-in email; in this browser it is the operator name.
+- **Settings → Users & sign-ins** (administrators only): give each person a role — **Manager, Operations, Purchase, Sales, Store, Driver, Accounts** — and set the **approval limit** (default **5,000 AED before VAT**; 0 switches approval off). On the website the person is their sign-in email; in this browser it is the operator name. **Operations** = parts, products, raw materials, purchasing (also approving), production, stock, customers, vendors, drivers and deliveries. No quotations, sales prices, invoices, CRM, accounting or settings: those are not even sent to their computer, and they cannot delete customers or contacts.
 - With no roles set, everybody works as a Manager, so nothing changes until an administrator sets roles. Administrators always count as Managers.
 - When someone who is not a Manager clicks **Mark ordered** on a purchase at or above the limit, the button says **Send for approval** and the purchase goes to **To approve** (new tab on the Purchasing page). It still counts as planned stock but cannot be received yet.
 - A Manager sees a reminder, opens the purchase and clicks **Approve** (it becomes Ordered and shows *Approved by*) or **Send back** with a reason (back to Draft, the reason shows on the purchase).

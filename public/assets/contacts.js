@@ -83,8 +83,8 @@ class ContactList{
     else list.sort((a,b)=>{const x=val(a), y=val(b);return !x!==!y?(x?-1:1):String(x).localeCompare(String(y),undefined,{sensitivity:'base',numeric:true})*z.dir||contactOrder(a,b);});
     return list;
   }
-  cols(){if(this.pickOne)return CF_SHOWN;const all=CF_COLS.map(c=>c[0]).filter(k=>k!=='owner'||!isSalesman());let on;try{on=JSON.parse(crmStore.get('contact-cols','null'));}catch{}return all.filter(k=>(on||CF_SHOWN).includes(k));}
-  stats(x){if(!x.main)return '';const o=Cust.opps(x.cust).length, s=Cust.sales(x.cust).length, b=(n,icon,t,w)=>!n?'':this.pickOne?`<span class="oc-n" title="${t}">${icon} ${n}</span>`:`<button type="button" data-ok class="oc-n" data-smart="${w}" data-cust="${esc(x.cust)}" title="${t}" aria-label="${n} ${t}">${icon} ${n}</button>`;
+  cols(){if(this.pickOne)return CF_SHOWN;const all=CF_COLS.map(c=>c[0]).filter(k=>(k!=='owner'||!isSalesman())&&!(isOps()&&['owner','activity'].includes(k)));let on;try{on=JSON.parse(crmStore.get('contact-cols','null'));}catch{}return all.filter(k=>(on||CF_SHOWN).includes(k));}
+  stats(x){if(!x.main||isOps())return '';const o=Cust.opps(x.cust).length, s=Cust.sales(x.cust).length, b=(n,icon,t,w)=>!n?'':this.pickOne?`<span class="oc-n" title="${t}">${icon} ${n}</span>`:`<button type="button" data-ok class="oc-n" data-smart="${w}" data-cust="${esc(x.cust)}" title="${t}" aria-label="${n} ${t}">${icon} ${n}</button>`;
     return b(o,CF_IC.star,'Opportunities','opps')+b(s,ic('cart'),'Quotations and orders','sales');}
   cell(x,k){
     if(k==='email')return !x.email?'':this.pickOne?esc(x.email):`<a class="co-link" href="mailto:${esc(x.email)}" title="Write an email">${esc(x.email)}</a>`;
@@ -122,7 +122,7 @@ class ContactList{
   off(i){const z=this.z;if(i==='t')z.filters=[];else if(i==='g'){z.groups=[];z.open={};}else z.facets.splice(+i.slice(1),1);z.page=1;z.fav='';this.draw();}
   suggest(){
     const w=this.inp.value.trim();if(!w)return this.shut();this.list=[];
-    for(const [k,f] of Object.entries(CF)){if(f.office&&isSalesman()||this.only&&k==='company')continue;
+    for(const [k,f] of Object.entries(CF)){if(f.office&&(isSalesman()||isOps())||this.only&&k==='company')continue;
       this.list.push({k,v:w,html:`${f.more?`<button type="button" data-ok tabindex="-1" class="oc-x" aria-label="Show the matches">${this.wide===k?'▾':'▸'}</button>`:'<i class="oc-x"></i>'}<span>Search <em>${f.l}</em> for: <b>${esc(w)}</b></span>`});
       if(f.more&&this.wide===k){const m=f.more(w);m.slice(0,8).forEach(v=>this.list.push({k,v,exact:true,sub:true,html:`<span>${esc(v)}</span>`}));if(!m.length)this.list.push({none:true,sub:true,html:'<span class="sub">(no result)</span>'});}}
     this.at=Math.min(this.at,this.list.length-1);this.drop.className='oc-drop is-sug';
@@ -131,7 +131,7 @@ class ContactList{
   panel(){
     const z=this.z, row=(a,on,l)=>`<button type="button" data-ok class="oc-m${on?' on':''}" aria-pressed="${!!on}" data-do="${a}">${l}</button>`, favs=this.favs();
     this.drop.className='oc-drop is-panel';this.drop.innerHTML=`<section><h4>${CF_IC.funnel} Filters</h4>${CF_FILTERS.filter(f=>!this.only||!f||f[0]==='archived').map(f=>f?row('t:'+f[0],z.filters.includes(f[0]),f[1]):'<hr>').join('')}</section>
-      ${this.pickOne?'':`<section><h4>${CF_IC.group} Group By</h4>${CF_GROUPS.filter(g=>g[0]!=='owner'||!isSalesman()).map(g=>row('g:'+g[0],z.groups.includes(g[0]),g[1])).join('')}</section>
+      ${this.pickOne?'':`<section><h4>${CF_IC.group} Group By</h4>${CF_GROUPS.filter(g=>g[0]!=='owner'||!isSalesman()&&!isOps()).map(g=>row('g:'+g[0],z.groups.includes(g[0]),g[1])).join('')}</section>
       <section><h4>${CF_IC.star} Favorites</h4>${favs.map((f,i)=>`<span class="oc-fav">${row('v:'+i,z.fav===f.name,esc(f.name))}<button type="button" data-ok data-do="d:${i}" aria-label="Delete ${esc(f.name)}">${ic('trash')}</button></span>`).join('')}
         <div class="oc-save"><input class="inp" type="text" data-fav maxlength="60" aria-label="Name of this search" placeholder="Name of this search"><label><input type="checkbox" data-favon> Default filter</label><button type="button" data-ok class="btn btn-sm btn-primary" data-do="s:">Save current search</button></div></section>`}`;this.show();
   }
@@ -183,7 +183,7 @@ class ContactList{
   }
   columns(b){
     if(this.menu){this.menu.remove();this.menu=null;return;}const m=this.menu=document.createElement('div');m.className='oc-cols';
-    m.innerHTML=CF_COLS.filter(c=>c[0]!=='owner'||!isSalesman()).map(([k,l])=>`<label><input type="checkbox" value="${k}"${this.cols().includes(k)?' checked':''}> ${l}</label>`).join('');
+    m.innerHTML=CF_COLS.filter(c=>(c[0]!=='owner'||!isSalesman())&&!(isOps()&&['owner','activity'].includes(c[0]))).map(([k,l])=>`<label><input type="checkbox" value="${k}"${this.cols().includes(k)?' checked':''}> ${l}</label>`).join('');
     m.onchange=()=>{crmStore.set('contact-cols',JSON.stringify([...m.querySelectorAll(':checked')].map(x=>x.value)));this.draw();};
     this.host.append(m);const r=b.getBoundingClientRect(), p=this.host.getBoundingClientRect();m.style.top=(r.bottom-p.top+4)+'px';m.style.right=Math.max(6,p.right-r.right)+'px';
   }

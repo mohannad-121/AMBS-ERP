@@ -4,7 +4,7 @@
    Loaded before app.js and uses its helpers only when a screen is drawn. The rules (who sees what, the one-day edit, sleeping
    and floating, approvals) live in privacy.js and are enforced by the server; here they only decide what to show. */
 'use strict';
-const crmBoss=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo&&CLOUD.role!=='owner'?!isSalesman():['owner','admin'].includes(CLOUD.role));
+const crmBoss=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo&&CLOUD.role!=='owner'?!isSalesman()&&!isOps():['owner','admin'].includes(CLOUD.role));
 const crmT=()=>PRIV.times(state);
 const okBtn=(text,action,style='btn-sm',icon='')=>button(text,action,style,icon).replace('<button ','<button data-ok ');   // stays on the owner's screen
 const crmDays=(a,b)=>Math.round((Date.parse(String(a).slice(0,10))-Date.parse(String(b).slice(0,10)))/864e5);
@@ -335,6 +335,7 @@ function crmTimeline(table,r){
 const CRMR={cur:null,
   after(rec){
     Pipe.after();this.cur=null;if(!rec||!['masterView','companyView'].includes(rec.fn)||rec.args[0]!=='customers')return;
+    if(isOps())return $('#view .o-cp-actions')?.querySelectorAll('button').forEach(b=>{if(/^(Delete|Archive|Statement)/.test(b.textContent.trim()))b.remove();});
     const id=rec.args[1], r=crmRow('customers',id), view=$('#view'), wrap=view.querySelector('.o-form-wrap'), sheet=wrap?.querySelector('.o-sheet');if(!r||!sheet)return;
     this.cur={t:'customers',id};const A=escapeArg(id), part=r.partial, boss=crmBoss(), p=crmPerson(r), cp=view.querySelector('.o-cp-actions');
     const row=sheet.querySelector('.co-smart-row');
@@ -387,7 +388,7 @@ function crmAskProject(){
 /* extra buttons and lines on the project popup */
 function crmProjectTop(l){return crmHoldNote('locations',l)+((l.sharedWith||[]).length?`<div class="crm-chips"><span class="sub">Shared with</span>${l.sharedWith.map(k=>`<span class="o-tag">${crmWho(k)}</span>`).join('')}</div>`:'');}
 function crmProjectActs(l){
-  const c=get(state,'customers',l.ownerId), A=escapeArg(l.id);if(!c||c.partial)return '';
+  const c=get(state,'customers',l.ownerId), A=escapeArg(l.id);if(!c||c.partial||isOps())return '';
   return (c.owner&&(crmBoss()||isSalesman()&&mineRow(c))&&salesmen().length>1?okBtn('Assign',`crmShare(${A})`):'')+button('Log a visit',`closeModal();crmVisitEdit({customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+button('New Quotation',`closeModal();salesEdit('','',{customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+
     (l.hold?'':okBtn('Postpone or cancel',`crmHoldAsk('locations',${A})`));
 }

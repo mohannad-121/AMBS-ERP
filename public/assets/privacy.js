@@ -1,6 +1,7 @@
 /* AMBS sales rules and privacy. ONE file, kept identical in two places (copy it after every edit):
      supabase/functions/ambs-erp/privacy.js   the server: what a salesman receives, what he may save, and every sales action
      public/assets/privacy.js                 the browser: the same rules for the screens, and for the local demo
+   Operations (business role): opsView() and opsMerge() below.
    A salesman (business role "Sales") works on his own customers, leads and sales. Everybody else's are sent to him
    masked: the row stays (numbers, stock reservations and links keep working) but the name, contacts, prices and
    conversation are removed. Costs, vendors, drivers, employees and accounting never reach him.
@@ -192,6 +193,81 @@
 
   /* office staff receive everything except who checked in where and the owner's log */
   const staffView = (s, me) => ({ ...s, crmLog: [], crmMsgs: [], crmReqs: (s.crmReqs || []).filter(r => !['time', 'off'].includes(r.type)), shifts: (s.shifts || []).filter(r => r.by === lc(me)) });
+
+  /* ---- Operations (business role): products, purchasing, customers, vendors, drivers and deliveries, and nothing of sales, CRM or
+     accounting. A confirmed order reaches him as what must be bought, made and delivered, without prices; a quotation does not reach
+     him at all (only its number, when something is already made or bought for it). His save is compared with what he was sent, so
+     what he was not sent can never be changed or lost by it. ---- */
+  const isOps = (settings, person) => (settings?.roles || {})[lc(person)] === 'Operations';
+  const OPS_NONE = ['leads', 'accounts', 'journals', 'crmLog', 'crmMsgs', 'crmReqs', 'crmMail', 'visits'];
+  const OPS_SALE = ['id', 'no', 'customerId', 'siteId', 'status', 'date', 'at', 'due', 'expMonth', 'location', 'example', 'guide', 'demo', 'contact', 'contactPhone', 'plan', 'drawings', 'reference', 'notes'];
+  const OPS_HIDE = { customers: ['log', 'next', 'nextWhat', 'hold', 'priority', 'creditLimit', 'sharedWith'], locations: ['proposals', 'sharedWith'], purchases: ['bills', 'payments', 'advances', 'lcDoc'] };
+  const RUNNING = ['Confirmed', 'Partially delivered', 'Delivered'];
+  const without = (r, keys) => { if (!keys.some(k => k in r)) return r; const o = { ...r }; for (const k of keys) delete o[k]; return o; };
+  function opsSale(r) {
+    const run = RUNNING.includes(r.status), o = run ? {} : { masked: true };
+    for (const k of run ? OPS_SALE : ['id', 'no', 'customerId', 'siteId', 'status', 'date', 'at', 'location', 'example', 'guide', 'demo']) if (r[k] !== undefined) o[k] = r[k];
+    o.reference = o.reference || ''; o.notes = o.notes || '';
+    o.lines = (r.lines || []).map(l => { const x = { ...l, price: 0 }; for (const k of ['discount', 'cost', 'margin', 'vat', 'total']) delete x[k]; return x; });
+    return o;
+  }
+  function opsView(s, me) {
+    const out = { ...staffView(s, me) };
+    for (const t of OPS_NONE) if (Array.isArray(s[t])) out[t] = [];
+    for (const t in OPS_HIDE) if (Array.isArray(s[t])) out[t] = s[t].map(r => r && typeof r === 'object' ? without(r, OPS_HIDE[t]) : r);
+    const used = JSON.stringify(['orders', 'purchases', 'plans', 'jobs', 'events', 'trips', 'transfers', 'pplans', 'waAsks'].map(t => s[t] || []));
+    out.sales = (s.sales || []).filter(r => RUNNING.includes(r.status) || used.includes('"' + r.id + '"')).map(opsSale);
+    if (Array.isArray(s.sendLog)) out.sendLog = s.sendLog.filter(r => r.partyType === 'suppliers');
+    return out;
+  }
+  /* put the changes between `sent` and `got` on top of `cur` */
+  const ided = a => a.every(r => r && typeof r === 'object' && typeof r.id === 'string');
+  function graft(cur, sent, got) {
+    if (same(sent, got)) return cur;
+    if (Array.isArray(cur) && Array.isArray(sent) && Array.isArray(got)) {
+      if (cur.length + sent.length + got.length && ided(cur) && ided(sent) && ided(got)) {
+        const S = new Map(sent.map(r => [r.id, r])), G = new Map(got.map(r => [r.id, r])), there = new Set(cur.map(r => r.id));
+        return [...cur.filter(r => !S.has(r.id) || G.has(r.id)).map(r => S.has(r.id) ? graft(r, S.get(r.id), G.get(r.id)) : r), ...got.filter(r => !there.has(r.id))];
+      }
+      return cur.length === sent.length && sent.length === got.length ? got.map((g, i) => graft(cur[i], sent[i], g)) : got;
+    }
+    const obj = v => v && typeof v === 'object' && !Array.isArray(v);
+    if (obj(cur) && obj(sent) && obj(got)) {
+      const o = {};
+      for (const k of new Set([...Object.keys(cur), ...Object.keys(got)])) {
+        if (k in cur && !(k in sent)) o[k] = cur[k];
+        else if (k in got) o[k] = k in sent ? graft(cur[k], sent[k], got[k]) : got[k];
+      }
+      return o;
+    }
+    return got;
+  }
+  function opsMerge(cur, cand, me) {
+    const sent = opsView(cur, me), out = { ...cur }, by = list => new Map((list || []).map(r => [r?.id, r])), no = 'This is not part of your work.';
+    for (const t in cand) if (Array.isArray(cand[t]) && !OPS_NONE.includes(t) && t !== 'shifts') out[t] = Array.isArray(cur[t]) ? graft(cur[t], sent[t] || [], cand[t]) : cand[t];
+    out.settings = cand.settings ? graft(cur.settings, sent.settings, cand.settings) : cur.settings;      // a real change is refused by the server
+    // orders: only what is delivered changes; the order itself, its prices and its invoices stay
+    const was = by(cur.sales), now = by(cand.sales);
+    must((cand.sales || []).every(r => was.has(r.id)), 'Quotations and orders are not part of your work.');
+    must(sent.sales.every(r => now.has(r.id)), 'Orders cannot be deleted.');
+    out.sales = (out.sales || []).map(r => { const o = was.get(r.id); if (o === r) return o;
+      must(RUNNING.includes(o.status) && RUNNING.includes(r.status) && r.lines?.length === (o.lines || []).length && r.customerId === o.customerId, 'Quotations and orders are not part of your work.');
+      return { ...r, no: o.no, lines: r.lines.map((l, i) => { const x = { ...l, qty: o.lines[i].qty }; if ('price' in o.lines[i]) x.price = o.lines[i].price; else delete x.price; return x; }) }; });
+    // customers are added and corrected, never deleted or put away
+    const C = by(cand.customers);
+    for (const r of cur.customers || []) { const n = C.get(r.id); if (r.example && !n) continue;
+      must(n && !(r.active !== false && n.active === false), 'You can add and edit customers, but not delete them.');
+      for (const k of ['positions', 'contacts']) must((n[k] || []).length >= (r[k] || []).length, 'You can add and edit contacts, but not delete them.'); }
+    const L = by(cand.locations);
+    for (const r of cur.locations || []) if (r.ownerType === 'customers' && !r.example) { const n = L.get(r.id);
+      must(n && !(r.active !== false && n.active === false), 'You can add and edit projects, but not delete them.'); }
+    // a purchase that accounts has billed or paid keeps its lines
+    const P = by(cand.purchases);
+    for (const r of cur.purchases || []) if (r.bills?.length || r.advances?.length || r.payments?.length || r.lcDoc) { const n = P.get(r.id);
+      must(n, 'Purchase ' + r.no + ' has a vendor bill or a payment. It cannot be deleted.');
+      if (r.bills?.length) must(n.lines?.length >= r.lines.length && r.lines.every((l, i) => n.lines[i].sku === l.sku), 'Purchase ' + r.no + ' already has a vendor bill. Its items cannot be removed.'); }
+    return out;
+  }
 
   /* ---- the one-day rule: after `edit` hours a salesman needs the owner's permission to change a contact ---- */
   const FREE = ['noMail', 'priority', 'interests', 'tags', 'next', 'nextWhat', 'log', 'notes', 'owner', 'ownedAt', 'addedAt', 'hold', 'at', 'masked', 'partial'];
@@ -425,6 +501,7 @@
   const words = v => lc(v).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   function act(state, who, op, stamp, today) {
     const s = { ...state }, me = lc(who.email), boss = ['owner', 'admin'].includes(who.role), seller = !boss && isSalesman(state.settings, me);
+    must(boss || !isOps(state.settings, me), 'This is not part of your work.');
     for (const t of KEPT) s[t] = [...(s[t] || [])];
     const edit = (table, id, f) => { const i = (s[table] || []).findIndex(r => r.id === id); must(i >= 0, 'This record no longer exists.');
       s[table] = [...s[table]]; const r = s[table][i] = { ...s[table][i] }; f(r); return r; };
@@ -642,5 +719,5 @@
     return [];
   }
   const isSalesman = (settings, person) => { const r = settings?.roles || {}; return r[lc(person)] === 'Sales'; };
-  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, taken, lc };
+  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, lc };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
