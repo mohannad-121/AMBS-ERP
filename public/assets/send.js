@@ -12,7 +12,16 @@ const Paper={
     try{for(let n=1;n<=Math.min(pdf.numPages,12);n++){const page=await pdf.getPage(n), one=page.getViewport({scale:1}), v=page.getViewport({scale:Math.max(width||0,420)*Math.max(2,devicePixelRatio||1)/one.width}), c=document.createElement('canvas');
       c.width=Math.round(v.width);c.height=Math.round(v.height);c.setAttribute('role','img');c.setAttribute('aria-label','Page '+n);await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;out.push(c);}
     }finally{job.destroy();}
-    return out;}
+    return out;},
+  /* large and readable, over the page; Escape, the cross or a click beside it closes it */
+  async large(file,name){
+    const el=document.createElement('div');el.className='pdfv';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',name);
+    el.innerHTML=`<div class="pdfv-card"><div class="pdfv-bar"><b class="pdfv-name">${ic('pdf')}${esc(name)}</b><button type="button" class="btn btn-sm pdfv-x" data-a="x" aria-label="Close">${ic('x')}</button></div><div class="qp-big"><div></div></div></div>`;
+    el.addEventListener('click',e=>{if(e.target===el||e.target.closest('[data-a=x]'))PdfView.close();});
+    const back=document.activeElement;document.body.append(el);document.body.classList.add('pdfv-open');PdfView.el=el;PdfView.url='';el.querySelector('[data-a=x]').focus({preventScroll:true});
+    new MutationObserver((l,m)=>{if(!el.isConnected){m.disconnect();back?.focus?.({preventScroll:true});}}).observe(document.body,{childList:true});
+    const box=el.querySelector('.qp-big>div');
+    try{box.replaceChildren(...await this.pages(file,box.clientWidth));}catch(e){console.warn(e);PdfView.close();toast('The paper could not be opened. Click Preview.','warn');}}
 };
 /* ================= How the PDFs look ================= */
 const DOC_FONTS=[['helvetica','Helvetica (like Arial)'],['times','Times'],['courier','Courier']];
