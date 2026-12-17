@@ -3674,7 +3674,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1533';
+const AMBS_VERSION='2026.12.17-1551';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -3987,7 +3987,7 @@ function recordRef(rec){
   if(!rec)return null;
   const [x,y]=rec.args;
   return {masterView:{table:x,id:y},companyView:{table:x,id:y},recipeView:{table:'recipes',id:y,owner:x},driverView:{table:'drivers',id:x},
-    tripView:{table:'trips',id:x},salesView:{table:'sales',id:x},purchaseView:{table:'purchases',id:x},dispatchView:{table:'jobs',id:x},
+    tripView:{table:'trips',id:x},salesView:{table:'sales',id:x},deliveryView:{table:'sales',id:x},purchaseView:{table:'purchases',id:x},dispatchView:{table:'jobs',id:x},
     orderView:{table:'orders',id:x},planView:{table:'plans',id:x},trackItem:{table:'items',id:x}}[rec.fn]||null;
 }
 function recordHistory(rec){
@@ -11139,7 +11139,7 @@ function salesStatus(id,status){
   const run=async()=>{
     let result;const save=()=>commit(s=>{const from=qLabel(get(s,'sales',id));result=work(s);const o=get(s,'sales',id), po=(o.reference||'').slice(0,80);if(bare.length)o.bareOk={at:now(),by:whoami()};
       {const l=saleLead(o);if(l)leadWon(s,l.id,id);}o.talks=[...(o.talks||[]),{kind:'accepted',from,...(po?{po}:{}),at:now(),by:whoami()}];});
-    if(so.status==='Draft'&&so.lines.length)await Win.first('sales',id,save);else await save();return 'Sales order confirmed. '+replenishText(result);};
+    if(so.status==='Draft'&&so.lines.length)await Win.first('sales',id,save);else await save();const d=Dlv.rows(get(state,'sales',id))[0];return 'Sales order confirmed. '+(d?'Delivery '+d.no+' is created. ':'')+replenishText(result);};
   if(bare.length)return formModal('Confirm order',note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
       `<label class="tick"><input type="checkbox" name="bareOk"> The customer accepted untreated steel in writing</label>`,async f=>{
     need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');return run();
@@ -11301,8 +11301,9 @@ function salesDeliver(id){
         });
         const ship=salesShipment(s,r,amounts,location), stock=ship.stock;
         need(stock.length,'Enter a delivered quantity.');
+        const out=Dlv.out(s,r);
         event(s,eventId,'Sales delivery',stock,r.no+' · '+ref);
-        Object.assign(get(s,'events',eventId),{salesId:id,reference:ref,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+        Object.assign(get(s,'events',eventId),{salesId:id,reference:ref,out,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
         postShipment(s,r,eventId,ship);
         r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
         dplanConsume(r,amounts);
@@ -11921,23 +11922,22 @@ function packingContents(trip,job,sale){
 async function deliveryNotePDF(kind,id){
   if(!PDFR._ok())return;
   await PDFR._prepare();
-  let trip=kind==='trip'?get(state,'trips',id):null;
-  const sale=kind==='sale'?get(state,'sales',id):get(state,'sales',trip?.salesId);
+  const trip0=kind==='trip'?get(state,'trips',id):null, sale=kind==='row'?id.o:kind==='sale'?get(state,'sales',id):get(state,'sales',trip0?.salesId);
   if(!sale)return toast('This trip has no sales order.','warn');
-  if(!trip)trip=activeTrip('salesId',sale.id)||state.trips.filter(t=>t.salesId===sale.id&&t.status!=='Cancelled').sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||null;
-  const ev=trip&&state.events.find(e=>e.salesId===sale.id&&e.reference===trip.no);
-  const sent=sku=>ev?(ev.kitSets?.[sku]||0)+ev.lines.filter(l=>l.sku===sku&&!l.kit&&l.delta<0).reduce((n,l)=>n-l.delta,0):0;
-  const lines=sale.lines.map((l,i)=>({l,qty:ev?(ev.lineQty?+ev.lineQty[i]||0:sent(l.sku)):Math.max(0,l.qty-l.delivered)})).filter(x=>x.qty>EPS);
+  // one delivery of the order (delivery.js): the one asked for, this trip's, or the next one to leave (else the last that left)
+  const list=kind==='row'?[]:Dlv.rows(sale), row=kind==='row'?id.r:trip0&&Dlv.forTrip(trip0)||list.find(r=>r.st!=='Done')||list[list.length-1]||{no:Dlv.no(sale,1),amt:sale.lines.map(l=>l.qty-(l.delivered||0))};
+  const trip=trip0||row.trip||null, ev=row.ev||null, lines=sale.lines.map((l,i)=>({l,qty:row.amt[i]||0})).filter(x=>x.qty>EPS);
+  const rest=dplanOpen(sale)&&row.st?sale.lines.map((l,i)=>({l,qty:roundMeasured(l.qty-l.delivered-(ev?0:row.amt[i]||0))})).filter(x=>x.qty>EPS):[];
   const remarks=ev?(ev.changes||[]):sale.lines.flatMap(l=>(l.changes||[]).map(c=>({...c,line:l.sku})));
   const customer=get(state,'customers',sale.customerId), site=get(state,'locations',sale.siteId), driver=trip&&get(state,'drivers',trip.driverId);
-  const no=trip?.no||sale.no;
+  const no=row.no;
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Delivery note');header();
   const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('DELIVERY NOTE',40,84);
   doc.setFontSize(12);doc.text(String(no||''),W-40,84,{align:'right'});
-  const meta=[['Customer',customer?.name||'—'],['Date',fmtDate(ev?.at||trip?.date||todayISO())],
+  const meta=[['Customer',customer?.name||'—'],[ev?'Delivered on':'Scheduled date',ev||trip?.date||row.date?fmtDate(ev?.at||trip?.date||row.date):'As soon as possible'],
     ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'—'],['Sales order',sale.no],
-    ['Customer PO',sale.reference||'—'],['Driver',driver?driver.name+(trip?.vehicle?' · '+trip.vehicle:''):'—']];
+    ['Customer PO',sale.reference||'—'],['Driver',driver?driver.name+(trip?.vehicle?' · '+trip.vehicle:'')+' · '+trip.no:'—']];
   let y=106;const colW=(W-80)/2;doc.setFontSize(9);
   for(let i=0;i<meta.length;i+=2){let h=1;
     for(const j of [0,1]){const m=meta[i+j];if(!m)continue;const x=40+j*colW;
@@ -11961,6 +11961,11 @@ async function deliveryNotePDF(kind,id){
     doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(30,35,43);doc.text('Lots / serial numbers',40,end);end+=13;
     doc.setFont('helvetica','normal');doc.setTextColor(20);
     for(const sku of lotSkus){const t=doc.splitTextToSize('• '+(item(state,sku)?.code||'')+' '+paperName(state,sku)+': '+lotsOut(ev,sku),W-80);doc.text(t,40,end);end+=t.length*11+2;}
+  }
+  if(rest.length){
+    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(30,35,43);doc.text('Still to deliver later',40,end);end+=13;
+    doc.setFont('helvetica','normal');doc.setTextColor(20);
+    for(const x of rest){const t=doc.splitTextToSize('• '+labelOf(state,x.l.sku)+' × '+qfmt(x.qty,item(state,x.l.sku)?.unit),W-80);doc.text(t,40,end);end+=t.length*11+2;}
   }
   PDFR._sig(doc,end+4,['Driver','Received by (customer) · name, signature, stamp']);
   doc.save('AMBS_Delivery_Note_'+String(no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
@@ -13564,7 +13569,7 @@ function tripStatus(id,status){
       const trip=get(s,'trips',id);
       checkTripDriver(get(s,'drivers',trip.driverId),status,trip.status);
       if(status==='Delivered'&&trip.jobId){const j=get(s,'jobs',trip.jobId);if(j)postJobDelivery(s,j,trip.no);}
-      if(status==='Delivered'&&trip.salesId){const o=get(s,'sales',trip.salesId);if(o)postSalesDelivery(s,o,trip.fromLocation,trip.no,trip.qtys,trip.planId);}
+      if(status==='Delivered'&&trip.salesId){const o=get(s,'sales',trip.salesId);if(o)postSalesDelivery(s,o,trip.fromLocation,trip.no,trip.qtys,trip.planId,{trip:trip.id});}
       trip.status=status;trip.updated=now();
       if(status==='On the way')trip.departedAt=now();
       if(status==='Delivered'&&!trip.deliveredAt)trip.deliveredAt=todayISO();
@@ -14003,9 +14008,9 @@ function dlvQueue(){
     <div class="dl-list">${queue.map(({kind,doc,plan})=>{
       const i=deliveryInfo(kind,doc), lines=kind==='job'?[{sku:doc.productId,qty:doc.qty-doc.delivered}]:plan?plan.lines.map(x=>({sku:doc.lines[x.ln]?.sku,qty:x.qty})):doc.lines.map(l=>({sku:l.sku,qty:l.qty-l.delivered})).filter(l=>l.qty>EPS);
       const when=plan&&(doc.plan||[]).length?(plan.rest?' · not scheduled':' · scheduled '+fmtDate(plan.date)):doc.due?' · by '+fmtDate(doc.due):'';
-      const open=kind==='job'?`dispatchView(${escapeArg(doc.id)})`:`salesView(${escapeArg(doc.id)})`;
+      const row=kind==='sale'&&Dlv.rows(doc).find(r=>r.k===plan.key), open=kind==='job'?`dispatchView(${escapeArg(doc.id)})`:`deliveryView(${escapeArg(doc.id)},${escapeArg(plan.key)})`;
       return `<div class="dl-row dl-q">
-        <div class="dl-a"><button type="button" class="dl-no" onclick="${open}">${esc(doc.no)}</button><small>${kind==='job'?'Dispatch job'+(doc.due?' · by '+esc(fmtDate(doc.due)):''):'Sales order'+esc(when)}</small></div>
+        <div class="dl-a"><button type="button" class="dl-no" onclick="${open}">${esc(row?.no||doc.no)}</button><small>${kind==='job'?'Dispatch job'+(doc.due?' · by '+esc(fmtDate(doc.due)):''):esc(doc.no+when)}</small></div>
         <div class="dl-b"><b>${esc(i.customerName||'—')}</b><small class="dl-addr">${ic('pin')}<span>${esc(i.location||'—')}</span>${mapBtn(i.mapUrl)}</small></div>
         <div class="dl-d">${dlvItems(lines)}</div>
         <div class="dl-e">${button('Assign driver',`assignDelivery('${kind}',${escapeArg(doc.id)},''${plan?','+escapeArg(plan.key):''})`,'btn-sm btn-primary','truck')}</div></div>`;}).join('')}</div></section>`;
@@ -14252,7 +14257,7 @@ function postJobDelivery(s,job,ref){
     partyType:'customers',partyId:job.customerId,siteId:job.destination});
   job.delivered+=count;job.status='Delivered';
 }
-function postSalesDelivery(s,r,location,ref,qtys=null,planId=''){
+function postSalesDelivery(s,r,location,ref,qtys=null,planId='',by={}){
   if(!['Confirmed','Partially delivered'].includes(r.status))return;
   loc(s,location);
   need(!s.events.some(e=>e.salesId===r.id&&e.reference.toLowerCase()===ref.toLowerCase()),'This order already has a delivery with reference '+ref+'.');
@@ -14260,13 +14265,14 @@ function postSalesDelivery(s,r,location,ref,qtys=null,planId=''){
   const amounts=r.lines.map((l,i)=>{let left=l.qty-l.delivered;if(Array.isArray(qtys))left=Math.min(left,+qtys[i]||0);return left>EPS?(measured(item(s,l.sku).unit)?roundMeasured(left):left):0;});
   const ship=salesShipment(s,r,amounts,location), stock=ship.stock;
   if(!stock.length)return;
-  const eventId=key();
+  const eventId=key(), out=Dlv.out(s,r,by.k||(by.trip?'t:'+by.trip:planId||'rest'));
   event(s,eventId,'Sales delivery',stock,r.no+' · '+ref);
-  Object.assign(get(s,'events',eventId),{salesId:r.id,reference:ref,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+  Object.assign(get(s,'events',eventId),{salesId:r.id,reference:ref,out,...(by.trip?{tripId:by.trip}:{}),partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
   postShipment(s,r,eventId,ship);
   r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
   dplanConsume(r,amounts,planId);
   r.status=r.lines.every(l=>l.qty-l.delivered<=EPS)?'Delivered':'Partially delivered';
+  return eventId;
 }
 /* Transport report for a period: per driver / transporter, what is owed to hired transporters, per vehicle category,
    and the cost of every delivery (a shared truck's cost is already split between its trips). */
@@ -16434,13 +16440,13 @@ document.addEventListener('visibilitychange',()=>{
 });
 
 /* Views opened from a page become full record pages (breadcrumb back to the list); from inside a dialog they stay dialogs. */
-for(const fn of ['masterView','companyView','driverView','tripView','recipeView','trackItem','salesView','salesNew','leadView','purchaseView','dispatchView',
+for(const fn of ['masterView','companyView','driverView','tripView','recipeView','trackItem','salesView','salesNew','deliveryView','leadView','purchaseView','dispatchView',
   'orderView','planView','eventView','variantsView','locationView','invoiceView']){
   const orig=window[fn];
   if(typeof orig!=='function')continue;
   window[fn]=function(...args){
     if(isOps()&&opsOff(fn+'('))return toast('This is not part of your work.','warn');
-    if(App.recordRendering||_modalStack||/^(salesView|salesNew|leadView|invoiceView)$/.test(fn))return orig.apply(this,args);   // these open under their own menu (pipeOpen)
+    if(App.recordRendering||_modalStack||/^(salesView|salesNew|deliveryView|leadView|invoiceView)$/.test(fn))return orig.apply(this,args);   // these open under their own menu (pipeOpen)
     App.record={fn,args};App.render();window.scrollTo(0,0);
   };
   window[fn].orig=orig;
@@ -16449,7 +16455,7 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
 Sync.wrap(['projectView','companyView','masterView','variantsView','recipeView','planView','orderView','transferView','purchaseView','leadView','billView','dispatchView','lotView','salesView','invoiceView','locationView','tripView','driverView','trackItem']);
 
 /* Odoo-style lists: click anywhere on a row to open it. The row's own "View" button is hidden. */
-const ROW_OPEN=/^(?:closeModal\(\);)?(?:companyAddressBox|projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|leadView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView|attributeEdit|workcenterEdit)\(/;
+const ROW_OPEN=/^(?:closeModal\(\);)?(?:companyAddressBox|projectView|recipeEdit|masterView|companyView|driverView|tripView|recipeView|trackItem|salesView|deliveryView|leadView|purchaseView|dispatchView|orderView|planView|eventView|locationView|locationPopup|variantsView|attributeEdit|workcenterEdit)\(/;
 /* any quantity shown on its own as "-2 PCS" / "+5" turns red / green */
 const SIGNED_QTY=/^([+\-−])\s?\d[\d,]*(\.\d+)?(\s?[A-Za-z%²³]{1,8})?$/;
 function signColor(root){

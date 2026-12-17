@@ -86,8 +86,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   large(){if(this.shot?.file&&!PdfView.el)Paper.large(this.shot.file,'Quotation');},
   soon(){clearTimeout(this.pt);this.pt=setTimeout(()=>this.paper(),450);},
   async paper(){
-    const box=$('#view .qp');if(!box||box.hidden||!window.jspdf)return;
-    if(this.drawing){this.again=true;return;}
+    const box=$('#view .qp:not(.dn)');if(!box||box.hidden||!window.jspdf)return;
+    if(this.drawing||Dlv.drawing){this.again=true;if(!this.drawing)this.soon();return;}
     const x=this.live();if(!x.o)return;const sig=JSON.stringify([x.o,x.customer,SET.doc,SET.address,SET.company,String(SET.logo||'').length]), top=box.scrollTop;
     if(this.shot?.sig===sig){if(!box.contains(this.shot.pages[0]))box.replaceChildren(...this.shot.pages);return;}
     if(this.shot?.key===this.key&&!box.firstChild)box.replaceChildren(...this.shot.pages);   // the page was drawn again: the last paper stays until the new one is ready
@@ -208,12 +208,12 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       ${grp('Delivery',pick('Incoterm','incoterm',INCOTERMS)+f('Incoterm Location','incotermPlace',d.incotermPlace,odIn('Incoterm Location','incotermPlace',d.incotermPlace,{extra:'maxlength="80"'}))+pick('Shipping Policy','shipPolicy',SHIP_POLICY)+(!draft&&!off?odF('Delivered',txt(salesProgress(o)+'%')):''))}</div>${edit?studioSlot('sales',{x:d.x},'more','grid'):studioFieldsHTML('sales',o)}`;
     const files=`${draws.length?table(['Drawing','Added',''],draws.map(x=>[`<b>${esc(x.name)}</b>`,esc([stamp(x.at),x.by].filter(Boolean).join(' · ')),`<div class="inv-acts">${okBtn('Open',`drawingOpen(${a},${escapeArg(x.id)})`)}${small('Remove',`Quo.settle().then(()=>drawingRemove(${a},${escapeArg(x.id)}))`)}</div>`])):''}
       ${o?button('Add drawings',"Quo.go('draw')",'btn-sm'):`<label class="od-file">PDF or pictures of the customer, up to 6 MB each<input class="inp" type="file" data-files multiple accept="${DRAW_ACCEPT}" aria-label="Drawings"></label><p class="od-new" data-filenames>${esc(this.files.map(x=>x.name).join(', '))}</p>`}`;
-    const body=`<div class="co-smart-row">${lead?`<button type="button" data-ok class="co-smart" onclick="pipeOpen('leads',${escapeArg(lead.id)})">${ic('chart')}<span><b>1</b><small>Opportunity</small></span></button>`:''}</div>
+    const body=`<div class="co-smart-row">${lead?`<button type="button" data-ok class="co-smart" onclick="pipeOpen('leads',${escapeArg(lead.id)})">${ic('chart')}<span><b>1</b><small>Opportunity</small></span></button>`:''}${o?Dlv.smart(o):''}</div>
       <form class="od-form od-so" data-studio="sales:${edit?'form':'details'}" autocomplete="off" onsubmit="return false"><div class="erp-error" role="alert"></div>
       ${off?`<span class="od-ribbon is-lost">Cancelled</span>`:''}<h1 class="od-no">${esc(o?.no||'New')}${o&&draft&&qRev(o)-(sent?1:0)>0?`<small>Rev ${qRev(o)-(sent?1:0)}</small>`:''}</h1>${o?.lost?`<p class="od-lostwhy">${esc(o.lost.reason+(o.lost.note?' — '+o.lost.note:''))}</p>`:''}
       <div class="od-cols"><div>${left}</div><div>${right}</div></div>
       ${odTabs([['lines','Order Lines',this.lines(o,edit)],['info','Other Info',info],['files','Drawings'+(draws.length?` <b>${draws.length}</b>`:''),files]])}</form>
-      ${o&&!draft?dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+linkedDocsPanel(o.id)+(me?'':panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===o.id)))):''}`;
+      ${o&&!draft?dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+linkedDocsPanel(o.id):''}`;
     const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,(!o?'':'<button type="button" class="btn btn-sm" onclick="salesEdit()">New</button>')+gear,this.side(o,Chat.html('sales',o)));
     view.querySelector('.od-wrap').classList.toggle('has-paper',this.sideTab(o)==='paper');setTimeout(()=>this.paper());
     if(edit){view.querySelector('.o-bc').insertAdjacentHTML('afterend',`<span id="od-dirty" class="od-dirty"><button type="button" class="btn btn-sm btn-primary" onclick="Quo.save().catch(()=>{})">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.discard()">Discard</button></span>`);this.wire(view.querySelector('form.od-so'));}
