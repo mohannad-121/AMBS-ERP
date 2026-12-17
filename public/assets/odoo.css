@@ -261,3 +261,9 @@ html:root:root body .o-side-flat{margin-top:4px}html:root:root body .o-side-flat
 @keyframes wp-fly{0%{opacity:1;transform:translate(-50%,-50%) scale(.3)}55%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) rotate(var(--r))}}
 @media(prefers-reduced-motion:reduce){.wp-swing,.wp-star,.wp i{animation:none}.od-bar i,.pk-ghost.is-home{transition:none}}
 .pk-lane.is-over,.pk-lane.is-won.is-over{border-color:color-mix(in srgb,#1f9d58 55%,transparent);box-shadow:none}
+/* the delivery (delivery.js) */
+.dn-cap{padding:5px 14px;font-size:13px;color:var(--ink)}
+.dn-ok{color:var(--ok);font-weight:650}
+.dn-say{margin:0 0 14px;width:fit-content;max-width:100%;padding:7px 12px;border:1px solid var(--od-line);border-radius:8px;color:var(--od-mut);font-size:13px}
+.dn-lines .od-p small{display:block}.dn-lines td .inp{width:96px;margin-left:auto;text-align:right;font-weight:650}.dn-to{margin:2px 0 0;white-space:pre-line;color:var(--od-mut);font-size:13px;line-height:1.45}
+.dn-lines td{vertical-align:middle!important}

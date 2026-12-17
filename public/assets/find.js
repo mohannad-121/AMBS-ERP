@@ -92,7 +92,7 @@ const Find={
       if(c&&!c.masked)add('projects',l,l.name,c.name,[l.address,l.consultant,l.contact,l.phone],()=>ic('pin'),()=>{App.go('customers');projectView(l.id);});}
     for(const l of state.leads||[])add('leads',l,l.company,[l.no,l.project,l.stage],[l.contact,l.phone,l.email,l.title,...telKeys(l.phone)],()=>APP_ART.pipeline||ic('chart'),()=>{App.go('pipeline');leadView(l.id);});
     for(const o of newest(state.sales)){const c=nm('customers',o.customerId);
-      add('sales',o,o.no+' · '+c,[day(o.date||o.at),o.status==='Draft'?'Quotation':o.status],[nm('locations',o.siteId),o.reference,o.location,o.contact,o.salesperson,...lines(o)],()=>ic('invoice'),()=>{App.go('sales');salesView(o.id);});
+      add('sales',o,o.no+' · '+c,[day(o.date||o.at),o.status==='Draft'?'Quotation':o.status],[nm('locations',o.siteId),o.reference,o.location,o.contact,o.salesperson,...Dlv.rows(o).map(r=>r.no),...lines(o)],()=>ic('invoice'),()=>{App.go('sales');salesView(o.id);});
       if(kinds.has('invoices'))for(const v of o.invoices||[])add('invoices',v,invName(v)+' · '+c,[o.no,day(v.date),v.status],[],()=>ic('invoice'),()=>{App.go('invoices');invoiceView(o.id,v.id);});}
     for(const p of newest(state.purchases)){const v=vendor(p.supplierId);
       add('purchases',p,p.no+' · '+v,[day(p.date||p.at),p.status],[p.reference,...lines(p)],()=>ic('cart'),()=>{App.go('purchase');purchaseView(p.id);});
