@@ -7,6 +7,8 @@
 
 /* ---------------- Icons (inline SVG) ---------------- */
 const IP = {
+  home:'M3 11l9-8 9 8M5.5 9.500V20h13V9.500M10 20v-6h4v6',clock:'M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.500 2',
+  sheet:'M5 3h9l5 5v13H5V3zm9 0v5h5M8.500 12.500h7M8.500 16.500h7M12 12.500v4',
   dashboard:'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   box:'M21 8l-9-5-9 5v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8',
   bell:'M6 9a6 6 0 1112 0c0 6 2.5 8 2.5 8h-17S6 15 6 9zM10 20.5a2.2 2.2 0 004 0',
@@ -3666,17 +3668,17 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
   tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',lcs:'Advances & LCs',accounting:'Accounting',employees:'Employees',leads:'Opportunities',planning:'Purchase Planning',sheets:'Planning Sheets',
   sales:'Quotations & Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
-  tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
+  tools:'Tools',settings:'Settings',users:'Users & sign-ins',places:'Locations',import:'Import from Excel',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing',
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1404';
+const AMBS_VERSION='2026.12.17-1431';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
-/* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
+/* Business roles (Settings → Users & sign-ins, admin only). Stored in settings.roles as {person: role}: the person is the
    sign-in email on the website, the operator name in this browser. With no roles set, everybody works as a Manager.
    A purchase whose untaxed amount reaches the approval limit goes to "To approve" when a non-manager marks it ordered. */
 const BIZ_ROLES=['Manager','Purchase','Sales','Store','Driver','Accounts'];
@@ -3706,7 +3708,7 @@ const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['clock','clock'],['v
 const oneList=()=>isOwner()||isSalesman();
 const SALES_ROUTES=new Set(['home','leads','sales',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock','export'].includes(x))]);
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock','export','import'].includes(x))]);
 const lookOnly=()=>isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
 function Ages(){if(!_ages||_ages.s!==state||_ages.d!==todayISO())_ages={s:state,d:todayISO(),a:PRIV.ages(state,todayISO())};return _ages.a;}
@@ -3781,7 +3783,7 @@ const GROUPS=[
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
   ['Transport',[['tracking','route'],['drivers','driver'],['whatsapp','phone']]],
   ['Products',[['attributes','list'],['materials','stack'],['parts','nut'],['products','box']]],
-  ['System',[['reports','chart'],['tools','calc'],['employees','users'],['export','download'],['settings','gear']]]
+  ['System',[['reports','chart'],['tools','calc'],['employees','users'],['import','sheet'],['export','download'],['settings','gear']]]
 ];
 /* the owner starts with the sales system (the folders of the salesmen), then his own pages, then every other menu of AMBS.
    Quotations and orders are his Quotation List, so the Sales menu keeps the invoices only. */
@@ -3825,6 +3827,7 @@ const link=(r,text=TITLES[r])=>button(text,`App.go(${escapeArg(r)})`,'btn-sm');
 /* Menu group of the current page, e.g. "Master Data" for Products; tool pages sit under System / Tools. */
 const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
   if(['steel','market','prodcalc','prodcalc-new','nesting'].includes(r))return 'System / Tools';
+  if(['settings','users','places'].includes(r))return r==='settings'?'':'Settings';
   if(['owner','team','items'].includes(r))return isOwner()?'Super admin':'Owner view';
   if(r==='sales'&&oneList())return 'Lists';
   if(isOwner())return OWNER_GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';
@@ -3833,7 +3836,7 @@ const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
 /* the page's own menu icon sits in a soft tile before the title */
 const routeIcon=()=>{const r=typeof App!=='undefined'?App.route:'';for(const [,rows] of GROUPS){const x=rows.find(([k])=>k===r);if(x)return x[1];}
-  return {steel:'calc',market:'chart',prodcalc:'calc','prodcalc-new':'calc',nesting:'calc',owner:'users',team:'users',items:'box'}[r]||'';};
+  return {users:'users',places:'pin',steel:'calc',market:'chart',prodcalc:'calc','prodcalc-new':'calc',nesting:'calc',owner:'users',team:'users',items:'box'}[r]||'';};
 /* the page's app drawing (same as the home launcher) on a neutral tile; pages without a drawing keep the red tile */
 const vhIcon=(cls='')=>{const r=typeof App!=='undefined'?App.route:'', i=routeIcon(), art=APP_ART[r];
   return art?`<span class="vh-ic vh-art${cls}" aria-hidden="true">${art}</span>`:i?`<span class="vh-ic${cls}" aria-hidden="true">${ic(i)}</span>`:'';};
@@ -8588,7 +8591,7 @@ function quickAdjust(sku){
    quantity on as many lines as you like, then Apply all. Each changed line is posted as a stock count (Physical Stock
    Check) with the counted and recorded quantity, exactly like a single count. Lines left empty are not touched. */
 function countSheet(location='',all=false){
-  const locs=custody();if(!locs.length)return toast('Add a stock location in Settings & Data first.','warn');
+  const locs=custody();if(!locs.length)return toast('Add a stock location in Settings › Locations first.','warn');
   location=locs.some(l=>l.id===location)?location:(homeLocation(state)?.id||locs[0].id);
   const opening=state, rows=skus().map(r=>({r,qty:availability(state,r.id,location)})).filter(x=>all||Math.abs(x.qty)>EPS)
     .sort((a,b)=>String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
@@ -9094,7 +9097,7 @@ function purchaseStatus(id,status){
 }
 /* A Manager approves a purchase waiting in "To approve" (it becomes Ordered), or sends it back to Draft with a reason. */
 function purchaseApprove(id,ok=true){
-  if(!canApprove())return toast('Only a Manager can approve purchases. Ask an administrator to set roles in Settings → Users & approvals.','warn');
+  if(!canApprove())return toast('Only a Manager can approve purchases. Ask an administrator to set roles in Settings → Users & sign-ins.','warn');
   const p=get(state,'purchases',id);
   if(ok)return approval('Approve purchase '+p.no,`Approve ${nfmt(purTotal(state,p),2)} AED (VAT incl.) to ${get(state,'suppliers',p.supplierId)?.name||'the vendor'}. It becomes Ordered.`,s=>{
     const x=get(s,'purchases',id);need(x?.status==='To approve','This purchase status has changed.');
@@ -9479,7 +9482,7 @@ async function movementPDF(sku,from,to,locId){
   PDFR._sig(doc,doc.lastAutoTable.finalY+20,['Store keeper','Checked by']);
   doc.save('AMBS_Movement_'+String(it?.code||'item').replace(/[^a-z0-9_-]+/gi,'_')+'_'+to+'.pdf');
 }
-/* Employees (round 18): the people of the company with their department; Settings → Users & approvals gives app roles. */
+/* Employees (round 18): the people of the company with their department; Settings → Users & sign-ins gives app roles. */
 const DEPARTMENTS=['Management','Sales','Purchase','Store','Production','Transport','Accounts','Site / installation','Other'];
 const Emp={dept:'',set(d){this.dept=d;App.render();}};
 function employeesPage(){
@@ -10299,7 +10302,7 @@ function accSheet(){
     rows:T.map(a=>({c:[a.code,a.name+(a.base?'':' (yours)'),a.type,aed(bal(a))],open:a.code,custom:a.base?'':a.id}))};
 }
 function accountingPage(){
-  if(!canAcc())return head('Accounting',TITLES.accounting)+note('Accounting is for the Manager and Accounts roles. Ask an administrator (Settings & Data → Edit users & roles).','warn');
+  if(!canAcc())return head('Accounting',TITLES.accounting)+note('Accounting is for the Manager and Accounts roles. Ask an administrator (Settings → Users & sign-ins).','warn');
   Acc.init();
   const sh=accSheet(), per=accPeriods(), T=accTotals(state,Acc.from,Acc.to), sum=(type,f)=>round2(T.filter(a=>a.type===type).reduce((n,a)=>n+f(a),0));
   const inc=-sum('Income',a=>a.move), cost=sum('Cost of sales',a=>a.move)+sum('Expense',a=>a.move), cash=round2(T.filter(a=>['1000','1010'].includes(a.code)).reduce((n,a)=>n+a.close,0));
@@ -10619,7 +10622,7 @@ function draftPurchase(s,{supplierId,location,lines,notes='',salesId=''}){
 }
 function replenishSale(s,o){
   const home=homeLocation(s);
-  need(home,'Add a stock location in Settings & Data first.');
+  need(home,'Add a stock location in Settings › Locations first.');
   const skip=[], made=[], bought=new Map(), noVendor=new Set();
   const want=new Map(), bump=(m,k,q)=>m.set(k,(m.get(k)||0)+q);
   for(const l of o.lines){
@@ -10997,7 +11000,7 @@ const Scheduler={busy:false,
    in the forecast of what to buy), then one purchase request per 1st-choice vendor. Returns how many were made. */
 function replenishDrafts(s,pick,why,amount=x=>snoozed(x)?0:x.toOrder){
     const home=homeLocation(s);
-    need(home,'Add a stock location in Settings & Data first.');
+    need(home,'Add a stock location in Settings › Locations first.');
     const buy=new Map();let made=0;
     for(const x of replenishRows(s).filter(x=>amount(x)>0&&x.make&&pick(x))){made++;const q=amount(x);
       const variant=x.kind==='variants'?x.r.id:'';
@@ -11252,7 +11255,7 @@ function salesCloseRest(id){
 }
 function salesDeliver(id){
   const o=get(state,'sales',id), eventId=key(), sources=custody();
-  if(!sources.length)return toast('Add a custody location in Settings & Data before delivering.','warn');
+  if(!sources.length)return toast('Add a custody location in Settings › Locations before delivering.','warn');
   const open=o.lines.map((l,i)=>({...l,i,left:l.qty-l.delivered})).filter(l=>l.left>EPS);
   const first=(o.plan||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date)))[0];
   if(first)open.forEach(l=>{l.pre=first.lines.filter(x=>x.ln===l.i).reduce((n,x)=>n+x.qty,0);});
@@ -12446,56 +12449,7 @@ function locationView(id){
 }
 /* a location's details in a dialog over the current page (no page change) */
 function locationPopup(id){(window.locationView.orig||locationView)(id);}
-function settingsPage(){
-  return head('System','Settings & Data',button('Add Custody Location','locationEdit()','btn-primary','plus'))+
-    `<div class="settings-grid">
-      <section class="card settings-card"><div class="card-head"><div class="card-title">Company profile</div>${chip('Active')}</div>
-        <div class="card-body"><div class="settings-profile"><div class="settings-mark">${esc((SET.company||'AM').slice(0,2).toUpperCase())}</div>
-          <div>${cell(SET.company,[SET.currentUser,SET.address].filter(Boolean).join(' · '))}</div></div>
-          <div class="settings-meta">${SET.email?`<span>${esc(SET.email)}</span>`:''}${SET.phone?`<span>${esc(SET.phone)}</span>`:''}</div>
-          ${actionGroup(button('Edit company profile','profileEdit()','','edit'),button('Document layout','docLookEdit()','','pdf'))}</div></section>
-      <section class="card settings-card"><div class="card-head"><div class="card-title">Back up and restore</div></div>
-        <div class="card-body">${isAdmin()?`<p>All the data in one file: for Odoo, for another CRM, as Excel sheets, or as a backup.</p>${actionGroup(button('Export & import',"App.go('export')",'btn-primary','download'))}`:`<p>Export a JSON copy before moving to another computer or browser profile.</p>
-          ${actionGroup(button('Export Backup (JSON)','exportBackup()','btn-primary','download'),
-            button('Import Backup',"document.getElementById('backup-file').click()",'','refresh'))}
-          <input type="file" id="backup-file" accept=".json,application/json" hidden onchange="previewBackup(this)">`}</div></section>
-      ${usersCard()}
-      ${Sample.card()}
-    </div>`+
-    panel('Locations',table(['Location','Company','Address','City','Status'],state.locations.map(l=>[
-      esc(l.name)+openBtn(`locationView(${escapeArg(l.id)})`),esc(l.ownerId?get(state,l.ownerType,l.ownerId)?.name:'AMBS'),
-      `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(mapsLink(l))}</div>`,esc(l.city),chip(l.active===false?'Archived':'Active')
-    ])))+reviewsSection();
-}
-/* Users & approvals: each person's business role and the purchase approval limit (admin only; the server refuses others). */
-function usersCard(){
-  const roles=Object.entries(SET.roles||{}).sort((a,b)=>a[0].localeCompare(b[0]));
-  const admin=isAdmin();
-  return `<section class="card settings-card"><div class="card-head"><div class="card-title">Users & approvals</div>${chip(myRole()||'No role')}</div>
-    <div class="card-body"><p>You are <b>${esc(whoami())}</b>${myRole()?' · '+esc(myRole()):' · no role yet (ask an administrator)'}.
-      Purchases of <b>${esc(nfmt(poLimit(),2))} AED</b> or more (before VAT) need a Manager’s approval${poLimit()>0?'':' — switched off'}.</p>
-      ${roles.length?`<div class="settings-meta">${roles.map(([k,v])=>`<span>${esc(k)} · <b>${esc(v)}</b></span>`).join('')}</div>`:
-        '<p class="sub">No roles set: everybody works as a Manager.</p>'}
-      ${admin?button('Edit users & roles','usersEdit()','','edit'):''}</div></section>`;
-}
-function usersEdit(){
-  const rows=[...Object.entries(SET.roles||{}),['',''],['',''],['','']];
-  const who=typeof CLOUD!=='undefined'&&!CLOUD.demo?'Sign-in email':'Operator name';
-  formModal('Users & approvals',`<div class="form-grid">
-    ${input('Approval limit, AED before VAT (0 = no approval)','limit',String(poLimit()),{type:'number',extra:'min="0" step="0.01"'})}
-    <div class="field full">${note('One line per person. '+who+' must match exactly how they sign in (this browser: Settings → Company profile → Operator name). Leave a line empty to remove it. '+
-      BIZ_ROLES.map(r=>r+': '+BIZ_ROLE_TEXT[r]).join(' · '))}</div>
-    ${rows.map(([k,v],i)=>input(who,'who'+i,k)+select('Role','role'+i,BIZ_ROLES.map(r=>[r,r]),v,false,'No role')).join('')}</div>`,async f=>{
-      const roles={}, limit=valOf(f,'limit');
-      rows.forEach((_,i)=>{const k=valOf(f,'who'+i).trim().toLowerCase().slice(0,200), v=valOf(f,'role'+i);if(k&&v)roles[k]=v;});
-      const poLimit=limit===''?PO_LIMIT_DEFAULT:round2(+limit);
-      need(Number.isFinite(poLimit)&&poLimit>=0,'The approval limit must be 0 or more.');
-      if(Object.keys(roles).length&&!(typeof CLOUD!=='undefined'&&!CLOUD.demo)&&roles[meKey()]!=='Manager')
-        need(confirm('You ('+whoami()+') are not set as a Manager. You will not be able to approve purchases from this browser. Save anyway?'),'Not saved.');
-      await commit(s=>{s.settings={...s.settings,roles,poLimit};});
-      return 'Users and approvals saved.';
-    });
-}
+/* Settings, Locations and Users & sign-ins are in settings.js. */
 function profileEdit(){
   formModal('Company Profile',`<div class="form-grid">${input('Company','company',SET.company,{required:true})}
     ${input('Operator name','currentUser',SET.currentUser,{required:true})}
@@ -12987,7 +12941,7 @@ const Example={
   build(s){
     const p=this.product(s);need(p,'The worked example needs the AM Safety Net System set with its BOM (load the sample data first).');
     need(!this.loaded(s),'The worked example is already loaded.');
-    const home=homeLocation(s);need(home,'Add a stock location in Settings & Data first.');
+    const home=homeLocation(s);need(home,'Add a stock location in Settings › Locations first.');
     const c={id:key(),name:this.NAME,code:'DEMO-EX',phone:'',active:true,address:'Dubai',notes:'Fictional customer of the worked example',example:true,at:now()};add(s.customers,c);
     const site={id:key(),name:'DEMO Example Tower',city:'Dubai',address:'Business Bay, Dubai',url:'',notes:'',lat:null,lng:null,stock:false,contactName:'',contactPhone:'',
       project:true,active:true,delivery:true,ownerType:'customers',ownerId:c.id,example:true,at:now()};add(s.locations,site);
@@ -15081,7 +15035,7 @@ function dashboard(){
     `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
       <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${bits.length?esc(bits.join(' · ')):'Everything is on track. Nothing urgent is waiting.'}</p></div>
       <div class="db-hero-acts">${qa('invoice','Make a quotation','salesEdit()',true)}${qa('cart','Buy something','purchaseEdit()')}${qa('swap','Move stock',"inventoryForm('transfer')")}${qa('wrench','Make parts','orderEdit()')}</div></section>`+
-    (state.reviews.some(r=>!r.resolved)?note('Legacy data is available under Settings & Data for review.','warn'):'')+
+    (state.reviews.some(r=>!r.resolved)?note('Legacy data is available under Settings for review.','warn'):'')+
     // four plain numbers about today
     `<div class="db-kpis">${kpi('route',moving.length,'Trucks on the road','deliveries')}${kpi('truck',queue,'Orders waiting for a driver','deliveries')}
       ${kpi('ok',month.length,'Delivered this month','deliveries')}${kpi('layers',held,'Items in stock','inventory')}</div>`+
@@ -15727,6 +15681,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   tools:`<rect x="9" y="5" width="30" height="38" rx="6" fill="${c.d}"/><rect x="14" y="10" width="20" height="9" rx="2.5" fill="${c.t}"/><circle cx="17" cy="26" r="3" fill="${c.y}"/><circle cx="24" cy="26" r="3" fill="${c.y}"/><circle cx="31" cy="26" r="3" fill="${c.r}"/><circle cx="17" cy="35" r="3" fill="${c.y}"/><circle cx="24" cy="35" r="3" fill="${c.y}"/><circle cx="31" cy="35" r="3" fill="${c.o}"/>`,
   leads:`<path d="M5 8h38l-14 17v13l-10 5V25z" fill="${c.b}"/><path d="M5 8h38l-5 6H10z" fill="${c.y}"/><circle cx="37" cy="37" r="7" fill="${c.r}"/><path d="M34 37l2 2 4-4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>`,
   employees:`<rect x="5" y="10" width="38" height="29" rx="6" fill="${c.b}"/><circle cx="17" cy="21" r="5" fill="${c.y}"/><path d="M9 34a8 7 0 0 1 16 0z" fill="${c.y}"/><rect x="28" y="18" width="10" height="3" rx="1.5" fill="${c.w}"/><rect x="28" y="25" width="7" height="3" rx="1.5" fill="${c.w}"/><rect x="18" y="6" width="12" height="7" rx="3" fill="${c.p}"/>`,
+  import:`<path d="M9 4h21l9 9v31H9z" fill="${c.g}"/><path d="M30 4v9h9z" fill="${c.y}"/><rect x="14" y="19" width="20" height="19" rx="2.5" fill="${c.w}"/><path d="M14 25.500h20M14 31.500h20M24 19v19" stroke="${c.g}" stroke-width="2.500"/>`,
   export:`<rect x="8" y="26" width="32" height="15" rx="4" fill="${c.p}"/><rect x="13" y="30" width="22" height="4" rx="2" fill="${c.w}"/><path d="M21 6h6v12h7L24 29 14 18h7z" fill="${c.t}"/>`,
   settings:`${gear(24,24,15,c.p,7)}<circle cx="24" cy="24" r="7" fill="${c.o}"/><circle cx="24" cy="24" r="3" fill="${c.y}"/>`,
   owner:`<path d="M8 34L5 13l11 9 8-13 8 13 11-9-3 21z" fill="${c.y}"/><rect x="8" y="36" width="32" height="6" rx="2" fill="${c.o}"/><circle cx="24" cy="25" r="3.5" fill="${c.r}"/>`,
@@ -16213,12 +16168,13 @@ const App={
   nav(){
     const selected=['market','steel','prodcalc','prodcalc-new','nesting'].includes(this.route)?'tools':this.route==='sales'&&oneList()?'quotations':this.route;
     const ownerMenu=isOwner();
-    const groups=navGroups();
+    /* Settings stands by itself at the bottom of the menu for the super admin and the administrators */
+    const pin=isAdmin()&&!isSalesman(), groups=navGroups().map(([g,rows,flat])=>[g,pin?rows.filter(([r])=>r!=='settings'):rows,flat]), setOn=['settings','users','places'].includes(selected);
     return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
       <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>flat&&ownerMenu?rows.map(([r,i])=>Owners.folder(r,i,selected)).join(''):`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.icon}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
         <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
           onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div></div></div>`).join('')}</nav>
-      <div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
+      ${pin?`<a href="#/settings" class="o-side-link o-side-set${setOn?' on':''}"${setOn?' aria-current="page"':''} onclick="event.preventDefault();App.go('settings')">${appArt('settings','gear')}<span>Settings</span></a>`:''}<div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
   },
   toggleNavigation(open){
     document.body.classList.toggle('nav-open',open);
@@ -16245,6 +16201,7 @@ const App={
         ${`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${APP_ART.bell}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
         <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${APP_ART.history}</button>
         <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${APP_ART.replenish}</button>
+        ${isAdmin()&&!isSalesman()?`<button type="button" class="o-nav-btn o-set-btn" onclick="App.go('settings')" title="Settings">${ic('gear')}<span>Settings</span></button>`:''}
         ${CLOUD.demo?'':'<button class="o-nav-btn" onclick="CLOUD.signOut()">Sign out</button>'}
         <span id="o-live" class="o-live" role="img"></span>
         <div class="clock" id="clock"></div>
@@ -16269,9 +16226,9 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      owner:ownerPage,team:teamPage,items:itemsPage,export:()=>Exp.page()};
+      owner:ownerPage,team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),users:usersPage,places:placesPage};
     if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
-    if(this.route==='export'&&!isAdmin()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
+    if(['export','import','users'].includes(this.route)&&!isAdmin()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     document.body.classList.toggle('o-viewonly',lookOnly());
     const utilities={steel:Tools,market:Market,prodcalc:PWC,nesting:Nest};
@@ -16367,12 +16324,12 @@ const Mobile={
   },
   more(){
     if($('.m-more'))return this.closeMore();
-    const groups=navGroups();
+    const pin=isAdmin()&&!isSalesman(), groups=navGroups().map(([g,rows])=>[g,pin?rows.filter(([r])=>r!=='settings'):rows]);
     const tools=isSalesman()?[]:[['tools','calc']];
     const sheet=document.createElement('div');sheet.className='m-more';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','Menu');
     sheet.innerHTML=`<div class="m-more-head"><span class="o-brand-mark">AM</span><div><b>AMBS</b><small>${esc(SET.company)}</small></div>
         <button type="button" class="m-more-x" aria-label="Close menu" onclick="Mobile.closeMore()">${ic('x')}</button></div>
-      <div class="m-more-body">${groups.map(([group,rows])=>`<section><h3>${esc(group)}</h3><div class="m-tiles">${rows.concat(group==='System'?tools.filter(([r])=>!rows.some(x=>x[0]===r)):[]).map(([r,i])=>
+      <div class="m-more-body">${pin?`<section class="m-more-list"><button type="button" onclick="Mobile.go('settings')">${ic('gear')}<span>Settings</span></button></section>`:''}${groups.map(([group,rows])=>`<section><h3>${esc(group)}</h3><div class="m-tiles">${rows.concat(group==='System'?tools.filter(([r])=>!rows.some(x=>x[0]===r)):[]).map(([r,i])=>
         `<button type="button" class="m-tile${App.route===r?' on':''}" onclick="Mobile.go('${r}')"><span>${appArt(r,i)}${navBadge(r)}</span><em>${esc(TITLES[r])}</em></button>`).join('')}</div></section>`).join('')}
         <section class="m-more-list">
           ${$('.as-fab')?`<button type="button" onclick="Mobile.closeMore();document.querySelector('.as-fab').click()">💬<span>Ask AMBS — help with any page</span></button>`:''}

@@ -510,7 +510,7 @@ function crmTeamDay(){
   if(pts.length)setTimeout(()=>crmMap(pts));
   return head('Sales',TITLES.visits)+`<div class="zl-by vs-nav"><button type="button" data-ok class="btn btn-sm" aria-label="Day before" onclick="Vis.by(-1)">‹</button><input type="date" class="inp" aria-label="Day" value="${esc(D)}" onchange="if(this.value)Vis.go(this.value)"><button type="button" data-ok class="btn btn-sm" aria-label="Day after" onclick="Vis.by(1)">›</button>${D===T?'':'<button type="button" data-ok class="btn btn-sm" onclick="Vis.go(\'\')">Today</button>'}</div>`+
     (people.length?panel('Visits',crmVisitTable(vs,true))+
-      panel('Last 7 days',table(['Salesman','Days at work','Hours','Visits done','Postponed','Cancelled','Potential (AED)'],wk))+(pts.length?'<section class="card"><div class="card-head"><div class="card-title">Where they were</div></div><div id="crm-map" class="crm-map"></div></section>':''):note('No salesmen yet. Give a person the role Sales in Settings → Users & approvals.'));
+      panel('Last 7 days',table(['Salesman','Days at work','Hours','Visits done','Postponed','Cancelled','Potential (AED)'],wk))+(pts.length?'<section class="card"><div class="card-head"><div class="card-title">Where they were</div></div><div id="crm-map" class="crm-map"></div></section>':''):note('No salesmen yet. Give a person the role Sales in Settings → Users & sign-ins.'));
 }
 async function crmMap(pts){
   const box=$('#crm-map');if(!box)return;let L;try{L=await loadLeaflet();}catch{box.innerHTML='<div class="ld-empty">The map could not load.</div>';return;}if(!box.isConnected)return;
@@ -563,7 +563,7 @@ function crmMarketingPage(){
 
 /* ================= Sales control: the owner's page ================= */
 const Ctl={tab:'requests',kind:'',who:'',people:null,vault:null,err:'',set(k,v){this[k]=v;App.render();},
-  async load(){if(CLOUD.demo||this.people||this.err||this.busy)return;this.busy=true;try{[this.people,this.vault]=(await Promise.all(['/people','/vault'].map(p=>CLOUD.raw('POST',{},p)))).map(r=>r.data);}catch(e){this.err=e.message;}this.busy=false;if(App.route==='control'&&this.tab==='contacts'&&!_modalStack)App.render();},
+  async load(){if(CLOUD.demo||this.people||this.err||this.busy)return;this.busy=true;try{[this.people,this.vault]=(await Promise.all(['/people','/vault'].map(p=>CLOUD.raw('POST',{},p)))).map(r=>r.data);}catch(e){this.err=e.message;}this.busy=false;if((App.route==='control'&&this.tab==='contacts'||App.route==='users')&&!_modalStack)App.render();},
   renew(){if(!this.people)return;this.people=null;this.load();},   // somebody switched a sign-in on or off
   async access(email,on){try{await CLOUD.raw('POST',{email,on},'/access');this.people=null;await this.load();toast(on?'Sign-in is on again.':'Sign-in is switched off.','ok');}catch(e){toast(e.message,'bad');}},
   saveVault(){const live={customers:new Set(state.customers.map(r=>r.id)),leads:new Set((state.leads||[]).map(r=>r.id)),locations:new Set(state.locations.map(r=>r.id))};
@@ -621,7 +621,7 @@ const Tree={who:null,open:'',q:'',more:{},
     if(kind==='customers'){App.go('customers');masterView('customers',id);}else if(kind==='leads')pipeOpen('leads',id);
     else if(kind==='project')projectView(id);else if(kind==='sales'){App.go('sales');salesView(id);}
     else if(kind==='visits'){Vis.day=id;App.go('visits');}else if(kind==='file')fileOpen('locations',id,...id2.split('|'));},
-  /* the demo data of the whole system (demo.js): also the button in Settings & Data */
+  /* the demo data of the whole system (demo.js): also the button in Settings */
   full:()=>state.suppliers.some(r=>r.demo),
   demo(on){
     let used=[];if(!on)try{used=AMBS_DEMO.uses(state);}catch(e){return toast(e.message,'bad');}

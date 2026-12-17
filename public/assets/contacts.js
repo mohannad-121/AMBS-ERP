@@ -192,7 +192,7 @@ const Owners={
 };
 const Contacts={keep:null,who:'',
   fresh(){this.keep=null;this.who='';},
-  /* the owner opens the list of one person: the salesmen come from Settings > Users & approvals, so a new one appears by himself;
+  /* the owner opens the list of one person: the salesmen come from Settings > Users & sign-ins, so a new one appears by himself;
      what belongs to no salesman is the owner's */
   whose(k){k=PRIV.lc(k);return k&&salesmen().some(s=>PRIV.lc(s)===k)?k:'-';},
   lists(){return Owners.list(contactRows());},

@@ -14,7 +14,7 @@ Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigat
   - **Tracking**: Stock by Location, Stock Movements
   - **Transport**: Live Tracking, Drivers, WhatsApp (the Transport report is on Deliveries)
   - **Products**: Attributes, Raw Materials, Parts, Products
-  - **System**: Reports, Tools, Settings & Data
+  - **System**: Reports, Tools, Settings
 - Older help may say *Operations › Deliveries* or *Master Data › Products*: the page is the same, now under its app above.
 - On a **phone**, the menus of the current app stay in a row at the top of the page (e.g. Quotations & Orders · Customers · Invoices).
 - **Contact buttons**: a customer page shows **Sales orders** and **Invoiced** (confirmed invoices, AED incl. VAT, and what is still due; click for the list). A vendor that works for you as a subcontractor shows **At subcontractor** (our material at their site), next to **Purchases** and **Production orders**.
@@ -206,7 +206,7 @@ Keywords: cost, variant cost, own rate, in progress, to close, start, duplicate,
 
 ## Warehouses: sub-locations, steps, putaway, removal, rules per store (Dec 2026) 🏬
 Keywords: sub-location, shelf, zone, parent location, putaway, input, quality control, output, pick, pre-production, post-production, 2 steps, 3 steps, FIFO, LIFO, FEFO, expiry, resupply, warehouse, store rule
-- **Sub-locations**: Settings & Data → **Add Custody Location** → pick a **Parent location** (e.g. *Shelf A* inside *Main Store*). It shows as **Main Store / Shelf A** everywhere, with its own column on Stock by Location.
+- **Sub-locations**: Settings → Locations → **Add Custody Location** → pick a **Parent location** (e.g. *Shelf A* inside *Main Store*). It shows as **Main Store / Shelf A** everywhere, with its own column on Stock by Location.
 - **Store steps** (edit a store that has no parent):
   - **Receipts** 1 / 2 / 3 steps: with 2 steps, vendor receipts land in **Input** and a **Ready** transfer Input → stock is made; with 3 steps, Input → **Quality Control** first, and validating that transfer makes the next one to stock.
   - **Deliveries** 2 steps: confirming a sales order makes a **pick** transfer Stock → **Output**; Deliver then ships from Output by default. Cancelling the order cancels its pick.
@@ -249,7 +249,7 @@ Keywords: vendor, supplier renamed, driver, delivery, trip, papers, tracking, li
 ## Master data vs daily work
 Keywords: master data, data entry, operations, deliveries, assign driver, to deliver, delivered, trip
 
-- **Typed once, changed rarely** (master data): the **Products** app (Attributes, Raw Materials, Parts, Products), **Manufacturing › Bills of Materials** and **Work Centers**, customers, vendors and drivers. Stores are in **System › Settings & Data**. Older help may call this *Master Data*.
+- **Typed once, changed rarely** (master data): the **Products** app (Attributes, Raw Materials, Parts, Products), **Manufacturing › Bills of Materials** and **Work Centers**, customers, vendors and drivers. Stores are in **System › Settings**. Older help may call this *Master Data*.
 - **Daily work, almost no typing**: Quotations & Orders, Purchasing, Production, Inventory, Deliveries, Packing & Dispatch, Replenishment, Invoices. Older help may call this *Operations*.
 - **Inventory** (`#/inventory`) shows how much of every item we have and where, with the tabs **Movements**, **Transfers** and **Scrap**, and the cards **Move stock**, **Correct a quantity**, **Count stock** and **Scrap**.
 - **Inventory** (`#/inventory`): the balance table is **sorted by item code** (Part-002 before Part-010, then by location), and so is the **Stock Movement Report PDF** (every section: **Stock**, the **Monthly summary** and **Movement details** — newest first within each item); click any row of it to open that item's details — its picture, where it is now, the balance over time and every movement, with PDF / Excel by dates. The details page also has **Transfer**, **Adjust** and **Count** buttons that open the stock form with that item and the location holding most of it already filled in; after you confirm, the new movement shows in the item's PDF / Excel report.
@@ -318,7 +318,7 @@ AMBS shows only the buttons you need right now (like Odoo):
 - Everything else is in the **⚙ Actions** menu at the top right of the record: **PDF**, **Excel**, **Packing list** (sales orders), **Partial delivery**, **Cancel** / **Cancel order** / **Cancel job**, **Archive** / **Restore**, **Variants** (parts), links such as **Driver**, **Sales order**, **Dispatch job**, and **Delete** (always last, in red).
 - **Print packing list** stays visible on dispatch jobs and trips.
 - Production plans: **New production plan** is a card at the top of the Production page; saved plans are listed under **Production plans** at the bottom.
-- Store locations: open **Settings & Data**, click the location row → **Edit**, and **⚙ Actions → Archive / Delete**.
+- Store locations: open **Settings → Locations**, click the location row → **Edit**, and **⚙ Actions → Archive / Delete**.
 - Map links are a small 📍 pin next to the address.
 
 If a button is not in the menu either, the record's status does not allow it (for example **Delete** disappears after the first delivery or receipt).
@@ -336,6 +336,39 @@ The owner (role **owner**, super admin) has **every right**: view, create, edit,
 The owner can do everything an administrator can: change records, company settings and users, approve, clear data, import a backup and export everything. Posted stock movements cannot be rewritten by anybody; correct them with an adjustment.
 
 Every save and stock movement records the signed-in person (their name, or their email). Records saved before this was added show as "Someone".
+
+## Settings (`#/settings`)
+
+**Settings** is at the bottom of the menu and at the top of every page (on a phone: **More → Settings**). The super admin and administrators see every setting there; each row says how it is set now.
+
+- **People**: Users & sign-ins (`#/users`), Employees, Purchase approval (the amount from which a Manager must approve).
+- **Company**: Company profile, Document layout, Locations (`#/places`).
+- **Change the screens**: add, rename or hide fields (Studio), product options.
+- **Sales**: requests of the salesmen, time limits and work hours, give contacts to another salesman, who changed what.
+- **Data**: Import from Excel, Export and backup, demo data, clear data.
+
+### How do I add a new user?
+
+1. **Settings → Users & sign-ins → Add user**.
+2. Type the name and the email, choose the **Job** (Salesman, Manager, Purchase, Store, Driver, Accounts; the super admin can also choose Administrator) and click **Add user**.
+3. Send the message AMBS shows to the new person: open the site, click **Create account**, type the email and a password of 12 letters or more, and type the code that comes by email.
+
+Click a person to change the job or to switch the sign-in off (**Can sign in**). The data of that person stays. Only the super admin can change an administrator; nobody can change their own sign-in.
+
+## Import from Excel (`#/import`)
+
+**Settings → Import from Excel** (super admin and administrators). It reads **.xlsx** and **.csv**.
+
+1. Choose **Customers and contacts**, **Vendors** or **Items**.
+2. Choose the file. AMBS finds the sheet, the line with the titles and the columns by itself. No file yet? **Download the empty sheet**, fill it in Excel and choose it.
+3. Check the numbers: new, already in AMBS, left out. Open **Columns** to correct a column. Choose the salesman for the new customers if you want. Then click **Import**.
+
+- Nothing is saved before **Import**. On the website AMBS saves a copy of everything first: undo with **Export & import → Automatic backup → Go back to this**.
+- Several people of one company: one row for each person, with the company name on every row.
+- What is already in AMBS is not overwritten; only empty boxes are filled. The same company with or without LLC is one company. Importing the same file again adds nothing.
+- A phone number that is not from the UAE, or a wrong email, goes to the notes, and the page says so.
+- Items: a code that is already used is the same item; its stock does not change. **Stock now** is only for new items. Products (made of parts) are not imported.
+- An old **.xls** file: open it in Excel, **Save As**, choose **Excel Workbook (.xlsx)**. Up to 3,000 rows and 10 MB in one file.
 
 ## Automatic daily backup 🛟
 
@@ -377,7 +410,7 @@ Open a lesson to read why it matters, then click **Start lesson**. A small guide
 ## Sample data for practice 🧪
 Keywords: sample data, demo data, example data, test data, practice, training, fill with data, empty system, بيانات تجريبية
 
-For administrators, **Settings & Data → Demo data & clean start → Add demo data** (the same button is in **Contact Tree**, for the owner too) fills the whole system with about four months of practice work, next to the real data: its own store and items with BOMs, 7 vendors, 5 drivers, 10 employees, customers with projects (the office's and every salesman's), leads and visits, about 90 sales documents in every stage, purchases with bills, production orders, deliveries with trips, invoices paid, half paid and overdue, a return with a credit note, and accounting entries. Names end in **(Demo)**, codes start with **DEMO**, and invoice and bill numbers start at 90001, so real numbers keep their own order. Real stock does not change, but **totals and reports count the demo data until it is removed**. **Remove demo data** takes all of it out, with everything made on top of it for practice. If real orders use demo items, the question lists them by number and they are deleted together with the demo data when you confirm. If a real item, company or stock movement uses it, nothing is removed and the message names that record: change it, then remove again. No working hours are made up in the Time Clock.
+For administrators, **Settings → Add demo data** (the same button is in **Contact Tree**, for the owner too) fills the whole system with about four months of practice work, next to the real data: its own store and items with BOMs, 7 vendors, 5 drivers, 10 employees, customers with projects (the office's and every salesman's), leads and visits, about 90 sales documents in every stage, purchases with bills, production orders, deliveries with trips, invoices paid, half paid and overdue, a return with a credit note, and accounting entries. Names end in **(Demo)**, codes start with **DEMO**, and invoice and bill numbers start at 90001, so real numbers keep their own order. Real stock does not change, but **totals and reports count the demo data until it is removed**. **Remove demo data** takes all of it out, with everything made on top of it for practice. If real orders use demo items, the question lists them by number and they are deleted together with the demo data when you confirm. If a real item, company or stock movement uses it, nothing is removed and the message names that record: change it, then remove again. No working hours are made up in the Time Clock.
 
 **Clear data (keep parts & raw materials)** on the same card deletes everything except your parts and raw materials: you type DELETE to confirm and a backup file is downloaded first. On the website, demo data is added for everyone signed in, so only do it on a workspace meant for practice.
 
@@ -385,8 +418,8 @@ For administrators, **Settings & Data → Demo data & clean start → Add demo d
 Keywords: start, getting started, first time, setup, new system, empty system, where do I begin, first steps, begin, onboarding, من وين ابدا, بداية
 
 Do these once, in this order:
-1. **Company profile**: **Settings & Data** (`#/settings`) → **Edit company profile** — company name, operator name, address, phone, logo (used on every PDF).
-2. **Store**: in **Settings & Data**, check you have a store such as **Main Store · DIP**. If not, click **Add Custody Location** (shelves and store steps are optional).
+1. **Company profile**: **Settings** (`#/settings`) → **Company profile** — company name, operator name, address, phone, logo (used on every PDF).
+2. **Store**: in **Settings → Locations**, check you have a store such as **Main Store · DIP**. If not, click **Add Custody Location** (shelves and store steps are optional).
 3. **Attributes**: **Products → Attributes → New** (`#/attributes`) — colours, finishes, sizes, with extra prices.
 4. **Raw materials**: **Products → Raw Materials → New** (`#/materials`), with their rate and a reordering rule if you want one.
 5. **Work centers**: **Manufacturing → Work Centers → New** (`#/workcenters`), with the rate per hour (optional).
@@ -552,7 +585,7 @@ The left sidebar is grouped by app, in the order of the work:
 6. **Tracking**: **Stock by Location** (`#/stockloc`), **Stock Movements** (`#/movement`).
 7. **Transport**: **Live Tracking** (`#/tracking`), **Drivers** (`#/drivers`).
 8. **Products**: **Attributes** (`#/attributes`), **Raw Materials** (`#/materials`), **Parts** (`#/parts`), **Products** (`#/products`).
-9. **System**: **Reports** (`#/reports`), **Tools** (`#/tools`), **Settings & Data** (`#/settings`).
+9. **System**: **Reports** (`#/reports`), **Tools** (`#/tools`), **Settings** (`#/settings`).
 
 The Tools pages (Steel Weight Calculator `#/steel`, Market Sections `#/market`, Product Calculator `#/prodcalc`, Product Nesting `#/nesting`) highlight **Tools** in the sidebar. On a narrow screen or phone, the sidebar is hidden. Open it with the menu button at the top left of the top bar. Press **Escape** or tap outside it to close it.
 
@@ -578,7 +611,7 @@ Keywords: demo mode, local, offline, browser, cloud, Supabase, where is my data 
 
 The app runs in one of two modes:
 
-- **Browser workspace** (demo mode) stores all data only inside this browser (IndexedDB) on this computer. No sign-in is needed and you act as administrator. Data does not reach other computers, other browsers or other browser profiles. Clearing the browser's site data deletes it. Use **Settings & Data** → **Export Backup (JSON)** regularly (`#/settings`). The sidebar shows **Browser workspace** and the top bar shows **Saved in this browser**.
+- **Browser workspace** (demo mode) stores all data only inside this browser (IndexedDB) on this computer. No sign-in is needed and you act as administrator. Data does not reach other computers, other browsers or other browser profiles. Clearing the browser's site data deletes it. Use **Settings** → **Export Backup (JSON)** regularly (`#/settings`). The sidebar shows **Browser workspace** and the top bar shows **Saved in this browser**.
 - **Cloud workspace** (the website, ambs-erp.vercel.app) shares one company workspace through the AMBS cloud. Everyone signs in with an authorized email and sees the same data live. The top bar shows **Sign out**.
 
 The **website is always the cloud workspace**. A copy opened on this computer (localhost) is the browser demo: its data stays in that browser only. If a colleague cannot see your data, check that you both use the website.
@@ -712,7 +745,7 @@ Keywords: custody location, warehouse, store, stock location, where stock is, م
 A **custody location** is a place where AMBS stock is counted. Every balance in the app is per item **and** per custody location. Purchases are received into one, production consumes and produces at one, and dispatch ships from one.
 
 There are two kinds:
-1. **AMBS's own locations**, such as a factory, store or yard. Add them in **Settings & Data** → **Add Custody Location** (`#/settings`). They always count as custody locations.
+1. **AMBS's own locations**, such as a factory, store or yard. Add them in **Settings → Locations** → **Add Custody Location** (`#/places`). They always count as custody locations.
 2. **Company sites** (customer or vendor locations; a subcontractor's site is made by itself). They count only when **Use as AMBS stock custody location** is ticked in that company's record. Example: AMBS stock kept at a customer's project site.
 
 Only active custody locations appear in **Receiving custody location**, **Production location**, **Fabrication location**, **Source custody location**, **From location** / **To location** and **Custody location** fields. Sites of an archived company drop out of these lists.
@@ -720,7 +753,7 @@ Only active custody locations appear in **Receiving custody location**, **Produc
 ## Add an AMBS custody location (warehouse / store)
 Keywords: add location, new warehouse, add store, factory, custody, Settings, مخزن جديد, موقع
 
-1. Open **Settings & Data** (`#/settings`) from the sidebar group **System**.
+1. Open **Settings → Locations** (`#/places`).
 2. Click **Add Custody Location** (top right).
 3. Enter **Location name** (required, and unique among AMBS's own locations). Optionally add **City / emirate**, **Address**, **Google Maps URL**, **Latitude**, **Longitude** and **Location notes**.
 4. Click **Save**.
@@ -734,9 +767,9 @@ Keywords: custody location empty, no locations, dropdown empty, can't select loc
 
 If a **Custody location**, **Receiving custody location**, **Production location**, **Fabrication location** or **From/To location** dropdown is empty or is missing a site, check these points:
 
-1. **No AMBS location exists yet.** Go to **Settings & Data** → **Add Custody Location** (`#/settings`) and create one, for example "Main Store".
+1. **No AMBS location exists yet.** Go to **Settings → Locations** → **Add Custody Location** (`#/places`) and create one, for example "Main Store".
 2. **The site belongs to a company but isn't marked for custody.** Open the customer or vendor, click **Edit**, and tick **Use as AMBS stock custody location** on that site. Save.
-3. **The location is archived.** In **Settings & Data** → **Locations**, check its Status and click **Restore** for an AMBS location. A company site removed in its company form becomes archived. Add it again in the company record.
+3. **The location is archived.** In **Settings → Locations**, check its Status and click **Restore** for an AMBS location. A company site removed in its company form becomes archived. Add it again in the company record.
 4. **The owning company is archived.** Restore the company.
 5. **You are in a different workspace or browser.** Data in the browser workspace is per browser. Click **Refresh** or check the workspace mode.
 
@@ -777,7 +810,7 @@ To record the truck as well, add a trip with **Deliveries → Other trip** (it d
 ## Edit, archive, restore or delete a location
 Keywords: edit location, archive location, delete location, rename warehouse, remove site, حذف موقع
 
-Go to **Settings & Data** → **Locations** (`#/settings`). Every location, both AMBS and company sites, is listed with these actions:
+Go to **Settings → Locations** (`#/places`). Every location, both AMBS and company sites, is listed with these actions:
 
 - Click the location row: its page shows company, address, custody flag, current stock, linked operations and recent movements, with **Edit** and **⚙ Actions → Archive / Delete**.
 - **Open in Google Maps** appears when a map link or coordinates exist.
@@ -1264,7 +1297,7 @@ A sales order can contain **any stock item**: products, parts (for example loose
 ## Salesmen: private customers, Sleeping and Floating (Dec 2026) 🔒
 Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 104 days, 3 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only stock, salesman stock, خصوصية, عملاء, مندوب
 
-A user with the business role **Sales** (set by an administrator in **Settings & Data › Users & approvals**) is a **salesman**.
+A user with the business role **Sales** (set by an administrator in **Settings › Users & sign-ins**) is a **salesman**.
 - **His menu**: Dashboard, **Daily Visits**, **CRM › Pipeline, Customers, Marketing, Permissions**, **Contact List**, **Quotation List** (his quotations and orders), and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
 - **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
 - **Margin** (our profit) on an order is not shown to a salesman; the office and the owner see it.
@@ -1596,7 +1629,7 @@ Note that option 2 doesn't consume the parts automatically. If you assemble kits
 ## End-to-end workflow: sell → plan → buy → make → deliver → invoice → get paid
 Keywords: workflow, process, step by step, full cycle, how to start, دورة العمل
 
-1. **Setup** (once): company profile, store (**Settings & Data → Add Custody Location**), attributes, raw materials, work centers, vendors and subcontractors, customers with projects, drivers, parts and products with their BOMs. See *Get started*.
+1. **Setup** (once): company profile, store (**Settings → Locations → Add Custody Location**), attributes, raw materials, work centers, vendors and subcontractors, customers with projects, drivers, parts and products with their BOMs. See *Get started*.
 2. **Sell**: **Quotations & Orders → New** with the customer, project and the sets in each configuration → **Confirm**.
 3. **Plan**: confirming makes draft production orders and draft purchase requests for what is missing (open the order → **Created by this order**). Replenishment adds drafts for items below their minimum.
 4. **Buy**: check the purchase drafts → **Mark ordered** → **Receive** with the vendor's delivery note.
@@ -1626,7 +1659,7 @@ Reports for chosen dates: the **Transport report** (Deliveries), a driver's trip
 ## Download PDF of a plan, order, purchase, delivery or movement
 Keywords: pdf, download pdf, print, print order, print purchase, export record, طباعة, تحميل
 
-Open the record and click **⚙ Actions → PDF** (plans: **Download PDF**). **Photos are printed only in the packing list** (for the driver). Every other PDF (sales order, purchase, production order / plan, stock movements, item and company reports, deliveries, Stock PDF) lists items by **Code** and name only, in standard wording: Opening balance / Received / Issued / Closing balance, Transaction, Stock, Period summary, Monthly summary. The company logo from Settings & Data is printed in the header. Available for production plans and orders, purchases, sales orders, dispatch jobs, stock movements and drivers. Dispatch jobs and trips also have **Print packing list** at the top. The PDF opens in a new tab and is saved to **Downloads**.
+Open the record and click **⚙ Actions → PDF** (plans: **Download PDF**). **Photos are printed only in the packing list** (for the driver). Every other PDF (sales order, purchase, production order / plan, stock movements, item and company reports, deliveries, Stock PDF) lists items by **Code** and name only, in standard wording: Opening balance / Received / Issued / Closing balance, Transaction, Stock, Period summary, Monthly summary. The company logo from Settings is printed in the header. Available for production plans and orders, purchases, sales orders, dispatch jobs, stock movements and drivers. Dispatch jobs and trips also have **Print packing list** at the top. The PDF opens in a new tab and is saved to **Downloads**.
 
 ## Stock alerts and warnings ⚠️
 Keywords: alerts, warnings, low stock, reorder, shortage alert, safety stock alert, تنبيه
@@ -1641,8 +1674,8 @@ To clear them, confirm the drafts, receive stock, move it to the right location,
 ## Company profile settings (name, logo, operator)
 Keywords: company profile, logo, company name, TRN, tax, operator name, user name, address, الشركة, الشعار
 
-1. Open **Settings & Data** (`#/settings`).
-2. In the **Company profile** card, click **Edit company profile**.
+1. Open **Settings** (`#/settings`).
+2. Click **Company profile**.
 3. Edit **Company** (required), **Operator name** (required), **Address**, **Phone**, **Email**, **Tax registration** and **Image** (the logo).
 4. Click **Save**.
 
@@ -1653,7 +1686,7 @@ The company name appears in the sidebar footer and PDF headers. Address, phone, 
 ## Export a backup (JSON) 💾
 Keywords: backup, export, save data, download data, copy data, move computer, نسخة احتياطية
 
-1. Open **Settings & Data** (`#/settings`).
+1. Open **Settings** (`#/settings`).
 2. In **Back up and restore**, click **Export Backup (JSON)**.
 3. A file named **AMBS_Backup_YYYY-MM-DD.json** downloads. It contains all master data, operations, the stock ledger, settings, Product Calculator take-offs and the legacy archive.
 
@@ -1662,7 +1695,7 @@ Export regularly, especially in the **browser workspace**, where clearing browse
 ## Import a backup
 Keywords: import, restore backup, load backup, upload JSON, merge data, استيراد, استرجاع
 
-1. Open **Settings & Data** (`#/settings`) and click **Import Backup**.
+1. Open **Settings** (`#/settings`) and click **Import Backup**.
 2. Choose an AMBS backup **.json** file (up to 100 MB).
 3. **Preview Backup Import** lists how many records each collection contains ("Existing records are retained. A conflicting record stops the entire import.").
 4. Click **Confirm Import**.
@@ -1680,7 +1713,7 @@ In the cloud workspace, imports that change the legacy archive need an admin.
 ## Legacy migration review
 Keywords: legacy, migration, old data, verify opening, classify, review required, البيانات القديمة
 
-After importing an old-format backup, **Settings & Data** (`#/settings`) shows **Legacy migration review**, and the Dashboard shows a reminder.
+After importing an old-format backup, **Settings** (`#/settings`) shows **Legacy migration review**, and the Dashboard shows a reminder.
 
 - **View original** shows the old record. **Download PDF** is also available there.
 - **Verify Opening** (old materials with balances) opens **Verify legacy opening stock**. Choose the **Custody location**, enter the **Verified opening quantity (zero to close without posting)** and the **Verification reason / reference**, tick **I verified this balance**, and click **Confirm Review**. If the SKU already has movements, you see "This SKU already has stock events. Use physical stock counts to reconcile it, then close this review with zero."
@@ -1932,7 +1965,7 @@ Keywords: home, apps, search, filter, facet, keyboard, type to search, pdf viewe
 
 ## User roles and purchase approval (Dec 2026) ✅
 Keywords: roles, user roles, manager, approve, approval, approval limit, send for approval, send back, to approve, purchase limit, permission, موافقة
-- **Settings → Users & approvals** (administrators only): give each person a role — **Manager, Purchase, Sales, Store, Driver, Accounts** — and set the **approval limit** (default **5,000 AED before VAT**; 0 switches approval off). On the website the person is their sign-in email; in this browser it is the operator name.
+- **Settings → Users & sign-ins** (administrators only): give each person a role — **Manager, Purchase, Sales, Store, Driver, Accounts** — and set the **approval limit** (default **5,000 AED before VAT**; 0 switches approval off). On the website the person is their sign-in email; in this browser it is the operator name.
 - With no roles set, everybody works as a Manager, so nothing changes until an administrator sets roles. Administrators always count as Managers.
 - When someone who is not a Manager clicks **Mark ordered** on a purchase at or above the limit, the button says **Send for approval** and the purchase goes to **To approve** (new tab on the Purchasing page). It still counts as planned stock but cannot be received yet.
 - A Manager sees a reminder, opens the purchase and clicks **Approve** (it becomes Ordered and shows *Approved by*) or **Send back** with a reason (back to Draft, the reason shows on the purchase).
@@ -1963,7 +1996,7 @@ Keywords: quality check, qc, inspection, pass, fail, reject, receive anyway, cer
 ## Contacts and documents (Dec 2026) 📇
 Keywords: short name, lead time, employees, department, send, whatsapp, email, sent log, statement of account, soa, print movements, كشف حساب
 - **Customer short name** (customer form → Short name, e.g. "Emaar"): shown on the customer page and used to greet them in messages. **Vendor lead time** (vendor form → Lead time, days): used by Replenishment to plan when to order.
-- **Employees** (System → Employees): name, department (Management, Sales, Purchase, Store, Production, Transport, Accounts, Site / installation, Other), job title, phone, email and joining date; tabs by department; archive people who left. Their app role comes from Settings → Users & approvals (matched by email).
+- **Employees** (System → Employees): name, department (Management, Sales, Purchase, Store, Production, Transport, Accounts, Site / installation, Other), job title, phone, email and joining date; tabs by department; archive people who left. Their app role comes from Settings → Users & sign-ins (matched by email).
 - **Send** (on a sales order, purchase order or confirmed invoice): choose **WhatsApp** or **Email**, check the number/address and the message, click Send. AMBS downloads the PDF (attach it), opens WhatsApp (wa.me) or the mail program with the message ready, and keeps a **Sent** log on the document (who, when, channel, to). There is no automatic WhatsApp sending yet.
 - **Statement of account** (button on a customer or vendor page): choose the period → PDF with the opening balance, every confirmed invoice (or vendor bill) and payment, a running balance and the closing balance; past-due invoices are listed. Tick "Send it…" to send it by WhatsApp or email.
 - **Print movements** (button on a raw material, part or product page): choose the period and the location → PDF of every stock movement of that item with In, Out and the running balance, and signature boxes for the store keeper.
