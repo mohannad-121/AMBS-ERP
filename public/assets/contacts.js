@@ -75,7 +75,7 @@ function missAsked(text,sure=false){
 function missWord(w){for(const is of [k=>k===w,k=>w.length>1&&k.startsWith(w),k=>nearWord(w,k)]){const l=CF_MISS.filter(m=>m[2].some(is));if(l.length)return l;}return [];}
 const CF_FILTERS=[['person','Persons'],['company','Companies'],null,...CF_MISS.map(m=>[m[0],m[1]]),null,['archived','Archived']], isMiss=f=>f.startsWith('no-');
 const CF_GROUPS=[['owner','Salesperson',x=>ownerLabel(x.owner)],['company','Company',x=>x.group],['country','Country',x=>x.country]];
-const CF_COLS=[['email','Email'],['phone','Phone'],['mobile','Personal number'],['activity','Activities'],['country','Country'],['trn','TRN'],['owner','Salesperson'],['job','Job position'],['street','Street'],['city','City'],['state','Emirate'],['tags','Tags']], CF_SHOWN=['email','phone','mobile','activity'];
+const CF_COLS=[['email','Email'],['phone','Phone'],['mobile','Personal number'],['activity','Activities'],['country','Country'],['trn','TRN'],['owner','Salesperson'],['job','Job position'],['street','Address'],['city','City'],['state','Emirate'],['tags','Tags']], CF_SHOWN=['email','phone','mobile','activity'];
 const CF_IC={funnel:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.500V20l-4-2.200v-5.300z"/></svg>',group:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>',
   star:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 2.500l2.900 6.200 6.600.8-4.900 4.600 1.300 6.700L12 17.500l-5.900 3.300 1.300-6.700L2.500 9.500l6.600-.8z"/></svg>',down:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   list:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',cards:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg>',
@@ -101,7 +101,7 @@ class ContactList{
   /* ---- the rows ---- */
   rows(){
     const z=this.z, t=z.filters.filter(f=>f!=='archived'&&!isMiss(f)), miss=CF_MISS.filter(m=>z.filters.includes(m[0]));
-    let list=contactRows({archived:z.filters.includes('archived'),only:this.only,pick:!!this.pickOne}).filter(x=>(!this.who||Contacts.whose(x.owner)===this.who)&&(!t.length?!miss.length||x.main:t.includes(x.isCompany?'company':'person'))&&(!miss.length||!x.c.masked&&!x.c.partial&&miss.some(m=>m[3](x))));
+    let list=contactRows({archived:z.filters.includes('archived'),only:this.only,pick:!!this.pickOne}).filter(x=>(!this.who||Contacts.whose(x.owner)===this.who)&&(!t.length?!miss.length||x.main:t.includes(x.isCompany?'company':'person'))&&(!miss.length||!x.c.masked&&!x.c.partial&&miss.every(m=>m[3](x))));
     // each word as it is written; when nothing has it, what is nearly the same
     this.near=[];for(const f of z.facets){const h=CF[f.k], on=new Set();for(const v of f.vals){let n=0;for(const x of list)if(h.hit(x,v.v,v.exact)){on.add(x);n++;}
       if(!n&&!v.exact&&h.near&&list.length){const l=list.filter(x=>contactNear(h.near(x),v.v));if(l.length&&searchKey(v.v)){this.near.push(v.v);l.forEach(x=>on.add(x));}}}list=list.filter(x=>on.has(x));}
@@ -111,7 +111,8 @@ class ContactList{
     else list.sort((a,b)=>{const x=val(a), y=val(b);return !x!==!y?(x?-1:1):String(x).localeCompare(String(y),undefined,{sensitivity:'base',numeric:true})*z.dir||contactOrder(a,b);});
     return list;
   }
-  cols(){if(this.pickOne)return CF_SHOWN;const all=CF_COLS.map(c=>c[0]).filter(k=>(k!=='owner'||!isSalesman())&&!(isOps()&&['owner','activity'].includes(k)));let on;try{on=JSON.parse(crmStore.get('contact-cols','null'));}catch{}return all.filter(k=>(on||CF_SHOWN).includes(k));}
+  cols(){if(this.pickOne)return CF_SHOWN;const all=CF_COLS.map(c=>c[0]).filter(k=>(k!=='owner'||!isSalesman())&&!(isOps()&&['owner','activity'].includes(k)));let on;try{on=JSON.parse(crmStore.get('contact-cols','null'));}catch{}const miss={'no-email':'email','no-phone':'phone','no-mobile':'mobile','no-address':'street','no-trn':'trn'}, ask=this.z.filters.map(f=>miss[f]);return all.filter(k=>(on||CF_SHOWN).includes(k)||ask.includes(k));}   // what is asked for is always shown
+
   stats(x){if(!x.main||isOps())return '';const o=Cust.opps(x.cust).length, s=Cust.sales(x.cust).length, b=(n,icon,t,w)=>!n?'':this.pickOne?`<span class="oc-n" title="${t}">${icon} ${n}</span>`:`<button type="button" data-ok class="oc-n" data-smart="${w}" data-cust="${esc(x.cust)}" title="${t}" aria-label="${n} ${t}">${icon} ${n}</button>`;
     return b(o,CF_IC.star,'Opportunities','opps')+b(s,ic('cart'),'Quotations and orders','sales');}
   cell(x,k){
@@ -138,19 +139,20 @@ class ContactList{
     h.querySelector('.oc-fs').innerHTML=this.chips();this.inp.placeholder=h.querySelector('.oc-f')?'':this.pickOne?'Search…':'Search… or type: no email';
     h.querySelector('.oc-pg').innerHTML=!all.length?'':grouped?`<b>${all.length}</b>`:`<b>${from+1}-${from+rows.length}</b> / ${all.length}<button type="button" data-ok data-turn="-1" aria-label="Previous"${z.page>1?'':' disabled'}>‹</button><button type="button" data-ok data-turn="1" aria-label="Next"${z.page<last?'':' disabled'}>›</button>`;
     h.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===z.view));
-    h.querySelector('.oc-body').innerHTML=(this.near.length?`<p class="oc-near">Nothing is written exactly like “${esc(this.near.join(', '))}”. These are the closest.</p>`:'')+(!all.length?`<p class="oc-none">${z.filters.some(isMiss)&&!z.facets.length?'Nothing is missing: every customer here has it.':z.facets.length||z.filters.length?'No contact found. Take a search label away to see more.':'No contacts yet. Click New to add the first one.'}</p>`:z.view==='cards'?`<div class="oc-cards">${rows.map(x=>this.card(x)).join('')}</div>`:this.table(rows,this.cols()));
+    h.querySelector('.oc-body').innerHTML=(this.near.length?`<p class="oc-near">Nothing is written exactly like “${esc(this.near.join(', '))}”. These are the closest.</p>`:'')+(!all.length?`<p class="oc-none">${z.filters.some(isMiss)&&!z.facets.length?z.filters.filter(isMiss).length>1?'No customer misses all of these. Take one label away to see more.':'Nothing is missing: every customer here has it.':z.facets.length||z.filters.length?'No contact found. Take a search label away to see more.':'No contacts yet. Click New to add the first one.'}</p>`:z.view==='cards'?`<div class="oc-cards">${rows.map(x=>this.card(x)).join('')}</div>`:this.table(rows,this.cols()));
   }
 
   /* ---- the search box ---- */
   chips(){
     const z=this.z, chip=(i,head,text,act)=>`<span class="oc-f"><em>${head}</em><span>${text}</span><button type="button" data-ok data-off="${i}" aria-label="Remove ${esc(act)}">×</button></span>`, or=' <i>or</i> ';
     return z.facets.map((f,i)=>chip('f'+i,esc(CF[f.k].l),f.vals.map(v=>esc(v.v)).join(or),CF[f.k].l)).join('')+
-      [['t',z.filters.filter(f=>!isMiss(f))],['m',z.filters.filter(isMiss)]].map(([i,l])=>l.length?chip(i,CF_IC.funnel,l.map(f=>CF_FILTERS.find(x=>x?.[0]===f)[1]).join(or),'the filter'):'').join('')+(z.groups.length?chip('g',CF_IC.group,z.groups.map(g=>CF_GROUPS.find(x=>x[0]===g)[1]).join(' <i>&gt;</i> '),'the grouping'):'');
+      [['t',z.filters.filter(f=>!isMiss(f))],['m',z.filters.filter(isMiss)]].map(([i,l])=>l.length?chip(i,CF_IC.funnel,l.map(f=>CF_FILTERS.find(x=>x?.[0]===f)[1]).join(i==='m'?' <i>and</i> ':or),'the filter'):'').join('')+(z.groups.length?chip('g',CF_IC.group,z.groups.map(g=>CF_GROUPS.find(x=>x[0]===g)[1]).join(' <i>&gt;</i> '),'the grouping'):'');
   }
   off(i){const z=this.z;if(i==='t'||i==='m')z.filters=z.filters.filter(f=>isMiss(f)!==(i==='m'));else if(i==='g'){z.groups=[];z.open={};}else z.facets.splice(+i.slice(1),1);z.page=1;z.fav='';this.draw();}
   suggest(){
     const w=this.inp.value.trim();if(!w)return this.shut();this.list=[];
-    const ask=this.pickOne?{list:[]}:missAsked(w), miss=ask.list.map(m=>({k:'miss',v:m[0],html:`<i class="oc-x">${CF_IC.funnel}</i><span>Show customers with <b>${m[1].toLowerCase().replace('trn','TRN')}</b></span>`})), first=ask.first;if(first)this.list.push(...miss);
+    const ask=this.pickOne?{list:[]}:missAsked(w), miss=ask.list.map(m=>({k:'miss',v:m[0],html:`<i class="oc-x">${CF_IC.funnel}</i><span>Show customers with <b>${m[1].toLowerCase().replace('trn','TRN')}</b></span>`})), first=ask.first;
+    if(first&&miss.length>1)miss.unshift({k:'miss',v:ask.list.map(m=>m[0]).join(),html:`<i class="oc-x">${CF_IC.funnel}</i><span>Show customers with <b>${ask.list.map(m=>m[1].toLowerCase().replace('trn','TRN')).join(' and ')}</b></span>`});if(first)this.list.push(...miss);
     for(const [k,f] of Object.entries(CF)){if(f.office&&(isSalesman()||isOps())||this.only&&k==='company')continue;
       this.list.push({k,v:w,html:`${f.more?`<button type="button" data-ok tabindex="-1" class="oc-x" aria-label="Show the matches">${this.wide===k?'▾':'▸'}</button>`:'<i class="oc-x"></i>'}<span>Search <em>${f.l}</em> for: <b>${esc(w)}</b></span>`});
       if(f.more&&this.wide===k){const m=f.more(w);m.slice(0,8).forEach(v=>this.list.push({k,v,exact:true,sub:true,html:`<span>${esc(v)}</span>`}));if(!m.length)this.list.push({none:true,sub:true,html:'<span class="sub">(no result)</span>'});}}
@@ -176,7 +178,7 @@ class ContactList{
   }
   show(){this.drop.hidden=false;this.inp.setAttribute('aria-expanded','true');}
   shut(){this.drop.hidden=true;this.drop.innerHTML='';this.list=[];this.at=0;this.wide='';this.inp.setAttribute('aria-expanded','false');}
-  take(i){const x=this.list[i];if(!x||x.none)return;this.inp.value='';this.z.q='';this.shut();if(x.k==='miss'){const z=this.z;if(!z.filters.includes(x.v))z.filters.push(x.v);z.page=1;z.fav='';this.draw();}else this.add(x.k,x.v,x.exact);this.inp.focus();}
+  take(i){const x=this.list[i];if(!x||x.none)return;this.inp.value='';this.z.q='';this.shut();if(x.k==='miss'){const z=this.z;for(const v of x.v.split(','))if(!z.filters.includes(v))z.filters.push(v);z.page=1;z.fav='';this.draw();}else this.add(x.k,x.v,x.exact);this.inp.focus();}
   widen(i,on){const x=this.list[i];if(!x||x.sub||!CF[x.k]?.more)return false;this.wide=on&&this.wide!==x.k||on===undefined&&this.wide!==x.k?x.k:'';this.at=this.list.slice(0,i).filter(y=>!y.sub).length;const k=x.k;this.suggest();this.at=this.list.findIndex(y=>y.k===k&&!y.sub);this.suggest();return true;}
   openRow(id,cust){
     const x=contactRows({archived:this.z.filters.includes('archived'),only:this.only}).find(r=>r.id===id);if(!x)return;
