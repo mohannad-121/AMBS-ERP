@@ -3674,7 +3674,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1520';
+const AMBS_VERSION='2026.12.17-1533';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -11137,9 +11137,9 @@ function salesStatus(id,status){
   // one click, like Odoo; only untreated steel asks first, because the customer must have accepted it in writing
   const so=get(state,'sales',id);if(!so)return;const bare=saleBare(so);
   const run=async()=>{
-    let result;await commit(s=>{const from=qLabel(get(s,'sales',id));result=work(s);const o=get(s,'sales',id), po=(o.reference||'').slice(0,80);if(bare.length)o.bareOk={at:now(),by:whoami()};
+    let result;const save=()=>commit(s=>{const from=qLabel(get(s,'sales',id));result=work(s);const o=get(s,'sales',id), po=(o.reference||'').slice(0,80);if(bare.length)o.bareOk={at:now(),by:whoami()};
       {const l=saleLead(o);if(l)leadWon(s,l.id,id);}o.talks=[...(o.talks||[]),{kind:'accepted',from,...(po?{po}:{}),at:now(),by:whoami()}];});
-    setTimeout(()=>Win.show('sales',id),80);return 'Sales order confirmed. '+replenishText(result);};
+    if(so.status==='Draft'&&so.lines.length)await Win.first('sales',id,save);else await save();return 'Sales order confirmed. '+replenishText(result);};
   if(bare.length)return formModal('Confirm order',note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
       `<label class="tick"><input type="checkbox" name="bareOk"> The customer accepted untreated steel in writing</label>`,async f=>{
     need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');return run();
