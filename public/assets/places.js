@@ -74,15 +74,15 @@ const Places={
     mark();setTimeout(mark,0);   // again after an unsaved draft was put back
   },
   /* before saving: is this company already there? The server also knows the customers of the other salesmen, and only says yes or no. */
-  async check(form,data,old){
-    const {id,name,phone,placeId=''}=data;
-    if(old&&old.name===name&&(old.placeId||'')===placeId&&(old.phone||'')===phone)return;
-    let hit=PRIV.taken(state,{id,name,phone,placeId});
-    if(hit?.kind!=='place'&&isSalesman())try{hit=(await this.ask({check:{id,name,phone,placeId}})).taken||hit;}catch(e){console.warn('duplicate check',e.message);}
+  async check(form,data,old,table='customers'){
+    const {id,name,phone,placeId='',trn='',email=''}=data, vendor=table==='suppliers', ask={id,name,phone,placeId,trn,email};
+    if(old&&old.name===name&&(old.placeId||'')===placeId&&(old.phone||'')===(phone||'')&&(old.trn||'')===(trn||'')&&(old.email||'')===(email||''))return;
+    let hit=PRIV.taken(state,{...ask,table});
+    if(!vendor&&hit?.kind!=='place'&&isSalesman())try{hit=(await this.ask({check:ask})).taken||hit;}catch(e){console.warn('duplicate check',e.message);}
     if(!hit)return;
-    const c=get(state,'customers',hit.id), who=c&&!c.masked?c.name+' is already a customer'+(c.phone?' ('+c.phone+')':''):'This company is already in AMBS with the office or another salesman';
+    const c=get(state,table,hit.id), who=c&&!c.masked?c.name+' is already a '+(vendor?'vendor':'customer')+(c.phone?' ('+c.phone+')':''):'This company is already in AMBS with the office or another salesman';
     need(hit.kind!=='place',who+'. Open that customer instead of adding it again'+(c&&!c.masked?'.':', or ask the office.'));
     const k=JSON.stringify([hit.kind,name,phone]);if(form._dup===k)return;form._dup=k;
-    need(false,(hit.kind==='phone'?'A customer with this phone number is already in AMBS'+(c&&!c.masked?': '+c.name:''):who)+'. If this is really a different one, press Save again.');
+    need(false,(hit.kind==='name'||hit.kind==='place'?who:'A '+(vendor?'vendor':'customer')+' with '+({phone:'this phone number',trn:'this TRN',email:'this email',like:'nearly the same name'})[hit.kind]+' is already in AMBS'+(c&&!c.masked?': '+c.name:''))+'. If this is really a different one, press Save again.');
   }
 };

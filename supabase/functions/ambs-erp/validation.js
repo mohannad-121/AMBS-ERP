@@ -381,23 +381,25 @@ function validateState(s){
     for(const [k,q] of billed)need(q<=(p.lines[k].received||0)+EPS*10,'A vendor bill bills more than was received on '+p.no+'.');
   }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
+  /* a company that was merged into another one: its old stock events count for the one that stayed */
+  const into=new Map(COMPANIES.flatMap(t=>s[t]).filter(r=>r.mergedInto&&r.active===false).map(r=>[r.id,r.mergedInto])), partyNow=e=>{let id=e.partyId, n=0;while(into.has(id)&&n++<50)id=into.get(id);return id;};
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
     if(e.partyType||e.partyId||e.siteId){
       need(COMPANIES.includes(e.partyType)&&(get(s,e.partyType,e.partyId)||e.partyType==='processors'&&get(s,'suppliers',e.partyId)),'Stock event has an invalid related company.');
       if(e.siteId){const linked=get(s,'locations',e.siteId);
-        need(asVendor(linked?.ownerType)===asVendor(e.partyType)&&linked.ownerId===e.partyId,'Stock event site must belong to its related company.');}
+        need(asVendor(linked?.ownerType)===asVendor(e.partyType)&&[e.partyId,partyNow(e)].includes(linked.ownerId),'Stock event site must belong to its related company.');}
     }
     if(e.orderId){
       const order=get(s,'orders',e.orderId);
       need(order&&(e.id==='production:'+e.orderId||e.id.startsWith('production:'+e.orderId+':')),'Invalid production event link.');
-      if(e.partyId)need(e.partyType==='customers'&&e.partyId===order.customerId&&
+      if(e.partyId)need(e.partyType==='customers'&&partyNow(e)===order.customerId&&
         e.siteId===(order.customerSiteId||''),'Production event has an invalid customer or site link.');
     }
     if(e.jobId){
       const job=get(s,'jobs',e.jobId);
       need(job&&integral(e.deliveredQty)&&typeof e.reference==='string','Invalid delivery event.');
-      if(e.partyId)need(e.partyType==='customers'&&e.partyId===get(s,'jobs',e.jobId).customerId&&
+      if(e.partyId)need(e.partyType==='customers'&&partyNow(e)===get(s,'jobs',e.jobId).customerId&&
         e.siteId===get(s,'jobs',e.jobId).destination,'Delivery event has an invalid customer or site link.');
       if(job.trackAtDestination){
         const totals=new Map();
@@ -410,12 +412,12 @@ function validateState(s){
       delivered.set(e.jobId,(delivered.get(e.jobId)||0)+e.deliveredQty);
     }
     if(e.purchaseId)need(get(s,'purchases',e.purchaseId)&&typeof e.reference==='string','Invalid receipt event.');
-    if(e.purchaseId&&e.partyId)need(e.partyType==='suppliers'&&e.partyId===get(s,'purchases',e.purchaseId).supplierId&&
+    if(e.purchaseId&&e.partyId)need(e.partyType==='suppliers'&&partyNow(e)===get(s,'purchases',e.purchaseId).supplierId&&
       e.siteId===(get(s,'purchases',e.purchaseId).supplierSiteId||''),
       'Receipt event has an invalid supplier link.');
     if(e.salesId){
       const sale=get(s,'sales',e.salesId);
-      need(sale&&typeof e.reference==='string'&&e.partyType==='customers'&&e.partyId===sale.customerId&&
+      need(sale&&typeof e.reference==='string'&&e.partyType==='customers'&&partyNow(e)===sale.customerId&&
         (e.siteId||'')===(sale.siteId||'')&&e.lines.every(line=>line.delta<0),'Invalid sales delivery event.');
     }
     if(e.salesId&&e.kitSets!=null){   // a set delivered as its parts counts as the set

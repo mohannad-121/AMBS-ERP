@@ -378,13 +378,103 @@
     return out;
   }
 
-  /* ---- is this company already a customer? ---- the same Google place, the same phone, or the same name without LLC, FZE, dots and spaces */
+  /* ---- nearly the same company name ---- one or two wrong letters, the words in another order, or only a general word more
+     ("Emaar" and "Emaar Properties"). Names with other numbers in them are never the same ("Tower 1" and "Tower 2"). */
+  const PLAIN = new Set('general trading contracting contractors contractor construction constructions building buildings builders group international properties property real estate services service engineering engineers projects project works industries industrial technical uae dubai abu dhabi sharjah ajman middle east interiors holding holdings solutions'.split(' '));
+  function nameParts(v) {
+    const w = String(v || '').toLowerCase().normalize('NFKD').replace(/&/g, ' and ').replace(/[.'’]/g, '').replace(/\(demo\)/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+      .replace(/( (llc|l l c|fze|fzco|fzc|fz|dmcc|dwc|est|establishment|co|company|ltd|limited|pjsc|psc|wll|inc))+$/, '').split(' ').filter(x => x && !['al', 'el', 'the', 'and'].includes(x)).map(x => x.replace(/^(al|el)(?=\p{L}{4})/u, '').replace(/ph/g, 'f').replace(/(\D)\1+/g, '$1'));
+    const plain = w.filter(x => PLAIN.has(x)), core = w.filter(x => !PLAIN.has(x));
+    return { all: w.join(''), sorted: [...w].sort().join(''), core: core.join(''), plain, nums: w.filter(x => /\d/.test(x)).sort().join(' ') };
+  }
+  function apart(a, b, most) {            // how many letters are different; stops when it is more than `most`
+    if (Math.abs(a.length - b.length) > most) return most + 1;
+    let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { const next = [i]; let low = i;
+      for (let j = 1; j <= b.length; j++) { next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (next[j] < low) low = next[j]; }
+      if (low > most) return most + 1; row = next; }
+    return row[b.length];
+  }
+  function alikeParts(x, y) {
+    if (!x.all || !y.all || x.nums !== y.nums) return false;
+    if (x.all === y.all || x.sorted === y.sorted) return true;
+    if (x.core.length >= 4 && x.core === y.core && (x.plain.every(w => y.plain.includes(w)) || y.plain.every(w => x.plain.includes(w)))) return true;
+    const n = Math.min(x.all.length, y.all.length), most = n >= 12 ? 2 : n >= 6 ? 1 : 0;
+    return most > 0 && apart(x.all, y.all, most) <= most;
+  }
+  const alike = (a, b) => alikeParts(nameParts(a), nameParts(b));
+  /* many names at once: only names with the same beginning, the same end or the same words are compared */
+  function nameBook() {
+    const at = new Map(), keys = p => ['a' + p.all.slice(0, 3), 'z' + p.all.slice(-3), 'c' + p.core, 's' + p.sorted];
+    return { add(name, ref) { const p = nameParts(name), e = { p, ref }; if (p.all) for (const k of keys(p)) at.has(k) ? at.get(k).push(e) : at.set(k, [e]); },
+      find(name) { const p = nameParts(name), out = new Set(); if (p.all) for (const k of keys(p)) for (const e of at.get(k) || []) if (!out.has(e.ref) && alikeParts(p, e.p)) out.add(e.ref); return [...out]; } };
+  }
+
+  /* ---- is this company already a customer (or a vendor)? ---- the same Google place, the same name without LLC, FZE, dots and spaces, the same TRN,
+     the same phone, the same email, or nearly the same name */
   const firm = v => String(v || '').toLowerCase().normalize('NFKD').replace(/&/g, ' and ').replace(/[.'’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
     .replace(/( (llc|l l c|fze|fzco|fzc|fz|dmcc|dwc|est|establishment|co|company|ltd|limited|pjsc|psc|wll|inc))+$/, '').replace(/ /g, '');
   const digits = v => String(v || '').replace(/\D/g, '').replace(/^(00)?971/, '').replace(/^0/, '');
   function taken(s, r) {
-    const name = firm(r?.name), tel = digits(r?.phone), list = (s.customers || []).filter(c => c.id !== r?.id && c.active !== false && !c.masked), hit = (kind, f) => { const c = list.find(f); return c && { kind, id: c.id }; };
-    return r?.placeId && hit('place', c => c.placeId === r.placeId) || name.length > 1 && hit('name', c => firm(c.name) === name) || tel.length > 6 && hit('phone', c => digits(c.phone) === tel) || null;
+    const name = firm(r?.name), tel = digits(r?.phone), trn = String(r?.trn || '').replace(/\D/g, ''), mail = lc(r?.email), list = (s[r?.table === 'suppliers' ? 'suppliers' : 'customers'] || []).filter(c => c.id !== r?.id && c.active !== false && !c.masked), hit = (kind, f) => { const c = list.find(f); return c && { kind, id: c.id }; };
+    const parts = nameParts(r?.name), skip = new Set(s.settings?.notSame || []);
+    return r?.placeId && hit('place', c => c.placeId === r.placeId) || name.length > 1 && hit('name', c => firm(c.name) === name) || trn.length === 15 && hit('trn', c => String(c.trn || '').replace(/\D/g, '') === trn) ||
+      tel.length > 6 && hit('phone', c => digits(c.phone) === tel) || mail && hit('email', c => lc(c.email) === mail) || parts.all && hit('like', c => !skip.has(pairKey(c.id, r.id)) && alikeParts(parts, nameParts(c.name))) || null;
+  }
+  const pairKey = (a, b) => [a, b].sort().join('|');
+
+  /* ---- two copies become one ---- everything that belongs to `drop` (quotations, projects, visits, opportunities, purchases …) goes to `keep`; empty boxes of
+     `keep` are filled, and what is different goes to its notes. Posted stock movements never change, so a copy that is named in one is archived, not deleted. */
+  function join(s, T, keepId, dropId, me, stamp) {
+    const goods = T === 'materials' || T === 'parts', get = id => (s[T] || []).find(r => r.id === id), a = get(keepId), b = get(dropId), word = goods ? 'item' : T === 'customers' ? 'customer' : 'vendor';
+    must(a && b && a !== b, 'This ' + word + ' no longer exists. Open the page again.'); must(a.active !== false, a.name + ' is archived. Keep the other one.');
+    const empty = v => v === undefined || v === null || v === '' || Array.isArray(v) && !v.length, posted = JSON.stringify(s.events || []);
+    if (goods) {
+      must(lc(a.unit) === lc(b.unit), a.name + ': one is counted in ' + a.unit + ' and the other in ' + b.unit + ', so they cannot be merged.');
+      must(!posted.includes(JSON.stringify(b.id)), b.name + ' (' + b.code + ') has stock movements. Keep that one, or first bring its stock to 0 and archive it.');
+      must(!(s.variants || []).some(v => v.partId === b.id) && !(s.recipes || []).some(r => r.id === b.id), b.name + ' (' + b.code + ') has variants or its own bill of materials. Keep that one.');
+    }
+    const swap = (from, to) => { const walk = v => { if (v === from) return to; if (!v || typeof v !== 'object') return v;
+        if (Array.isArray(v)) { let on = false; const n = v.map(x => { const y = walk(x); if (y !== x) on = true; return y; }); return on ? n : v; }
+        let on = false; const n = {}; for (const k in v) { const y = walk(v[k]), q = k === from ? to : k; if (y !== v[k] || q !== k) on = true; n[q] = y; } return on ? n : v; };
+      for (const t of Object.keys(s)) if (Array.isArray(s[t]) && t !== 'events' && t !== T) s[t] = walk(s[t]); };
+    const before = new Set([...(s.sales || []), ...(s.leads || [])].filter(r => r.customerId === b.id).map(r => r.id)), sites = new Set((s.locations || []).filter(l => l.ownerId === b.id).map(l => l.id));
+    swap(b.id, a.id);
+    const n = { ...a }, box = T === 'suppliers' ? 'details' : 'notes', more = [], PLACE = ['address', 'street', 'street2', 'city', 'state', 'zip', 'country', 'mapUrl', 'url', 'lat', 'lng', 'placeId'];
+    const SKIP = new Set(['id', 'code', 'name', 'at', 'active', 'mergedInto', 'owner', 'ownedAt', 'addedAt', 'createdBy', 'createdAt', 'editedBy', 'editedAt', 'contacts', 'positions', 'position', 'contactPhone', 'demo', 'example', 'aka', box, ...(a.address ? PLACE : [])]);
+    for (const k in b) { if (SKIP.has(k) || empty(b[k])) continue;
+      if (empty(n[k])) n[k] = b[k];
+      else if (Array.isArray(n[k]) && Array.isArray(b[k])) { const id = x => k === 'supplies' ? x?.sku : JSON.stringify(x), had = new Set(n[k].map(id)); n[k] = [...n[k], ...b[k].filter(x => !had.has(id(x)))]; }
+      else if (k === 'x' && typeof b.x === 'object') n.x = { ...b.x, ...Object.fromEntries(Object.entries(a.x).filter(([, v]) => !empty(v))) }; }
+    if (!goods) {
+      const people = c => { const l = (Array.isArray(c.contacts) ? c.contacts : []).filter(p => p?.name); return l.length ? l : (Array.isArray(c.positions) ? c.positions : []).filter(p => p?.position).map(p => ({ name: p.position, job: '', email: '', phone: p.phone || '' })); };
+      const bare = p => words(String(p.name).split(' · ')[0]), extra = people(b);
+      if (extra.length) { const list = people(a).map(p => ({ ...p }));
+        for (const p of extra) { const was = list.find(x => bare(x) === bare(p)); if (!was) list.push(p); else for (const k in p) if (empty(was[k]) && !empty(p[k])) was[k] = p[k]; }
+        must(list.length <= 50, a.name + ' would have more than 50 contacts.'); n.contacts = list;
+        const pos = p => words(p?.position) + '|' + digits(p?.phone), had = new Set((a.positions || []).map(pos)); n.positions = [...(a.positions || []), ...(b.positions || []).filter(p => !had.has(pos(p)))];
+        for (const k of ['position', 'contactPhone']) if (empty(n[k]) && b[k]) n[k] = b[k]; }
+      if (firm(a.name) !== firm(b.name)) more.push('Also called: ' + b.name);
+      if (b.phone && digits(b.phone) !== digits(n.phone)) more.push('Phone: ' + b.phone);
+      if (b.email && lc(b.email) !== lc(n.email)) more.push('Email: ' + b.email);
+      if (b.trn && b.trn !== n.trn) more.push('TRN: ' + b.trn);
+      if (b.address && a.address && words(b.address) !== words(a.address)) more.push('Address: ' + b.address);
+      if (T === 'customers') {
+        if (!n.owner && b.owner) { n.owner = b.owner; n.ownedAt = b.ownedAt || stamp; }
+        for (const t of ['sales', 'leads']) s[t] = (s[t] || []).map(r => { if (!before.has(r.id) || lc(r.owner) === lc(n.owner)) return r; const x = { ...r }; if (n.owner) { x.owner = n.owner; if (t === 'leads') x.ownedAt = stamp; } else { delete x.owner; delete x.ownedAt; } return x; });
+      }
+      /* the same project on both: one project */
+      for (const id of sites) { const l = s.locations.find(x => x.id === id), twin = l && !l.stock && l.active !== false && s.locations.find(x => x.id !== id && x.ownerId === a.id && x.ownerType === T && x.active !== false && !x.stock && !!x.project === !!l.project && words(x.name) === words(l.name) && (l.project || words(x.address) === words(l.address)));
+        if (!twin || posted.includes(JSON.stringify(id))) continue;
+        const x = { ...twin }; for (const k in l) if (empty(x[k]) && !empty(l[k])) x[k] = l[k]; else if (['drawings', 'proposals', 'files'].includes(k) && Array.isArray(l[k])) x[k] = [...x[k], ...l[k]];
+        s.locations = s.locations.filter(y => y.id !== id).map(y => y.id === twin.id ? x : y); swap(id, twin.id); }
+    }
+    const aka = [...new Set([...(a.aka || []), ...(b.aka || []), goods ? b.code : b.name])].filter(x => x && x !== (goods ? a.code : a.name)).slice(-30); if (aka.length) n.aka = aka;   // an Excel file with the old name finds this one
+    const notes = [a[box], b[box] !== a[box] && b[box], ...more].filter(Boolean).join('\n').slice(0, 4000); if (notes) n[box] = notes;
+    if (b.addedAt && (!n.addedAt || b.addedAt < n.addedAt)) n.addedAt = b.addedAt;
+    n.at = stamp; n.editedBy = me; n.editedAt = stamp;
+    s[T] = s[T].map(r => r.id === a.id ? n : r.mergedInto === b.id ? { ...r, mergedInto: a.id } : r).flatMap(r => r.id !== b.id ? [r] : posted.includes(JSON.stringify(b.id)) ? [{ ...b, active: false, mergedInto: a.id, at: stamp }] : []);
+    if (!b.example) log(s, me, stamp, 'contact', 'Merged ' + word + ' ' + b.name + (b.code ? ' (' + b.code + ')' : '') + ' into ' + a.name + (a.code ? ' (' + a.code + ')' : ''), [T, a.id]);
   }
 
   /* ---- the owner's log ---- */
@@ -712,6 +802,15 @@
         if (op.full) root.AMBS_DEMO.fill(s, sellers, stamp, today);
         if (sellers.length || !op.full) demoOn(s, me, stamp, today, op.full); else log(s, me, stamp, 'owner', 'Added the demo data'); break; }
       case 'export': log(s, me, stamp, 'security', 'Downloaded ' + txt(op.what, 120)); break;
+      /* two or more copies of one customer, vendor or item become one: {table, groups:[{keep, drop:[ids]}]} */
+      case 'merge': { need(boss); must(['customers', 'suppliers', 'materials', 'parts'].includes(op.table), 'Choose what to merge.');
+        const groups = Array.isArray(op.groups) ? op.groups : []; must(groups.length && groups.length <= 200 && groups.every(g => Array.isArray(g?.drop) && g.drop.length && g.drop.length <= 20), 'Choose what to merge.');
+        for (const g of groups) for (const id of g.drop) join(s, op.table, String(g.keep), String(id), me, stamp);
+        return { state: s, message: 'Merged.' }; }
+      /* looked at and really different: these are not shown as copies again */
+      case 'notSame': { need(boss); const list = (Array.isArray(op.pairs) ? op.pairs : []).slice(0, 400).filter(p => Array.isArray(p) && p.length === 2 && p.every(x => typeof x === 'string' && x && x.length <= 200));
+        must(list.length, 'Choose what is different.'); s.settings = { ...s.settings, notSame: [...new Set([...(s.settings.notSame || []), ...list.map(p => pairKey(...p))])].slice(-4000) };
+        return { state: s, message: 'Saved.' }; }
       default: throw new Error('Unknown action.');
     }
     for (const t of KEPT) if (s[t].length > CAP[t]) s[t] = s[t].slice(-CAP[t]);
@@ -771,5 +870,5 @@
     return [];
   }
   const isSalesman = (settings, person) => { const r = settings?.roles || {}; return r[lc(person)] === 'Sales'; };
-  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, lc, ownStage, stageName, webState, webShow, webAnswer };
+  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, firm, digits, alike, nameBook, pairKey, lc, ownStage, stageName, webState, webShow, webAnswer };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
