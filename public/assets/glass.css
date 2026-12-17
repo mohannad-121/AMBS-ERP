@@ -47,7 +47,7 @@ html:root:root body .o-side-group{margin-top:4px}
 html:root:root body .o-side-folder{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;border-radius:11px;background:none;color:var(--o-text);font:inherit;font-size:12.5px;font-weight:650;cursor:pointer;text-align:left}
 html:root:root body .o-side-folder:hover{background:var(--g-hover)}
 html:root:root body .o-side-folder:focus-visible{outline:2px solid var(--o-accent);outline-offset:-2px}
-html:root:root body .o-side-folder .fo{width:18px;height:18px;flex:none}
+html:root:root body .o-side-folder .fo{width:22px;height:22px;flex:none}
 html:root:root body .o-side-folder .ch{width:13px;height:13px;margin-left:auto;flex:none;color:var(--o-muted);transition:transform .22s var(--ease)}
 html:root:root body .o-side-group.shut .ch{transform:rotate(-90deg)}
 html:root:root body .o-side-rows{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s var(--ease)}

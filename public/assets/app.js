@@ -3522,9 +3522,9 @@ function authShell(inner){
 function renderConnectedApp(){
   $('#app').classList.remove('cloud-login-mode');
   const route=location.hash.slice(2);
-  // The owner always starts on his overview — after signing in and after every refresh.
+  // The owner always starts on the Dashboard — after signing in and after every refresh.
   if(route.startsWith('wa/'))return waLanding(route);
-  if(isOwner()&&route!=='whatsapp')return App.go('owner');
+  if(isOwner()&&route!=='whatsapp')return App.go('dashboard');
   if(route.startsWith('trip/')){App.go('deliveries');const t=get(state,'trips',decodeURIComponent(route.slice(5)));if(t)tripView(t.id);return;}
   App.go(TITLES[route]?route:'home');
 }
@@ -3665,7 +3665,7 @@ const Theme={
 Theme.init();
 
 /* Shared views and editors */
-const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
+const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'Dashboard',customers:'Customers',suppliers:'Vendors',processors:'Processing Companies',
   materials:'Raw Materials',parts:'Parts',attributes:'Attributes',workcenters:'Work Centers',bom:'Bills of Materials',products:'Products',production:'Production',
   tracking:'Live Tracking',drivers:'Drivers',deliveries:'Deliveries',invoices:'Invoices',bills:'Vendor Bills',lcs:'Advances & LCs',accounting:'Accounting',employees:'Employees',leads:'Opportunities',planning:'Purchase Planning',sheets:'Planning Sheets',
   sales:'Quotations & Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
@@ -3675,7 +3675,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-2114';
+const AMBS_VERSION='2026.12.17-2245';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -3776,13 +3776,13 @@ const GROUPS=[
   ['Products',[['attributes','list'],['materials','stack'],['parts','nut'],['products','box']]],
   ['System',[['reports','chart'],['tools','calc'],['employees','users'],['import','sheet'],['export','download'],['settings','gear']]]
 ];
-/* the owner starts with the sales system (the folders of the salesmen), then his own pages, then every other menu of AMBS.
+/* the owner starts with Dashboard and Team activity at the top, then the folders of the salesmen, then every other menu of AMBS.
    Quotations and orders are his Quotation List, so the Sales menu keeps the invoices only. */
 const OWNER_GROUPS=[
+  ['Overview',[['dashboard','dashboard'],['team','users']],true],
   GROUPS.find(([g])=>g==='Lists'),
   ['CRM',GROUPS.find(([g])=>g==='CRM')[1].flatMap(x=>x[0]==='customers'?[x,['acts','ok'],['teams','users']]:[x]).concat([['crmrep','chart'],['crmset','gear']])],
-  ['Super admin',[['owner','chart'],['team','users'],['items','box'],['dashboard','dashboard']]],
-  ...GROUPS.filter(([g])=>!['Overview','Lists','CRM'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>r!=='sales')])
+  ...GROUPS.filter(([g])=>!['Overview','Lists','CRM'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>r!=='sales').concat(g==='Inventory'?[['items','box']]:[])])
 ];
 /* on a phone, the menus of the current app stay in a row at the top of the page */
 const appRow=()=>{const g=navGroups().find(([,rows])=>rows.some(([x])=>x===App.route));if(!g||g[1].length<2)return '';
@@ -3820,7 +3820,6 @@ const link=(r,text=TITLES[r])=>button(text,`App.go(${escapeArg(r)})`,'btn-sm');
 const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
   if(['steel','market','prodcalc','prodcalc-new','nesting'].includes(r))return 'System / Tools';
   if(['settings','users','places'].includes(r))return r==='settings'?'':'Settings';
-  if(['owner','team','items'].includes(r))return isOwner()?'Super admin':'Owner view';
   if(r==='sales'&&oneList())return 'Lists';
   if(isOwner())return OWNER_GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';
   if(isSalesman()&&['visits','clock'].includes(r))return 'Overview';
@@ -3828,7 +3827,7 @@ const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
 /* the page's own menu icon sits in a soft tile before the title */
 const routeIcon=()=>{const r=typeof App!=='undefined'?App.route:'';for(const [,rows] of GROUPS){const x=rows.find(([k])=>k===r);if(x)return x[1];}
-  return {users:'users',places:'pin',steel:'calc',market:'chart',prodcalc:'calc','prodcalc-new':'calc',nesting:'calc',owner:'users',team:'users',items:'box'}[r]||'';};
+  return {users:'users',places:'pin',steel:'calc',market:'chart',prodcalc:'calc','prodcalc-new':'calc',nesting:'calc',team:'users',items:'box'}[r]||'';};
 /* the page's app drawing (same as the home launcher) on a neutral tile; pages without a drawing keep the red tile */
 const vhIcon=(cls='')=>{const r=typeof App!=='undefined'?App.route:'', i=routeIcon(), art=APP_ART[r];
   return art?`<span class="vh-ic vh-art${cls}" aria-hidden="true">${art}</span>`:i?`<span class="vh-ic${cls}" aria-hidden="true">${ic(i)}</span>`:'';};
@@ -14350,40 +14349,15 @@ function activitySentence(r){
   const who=r.by==='—'?'Someone':r.by;
   return r.kind==='stock'?`${who} recorded a ${r.what.toLowerCase()}${r.ref?' — '+r.ref:''}`:`${who} ${r.what.charAt(0).toLowerCase()+r.what.slice(1)} ${r.ref}`;
 }
-function ownerPage(){
-  Live.start();
-  const rows=activity(), day=todayISO(), today=rows.filter(r=>String(r.at).slice(0,10)===day&&r.by!=='—');
-  const people=teamSummary(today);
-  const held=aggregate(stockRows(state)).filter(b=>b.qty>EPS).length;
-  const month=state.trips.filter(t=>t.status==='Delivered'&&monthKey(t.deliveredAt||t.date)===thisMonth());
-  let queue=0;try{queue=deliveryQueue().length;}catch{}
-  let warn=0;try{warn=warningRows().length;}catch{}
-  const toReceive=state.purchases.filter(p=>p.status==='Ordered').length;
-  const onRoad=state.trips.filter(t=>t.status==='On the way').length;
-  const badPapers=state.drivers.filter(d=>d.active!==false&&!papersOk(d)).length;
-  const hour=new Date().getHours(), hello=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
-  const big=(value,label,sub,go)=>`<button type="button" class="ow-big" onclick="App.go('${go}')">${APP_ART[{team:'employees',items:'inventory'}[go]||go]||''}<b>${esc(value)}</b><span>${esc(label)}</span><small>${esc(sub)}</small></button>`;
-  const attention=[
-    queue&&[`🚚 ${queue} order${queue>1?'s are':' is'} waiting for a driver`,'deliveries'],
-    onRoad&&[`🛣️ ${onRoad} deliver${onRoad>1?'ies are':'y is'} on the road right now`,'tracking'],
-    toReceive&&[`📦 ${toReceive} purchase${toReceive>1?'s were':' was'} ordered but not received yet`,'team'],
-    badPapers&&[`🛂 ${badPapers} driver${badPapers>1?'s have':' has'} missing or expired papers`,'deliveries'],
-    warn&&[`⚠️ ${warn} stock warning${warn>1?'s':''} (items running low or short)`,'items']].filter(Boolean);
-  return head(isOwner()?'Super admin':'Owner view','Overview',liveChip())+
-    `<h2 class="ow-hello">${hello}${CLOUD.name?', '+esc(CLOUD.name.split(' ')[0]):''}.</h2>`+
-    `<div class="ow-bigs">${big(today.length,'Things done today',people.length?'by '+people.map(p=>p.name).join(', '):'nobody has worked in the system yet today','team')}
-      ${big(month.length,'Deliveries this month',month.length?nfmt(tripKm(month),0)+' km driven':'no deliveries yet this month','deliveries')}
-      ${big(queue,'Waiting for a driver',queue?'orders ready to go out':'nothing waiting','deliveries')}
-      ${big(held,'Items in stock','different items in the stores','items')}</div>`+
-    Goal.card()+crmOwnerPanel()+`<div class="ow-grid"><section class="card"><div class="card-head"><div class="card-title">Needs your attention</div></div>
-      <div class="ow-list">${attention.length?attention.map(([text,go])=>`<button type="button" class="ow-line" onclick="App.go('${go}')"><span>${esc(text)}</span><em>Open →</em></button>`).join(''):
-        '<div class="ow-ok">✅ Nothing needs your attention right now.</div>'}</div></section>
-    <section class="card"><div class="card-head"><div class="card-title">Who worked today</div></div>
+/* The owner's part of the Dashboard: sales targets, sales today, who worked today, what happened last */
+function ownerCards(){
+  const rows=activity(), day=todayISO(), people=teamSummary(rows.filter(r=>String(r.at).slice(0,10)===day&&r.by!=='—'));
+  return Goal.card()+`<div class="ow-grid">${crmOwnerPanel()}<section class="card"><div class="card-head"><div class="card-title">Who worked today</div></div>
       <div class="ow-list">${people.length?people.map(p=>`<button type="button" class="ow-line" onclick="Team.f.who=${escapeArg(p.name)};Team.f.days='1';App.go('team')">
         <span><span class="ow-who"><b>${esc(p.name)}</b> · ${p.today} thing${p.today===1?'':'s'} today</span><small>Last: ${esc(activitySentence(p.last).replace(p.name+' ',''))} · ${esc(agoText(p.last.at))}</small></span><em>See all →</em></button>`).join(''):
-        '<div class="ow-ok">Nobody has saved anything today yet.</div>'}</div></section></div>`+
-    `<section class="card"><div class="card-head"><div class="card-title">What happened last</div><button type="button" class="link-btn" onclick="App.go('team')">See everything →</button></div>
-      <div class="ow-list">${rows.slice(0,10).map(r=>`<button type="button" class="ow-line" ${r.open?`onclick="${r.open}"`:'disabled'}><span>${esc(activitySentence(r))}</span><em>${esc(agoText(r.at))}</em></button>`).join('')||
+        '<div class="ow-ok">Nobody has saved anything today yet.</div>'}</div></section></div>
+    <section class="card"><div class="card-head"><div class="card-title">What happened last</div><button type="button" class="link-btn" onclick="App.go('team')">See everything →</button></div>
+      <div class="ow-list">${rows.slice(0,8).map(r=>`<button type="button" class="ow-line" ${r.open?`onclick="${r.open}"`:'disabled'}><span>${esc(activitySentence(r))}</span><em>${esc(agoText(r.at))}</em></button>`).join('')||
         '<div class="ow-ok">Nothing has happened yet.</div>'}</div></section>`;
 }
 const Team={f:{who:'',days:'7',q:''}};
@@ -14392,7 +14366,7 @@ function teamPage(){
   const people=[...new Set(all.map(r=>r.by))].filter(p=>p!=='—').sort();
   const rows=all.filter(r=>(!f.who||r.by===f.who)&&(!since||Date.parse(r.at)>=since));
   const opt=(list,sel,first)=>`<option value="">${esc(first)}</option>`+list.map(([v,l])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`).join('');
-  return head(isOwner()?'Super admin':'Owner view','Team activity')+
+  return head('Overview','Team activity')+
     `<div class="card"><div class="toolbar">
       <select class="sel" aria-label="Person" onchange="Team.f.who=this.value;App.render()">${opt(people.map(p=>[p,p]),f.who,'Everyone')}</select>
       <select class="sel" aria-label="Period" onchange="Team.f.days=this.value;App.render()">${opt([['1','Today'],['7','Last 7 days'],['30','Last 30 days']],f.days,'All time')}</select>
@@ -14406,7 +14380,7 @@ function itemsPage(){
   const rows=stockRows(state), last=new Map();
   for(const e of state.events)for(const l of e.lines){const p=last.get(l.sku);if(!p||String(e.at)>String(p.at))last.set(l.sku,e);}
   const items=[...current(state,'materials').map(r=>['Raw material',r]),...current(state,'parts').map(r=>['Part',r]),...current(state,'products').map(r=>['Product',r])];
-  return head(isOwner()?'Super admin':'Owner view','Items & stock')+
+  return head('Inventory','Items & stock')+
     searchableTable(['Item','Type','On hand','Where it is','Last movement'],items.map(([kind,r])=>{
       const here=rows.filter(b=>b.sku===r.id&&Math.abs(b.qty)>EPS), total=here.reduce((n,b)=>n+b.qty,0), e=last.get(r.id);
       return [`<div class="record-media">${recordPicture(r,'thumb-kanban')}<div>${cell(r.name,r.code)}</div></div>`+openBtn(`trackItem(${escapeArg(r.id)})`),esc(kind),
@@ -15076,15 +15050,15 @@ function dashboard(){
       ${road.length?table(['Trip','Driver','Customer','Status'],road.map(t=>{const d=get(state,'drivers',t.driverId);
         return [one(t.no)+openBtn(`tripView(${escapeArg(t.id)})`),d?`<div class="dsp-item">${companyAvatar(d,'')}<span class="one">${esc(d.name)}</span></div>`:'<span class="sub">No driver</span>',
           one(t.customerName||'—'),tripChip(t)];})):'<div class="ow-ok">No trucks are out or waiting.</div>'}</section></div></div>`+
-    // 4. latest stock movements
-    `<section class="card erp-table mv-card db-moves no-sbox"><div class="card-head"><div class="card-title">Latest stock movements</div><button type="button" class="link-btn" onclick="App.go('movement')">All movements →</button></div>
+    // 4. the owner: targets, sales, the team; everybody else: latest stock movements
+    (isOwner()?ownerCards():`<section class="card erp-table mv-card db-moves no-sbox"><div class="card-head"><div class="card-title">Latest stock movements</div><button type="button" class="link-btn" onclick="App.go('movement')">All movements →</button></div>
       ${events.length?table(['Date','What happened','Items & quantities','Where'],events.map(e=>{
         const [kind,icon,title]=FEED_KIND[e.type]||['fix','pulse',evType(e.type)], time=stamp(e.at).slice(fmtDate(e.at).length).trim();
         return [one(fmtDate(e.at)+(time?' · '+time:''))+openBtn(`eventView(${escapeArg(e.id)})`),
           `<span class="mv-what mv-k-${kind}" title="${esc(title+(e.by?' · by '+e.by:''))}">${ic(icon)}<span class="one">${esc(title)}</span></span>`,
           itemLinesCell(e.lines.map(l=>({sku:l.sku,qty:l.delta,signed:true})),`eventView(${escapeArg(e.id)})`,2),
           one([...new Set(e.lines.map(l=>locName(state,l.location)))].join(', '))];
-      })):'<div class="ow-ok">No stock has moved yet.</div>'}</section>`;
+      })):'<div class="ow-ok">No stock has moved yet.</div>'}</section>`);
 }
 
 /* the words of a search, shown in bold in its results (the search itself is in find.js) */
@@ -15557,7 +15531,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
 const appArt=(r,i)=>APP_ART[r]||ic(i);
 /* phone bottom tabs: Home is a house, Stock the inventory boxes, Deliveries the truck */
-const tabArt=(r,i,l)=>APP_ART[{Home:'home',Stock:'inventory',Deliveries:'dispatch',Overview:'owner'}[l]||r]||ic(i);
+const tabArt=(r,i,l)=>APP_ART[{Home:'home',Stock:'inventory',Deliveries:'dispatch'}[l]||r]||ic(i);
 /* dashboard and accounting number cards: line-icon name → app drawing */
 const KPI_ART={route:'tracking',truck:'dispatch',ok:'delivered',layers:'inventory',invoice:'sales',cart:'purchase',chart:'profit',money:'accounting',swap:'movement',wrench:'production'};
 const kpiArt=icon=>APP_ART[KPI_ART[icon]]||ic(icon);
@@ -15902,7 +15876,20 @@ document.addEventListener('keydown',e=>{
 
 /* The side menu's groups are folders: a click opens or closes one, and this device remembers it. The folder of the open page stays open. */
 const SideNav={
-  icon:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#6b8cff" d="M3 6.5A2.5 2.5 0 015.5 4h3.6c.6 0 1.2.25 1.6.7L12 6h6.500A2.500 2.500 0 0121 8.500V10H3z"/><path fill="#8fa9ff" d="M3 9h18v8.500a2.500 2.500 0 01-2.500 2.500h-13A2.500 2.500 0 013 17.500z"/></svg>',
+  /* every folder has its own colour and its own drawing */
+  art:{
+    CRM:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#0d9488"/><path d="M12 18.4S5.200 14.600 5.200 10A3.600 3.600 0 0 1 12 8.300 3.600 3.600 0 0 1 18.800 10c0 4.600-6.800 8.400-6.800 8.400z" fill="#fff"/></svg>',
+    Sales:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#f07f13"/><path d="M5.500 16.500l4.300-4.800 3 2.700 5.500-6.400M14 7.800h4.500v4.500" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    Purchase:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#8b3fa0"/><path d="M4.800 6.500h2l1.900 8h7.800l1.700-5.700H7.500" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.800" cy="17.800" r="1.400" fill="#fff"/><circle cx="15.600" cy="17.800" r="1.400" fill="#fff"/></svg>',
+    Accounting:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#1f9d55"/><rect x="6.500" y="4.800" width="11" height="14.400" rx="2" fill="#fff"/><path d="M8.600 7h6.800v3H8.600z" fill="#1f9d55"/><g fill="#1f9d55"><circle cx="9.500" cy="12.700" r="1"/><circle cx="12" cy="12.700" r="1"/><circle cx="14.500" cy="12.700" r="1"/><circle cx="9.500" cy="16" r="1"/><circle cx="12" cy="16" r="1"/><circle cx="14.500" cy="16" r="1"/></g></svg>',
+    Manufacturing:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#d63b3b"/><path d="M4.800 18.500V10l4.400 3v-3l4.400 3V5.500h3.200l.6 7 1.800.5v5.500z" fill="#fff"/><path d="M7.500 15h2v1.600h-2zM11 15h2v1.600h-2zM14.500 15h2v1.600h-2z" fill="#d63b3b"/></svg>',
+    Inventory:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#d19a00"/><path d="M5 6h14v3.600H5z" fill="#fff"/><path d="M6 10.800h12v7.400H6z" fill="#fff"/><path d="M9.800 12.600h4.400v1.800H9.800z" fill="#d19a00"/></svg>',
+    Tracking:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#e0457b"/><path d="M12 4.500a5.300 5.300 0 0 1 5.300 5.300c0 4-5.300 9.700-5.300 9.700s-5.300-5.700-5.300-9.700A5.300 5.300 0 0 1 12 4.500z" fill="#fff"/><circle cx="12" cy="9.800" r="2" fill="#e0457b"/></svg>',
+    Transport:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#2f7fd6"/><path d="M4 7.500h9v8H4zM14 10h3.200l2.800 3v2.500h-6z" fill="#fff"/><circle cx="8" cy="16.500" r="2.200" fill="#fff" stroke="#2f7fd6" stroke-width="1.200"/><circle cx="16.500" cy="16.500" r="2.200" fill="#fff" stroke="#2f7fd6" stroke-width="1.200"/></svg>',
+    Products:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#4f46c8"/><path d="M12 4.500l6.800 3.400L12 11.300 5.200 7.900z" fill="#fff"/><path d="M5 9.700l6.300 3.200v6.600L5 16.300zM19 9.700l-6.300 3.200v6.600l6.300-3.200z" fill="#fff" opacity=".8"/></svg>',
+    System:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#56616f"/><path d="M5 8h14M5 16h14" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="8" r="2.500" fill="#fff"/><circle cx="15" cy="16" r="2.500" fill="#fff"/></svg>',
+    Overview:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#0e6f8a"/><rect x="5.200" y="5.200" width="6" height="7.600" rx="1.500" fill="#fff"/><rect x="12.800" y="5.200" width="6" height="4.600" rx="1.500" fill="#fff"/><rect x="5.200" y="14.200" width="6" height="4.600" rx="1.500" fill="#fff"/><rect x="12.800" y="11.200" width="6" height="7.600" rx="1.500" fill="#fff"/></svg>',
+    Stock:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#d19a00"/><path d="M5 6h14v3.600H5z" fill="#fff"/><path d="M6 10.800h12v7.400H6z" fill="#fff"/><path d="M9.800 12.600h4.400v1.800H9.800z" fill="#d19a00"/></svg>'},
   chev:'<svg class="ch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   all(){try{return JSON.parse(localStorage.getItem('ambs-folders')||'{}')||{};}catch{return {};}},
   /* a short menu (salesman, owner) stays open; the long office menu shows one folder at a time, the one of the open page */
@@ -15953,6 +15940,7 @@ const App={
     Mobile.on()?history.pushState(null,'','#/'+route):location.hash='#/'+route;},   // on the phone a hash change counts as the back button, and it would close the record again
   go(r){
     Mobile.closeMore();document.body.classList.remove('m-searching');
+    if(r==='owner')r='dashboard';   // the old owner page is part of the Dashboard
     const previous=this.route;this.record=null;this.editing=false;
     if(r==='sales'&&previous!=='sales')Sal.tab='';   // the menu always opens the full list
     if(r==='contacts')Contacts.fresh();else if(r==='quotations')Lists.fresh(r);
@@ -15971,8 +15959,8 @@ const App={
     const ownerMenu=isOwner();
     /* Settings stands by itself at the bottom of the menu for the super admin and the administrators */
     const pin=isAdmin()&&!isSalesman(), groups=navGroups().map(([g,rows,flat])=>[g,pin?rows.filter(([r])=>r!=='settings'):rows,flat]), setOn=['settings','users','places'].includes(selected);
-    return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'owner':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
-      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>flat&&ownerMenu?rows.map(([r,i])=>Owners.folder(r,i,selected)).join(''):`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.icon}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
+    return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'dashboard':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
+      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>flat&&ownerMenu&&group==='Lists'?rows.map(([r,i])=>Owners.folder(r,i,selected)).join(''):`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.art[group]||''}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
         <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
           onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div></div></div>`).join('')}</nav>
       ${pin?`<a href="#/settings" class="o-side-link o-side-set${setOn?' on':''}"${setOn?' aria-current="page"':''} onclick="event.preventDefault();App.go('settings')">${appArt('settings','gear')}<span>Settings</span></a>`:''}<div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
@@ -15985,11 +15973,11 @@ const App={
     const selected=['market','steel','prodcalc','prodcalc-new','nesting'].includes(this.route)?'tools':this.route;
     return `<nav class="o-navbar" aria-label="Top bar">
       <button type="button" class="m-back" aria-label="Back" onclick="Mobile.back()">${ic('back')}</button>
-      <button type="button" class="m-logo" aria-label="Home" onclick="Mobile.go('${isOwner()?'owner':'dashboard'}')">AM</button>
+      <button type="button" class="m-logo" aria-label="Home" onclick="Mobile.go('dashboard')">AM</button>
       <div class="m-title" id="m-title" aria-live="polite">${esc(TITLES[this.route]||'AMBS')}</div>
       <button type="button" class="m-icon m-search-btn" aria-label="Search" onclick="Mobile.search(true)">${APP_ART.search}</button>
       <button type="button" class="o-back" id="o-back" data-ok onclick="App.back()">${ic('back')}<span>Back</span></button>
-      <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('${isOwner()?'owner':'home'}')">${APP_ART.apps}</button>
+      <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('${isOwner()?'dashboard':'home'}')">${APP_ART.apps}</button>
       <button type="button" id="nav-toggle" class="o-nav-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"
         onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${APP_ART.menu}</button>
       <div class="o-gsearch" role="search"><div class="o-gs-field">${APP_ART.search}<input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-autocomplete="list"
@@ -16020,6 +16008,7 @@ const App={
   leaveForm(){this.editing=false;this.render();window.scrollTo(0,0);},
   render(){
     Quo.before();Hist.toggle(false);
+    if(this.route==='owner'){this.route='dashboard';history.replaceState(history.state,'','#/dashboard');}
     TITLES.sales=oneList()?TITLES.quotations:'Quotations & Orders';
     if(this.route==='sales'&&!this.record&&oneList()){this.route='quotations';history.replaceState(history.state,'','#/quotations');}
     if(Drafts.current)Drafts.leave(true);
@@ -16027,8 +16016,8 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      owner:ownerPage,team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
-    if(['owner','team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
+      team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
+    if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
     if(['export','import','users'].includes(this.route)&&!isAdmin()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOps()){
@@ -16076,7 +16065,7 @@ const Mobile={
   query:matchMedia('(max-width:760px)'),
   on(){return this.query.matches;},
   tabs(){
-    return isOwner()?[['owner','grid','Overview'],['clock','clock','Time Clock'],['tree','tree','Contacts'],['pipeline','chart','Pipeline']]:
+    return isOwner()?[['dashboard','grid','Dashboard'],['clock','clock','Time Clock'],['tree','tree','Contacts'],['pipeline','chart','Pipeline']]:
       isSalesman()?[['clock','clock','Time Clock'],['pipeline','chart','Pipeline'],['quotations','invoice','Quotations'],['customers','users','Customers']]:
       isOps()?[['home','grid','Home'],['deliveries','truck','Deliveries'],['purchase','cart','Purchasing'],['tracking','route','Stock']]:
       [['home','grid','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
@@ -16085,7 +16074,7 @@ const Mobile={
     let bar=$('#m-tabbar');
     if(!bar){bar=document.createElement('nav');bar.id='m-tabbar';bar.setAttribute('aria-label','App tabs');document.body.append(bar);}
     // pages that belong to a tab light that tab up (Dashboard → Home, stock pages → Stock) instead of "More"
-    const cur={dashboard:'home',inventory:'tracking',...(oneList()?{sales:'quotations'}:{})}[App.route]||App.route;
+    const cur={dashboard:isOwner()?'dashboard':'home',inventory:'tracking',...(oneList()?{sales:'quotations'}:{})}[App.route]||App.route;
     const tabs=this.tabs(), inTabs=tabs.some(([r])=>r===cur);
     bar.innerHTML=tabs.map(([r,i,l])=>`<button type="button" class="m-tab${cur===r?' on':''}" onclick="Mobile.go('${r}')"${cur===r?' aria-current="page"':''}>${tabArt(r,i,l)}<span>${esc(l)}</span></button>`).join('')+
       `<button type="button" class="m-tab${inTabs?'':' on'}" onclick="Mobile.more()">${APP_ART.apps}<span>More</span></button>`;

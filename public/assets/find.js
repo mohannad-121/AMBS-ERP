@@ -16,7 +16,7 @@ const FIND_PAGES={home:'start apps main',dashboard:'overview start today summary
   reports:'report pdf excel numbers',tools:'calculator steel market',employees:'employee staff team people salary',import:'upload excel csv bring in',export:'download backup zip odoo',settings:'setting company logo backup options setup',
   acts:'crm my activities activity call meeting to do plan overdue today',teams:'crm sales teams team salesmen members',crmrep:'crm reporting report forecast pipeline leads activities analysis',
   crmset:'crm configuration settings sales teams members activity types plans stages tags lost reasons online quotation acceptance',
-  users:'user sign in password account role access',places:'location store warehouse place',owner:'super admin overview',team:'activity who did what employees',items:'stock products parts materials',
+  users:'user sign in password account role access',places:'location store warehouse place',team:'activity who did what employees',items:'stock products parts materials',
   steel:'steel weight calculator kg',market:'market sections length',prodcalc:'product calculator take off',nesting:'cut cutting bars'};
 
 /* things to do: [title, other words, picture, the page it belongs to, what happens] */

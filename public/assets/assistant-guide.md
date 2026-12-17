@@ -328,12 +328,11 @@ If a button is not in the menu either, the record's status does not allow it (fo
 ## Owner area (super admin): see every employee's work 👑
 Keywords: owner, super admin, manager view, boss, team activity, who did what, employee work, full access, all rights, items and stock, owner overview, المالك, المدير, شغل الموظفين
 
-The owner (role **owner**, super admin) has **every right**: view, create, edit, delete, import and export, on every page. He always lands on **Owner overview** (after signing in and after every refresh). His menu:
-- **Super admin**
-  - **Owner overview** in plain words: things done today, deliveries this month, orders waiting for a driver, items in stock; **Needs your attention**; **Who worked today**; **What happened last**.
-  - **Team activity**: every action by every employee, by person and period, with search.
-  - **Items & stock**: every raw material, part and product — how much, where, and the last movement with who made it. Click an item for its tracking timeline.
-- Under it: every other menu of AMBS, the same as an administrator (Sales, Purchase, Accounting, Manufacturing, Inventory, Transport, Products, System).
+The owner (role **owner**, super admin) has **every right**: view, create, edit, delete, import and export, on every page. They always land on the **Dashboard** (after signing in and after every refresh). The menu:
+- **Dashboard** (first in the menu): trucks on the road, orders waiting for a driver, delivered this month, items in stock; **Needs your attention**; deliveries of the last 7 days; trucks out and waiting; **Sales targets**; **Sales today**; **Who worked today**; **What happened last**. The old "Owner overview" page is now part of it.
+- **Team activity** (second): every action by every employee, by person and period, with search.
+- **Items & stock** (folder **Inventory**): every raw material, part and product — how much, where, and the last movement with who made it. Click an item for its tracking timeline.
+- Under them: the Contact List, the Quotation List, CRM, and every other menu of AMBS, each folder with its own icon, the same as an administrator (Sales, Purchase, Accounting, Manufacturing, Inventory, Transport, Products, System).
 
 The owner can do everything an administrator can: change records, company settings and users, approve, clear data, import a backup and export everything. Posted stock movements cannot be rewritten by anybody; correct them with an adjustment.
 
@@ -1310,7 +1309,7 @@ Keywords: target, targets, sales target, goal, monthly target, how much did the 
 
 - The owner or an administrator opens **CRM › Sales Control › Targets**, types an amount in AED beside each salesman and clicks **Save**. It counts from that month on, every month, until it is changed. The arrows ‹ › show other months; a month that is over cannot be changed.
 - **Reached** = the orders confirmed in that month, without VAT. A cancelled order does not count.
-- The owner sees everybody's progress on the **Overview** page. A salesman sees only their own target, on the **Dashboard**. Click a line to see the orders and the months before.
+- The owner sees the progress of everybody on the **Dashboard**. A salesman sees only their own target, on the **Dashboard**. Click a line to see the orders and the months before.
 - To remove a target, empty the box and click **Save**.
 
 ## The customer accepts a quotation online (Dec 2026)
