@@ -176,10 +176,11 @@ const Opp={q:Promise.resolve(),
   async create(d,col='New'){
     need(d.company,'Choose the customer.');need(!d.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email),'Enter a valid email address.');await crmCheckEmail(d.email);
     const phone=phoneText(d.phone), value=d.value===''?null:qty(d.value,'Expected revenue',true), c=oppCustomer(d.company), id=key();
+    const month=col.startsWith('m:')?col.slice(2):'';if(col.startsWith('m:'))col='New';
     const first=Pipe.lane(col,crmPipeRows())[0], st=pipeStage('leads',col), stage=st==='Initial'?'Initial':'Ongoing';
-    await commit(s=>{s.leads=s.leads||[];const owner=isSalesman()?meKey():PRIV.lc(c?.owner);
+    await commit(s=>{s.leads=s.leads||[];const owner=isSalesman()?meKey():d.owner||PRIV.lc(c?.owner);
       const row={id,no:operationNo('LD'),company:c?.name||d.company.slice(0,120),customerId:c?.id,title:d.title.slice(0,120),contact:(d.contact||'').slice(0,80),phone,email:d.email,source:'Other',stage,value,priority:d.priority,
-        salesperson:owner?ownerLabel(owner):mySalesName(),at:now(),by:whoami(),pipe:{from:stage,...(st!==stage?{st}:{}),n:first?first.n-1:0,at:now(),by:meKey()},...(owner?{owner,ownedAt:now()}:{})};
+        salesperson:owner?ownerLabel(owner):mySalesName(),at:now(),by:whoami(),pipe:{from:stage,...(st!==stage?{st}:{}),n:first?first.n-1:0,at:now(),by:meKey()},...(owner?{owner,ownedAt:now()}:{}),...(month?{expMonth:month}:{})};
       for(const k of ['customerId','title','contact','phone','email','value','priority','salesperson'])if(row[k]===''||row[k]==null)delete row[k];
       leadMove(row,st);s.leads.push(row);});
     return id;
