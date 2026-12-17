@@ -267,3 +267,4 @@ html:root:root body .o-side-flat{margin-top:4px}html:root:root body .o-side-flat
 .dn-say{margin:0 0 14px;width:fit-content;max-width:100%;padding:7px 12px;border:1px solid var(--od-line);border-radius:8px;color:var(--od-mut);font-size:13px}
 .dn-lines .od-p small{display:block}.dn-lines td .inp{width:96px;margin-left:auto;text-align:right;font-weight:650}.dn-to{margin:2px 0 0;white-space:pre-line;color:var(--od-mut);font-size:13px;line-height:1.45}
 .dn-lines td{vertical-align:middle!important}
+.oc-near{margin:10px 14px 4px;font-size:13px;opacity:.8}

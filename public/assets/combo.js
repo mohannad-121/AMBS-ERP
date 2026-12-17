@@ -28,7 +28,7 @@ const Combo={
     const typed=inp.value.trim(), done=this.chosen(cb), w=done&&done.name===typed?'':typed, to=cb.dataset.cb==='to', list=[];
     if(to){for(const p of sendPeople(cb._party).filter(p=>!w||(p.name+' '+p.email+' '+p.phone+' '+(p.mobile||'')).toLowerCase().includes(w.toLowerCase())).slice(0,8))list.push({html:`<span>${this.mark(p.name,w)}</span><small>${this.mark(p.email||p.phone||'no email yet',w)}</small>`,go:()=>cb._add(p)});}
     // the company first, then its people as "Company, Person", the way Odoo lists them
-    else for(const x of contactRows({pick:true,only:cb.dataset.what==='company'?'company':''}).filter(x=>!w||contactNamed(x,w)).sort(contactOrder).slice(0,8))list.push({html:`<span>${this.mark(x.name,w)}</span>`,on:x.c===done&&!x.person,go:()=>this.pick(cb,x.c,x.person)});
+    else for(const x of pickNear(contactRows({pick:true,only:cb.dataset.what==='company'?'company':''}),w,contactText).sort(contactOrder).slice(0,8))list.push({html:`<span>${this.mark(x.name,w)}</span>`,on:x.c===done&&!x.person,go:()=>this.pick(cb,x.c,x.person)});
     if(cb._more)list.push(...cb._more(w));
     const other=cb._party&&cb._party[0]!=='customers', same=coRows().some(c=>c.name.trim().toLowerCase()===w.toLowerCase());
     if(to&&w&&sendTyped(w))list.unshift({html:`<span>${esc(w)}</span><small>use this</small>`,go:()=>cb._add(sendTyped(w))});

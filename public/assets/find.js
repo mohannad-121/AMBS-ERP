@@ -24,7 +24,7 @@ const FIND_DO=[
   ['New quotation','crm make a quotation quote offer price sales order','quotations',['quotations','sales'],()=>{App.go('sales');salesEdit();}],
   ['New opportunity','crm pipeline lead deal','pipeline',['pipeline'],()=>Pipe.add()],
   ['New customer','contact company client project','customers',['customers','contacts'],()=>{App.go('customers');masterEdit('customers');}],
-  ...CF_MISS.map(([k,l])=>['Customers with '+l.toLowerCase().replace('trn','TRN'),'without missing empty dont have no contact list '+l,'contacts',['contacts'],()=>Contacts.missing(k)]),
+  ...CF_MISS.map(m=>[missTitle(m),'without missing empty dont have no contact list '+m[1],'contacts',['contacts'],()=>Contacts.missing(m[0])]),
   ['Log a visit','new visit meeting customer crm','visits',['visits'],()=>{App.go('visits');crmVisitEdit();}],
   ...[['CRM settings','settings','online quotation acceptance validity'],['Sales Teams','teams','team'],['Teams Members','members','team people'],['Activity Types','types','call meeting email'],['Activity Plans','plans','steps'],['Stages','stages','pipeline columns'],['Tags','tags','interested in'],['Lost Reasons','lost','why cancelled']].map(([t,k,w])=>[t,'crm configuration '+w,'control',['crmset'],()=>Cfg.open(k)]),
   ...[['Forecast','forecast'],['Leads report','leads'],['Pipeline report','pipeline'],['Activities report','acts']].map(([t,k])=>[t,'crm reporting report analysis','reports',['crmrep'],()=>Rep.open(k)]),
@@ -71,7 +71,7 @@ const Find={
   trail:(path,words)=>path.map((p,i)=>i===path.length-1?`<b class="hs-last">${markWords(p,words)}</b>`:markWords(p,words)).join('<i> / </i>'),
   routes(){return new Set(['home',...navGroups().flatMap(([,rows])=>rows.map(([r])=>r)),...(isAdmin()&&!isSalesman()?['users','places']:[]),...(navGroups().some(([,rows])=>rows.some(([r])=>r==='tools'))?['steel','market','prodcalc','nesting']:[])]);},
   /* how well a word is found: 4 a word starts with it, 3 it is inside, 1 only nearly the same (a typing mistake), 0 not there */
-  hit(t,key){return !key.includes(t)?t.length>=4&&key.split(' ').some(w=>searchDistance(t,w)<=(t.length>=8?2:1))?1:0:key.startsWith(t)||key.includes(' '+t)?4:3;},
+  hit(t,key){return !key.includes(t)?key.split(' ').some(w=>nearWord(t,w))?1:0:key.startsWith(t)||key.includes(' '+t)?4:3;},
   /* in the other words of a record, two letters must start a word and a short number must be the whole word (not a piece of a phone number) */
   inside(t,key){return /^\d{1,3}$/.test(t)?(' '+key+' ').includes(' '+t+' ')?4:0:t.length<3?key.startsWith(t)||key.includes(' '+t)?4:0:this.hit(t,key);},
   /* 0 is the best answer; null is no answer at all; `some` counts the words that were found */
@@ -120,6 +120,8 @@ const Find={
   groups(text,{menu,records,wide=''}){
     const words=[...new Set(OSearch.tokens(text))], q=searchKey(text).trim();if(!words.length)return [];
     const sets=[['Pages','',menu.pages],['Do','',menu.todo],...this.kinds().map(([type,plural])=>[plural,type,records.filter(r=>r.type===type)])];
+    // "customers no addres": the question is understood, also when it is written a little wrong
+    const ask=missAsked(text,true).list, asked=menu.todo.filter(x=>ask.some(m=>missTitle(m)===x.title));if(asked.length)return [{label:'Do',type:'',n:asked.length,rows:asked}];
     let part=[];
     const found=sets.map(([label,type,rows],at)=>{const hits=[];
       rows.forEach((x,i)=>{const r=this.rank(x,q,words);if(!r)return;if(r.n===null)part.push({x,label,type,at,i,some:r.some});else hits.push({x,n:r.n,i});});
