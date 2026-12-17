@@ -24,6 +24,7 @@ const FIND_DO=[
   ['New quotation','crm make a quotation quote offer price sales order','quotations',['quotations','sales'],()=>{App.go('sales');salesEdit();}],
   ['New opportunity','crm pipeline lead deal','pipeline',['pipeline'],()=>Pipe.add()],
   ['New customer','contact company client project','customers',['customers','contacts'],()=>{App.go('customers');masterEdit('customers');}],
+  ...CF_MISS.map(([k,l])=>['Customers with '+l.toLowerCase().replace('trn','TRN'),'without missing empty dont have no contact list '+l,'contacts',['contacts'],()=>Contacts.missing(k)]),
   ['Log a visit','new visit meeting customer crm','visits',['visits'],()=>{App.go('visits');crmVisitEdit();}],
   ...[['CRM settings','settings','online quotation acceptance validity'],['Sales Teams','teams','team'],['Teams Members','members','team people'],['Activity Types','types','call meeting email'],['Activity Plans','plans','steps'],['Stages','stages','pipeline columns'],['Tags','tags','interested in'],['Lost Reasons','lost','why cancelled']].map(([t,k,w])=>[t,'crm configuration '+w,'control',['crmset'],()=>Cfg.open(k)]),
   ...[['Forecast','forecast'],['Leads report','leads'],['Pipeline report','pipeline'],['Activities report','acts']].map(([t,k])=>[t,'crm reporting report analysis','reports',['crmrep'],()=>Rep.open(k)]),
