@@ -366,7 +366,7 @@ Click a person to change the job or to switch the sign-in off (**Can sign in**).
 
 - Nothing is saved before **Import**. On the website AMBS saves a copy of everything first: undo with **Export & import → Automatic backup → Go back to this**.
 - Several people of one company: one row for each person, with the company name on every row.
-- What is already in AMBS is not overwritten; only empty boxes are filled. The same company with or without LLC is one company. Importing the same file again adds nothing.
+- What is already in AMBS is not overwritten; only empty boxes are filled, unless you choose the value of the file (see *Duplicates*). The same company with or without LLC is one company. Importing the same file again adds nothing.
 - A phone number that is not from the UAE, or a wrong email, goes to the notes, and the page says so.
 - Items: a code that is already used is the same item; its stock does not change. **Stock now** is only for new items. Products (made of parts) are not imported.
 - An old **.xls** file: open it in Excel, **Save As**, choose **Excel Workbook (.xlsx)**. Up to 3,000 rows and 10 MB in one file.
@@ -2114,3 +2114,17 @@ Keywords: accounting, general ledger, ledger, journal, journal entry, trial bala
 - **PDF** and **Download sheet** (CSV) export the tab you are looking at.
 - Not posted by itself: salaries, rent and other expenses without a vendor bill, hired transporters’ trip prices, and depreciation. Type them as journal entries. Cancelling an invoice or bill removes its entry.
 - **Keep me signed in on this device** (tick box on the sign-in page): ticked, the device stays signed in for 30 days, in every tab, even after closing the browser (handy on the phone, and needed for the status QR code). It is ticked by default on phones and unticked on computers — leave it unticked on a shared computer. **Sign out** ends it at once.
+
+## Duplicates: the same customer, vendor or item twice
+Keywords: duplicate, duplicates, double, twice, same customer, copy, merge, data imbalance, import twice, different values, clean data
+
+**While importing from Excel** (Import from Excel, step 3) AMBS finds what is already there: a company by its name (with or without LLC, dots, spaces), TRN, phone or email; a person by name, number or email; an item by its code, or by its name and dimensions.
+- Not sure? It asks **Same** or **Different** (*All the same* / *All different* answer everything). Import works after the questions are answered. The answer is remembered for the next file.
+- Different values (phone, email, TRN, address, job, cost, price, **stock**): both are shown, *AMBS* and *File*. Click the right one, or **Use the file** for all. AMBS stays as it is unless the file is chosen. Choosing the stock of the file records a stock correction.
+- The same file twice adds nothing.
+
+**Copies that are already in AMBS**: System › **Duplicates** (super admin and administrators, also in Settings › Data). Tabs Customers, Vendors, Items. Click the circle of the one that stays, then **Merge into one**: contacts, projects, quotations, visits, opportunities, purchases and notes go to it. A safety copy is saved first (Settings › Export and backup). **Different** = not the same, not shown again. **Merge all … with the same name** does many at once.
+- The sales of the copy go to the salesman of the customer that stays.
+- An item with stock movements cannot be merged away: let that one stay. Items with different units cannot be merged.
+
+**While typing** a new customer, vendor, raw material or part, AMBS warns when it is already there. Really a different one? Press Save again.

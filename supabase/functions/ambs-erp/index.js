@@ -176,7 +176,7 @@ async function places(body, email) {
   if (body?.check && tooOften(email + ' check', 30)) return answer({ message: 'Too many searches. Wait a minute.' }, 429);
   if (body?.check && typeof body.check === 'object') {                                   // only yes or no: the name and the salesman of a hidden customer are not told
     const t = v => typeof v === 'string' ? v.slice(0, 400) : '', c = body.check, w = await rpc('read', { p_email: email });
-    const hit = w?.snapshot?.state && PRIVACY.taken(w.snapshot.state, { id: t(c.id), name: t(c.name), phone: t(c.phone), placeId: t(c.placeId) });
+    const hit = w?.snapshot?.state && PRIVACY.taken(w.snapshot.state, { id: t(c.id), name: t(c.name), phone: t(c.phone), placeId: t(c.placeId), trn: t(c.trn), email: t(c.email) });
     return answer({ taken: hit ? { kind: hit.kind } : null });
   }
   const q = typeof body?.q === 'string' ? body.q.replace(/\s+/g, ' ').trim().slice(0, 120) : '', id = typeof body?.id === 'string' && PLACE_ID.test(body.id) ? body.id : '';

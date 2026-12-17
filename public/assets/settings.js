@@ -33,6 +33,7 @@ function settingsPage(){
       stRow('history','Who changed what','Everything important, with the person and the time',"stControl('log')"))+
     stCard('Data',
       stRow('sheet','Import from Excel','Bring in customers, contacts, vendors or items from a sheet',"App.go('import')"),
+      stRow('ok','Duplicates',Dup.count()?stN(Dup.count(),'possible copy','possible copies')+' to look at':'No copies. Every customer, vendor and item is there once',"App.go('dups')",Dup.count()),
       stRow('download','Export and backup','All data for Odoo or Excel, and the automatic backup of every night',"App.go('export')"),
       stRow('box',demo?'Remove the demo data':'Add demo data',demo?'The demo data is in. Names end in (Demo)':'Practice customers, quotations and orders; gone again with one click',`Tree.demo(${!demo})`),
       CLOUD.demo&&!Sample.loaded()?stRow('download','Load the old sample week','Only in this local copy','Sample.load()'):'',
