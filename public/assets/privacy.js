@@ -161,7 +161,7 @@
     return o;
   }
   const trim = (r, name) => ({ id: r.id, ...(r.code ? { code: r.code } : {}), name, active: r.active, at: r.at });
-  function pubReq(r, me) { if (r.by !== me) return r; const o = { ...r }; delete o.siteId; delete o.to; return o; }
+  function pubReq(r, me) { if (r.by !== me) return r; const o = { ...r }; delete o.siteId; if (!r.asked) delete o.to; return o; }   // he knows whom he asked, nothing more
 
   /* the workspace as salesman `me` receives it */
   function view(s, me, today) {
@@ -550,18 +550,19 @@
       case 'askProject': { must(seller, 'Only a salesman needs to ask.');
         const company = txt(op.company, 120), project = txt(op.project, 120); must(company && project, 'Write the customer and the project.');
         must(s.crmReqs.filter(x => x.by === me && x.type === 'project' && x.status === 'Waiting').length < 10, 'You have 10 requests waiting. Wait for the answers.');
-        // who has it is found here and kept from the salesman who asks: he only learns the answer
+        // he chooses whom he asks; without a name the salesman of the project is found here and kept from him: he only learns the answer
+        const ask = lc(op.to); must(!ask || isSeller(ask) && ask !== me, 'Choose another salesman.');
         const hit = (s.locations || []).filter(l => l.ownerType === 'customers' && l.active !== false && words(l.name) === words(project) && words(custOf(l)?.name) === words(company) && lc(custOf(l)?.owner) !== me);
-        const site = hit.length === 1 ? hit[0] : null, to = site ? lc(custOf(site).owner) : '';
-        s.crmReqs.push({ id: newId(), type: 'project', company, project, by: me, at: stamp, reason: reason(op.reason), status: 'Waiting', ...(site ? { siteId: site.id } : {}), ...(isSeller(to) ? { to } : {}) });
-        log(s, me, stamp, 'ask', 'Asked to quote project ' + project + ' · ' + company);
+        const own = ask ? hit.filter(l => lc(custOf(l).owner) === ask) : hit, site = own.length === 1 ? own[0] : null, to = ask || (site ? lc(custOf(site).owner) : '');
+        s.crmReqs.push({ id: newId(), type: 'project', company, project, by: me, at: stamp, reason: reason(op.reason), status: 'Waiting', ...(site ? { siteId: site.id } : {}), ...(isSeller(to) ? { to } : {}), ...(ask ? { asked: true } : {}) });
+        log(s, me, stamp, 'ask', 'Asked' + (ask ? ' ' + ask.split('@')[0] : '') + ' to quote project ' + project + ' · ' + company);
         break; }
       case 'decide': { const r = s.crmReqs.find(x => x.id === op.id); must(r && r.status === 'Waiting', 'This request is already answered.');
         need(boss || r.type === 'project' && r.to === me);
         const i = s.crmReqs.indexOf(r), yes = op.yes === true, n = { ...r, status: yes ? 'Approved' : 'Denied', answeredBy: me, answeredAt: stamp, ...(txt(op.note, 300) ? { note: txt(op.note, 300) } : {}) };
         if (yes && r.type === 'edit') n.until = new Date(Date.parse(stamp) + times(s).edit * 3600000).toISOString();
-        if (yes && r.type === 'project') { const id = r.siteId || (boss ? op.siteId : ''); const site = id && find('locations', id);
-          must(site && site.ownerType === 'customers', 'Choose which project to share.'); n.siteId = id;
+        if (yes && r.type === 'project') { const id = r.siteId || op.siteId; const site = id && find('locations', id);
+          must(site && site.ownerType === 'customers' && (boss || lc(custOf(site)?.owner) === me), 'Choose which project to share.'); n.siteId = id;
           edit('locations', id, l => { l.sharedWith = [...new Set([...(l.sharedWith || []), r.by])]; }); }
         if (yes && r.type === 'time') { const list = s.shifts.map((x, k) => [x, k]).filter(([x]) => x.by === r.by && x.day === r.day), from = atTime(r.day, r.in), to = atTime(r.day, r.out);
           const first = list[0]?.[0], keep = first ? { ...first, log: list.flatMap(([x]) => x.log || []), was: { in: first.in, out: list[list.length - 1][0].out || '' } } : { id: newId(), by: r.by, day: r.day };
@@ -722,7 +723,7 @@
     const ask = { ask: 'asks to edit a contact', askProject: 'asks for a project', askTime: 'asks to correct the hours', askOff: 'asks for days off' }[op.op];
     if (seller && op.op === 'in') return [{ boss: true, text: name(me) + ' checked in at ' + hm + (last?.late ? ' · ' + span(last.late) + ' late' : ''), route: 'clock' }];
     if (seller && op.op === 'out') return [{ boss: true, text: name(me) + ' ended the shift at ' + hm, route: 'clock' }];
-    if (ask) { const r = (after.crmReqs || [])[(after.crmReqs || []).length - 1]; return [{ boss: true, ...(r?.to ? { to: [r.to] } : {}), text: name(me) + ' ' + ask, route: 'control' }]; }
+    if (ask) { const r = (after.crmReqs || [])[(after.crmReqs || []).length - 1]; return [{ boss: true, text: name(me) + ' ' + ask, route: 'control' }, ...(r?.to ? [{ to: [r.to], text: name(me) + ' ' + ask, route: 'requests' }] : [])]; }
     if (op.op === 'decide') { const r = (after.crmReqs || []).find(x => x.id === op.id); return r ? [{ to: [r.by], text: 'Your request was ' + (r.status === 'Approved' ? 'approved' : 'not approved'), route: r.type === 'time' || r.type === 'off' ? 'clock' : 'requests' }] : []; }
     if (op.op === 'tell') return [{ to: op.to.map(lc), text: 'Message: ' + txt(op.text, 200), route: 'clock' }];
     if (op.op === 'pipeAsk') { const m = (after.crmMsgs || [])[(after.crmMsgs || []).length - 1]; return m ? [{ to: [m.to], text: 'You have a question about one of your cards', route: 'pipeline' }] : []; }

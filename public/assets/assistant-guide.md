@@ -1389,6 +1389,7 @@ Keywords: time clock, check in, check out, clock in, clock out, timer, late, lat
 **Time Clock** (salesman: under Overview; owner: first page of Sales CRM; administrator: under Sales).
 
 **The salesman**
+- The big ring shows the time of today, the bars show the last 7 days: tap a bar to see that day.
 - **Check in**: the place is saved (location must be on) and the timer runs from 00:00:00. The work day starts at **08:45 UAE time**; a later check-in is *late*, AMBS warns him and asks why. Sundays and approved days off are never late.
 - **Start break / End break**: breaks are not counted in the hours.
 - **Day log**: write what happened and *Attach photo or file* (pictures or PDF, up to 6 MB each). Visits appear in the log by themselves.
@@ -1408,7 +1409,7 @@ Keywords: time clock, check in, check out, clock in, clock out, timer, late, lat
 ## Daily visits, check in and check out (Dec 2026) 📍
 Keywords: visit, visits, daily visit, log a visit, plan a visit, daily potential, potential, check in, check-in, check out, check-out, checkin, checkout, attendance, location, gps, map, arrived, postpone visit, cancel visit, reason, where is the salesman, hours worked
 
-**Overview › Daily Visits**.
+**Overview › Daily Visits**. The week is on top: tap a day to see its visits (the number under a day is how many). Below: visits not closed yet, the visits of the day, the next visits, *Good to visit* (customers without contact for a long time) and past visits.
 - **Check in** at the start of the day and **End shift** at the end (see *Time Clock*). **Log a visit** (also on the customer, the project and the opportunity): one form. Choose the customer (or an opportunity), the **contact** you met and the **project**, tap the **result** (*Wants a quotation, Interested, Follow up later, Nobody there, Not interested*) and save: the visit is done. The note is optional. *Wants a quotation* opens the quotation after you save; *Follow up later* and *Nobody there* fill the next activity. **Not there yet?** Leave the result empty: the visit is saved for today, and after it you click **Visit done** in Daily Visits and tap the result. Choose a **later day** to plan a visit instead. The potential (HIGH, MED, LOW), the value and the next activity are optional. *Potential today* adds the values up.
 - A planned visit: **I am here** at the customer, then **Visit done** with the result. **Postpone** or **Cancel** always needs a written reason.
 - The place is saved at check in (location is required), at a visit and at the end of the shift, and the route in between. Nothing is saved before check in or after End shift. A visit without location still works and shows *no location*.
@@ -1428,7 +1429,7 @@ Keywords: pipeline, crm, kanban, board, drag, drag and drop, pull card, move car
 - **Ask** (owner, administrator), on the page of the opportunity or quotation: a question to the salesman. He gets a notification and answers on the same page. Only he, the owner and the administrators see it.
 - **Quotation warning**: a quotation with no update for **7 days** warns the salesman: change it, log a note, or **turn it off** with the reason.
 - **Assign** (on the project's page) shares the project with the other salesman. Both see its drawings, quotations and orders. The customer's other projects stay private.
-- **Ask for a project** (Customers or Requests): write the project and why. The salesman of that project or the owner approves; then it is shared. The page never shows who the customer belongs to.
+- **Ask for a project** (Customers or Permissions): tap **who you ask** (the other salesman), write the customer, the project and why, then **Send request**. Only that person and the owner get it. They open **Permissions**, choose which of their projects it is and tap **Approve** (or **Deny**); then you both see the project and you get a notification.
 - **Postpone or cancel** a customer, opportunity or project: the reason is required and the owner reads it. **Make active again** brings it back.
 
 ## Marketing: email to many contacts (Dec 2026) 📣

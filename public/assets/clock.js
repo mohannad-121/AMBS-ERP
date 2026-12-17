@@ -124,16 +124,6 @@ setInterval(()=>{if(typeof App!=='undefined'&&App.route==='clock'&&crmBoss()&&Cl
 function clockPage(){return isSalesman()?ckMine():crmBoss()?ckTeam():note('Only the salesmen and the owner use this page.');}
 /* two columns that start and end on the same lines; nothing for the right: one after the other */
 const ckTwo=(l,r)=>r?`<div class="ck-my"><div class="ck-my-l">${l}</div><div class="ck-my-l">${r}</div></div>`:l;
-function ckMine(){
-  const T=todayISO(), me=meKey(), on=crmShift(), msgs=(state.crmMsgs||[]).filter(m=>m.to===me&&!m.ref).slice(-5).reverse(), ask=(state.crmReqs||[]).filter(r=>r.by===me&&['time','off'].includes(r.type)).slice(-8);
-  if(msgs.length)crmStore.set('msg-seen',msgs[0].at);
-  return head('Overview',TITLES.clock)+Track.hint()+ckTwo(crmClockCard()+(msgs.length?panel('Messages from the office',`<div class="ck-msgs" role="status">${msgs.map(m=>`<div${ckDay(m.at)===T?'':' class="old"'}><p>${esc(m.text)}</p><small>${crmWho(m.by)} · ${esc(stamp(m.at))}</small></div>`).join('')}</div>`):'')+
-    panel('Day log',(on||ckDayShifts(me,T).length?CkBox.html():'')+ckLog(me,T,'Your day log is empty. It starts when you check in.')),
-    `<section class="card no-sbox"><div class="card-head"><div class="card-title">My last 7 days</div><div class="ck-acts">${button('Correct my hours','ckAskTime()','btn-sm')}${button('Ask for a day off','ckAskOff()','btn-sm')}</div></div><table class="ck-7"><thead><tr>${['Day','In','Out','Break','Hours'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${[...Array(7)].map((_,i)=>`<tr>${ckRow(me,crmPlus(-i)).map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table></section>`)+
-    (ask.length?panel('My requests',crmReqTable(ask)):'');
-}
-function ckRow(who,d){const l=ckDayShifts(who,d), a=l[0], z=l[l.length-1];
-  return [`<b>${esc(ckShort(d))}</b>`,a?esc(ckUae(a.in))+' '+ckLate(a.late):PRIV.offOn(state,who,d)?statusChip('neutral','Day off'):'—',z?.out?esc(ckUae(z.out))+(z.auto?' <span class="sub">forgot</span>':''):a?statusChip(d===todayISO()?'ok':'warn',d===todayISO()?'Running':'Not ended'):'—',ckRest(l)&&z.out?esc(ckHM(ckRest(l))):'—',l.length?`<b>${esc(ckHM(ckWorked(l)))}</b>`:'—'];}
 function ckAskTime(){
   const h=ckHours();formModal('Correct my hours',`<div class="form-grid">${input('Day','day',crmPlus(-1),{type:'date'})}${input('Started at','in',h.start,{type:'time'})}${input('Ended at','out',h.end,{type:'time'})}${area('What went wrong?','reason','')}</div>`,
     async f=>{await crmAct({op:'askTime',day:valOf(f,'day'),in:valOf(f,'in'),out:valOf(f,'out'),reason:valOf(f,'reason')});return 'Sent to the owner.';},{text:'Send request',page:false});}
@@ -153,17 +143,6 @@ function ckTeam(){
 function ckState(k,d){
   const T=todayISO(), l=ckDayShifts(k,d), a=l[0], z=l[l.length-1], off=PRIV.offOn(state,k,d), miss=!a&&(d<T?PRIV.workDay(state,k,d):d===T&&ckMissing(k)>0);
   return {k,l,a,z,off,miss,late:!!a?.late||miss&&d===T,here:!!a,on:!!z&&!z.out&&d===T,over:!!z&&(!!z.auto||!z.out&&(d<T||new Date().toISOString()>PRIV.atTime(d,ckHours().end)))};
-}
-function ckToday(){
-  const T=todayISO(), D=Clk.day||T, all=salesmen().map(k=>ckState(k,D)), F={here:['Checked in',x=>x.here],late:['Late',x=>x.late],miss:[D===T?'Not checked in':'Absent',x=>x.miss],over:['Did not end the shift',x=>x.over],off:['Day off',x=>x.off]};
-  const rows=all.filter(x=>!Clk.f||F[Clk.f][1](x)), stat=k=>{const l=all.filter(F[k][1]);return `<div class="cks${Clk.f===k?' on':''}${l.length&&['late','miss','over'].includes(k)?' hot':''}"><button type="button" data-ok onclick="Clk.set('f','${Clk.f===k?'':k}')"><b>${l.length}</b><span>${F[k][0]}</span></button>${l.length?`<button type="button" data-ok class="cks-m" title="Send them a message" aria-label="Send a message: ${F[k][0]}" onclick="ckTell(${esc(JSON.stringify(l.map(x=>x.k)))},'${k}')">${ic('send')}</button>`:''}</div>`;};
-  setTimeout(()=>{ckMap();Clk.load();});
-  return `<div class="zl-by vs-nav"><button type="button" data-ok class="btn btn-sm" aria-label="Day before" onclick="Clk.by(-1)">‹</button><input type="date" class="inp" aria-label="Day" value="${esc(D)}" max="${esc(T)}" onchange="if(this.value)Clk.go(this.value)"><button type="button" data-ok class="btn btn-sm" aria-label="Day after" ${D>=T?'disabled':''} onclick="Clk.by(1)">›</button>${D===T?'':'<button type="button" data-ok class="btn btn-sm" onclick="Clk.go(todayISO())">Today</button>'}</div>
-    <div class="cks-r">${Object.keys(F).map(stat).join('')}</div>`+
-    `<section class="card ck-tbl">${table(['Salesman','Check in','Where','End of shift','Break','Total','Day log'],rows.map(x=>{const {k,l,a,z}=x, n=l.reduce((t,s)=>t+(s.log||[]).length,0), fs=l.reduce((t,s)=>t+(s.log||[]).reduce((m,e)=>m+(e.files?.length||0),0),0);
-      return [ckFace(k),a?`${esc(ckUae(a.in))} ${ckLate(a.late)}${a.note?`<div class="sub">${esc(a.note)}</div>`:''}`:x.off?statusChip('neutral','Day off'):x.miss?statusChip('bad',D===T?PRIV.span(ckMissing(k))+' late':'Absent'):statusChip('neutral',PRIV.workDay(state,k,D)?'Not yet':'No work day'),
-        a?ckWhere(a.inAt,a.inPlace):'—',z?.out?esc(ckUae(z.out))+(z.auto?'<div class="sub">forgot: closed by AMBS</div>':z.outPlace?`<div class="sub">${esc(z.outPlace)}</div>`:''):a?(D<T?statusChip('warn','Not ended'):ckBreak(z)?statusChip('warn','On a break'):statusChip('ok','At work')):'—',ckRest(l)?esc(ckHM(ckRest(l))):'—',
-        x.on?`<b class="ck-run" data-ck="${esc(z.id)}">${ckHMS(PRIV.worked(z,new Date().toISOString()))}</b>${l.length>1?`<div class="sub">${esc(ckHM(ckWorked(l)))} in all</div>`:''}`:a?`<b>${esc(ckHM(ckWorked(l)))}</b>`:'—',`<button type="button" data-ok class="link-btn" onclick="Clk.who=${escapeArg(k)};App.render();document.querySelector('.ckm')?.scrollIntoView({behavior:'smooth'})">${n?crmN(n,'note')+(fs?' · '+crmN(fs,'file'):''):'Open'}</button>`];}),'Nobody in this group.')}</section>`+ckMapCard(D);
 }
 const ckColor=k=>TREE_COLORS[(salesmen().indexOf(k)+1)%TREE_COLORS.length][0];
 const ckFace=(k,sub='')=>`<button type="button" data-ok class="ck-who" onclick="Clk.pick(${escapeArg(k)})"><i style="--c:${ckColor(k)}">${esc(initials(ownerLabel(k)))}</i><span><b>${crmWho(k)}</b>${sub}</span></button>`;

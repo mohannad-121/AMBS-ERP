@@ -380,10 +380,12 @@ function crmShare(siteId){
     async f=>{const to=valOf(f,'to');need(to,'Choose the salesman.');await crmAct({op:'share',siteId,to,on:true});projectReload(siteId);return 'Shared with '+ownerLabel(to)+'.';},{text:'Assign',page:false});
 }
 async function crmUnshare(siteId,to){if(await crmDo({op:'share',siteId,to,on:false},'No longer shared.')){closeModal();projectReload(siteId);}}
-function crmAskProject(){
-  formModal('Ask to quote a project',`<div class="form-grid">${input('Customer (company name)','company','',{required:true,extra:'maxlength="120" placeholder="e.g. Skyline Contracting"'})}${input('Project','project','',{required:true,extra:'maxlength="120" placeholder="e.g. Dubai Hills Tower B"'})}${area('Why do you want to quote it?','reason','')}</div>`+
-    note('For a project another salesman already works on. That salesman or the owner answers. If they agree, you both see the project.'),async f=>{
-    await crmAct({op:'askProject',company:valOf(f,'company'),project:valOf(f,'project'),reason:valOf(f,'reason')});return 'Sent. You get a notification with the answer.';},{text:'Send request',page:false});
+function crmAskProject(to=''){
+  const rest=salesmen().map(PRIV.lc).filter(k=>k!==meKey());if(!rest.length)return toast('There is no other salesman to ask.','warn');if(rest.length===1)to=rest[0];
+  formModal('Ask for a project',`<div class="dy-ask" role="radiogroup" aria-label="Who do you ask?"><b>Who do you ask?</b><div>${rest.map(k=>`<label><input type="radio" name="to" value="${esc(k)}"${k===to?' checked':''}><span><i style="--c:${ckColor(k)}">${esc(initials(ownerLabel(k)))}</i>${crmWho(k)}</span></label>`).join('')}</div></div><div class="form-grid">${input('Customer (company name)','company','',{required:true,extra:'maxlength="120" placeholder="e.g. Skyline Contracting"'})}${input('Project','project','',{required:true,extra:'maxlength="120" placeholder="e.g. Dubai Hills Tower B"'})}${area('Why do you want to quote it?','reason','')}</div>`+
+    note('The person you choose gets the request and answers it. The owner sees it too. If they agree, you both see the project.'),async f=>{
+    const who=f.querySelector('[name=to]:checked')?.value;if(!who)throw Object.assign(Error('Choose who you ask.'),{at:f.querySelector('[name=to]')});
+    await crmAct({op:'askProject',to:who,company:valOf(f,'company'),project:valOf(f,'project'),reason:valOf(f,'reason')});return 'Sent to '+ownerLabel(who)+'. You get a notification with the answer.';},{text:'Send request',page:false});
 }
 /* extra buttons and lines on the project popup */
 function crmProjectTop(l){return crmHoldNote('locations',l)+((l.sharedWith||[]).length?`<div class="crm-chips"><span class="sub">Shared with</span>${l.sharedWith.map(k=>`<span class="o-tag">${crmWho(k)}</span>`).join('')}</div>`:'');}
@@ -393,12 +395,12 @@ function crmProjectActs(l){
     (l.hold?'':okBtn('Postpone or cancel',`crmHoldAsk('locations',${A})`));
 }
 /* ---- requests ---- */
-const crmReqText=r=>r.type==='edit'?`edit the contact <b>${esc(r.name)}</b>`:r.type==='time'?`correct the hours of <b>${esc(fmtDate(r.day))}</b> to <b>${esc(r.in)} - ${esc(r.out)}</b>`:r.type==='off'?`have a day off: <b>${esc(fmtDate(r.from)+(r.to===r.from?'':' to '+fmtDate(r.to)))}</b>`:`quote the project <b>${esc(r.project)}</b> of <b>${esc(r.company)}</b>`;
+const crmReqText=r=>r.type==='edit'?`edit the contact <b>${esc(r.name)}</b>`:r.type==='time'?`correct the hours of <b>${esc(fmtDate(r.day))}</b> to <b>${esc(r.in)} - ${esc(r.out)}</b>`:r.type==='off'?`have a day off: <b>${esc(fmtDate(r.from)+(r.to===r.from?'':' to '+fmtDate(r.to)))}</b>`:`quote the project <b>${esc(r.project)}</b> of <b>${esc(r.company)}</b>${r.to&&r.to!==meKey()?' from <b>'+crmWho(r.to)+'</b>':''}`;
 const crmReqsFor=()=>(state.crmReqs||[]).filter(r=>r.status==='Waiting'&&(crmBoss()||r.type==='project'&&r.by!==meKey()));
 function crmReqCards(list){
-  return list.length?`<div class="rq">${list.map(r=>{const A=escapeArg(r.id), pick=r.type==='project'&&!r.siteId&&crmBoss(), w=x=>String(x||'').toLowerCase(), key5=w(r.project).slice(0,5);
-    const hits=pick?state.locations.filter(l=>l.ownerType==='customers'&&l.active!==false).map(l=>({l,c:get(state,'customers',l.ownerId)})).filter(x=>x.c).map(x=>({...x,n:w(x.c.name+' '+x.l.name).includes(key5)?0:1})).sort((x,y)=>x.n-y.n||x.c.name.localeCompare(y.c.name)):[];
-    return `<article class="rq-i"><div><b>${crmWho(r.by)}</b> asks to ${crmReqText(r)}<p>“${esc(r.reason)}”</p><small>${esc(stamp(r.at))}</small>${pick?`<label class="rq-pick">Which project is it?<select class="sel" id="rq-${esc(r.id)}"><option value="">Choose…</option>${hits.map(({l,c})=>`<option value="${esc(l.id)}">${esc(c.name+' · '+l.name)}</option>`).join('')}</select></label>`:''}</div>
+  return list.length?`<div class="rq">${list.map(r=>{const A=escapeArg(r.id), pick=r.type==='project'&&!r.siteId&&(crmBoss()||r.to===meKey()), w=x=>String(x||'').toLowerCase(), key5=w(r.project).slice(0,5);
+    const hits=pick?state.locations.filter(l=>l.ownerType==='customers'&&l.active!==false).map(l=>({l,c:get(state,'customers',l.ownerId)})).filter(x=>x.c&&(crmBoss()||mineRow(x.c))).map(x=>({...x,n:w(x.c.name+' '+x.l.name).includes(key5)?0:1})).sort((x,y)=>x.n-y.n||x.c.name.localeCompare(y.c.name)):[];
+    return `<article class="rq-i"><div><b>${crmWho(r.by)}</b> asks to ${crmReqText(r)}<p>“${esc(r.reason)}”</p><small>${esc(stamp(r.at))}</small>${pick&&!hits.length?'<small>You have no project to share yet. Add it to your customer first.</small>':pick?`<label class="rq-pick">Which project is it?<select class="sel" id="rq-${esc(r.id)}"><option value="">Choose…</option>${hits.map(({l,c})=>`<option value="${esc(l.id)}">${esc(c.name+' · '+l.name)}</option>`).join('')}</select></label>`:''}</div>
       <div class="rq-b">${okBtn('Approve',`crmDecide(${A},true)`,'btn-sm btn-primary')}${okBtn('Deny',`crmDecide(${A},false)`)}</div></article>`;}).join('')}</div>`:'<div class="ld-empty big">No requests are waiting.</div>';
 }
 function crmDecide(id,yes){
@@ -466,7 +468,7 @@ function crmVisitEdit(pre={}){
     box.addEventListener('input',()=>{lead=null;});
   }
   form.addEventListener('change',e=>{if(e.target.name==='date')day();});day();sites();
-  visitWire(form);if(!fixed)setTimeout(()=>Combo.text(box).focus(),60);
+  visitWire(form);if(!fixed&&!Mobile.on())setTimeout(()=>Combo.text(box).focus(),60);
   return form;
 }
 async function crmArrive(id,btn){btn.disabled=true;btn.textContent='Finding your location…';const at=await crmPoint();if(!await crmDo({op:'visitStart',id,...at},'Arrival saved.'))crmDraw();}
@@ -484,35 +486,8 @@ function crmVisitSkip(id){
 const crmVisitChip=v=>statusChip({Planned:'info',There:'warn',Done:'ok',Postponed:'warn',Cancelled:'bad'}[v.status],v.status==='There'?'There now':v.status);
 /* the number of the person of a visit, one tap away */
 const visitTel=v=>{if(!v.contact)return '';const l=v.leadId&&crmRow('leads',v.leadId), c=get(state,'customers',v.customerId||l?.customerId), p=personOf(c,v.contact), n=waBest(p)||(l&&contactLow(l.contact)===contactLow(v.contact)?leadMobile(l)||l.phone:'');return n?`<div>${Lists.tel(n)}</div>`:'';};
-function crmVisitCard(v){
-  const A=escapeArg(v.id), site=v.siteId&&get(state,'locations',v.siteId), open=['Planned','There'].includes(v.status), go=v.leadId?crmOpen('leads',v.leadId):v.customerId?crmOpen('customers',v.customerId):'';
-  return `<article class="vs vs-${v.status.toLowerCase()}"><div class="vs-m"><div>${crmLevel(v.level)} ${go?`<button type="button" class="link-btn" onclick="${v.leadId?'':"App.go('customers');"}${go}"><b>${esc(v.company)}</b></button>`:`<b>${esc(v.company)}</b>`} ${crmVisitChip(v)}</div>
-    <span>${esc([v.date===todayISO()?'':fmtDate(v.date),v.contact,site?.name,v.purpose,v.value?nfmt(v.value,0)+' AED':''].filter(Boolean).join(' · ')||'No purpose written')}</span>${v.result||v.reason?`<p>${esc(v.result||v.reason)}</p>`:''}${open?visitTel(v):''}${v.startAt?`<small>Arrived ${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint)}</small>`:''}</div>
-    ${open?`<div class="vs-b">${v.status==='Planned'&&v.date<=todayISO()?button('I am here',`crmArrive(${A},this)`,'btn-sm'):''}${v.date<=todayISO()?button('Visit done',`crmVisitDone(${A})`,'btn-sm btn-primary'):''}${small('Postpone or cancel',`crmVisitSkip(${A})`)}</div>`:''}</article>`;
-}
 const crmPot=list=>list.filter(v=>!['Cancelled','Postponed'].includes(v.status)).reduce((n,v)=>n+(v.value||0),0);
 function crmVisitsPage(){return isSalesman()?crmMyVisits():crmTeamDay();}
-function crmMyVisits(){
-  const T=todayISO(), all=(state.visits||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)), open=v=>['Planned','There'].includes(v.status);
-  const today=all.filter(v=>v.date===T), late=all.filter(v=>v.date<T&&open(v)), next=all.filter(v=>v.date>T&&open(v)), past=all.filter(v=>v.date<T&&!open(v)).reverse(), pot=crmPot(today);
-  return head('Overview',TITLES.visits,button('Log a visit','crmVisitEdit()','btn-primary','plus'))+crmClockCard()+
-    `<div class="ld-stats"><div><b>${today.length}</b><span>visits today</span></div><div><b>${today.filter(v=>v.status==='Done').length}</b><span>done</span></div><div><b>${pot?esc(nfmt(pot,0))+' AED':'—'}</b><span>potential today</span></div><div><b>${today.filter(v=>v.level==='High').length}</b><span>high potential</span></div></div>`+
-    ckTwo((late.length?panel('Not closed yet: write the result or the reason',late.map(crmVisitCard).join('')):'')+panel('Today',today.map(crmVisitCard).join('')||'<div class="ld-empty big">No visits today yet. Click “Log a visit”.</div>'),
-    next.length?panel('Next visits',next.slice(0,20).map(crmVisitCard).join('')):'')+(past.length?panel('Past visits',crmVisitTable(past.slice(0,60))):'');
-}
-const crmVisitTable=(rows,who=false)=>table(['Day',...(who?['Salesman']:[]),'Visit to','Potential','Status','Result or reason'],rows.map(v=>[esc(fmtDate(v.date)),...(who?[crmWho(v.by)]:[]),`<b>${esc(v.company)}</b><div class="sub">${esc([v.contact,v.purpose].filter(Boolean).join(' · '))}</div>`,crmLevel(v.level)+(v.value?` <span class="sub">${esc(nfmt(v.value,0))} AED</span>`:''),
-  crmVisitChip(v)+(v.startAt?`<div class="sub">${esc(crmTime(v.startAt))} ${crmMapLink(v.startPoint||v.donePoint)}</div>`:v.donePoint?`<div class="sub">${crmMapLink(v.donePoint)}</div>`:''),esc(v.result||v.reason||'—')+(v.moved?`<div class="sub">moved to ${esc(fmtDate(v.moved))}</div>`:'')]),'No visits on this day.');
-/* the owner's view of one day: who checked in where, and every visit with its result or reason */
-function crmTeamDay(){
-  const T=todayISO(), D=Vis.day||T, people=salesmen(), sh=(state.shifts||[]).filter(x=>x.day===D), vs=(state.visits||[]).filter(v=>v.date===D), hours=x=>x?.out?(Date.parse(x.out)-Date.parse(x.in))/36e5:0;
-  const from=crmPlus(-6), wk=people.map(k=>{const v=(state.visits||[]).filter(x=>x.by===k&&x.date>=from&&x.date<=T), s=(state.shifts||[]).filter(x=>x.by===k&&x.day>=from), c=n=>v.filter(x=>x.status===n).length;
-    return [`<b>${crmWho(k)}</b>`,esc(new Set(s.map(x=>x.day)).size),esc(nfmt(s.reduce((n,x)=>n+hours(x),0),1)),esc(c('Done')),esc(c('Postponed')),esc(c('Cancelled')),esc(nfmt(crmPot(v),0))];});
-  const pts=[...sh.flatMap(x=>[x.inAt&&[x.inAt,ownerLabel(x.by)+' checked in '+crmTime(x.in)],x.outAt&&[x.outAt,ownerLabel(x.by)+' checked out '+crmTime(x.out)]]),...vs.map(v=>(v.startPoint||v.donePoint)&&[v.startPoint||v.donePoint,ownerLabel(v.by)+' at '+v.company+' '+crmTime(v.startAt||v.doneAt)])].filter(Boolean);
-  if(pts.length)setTimeout(()=>crmMap(pts));
-  return head('Sales',TITLES.visits)+`<div class="zl-by vs-nav"><button type="button" data-ok class="btn btn-sm" aria-label="Day before" onclick="Vis.by(-1)">‹</button><input type="date" class="inp" aria-label="Day" value="${esc(D)}" onchange="if(this.value)Vis.go(this.value)"><button type="button" data-ok class="btn btn-sm" aria-label="Day after" onclick="Vis.by(1)">›</button>${D===T?'':'<button type="button" data-ok class="btn btn-sm" onclick="Vis.go(\'\')">Today</button>'}</div>`+
-    (people.length?panel('Visits',crmVisitTable(vs,true))+
-      panel('Last 7 days',table(['Salesman','Days at work','Hours','Visits done','Postponed','Cancelled','Potential (AED)'],wk))+(pts.length?'<section class="card"><div class="card-head"><div class="card-title">Where they were</div></div><div id="crm-map" class="crm-map"></div></section>':''):note('No salesmen yet. Give a person the role Sales in Settings → Users & sign-ins.'));
-}
 async function crmMap(pts){
   const box=$('#crm-map');if(!box)return;let L;try{L=await loadLeaflet();}catch{box.innerHTML='<div class="ld-empty">The map could not load.</div>';return;}if(!box.isConnected)return;
   const map=L.map(box).setView([25.2,55.3],9);baseTiles(L,map);const ms=pts.map(([p,t])=>L.circleMarker([p.lat,p.lng],{radius:8,color:'#fff',weight:2,fillColor:'#b02a2a',fillOpacity:1}).addTo(map).bindTooltip(esc(t)));
@@ -680,8 +655,6 @@ function crmTreePage(){
 }
 
 /* ================= Home and notifications ================= */
-function crmHomeTop(){const t=(state.visits||[]).filter(v=>v.date===todayISO()&&['Planned','There'].includes(v.status));
-  return crmClockCard()+(t.length?panel('Visits today',t.map(crmVisitCard).join('')):'');}
 /* the owner's overview: today's sales work */
 function crmOwnerPanel(){
   const people=salesmen();if(!people.length)return '';const T=todayISO(), wait=crmReqsFor().length, red=crmQuotes().filter(x=>x.z.zone==='red').length, last=(state.crmLog||[]).slice(-5).reverse();
