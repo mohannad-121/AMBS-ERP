@@ -6,7 +6,7 @@
 'use strict';
 const Lists={
   quotations:{q:'',tab:'',who:'',cust:'',sort:'date',dir:-1,page:1}, SIZE:50,
-  fresh(r){Object.assign(this[r],{q:'',tab:'',who:'',cust:'',page:1});},
+  fresh(r){if(r==='quotations')crmStore.set('web-seen',now());Object.assign(this[r],{q:'',tab:'',who:'',cust:'',page:1});},
   set(r,k,v){Object.assign(this[r],{[k]:v,page:1});this.draw(r);},
   find(r,el){Object.assign(this[r],{q:el.value,page:1});const b=$('#ls-body'), g=$('#ls-pg');if(b)b.innerHTML=this.table(r);if(g)g.innerHTML=this.pager(r);},
   turn(r,d){this[r].page+=d;this.draw(r);$('#ls')?.scrollIntoView({block:'start'});},

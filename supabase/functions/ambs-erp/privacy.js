@@ -93,13 +93,15 @@
      r.pipe = {from: the stage of the record itself when the card was moved, st: the column chosen (when it is another one), n: its place, at, by}.
      It is only a place on the board: when the record moves on by itself (a quotation is made, sent …) the card follows the record again. */
   const BOARD = Object.assign(Object.create(null), { Initial: 'New contact', Ongoing: 'Negotiating', Request: 'Customer request', Quotation: 'Quotation ready', Sent: 'Quotation sent' });
+  const ownStage = k => /^c_[a-z0-9]{3,16}$/.test(k || '');      // a column the owner added (CRM > Configuration > Stages)
+  const stageName = (s, k) => BOARD[k] || (s?.settings?.stages || []).find(x => x.k === k)?.name || k;
   const realStage = (table, r) => table === 'leads' ? !OPEN_LEAD.includes(r?.stage) ? '' : ['Initial', 'New'].includes(r.stage) ? 'Initial' : 'Ongoing' :
     r?.status !== 'Draft' ? '' : ['Request', 'Sent'].includes(r.stage) ? r.stage : 'Quotation';
   function board(table, r) {
     const real = realStage(table, r), p = real && r.pipe?.from === real ? r.pipe : null;
-    return { real, stage: p && BOARD[p.st] ? p.st : real, n: Number.isFinite(p?.n) ? p.n : null, at: p?.at || '', by: p?.by || '' };
+    return { real, stage: p && (BOARD[p.st] || ownStage(p.st)) ? p.st : real, n: Number.isFinite(p?.n) ? p.n : null, at: p?.at || '', by: p?.by || '' };
   }
-  const pipeOk = p => p == null || typeof p === 'object' && !Array.isArray(p) && (p.st === undefined || !!BOARD[p.st]) && !!BOARD[p.from] && (p.n === undefined || Number.isFinite(p.n)) && JSON.stringify(p).length < 400;
+  const pipeOk = p => p == null || typeof p === 'object' && !Array.isArray(p) && (p.st === undefined || !!BOARD[p.st] || ownStage(p.st)) && !!BOARD[p.from] && (p.n === undefined || Number.isFinite(p.n)) && JSON.stringify(p).length < 400;
 
   /* what salesman `me` may see of the workspace */
   function plan(s, me, today) {
@@ -202,7 +204,7 @@
   const isOps = (settings, person) => (settings?.roles || {})[lc(person)] === 'Operations';
   const OPS_NONE = ['leads', 'accounts', 'journals', 'crmLog', 'crmMsgs', 'crmReqs', 'crmMail', 'visits'];
   const OPS_SALE = ['id', 'no', 'customerId', 'siteId', 'status', 'date', 'at', 'due', 'expMonth', 'location', 'example', 'guide', 'demo', 'contact', 'contactPhone', 'plan', 'drawings', 'reference', 'notes'];
-  const OPS_HIDE = { customers: ['log', 'next', 'nextWhat', 'hold', 'priority', 'creditLimit', 'sharedWith'], locations: ['proposals', 'sharedWith'], purchases: ['bills', 'payments', 'advances', 'lcDoc'] };
+  const OPS_HIDE = { customers: ['log', 'next', 'nextWhat', 'acts', 'hold', 'priority', 'creditLimit', 'sharedWith'], locations: ['proposals', 'sharedWith'], purchases: ['bills', 'payments', 'advances', 'lcDoc'] };
   const RUNNING = ['Confirmed', 'Partially delivered', 'Delivered'];
   const without = (r, keys) => { if (!keys.some(k => k in r)) return r; const o = { ...r }; for (const k of keys) delete o[k]; return o; };
   function opsSale(r) {
@@ -272,7 +274,7 @@
   }
 
   /* ---- the one-day rule: after `edit` hours a salesman needs the owner's permission to change a contact ---- */
-  const FREE = ['noMail', 'priority', 'interests', 'tags', 'next', 'nextWhat', 'log', 'notes', 'owner', 'ownedAt', 'addedAt', 'hold', 'at', 'masked', 'partial'];
+  const FREE = ['noMail', 'priority', 'interests', 'tags', 'next', 'nextWhat', 'acts', 'log', 'notes', 'owner', 'ownedAt', 'addedAt', 'hold', 'at', 'masked', 'partial'];
   const LOCKED = { customers: null, leads: ['company', 'contact', 'phone', 'mobile', 'email'], locations: ['contactName', 'contactPhone'] };
   const granted = (s, table, id, me, stamp) => (s.crmReqs || []).find(r => r.type === 'edit' && r.table === table && r.id2 === id && r.by === lc(me) && r.status === 'Approved' && r.until > stamp);
   function mayEdit(s, table, row, me, stamp) {
@@ -649,12 +651,12 @@
       case 'pipe': { const t = op.table; must(['leads', 'sales'].includes(t), 'Choose a card.');
         const r = visible(t, op.id), now = board(t, r); must(now.real, 'This card is closed, so it stays where it is.');
         must(!seller || t !== 'leads' || lc(r.owner) === me, 'Nobody owns this lead now. Log a call to take it first.');
-        must(BOARD[op.to], 'Choose a column.'); must(Number.isFinite(op.n) && Math.abs(op.n) < 1e13, 'This place could not be saved.');
+        must(BOARD[op.to] || (s.settings?.stages || []).some(x => x.k === op.to), 'Choose a column.'); must(Number.isFinite(op.n) && Math.abs(op.n) < 1e13, 'This place could not be saved.');
         edit(t, r.id, x => { if (t === 'leads' && ['Initial', 'Ongoing'].includes(op.to)) x.stage = op.to;
           const real = realStage(t, x), same = op.to === now.stage;
           x.pipe = { from: real, ...(op.to !== real ? { st: op.to } : {}), n: op.n, ...(same ? (now.at ? { at: now.at, by: now.by } : {}) : { at: stamp, by: me }) };
           if (t === 'leads' && !same) x.moves = [...(x.moves || []), { st: op.to, at: stamp, by: me }].slice(-60); });
-        if (op.to !== now.stage) log(s, me, stamp, 'stage', (t === 'leads' ? r.company : r.no + ' · ' + (find('customers', r.customerId)?.name || '')) + ': ' + BOARD[now.stage] + ' → ' + BOARD[op.to], [t, r.id]);
+        if (op.to !== now.stage) log(s, me, stamp, 'stage', (t === 'leads' ? r.company : r.no + ' · ' + (find('customers', r.customerId)?.name || '')) + ': ' + stageName(s, now.stage) + ' → ' + stageName(s, op.to), [t, r.id]);
         break; }
       /* the owner asks the salesman about one card; the salesman answers there */
       case 'pipeAsk': { need(boss); const t = op.table; must(['leads', 'sales'].includes(t), 'Choose a card.');
@@ -715,6 +717,42 @@
     for (const t of KEPT) if (s[t].length > CAP[t]) s[t] = s[t].slice(-CAP[t]);
     return { state: s, message: 'Saved.' };
   }
+  /* ---- the customer's own page of a quotation (quote.html) ---- no sign-in: the link itself is the key, the server opens it.
+     o.web is written when the quotation is sent: {at, lines: [[name, quantity, unit, price, amount]], sub, vat, total, file, bare}. He sees
+     what was sent, never a change that is still being typed. Accepting makes it a sales order; the deliveries and the purchase and
+     production drafts are made by the next AMBS page that is open (web.todo, see Web in online.js). */
+  const webState = (s, o, today) => !o?.web ? '' : ['Confirmed', 'Partially delivered', 'Delivered'].includes(o.status) ? 'accepted' : o.status === 'Cancelled' ? (o.lost?.web ? 'declined' : 'closed') :
+    s.settings?.web === false ? 'closed' : o.stage !== 'Sent' ? 'changing' : o.valid && o.valid < today ? 'expired' : 'open';
+  function webShow(s, id, today) {
+    const o = (s.sales || []).find(r => r.id === id), state = webState(s, o, today); if (!state) return null;
+    const c = (s.customers || []).find(r => r.id === o.customerId), l = (s.locations || []).find(r => r.id === o.siteId), w = o.web, set = s.settings || {}, show = !['changing', 'closed'].includes(state);
+    return { state, no: o.no, company: txt(set.company, 120), phone: txt(set.phone, 60), email: txt(set.email, 120), customer: txt(c?.name, 160), by: txt(o.salesperson, 80),
+      ...(show ? { at: w.at, project: txt(l?.name, 160), date: o.date || '', valid: o.valid || '', terms: txt(o.terms, 120), lines: w.lines || [], sub: w.sub, vat: w.vat, total: w.total, bare: !!w.bare, pdf: !!w.file } : {}) };
+  }
+  const WEB_WHY = ['Price too high', 'Chose another supplier', 'Project cancelled or on hold', 'Other'];
+  function webAnswer(state, id, op, stamp, today) {
+    const i = (state.sales || []).findIndex(r => r.id === id), old = state.sales?.[i], now = webState(state, old, today);
+    must(now, 'This quotation no longer exists.'); must(now === 'open', { accepted: 'This quotation is already accepted.', expired: 'This quotation has expired. Please ask us for a new one.' }[now] || 'This quotation can no longer be answered here. Please contact us.');
+    must(op.seen === old.web.at, 'The quotation was changed. Please read the new one.');
+    const s = { ...state, sales: [...state.sales], crmLog: [...(state.crmLog || [])] }, c = (s.customers || []).find(r => r.id === old.customerId), who = txt(c?.name, 80) || 'Customer', o = s.sales[i] = { ...old, touchedAt: stamp };
+    delete o.stage;
+    if (op.accept === true) {
+      o.status = 'Confirmed'; o.web = { ...o.web, todo: true }; if (o.web.bare) o.bareOk = { at: stamp, by: 'Customer, online' };
+      o.talks = [...(o.talks || []), { kind: 'accepted', from: 'Quotation Sent', web: true, at: stamp, by: who }];
+      const k = (s.leads || []).findIndex(r => (r.id === o.leadId || r.salesId === o.id) && OPEN_LEAD.includes(r.stage));
+      if (k >= 0) { const value = Math.round((o.lines || []).reduce((n, l) => n + (l.price || 0) * l.qty, 0) * 100) / 100, l = { ...s.leads[k], stage: 'Won', salesId: o.id, customerId: o.customerId, closedAt: stamp };
+        if (value) l.value = value; for (const x of ['next', 'nextWhat', 'acts', 'lost']) delete l[x];
+        l.moves = [...(l.moves || []), { st: 'Won', at: stamp, by: 'customer' }].slice(-60); l.log = [...(l.log || []), { at: stamp, by: who, text: 'Won with ' + o.no + ' (accepted online)', stage: 'Won' }].slice(-500);
+        s.leads = [...s.leads]; s.leads[k] = l; }
+    } else {
+      const reason = WEB_WHY.includes(op.reason) ? op.reason : 'Other', note = txt(op.note, 400);
+      o.status = 'Cancelled'; o.lost = { reason, ...(note ? { note } : {}), at: stamp, by: who, web: true };
+      o.talks = [...(o.talks || []), { kind: 'lost', web: true, reason, ...(note ? { note } : {}), at: stamp, by: who }];
+    }
+    log(s, 'customer', stamp, 'sale', o.no + ' · ' + who + ': ' + (op.accept === true ? 'accepted online, now a sales order' : 'declined online (' + o.lost.reason + (o.lost.note ? ': ' + o.lost.note : '') + ')'), ['sales', o.id]);
+    s.crmLog = s.crmLog.slice(-CAP.crmLog);
+    return { state: s, owner: lc(o.owner || c?.owner), text: 'A customer ' + (op.accept === true ? 'accepted' : 'declined') + ' quotation ' + o.no };
+  }
   const span = m => m >= 60 ? Math.floor(m / 60) + ' h ' + m % 60 + ' min' : m + ' min';
   /* short texts for the phones after an action: [{to:[emails]} or {boss:true}, text, route}]. They can show on a locked phone, so no customer, price or project is named. */
   function news(op, before, after, who, stamp) {
@@ -733,5 +771,5 @@
     return [];
   }
   const isSalesman = (settings, person) => { const r = settings?.roles || {}; return r[lc(person)] === 'Sales'; };
-  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, lc };
+  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, lc, ownStage, stageName, webState, webShow, webAnswer };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

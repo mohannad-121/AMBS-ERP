@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
 const root = resolve(publicDir);
 // the page gets the same security headers here as on the website
-const site = JSON.parse(await readFile(new URL('./vercel.json', import.meta.url), 'utf8')).headers.find(h => h.source === '/index.html');
-const pageHeaders = Object.fromEntries(site.headers.filter(h => /^(Content-Security|Permissions)/.test(h.key)).map(h => [h.key, h.value]));
+const rules = JSON.parse(await readFile(new URL('./vercel.json', import.meta.url), 'utf8')).headers;
+const pageHeaders = path => Object.fromEntries((path === '/' ? [] : rules.find(h => h.source === path)?.headers || []).filter(h => /^(Content-Security|Permissions)/.test(h.key)).map(h => [h.key, h.value]));
 const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.md':'text/markdown; charset=utf-8', '.webmanifest':'application/manifest+json', '.png':'image/png' };
 
 createServer(async (req, res) => {
@@ -24,7 +24,7 @@ createServer(async (req, res) => {
       res.writeHead(404).end();
       return;
     }
-    res.writeHead(200,{ 'Content-Type':type, 'X-Content-Type-Options':'nosniff', 'Cache-Control':'no-store', ...(path==='/index.html'?pageHeaders:{}) });
+    res.writeHead(200,{ 'Content-Type':type, 'X-Content-Type-Options':'nosniff', 'Cache-Control':'no-store', ...pageHeaders(path) });
     if(req.method==='HEAD')res.end();
     else createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   } catch { res.writeHead(404).end(); }

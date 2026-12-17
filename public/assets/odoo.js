@@ -34,7 +34,7 @@ const ageText=ms=>ms<0?'':ms<36e5?Math.max(1,Math.round(ms/6e4))+'m':ms<864e5?Ma
 /* the stages an opportunity went through: l.moves = [{st, at, by}], kept with every move since Dec 2026 */
 const leadMove=(l,st)=>{l.moves=[...(l.moves||[]),{st,at:now(),by:meKey()}].slice(-60);};
 function stageAges(l){
-  const m=(l.moves||[]).map(x=>({c:PIPE_COL[x.st]||x.st,at:x.at})), out={}, start=l.at;
+  const m=(l.moves||[]).map(x=>({c:pipeCol(x.st)||x.st,at:x.at})), out={}, start=l.at;
   if(!m.length){const col=pipeRow('leads',l)?.col;if(col&&col!=='Won')out[col]=Date.now()-Date.parse(l.pipe?.at||start);return out;}
   if(m[0].at>start)m.unshift({c:l.from0||'New',at:start});
   m.forEach((x,i)=>{const to=m[i+1]?.at||(leadOpen(l)?now():l.closedAt||now());if(x.c!=='Won'&&x.c!=='Lost')out[x.c]=(out[x.c]||0)+Math.max(0,Date.parse(to)-Date.parse(x.at));});
@@ -50,33 +50,50 @@ function odPage(title,header,body,footer,chat){
   return view;
 }
 
-/* ================= Activities: one planned activity per contact or opportunity ================= */
-const ACT_TYPES=['Call','Meeting','Email','To do'];
+/* ================= Activities: the next planned activity of a contact or opportunity (next, nextWhat), and behind it the rest of an activity plan (acts) ================= */
+/* the types and the plans of CRM › Configuration; days = when it is due, text = the summary that is filled in */
+const ACT_BASE=['Call','Meeting','Email','To do'].map(name=>({name,days:1,text:''}));
+const actTypes=()=>SET.actTypes?.length?SET.actTypes:ACT_BASE;
+const actPlans=()=>SET.actPlans||[];
+/* the planned activity is over: the next one of the plan takes its place */
+function actNext(r){delete r.next;delete r.nextWhat;const x=r.acts?.[0];if(!x)return delete r.acts;r.acts=r.acts.slice(1);r.next=x.d;r.nextWhat=x.w;if(!r.acts.length)delete r.acts;}
+const actLine2=x=>{const w=Act.split(x.w);return `<li><b>${esc(w.type)}</b>${w.text?' · '+esc(w.text):''} · ${esc(fmtDate(x.d))}</li>`;};
 const Act={
   /* where the activity of this record is kept: the opportunity itself, else the customer */
   home(t,id){const r=crmRow(t,id);if(!r)return null;if(t!=='sales')return {t,r};const l=saleLead(r);if(l&&leadOpen(l))return {t:'leads',r:l};const c=crmRow('customers',r.customerId);return c&&!c.masked&&!c.partial?{t:'customers',r:c}:null;},
-  split(what){const m=/^(Call|Meeting|Email|To do)(?:: (.*))?$/.exec(what||'');return m?{type:m[1],text:m[2]||''}:{type:what?'To do':'Call',text:what||''};},
+  split(what){what=what||'';const t=[...actTypes(),...ACT_BASE].find(t=>what===t.name||what.startsWith(t.name+': '));return t?{type:t.name,text:what.slice(t.name.length+2)}:{type:what?'To do':actTypes()[0].name,text:what};},
   plan(t,id,fresh){
     const h=this.home(t,id);if(!h)return toast('This contact belongs to another salesman.','warn');
-    const has=!!h.r.next, w=fresh&&!has?{type:'Call',text:''}:this.split(h.r.nextWhat);
-    formModal((has?'Activity · ':'Schedule activity · ')+(h.t==='leads'?oppName(h.r):h.r.name),`<div class="form-grid">${select('Activity type','type',same(ACT_TYPES),w.type,true)}${input('Summary','what',w.text,{extra:'maxlength="100" placeholder="e.g. Discuss the price"'})}${pipeDate(has&&h.r.next>=todayISO()?h.r.next:has?todayISO():crmPlus(1))}</div>`,async f=>{
+    const has=!!h.r.next, types=actTypes(), one=types[0], w=has||!fresh?this.split(h.r.nextWhat):{type:one.name,text:one.text}, names=[...new Set([...types.map(t=>t.name),w.type])], plans=has?[]:actPlans();
+    const form=formModal((has?'Activity · ':'Schedule activity · ')+(h.t==='leads'?oppName(h.r):h.r.name),`<div class="form-grid">${plans.length?select('Activity plan','plan',plans.map(p=>[p.id,p.name]),'',false,'One activity'):''}${select('Activity type','type',same(names),w.type,true)}${input('Summary','what',w.text,{extra:'maxlength="100" placeholder="e.g. Discuss the price"'})}${pipeDate(has&&h.r.next>=todayISO()?h.r.next:has?todayISO():crmPlus(one.days))}</div><ul class="act-steps" hidden></ul>`,async f=>{
+      const plan=plans.find(p=>p.id===f.elements.plan?.value);
+      if(plan){const from=valOf(f,'next');need(isoDate(from),'Choose the start date.');const list=this.steps(plan,from);await Quo.settle();
+        await commit(s=>{const r=(s[h.t]||[]).find(x=>x.id===h.r.id);need(r,'This contact no longer exists.');takeRow(r);r.acts=list;actNext(r);});return crmN(list.length,'activity','activities')+' planned.';}
       const type=valOf(f,'type'), text=valOf(f,'what'), next=valOf(f,'next');need(isoDate(next),'Choose the due date.');
       await Quo.settle();
       await commit(s=>{const r=(s[h.t]||[]).find(x=>x.id===h.r.id);need(r,'This contact no longer exists.');takeRow(r);r.next=next;r.nextWhat=(type+(text?': '+text:'')).slice(0,120);});
       return 'Planned for '+fmtDate(next)+'.';},{text:has?'Save':'Schedule',page:false});
+    const e=form.elements, box=name=>e[name].closest('.field'), day=n=>crmPlus(n);let auto={what:w.text,next:e.next.value};
+    /* the type fills the summary and the date, but never over something typed by hand */
+    e.type.addEventListener('change',()=>{const t=types.find(t=>t.name===e.type.value);if(!t||has)return;if(e.what.value===auto.what)e.what.value=t.text;if(e.next.value===auto.next)e.next.value=day(t.days);auto={what:t.text,next:day(t.days)};});
+    if(e.plan){const list=form.querySelector('.act-steps'), show=()=>{const p=plans.find(p=>p.id===e.plan.value);box('type').hidden=box('what').hidden=!!p;list.hidden=!p;list.innerHTML=p?this.steps(p,isoDate(e.next.value)?e.next.value:todayISO()).map(actLine2).join(''):'';};
+      e.plan.addEventListener('change',()=>{if(e.next.value===auto.next)e.next.value=auto.next=e.plan.value?todayISO():day(one.days);show();});form.addEventListener('input',show);form.addEventListener('click',()=>setTimeout(show));}
+    return form;
   },
+  /* the activities of a plan that starts on this day */
+  steps:(p,from)=>p.steps.map(x=>({d:new Date(Date.parse(from)+x.days*864e5).toISOString().slice(0,10),w:(x.type+(x.text?': '+x.text:'')).slice(0,120)})).sort((a,b)=>a.d.localeCompare(b.d)),
   done(t,id){
     const h=this.home(t,id);if(!h)return;const w=this.split(h.r.nextWhat);
-    formModal('Mark done · '+w.type+(w.text?': '+w.text:''),`<div class="form-grid">${area('What happened (optional)','text','')}${tick('Schedule the next activity','again',true)}</div>`,async f=>{
-      const text=valOf(f,'text'), again=checked(f,'again'), o=t==='sales'&&crmRow('sales',id);
+    formModal('Mark done · '+w.type+(w.text?': '+w.text:''),`<div class="form-grid">${area('What happened (optional)','text','')}${h.r.acts?.length?'':tick('Schedule the next activity','again',true)}</div>`,async f=>{
+      const text=valOf(f,'text'), again=!h.r.acts?.length&&checked(f,'again'), o=t==='sales'&&crmRow('sales',id);
       await Quo.settle();
       await commit(s=>{const r=(s[h.t]||[]).find(x=>x.id===h.r.id);need(r,'This contact no longer exists.');takeRow(r);
-        r.log=[...(r.log||[]),{at:now(),by:whoami(),text:((o?'('+o.no+') ':'')+w.type+' done'+(w.text?': '+w.text:'')+(text?' — '+text:'')).slice(0,600)}].slice(-500);delete r.next;delete r.nextWhat;});
+        r.log=[...(r.log||[]),{at:now(),by:whoami(),text:((o?'('+o.no+') ':'')+w.type+' done'+(w.text?': '+w.text:'')+(text?' — '+text:'')).slice(0,600)}].slice(-500);actNext(r);});
       if(again)setTimeout(()=>this.plan(t,id,true),60);
       return 'Done.';},{text:'Mark done',page:false});
   },
   async cancel(t,id){const h=this.home(t,id);if(!h)return;
-    try{await Quo.settle();await commit(s=>{const r=(s[h.t]||[]).find(x=>x.id===h.r.id);if(r){delete r.next;delete r.nextWhat;}});crmDraw();toast('Activity cancelled.','ok');}catch(e){toast(e.message,'bad');}}
+    try{await Quo.settle();await commit(s=>{const r=(s[h.t]||[]).find(x=>x.id===h.r.id);if(r)actNext(r);});crmDraw();toast('Activity cancelled.','ok');}catch(e){toast(e.message,'bad');}}
 };
 
 /* ================= The column beside the page: send message, log note, activities, and what happened ================= */
@@ -84,12 +101,14 @@ const talkText=x=>{const by=x.via?' by '+x.via:'', money=x.total!=null?' · '+(x
   return (x.kind==='request'?'Customer request'+by+(x.ref?' · their ref. '+x.ref:''):
     x.kind==='sent'?'Quotation sent'+(x.rev?' · Rev '+x.rev:'')+(x.channel?' by '+(x.channel==='whatsapp'?'WhatsApp':'email'):'')+money:
     x.kind==='reply'?'Customer wants a change: '+(QUOTE_ANSWERS.find(a=>a[0]===x.answer)?.[1]||'')+(x.target!=null?' · asks for '+nfmt(x.target,2)+' AED':''):
+    x.web?(x.kind==='accepted'?'Accepted online by the customer: Quotation Sent → Sales Order (Status)':'Declined online by the customer: '+x.reason):
     x.kind==='accepted'?'Quotation confirmed: '+(x.from||'Quotation')+' → Sales Order (Status)'+(x.po?' · PO '+x.po:''):x.kind==='lost'?'Cancelled: '+x.reason:x.kind==='reopened'?'Set to Quotation':'')+(x.note?' — '+x.note:'');};
 function saleStory(o){
   const out=[], push=(at,by,text,kind='log')=>{if(at)out.push({at:String(at),by:by||'',text,kind});}, near=(a,b,ms)=>Math.abs(Date.parse(a)-Date.parse(b))<ms;
   const sent=(o.talks||[]).filter(t=>t.kind==='sent'), first=t=>t.kind==='request'&&near(t.at,o.at,6e4);
   if(!(o.talks||[]).some(first))push(o.at,o.by||ownerLabel(o.owner),'Quotation created');
   for(const t of o.talks||[]){push(t.at,t.by,first(t)?'Quotation created · asked by '+(t.via||'email').toLowerCase()+(t.ref?' · their ref. '+t.ref:''):talkText(t),t.kind==='sent'?'mail':'log');if(t.text)out[out.length-1].mail={...t,sale:o.id};}
+  if(o.web?.seen)push(o.web.seen,crmRow('customers',o.customerId)?.name||'Customer','Quotation viewed by the customer');
   for(const c of o.changeLog||[])push(c.at,c.by,c.text,c.note?'note':'log');
   for(const m of state.sendLog||[])if(m.ref===o.no&&!sent.some(t=>near(t.at,m.at,15000)))push(m.at,m.by,'Sent by '+(m.channel==='whatsapp'?'WhatsApp':'email')+' to '+m.to,'mail');
   for(const l of crmRow('customers',o.customerId)?.log||[])if(l.text.startsWith('('+o.no+') '))push(l.at,l.by,l.text.slice(o.no.length+3),'note');
@@ -97,7 +116,7 @@ function saleStory(o){
 }
 function oppStory(l){
   const out=crmTimeline('leads',l).map(x=>({at:x.at,by:x.by,kind:x.kind==='Note'?'note':x.kind==='Email'?'mail':'log',text:x.kind==='Note'?x.text:x.title==='Contact added'?'Opportunity created':x.title+(x.text?' · '+x.text:'')}));
-  const mv=l.moves||[];mv.forEach((m,i)=>{const a=i?PIPE_COL[mv[i-1].st]||mv[i-1].st:m.at>l.at?'New':'', b=PIPE_COL[m.st]||m.st;if(a&&a!==b)out.push({at:m.at,by:ownerLabel(m.by),kind:'log',text:'Stage changed: '+a+' → '+b+' (Stage)'});});
+  const mv=l.moves||[];mv.forEach((m,i)=>{const a=i?pipeCol(mv[i-1].st)||mv[i-1].st:m.at>l.at?'New':'', b=pipeCol(m.st)||m.st;if(a&&a!==b)out.push({at:m.at,by:m.by==='customer'?l.company:ownerLabel(m.by),kind:'log',text:'Stage changed: '+pipeName(a)+' → '+pipeName(b)+' (Stage)'});});
   for(const o of oppSales(l))for(const x of saleStory(o))out.push({...x,text:o.no+' · '+x.text});
   return out;
 }
@@ -108,10 +127,10 @@ const Chat={
   story(t,r){return (t==='customers'?custStory(r):t==='leads'?oppStory(r):saleStory(r).concat((state.crmMsgs||[]).filter(m=>m.ref?.[1]===r.id).flatMap(m=>[{at:m.at,by:ownerLabel(m.by),text:m.text,kind:'note'},...(m.answer?[{at:m.answer.at,by:ownerLabel(m.to),text:m.answer.text,kind:'note'}]:[])]))).sort((a,b)=>b.at.localeCompare(a.at));},
   list(t,r){return this.rows(this.story(t,r));},
   /* a document that was sent: the subject, the text and the PDF */
-  mail:m=>`<div class="od-mail"><b>${esc(m.subject||'')}</b><small>${esc((m.channel==='whatsapp'?'WhatsApp':'Email')+' to '+m.to+(m.cc?' · Cc '+m.cc:''))}</small><p>${esc(m.text)}</p>${m.file?`<button type="button" data-ok class="od-att" title="Open the PDF" onclick="PdfMode.view();recordPDF('sales',${escapeArg(m.sale)})">${ic('pdf')}<span>${esc(m.file)}</span></button>`:''}</div>`,
+  mail:m=>`<div class="od-mail"><b>${esc(m.subject||'')}</b><small>${esc((m.channel==='whatsapp'?'WhatsApp':'Email')+' to '+m.to+(m.cc?' · Cc '+m.cc:''))}</small><p>${esc(m.text.replace(/https?:\S+quote\.html#\S+/,'(link of the customer)'))}</p>${m.file?`<button type="button" data-ok class="od-att" title="Open the PDF" onclick="PdfMode.view();recordPDF('sales',${escapeArg(m.sale)})">${ic('pdf')}<span>${esc(m.file)}</span></button>`:''}</div>`,
   rows(list){let day='';const T=todayISO(), word=d=>d===T?'Today':d===crmPlus(-1)?'Yesterday':fmtDate(d);
     return list.slice().sort((a,b)=>b.at.localeCompare(a.at)).slice(0,150).map(x=>{const d=x.at.slice(0,10), h=d===day?'':`<h5><span>${esc(word(d))}</span></h5>`;day=d;
-      return h+`<div class="od-msg is-${x.kind}"><span class="pk-av">${esc(initials(x.by||'AMBS'))}</span><div><b>${esc(x.by===x.by?.toLowerCase()&&x.by?x.by.replace(/(^|\s)\S/g,c=>c.toUpperCase()):x.by||'AMBS')}</b> <time>${esc(x.at.length>10?crmTime(x.at):'')}</time>${x.mail?this.mail(x.mail):`<p>${esc(x.text.replace(/^Changed (?:lead|customer) .*?: (?=\S)/,'Changed ').replaceAll('(empty) → ','→ ').replace(/→ (Initial|Ongoing)\b/g,(_,k)=>'→ '+PIPE_COL[k]))}</p>`}</div></div>`;}).join('');},
+      return h+`<div class="od-msg is-${x.kind}"><span class="pk-av">${esc(initials(x.by||'AMBS'))}</span><div><b>${esc(x.by===x.by?.toLowerCase()&&x.by?x.by.replace(/(^|\s)\S/g,c=>c.toUpperCase()):x.by||'AMBS')}</b> <time>${esc(x.at.length>10?crmTime(x.at):'')}</time>${x.mail?this.mail(x.mail):`<p>${esc(x.text.replace(/^Changed (?:lead|customer) .*?: (?=\S)/,'Changed ').replaceAll('(empty) → ','→ ').replace(/→ (Initial|Ongoing)\b/g,(_,k)=>'→ '+pipeName(PIPE_COL[k])))}</p>`}</div></div>`;}).join('');},
   html(t,r){
     if(!r)return '<p class="od-new">Messages, notes and activities show here after you save.</p>';
     const A=`'${t}',${escapeArg(r.id)}`, h=Act.home(t,r.id), open=t==='customers'?r.active!==false:t==='leads'?leadOpen(r):r.status!=='Cancelled', me=meKey(), who=t==='customers'?'':t==='leads'?PRIV.lc(r.owner):crmOwnerOf(r), asks=pipeAsks(r.id).filter(m=>!m.answer&&(crmBoss()||m.to===me));
@@ -121,7 +140,7 @@ const Chat={
       <form class="od-note" hidden onsubmit="event.preventDefault();Chat.log(${A},this)"><textarea class="inp" name="text" rows="3" maxlength="500" aria-label="Note" placeholder="Log an internal note…"></textarea><button type="submit" class="btn btn-sm btn-primary">Log</button></form>
       ${asks.map(m=>`<div class="pk-ans"><b>${m.to===me?crmWho(m.by)+' asks:':'Waiting for '+crmWho(m.to)}</b><p>${esc(m.text)}</p>${m.to===me?`<textarea class="inp" rows="2" maxlength="500" aria-label="Your answer" placeholder="Your answer"></textarea><button type="button" class="btn btn-sm btn-primary" onclick="Chat.answer(${escapeArg(m.id)},this)">Send answer</button>`:`<small>${esc(stamp(m.at))}</small>`}</div>`).join('')}
       ${h?.r.next&&open?`<h5><span>Planned activities</span></h5><div class="od-plan"><span class="od-act is-${s}">${CLOCK}</span><div><b class="is-${s}">${s==='late'?crmN(-d,'day')+' overdue':s==='today'?'Today':d===1?'Tomorrow':'In '+d+' days'}:</b> ${esc(w.type)}${w.text?' “'+esc(w.text)+'”':''}
-        <div><button type="button" class="link-btn" onclick="Act.done(${A})">✓ Mark done</button><button type="button" class="link-btn" onclick="Act.plan(${A})">Edit</button><button type="button" class="link-btn" onclick="Act.cancel(${A})">Cancel</button></div></div></div>`:''}
+        <div><button type="button" class="link-btn" onclick="Act.done(${A})">✓ Mark done</button><button type="button" class="link-btn" onclick="Act.plan(${A})">Edit</button><button type="button" class="link-btn" onclick="Act.cancel(${A})">Cancel</button></div>${h.r.acts?.length?`<ul class="act-steps">${h.r.acts.map(actLine2).join('')}</ul>`:''}</div></div>`:''}
       <div class="od-log">${this.list(t,r)}</div>`;},
   paint(t,id){const box=$('#view .od-chat .qp-m')||$('#view .od-chat');if(box)box.innerHTML=this.html(t,crmRow(t,id));},
   note(b){const f=b.closest('.od-chat').querySelector('.od-note');f.hidden=!f.hidden;if(!f.hidden)f.elements.text.focus();},
@@ -208,14 +227,14 @@ const Opp={q:Promise.resolve(),
     const st=pipeStage('leads',col), from=st==='Initial'?'Initial':'Ongoing', n=(Pipe.lane(col,crmPipeRows())[0]?.n??1)-1;
     return this.act(id,y=>{y.stage=from;leadMove(y,st);y.pipe={from,...(st!==from?{st}:{}),n,at:now(),by:meKey()};});
   },
-  async won(id){await Win.first('leads',id,()=>this.act(id,l=>{l.stage='Won';leadMove(l,'Won');l.closedAt=now();delete l.lost;delete l.next;delete l.nextWhat;l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Won',stage:'Won'}];}));},
+  async won(id){await Win.first('leads',id,()=>this.act(id,l=>{l.stage='Won';leadMove(l,'Won');l.closedAt=now();delete l.lost;delete l.next;delete l.nextWhat;delete l.acts;l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Won',stage:'Won'}];}));},
   sales(id){const l=leadOf(id), list=oppSales(l);if(!list.length)return salesEdit('','',{leadId:id});if(list.length===1)return pipeOpen('sales',list[0].id);
     const b=openModal(`<div class="modal-head"><h3>${esc('Quotations · '+oppName(l))}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Number','Date','Total (AED)','Status'],list.map(o=>[`<b>${esc(o.no)}</b><button type="button" class="o-open" onclick="pipeOpen('sales',${escapeArg(o.id)})">View</button>`,esc(fmtDate(o.date)),fmt2(round2(salesTotal(o)+salesVat(o))),saleChip(o)]))}</div>`,'lg');
     b.querySelectorAll('tbody tr').forEach(tr=>{tr.classList.add('o-row');tr.onclick=()=>tr.querySelector('.o-open').click();});},
   /* other opportunities of the same customer, email or phone */
   alike(l){const ph=waNumber(l.phone||'').slice(-9), own=waNumber(leadMobile(l)).slice(-9), em=(l.email||'').toLowerCase();return seen(state.leads).filter(x=>x.id!==l.id&&(l.customerId&&x.customerId===l.customerId||x.company.trim().toLowerCase()===l.company.trim().toLowerCase()||em&&(x.email||'').toLowerCase()===em||ph.length===9&&waNumber(x.phone||'').slice(-9)===ph||own.length===9&&waNumber(leadMobile(x)).slice(-9)===own));},
   similar(id){const l=leadOf(id), list=this.alike(l);if(!list.length)return toast('No similar leads.','ok');
-    const b=openModal(`<div class="modal-head"><h3>Similar Leads</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Opportunity','Customer','Expected revenue (AED)','Stage'],list.map(x=>[`<b>${esc(oppName(x))}</b><button type="button" class="o-open" onclick="pipeOpen('leads',${escapeArg(x.id)})">View</button>`,esc(x.company),x.value?esc(nfmt(x.value,0)):'—',esc(leadOpen(x)?pipeRow('leads',x).col:x.stage)]))}</div>`,'lg');
+    const b=openModal(`<div class="modal-head"><h3>Similar Leads</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Opportunity','Customer','Expected revenue (AED)','Stage'],list.map(x=>[`<b>${esc(oppName(x))}</b><button type="button" class="o-open" onclick="pipeOpen('leads',${escapeArg(x.id)})">View</button>`,esc(x.company),x.value?esc(nfmt(x.value,0)):'—',esc(leadOpen(x)?pipeName(pipeRow('leads',x).col):x.stage)]))}</div>`,'lg');
     b.querySelectorAll('tbody tr').forEach(tr=>{tr.classList.add('o-row');tr.onclick=()=>tr.querySelector('.o-open').click();});},
   visits(id){const list=crmIndex().visits.get(id)||[];if(!list.length)return crmVisitEdit({leadId:id});
     openModal(`<div class="modal-head"><h3>${esc('Meetings · '+oppName(leadOf(id)))}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Date','Salesperson','Status','Result'],list.slice().reverse().map(v=>[esc(fmtDate(v.date)),crmWho(v.by),esc(v.status),esc(v.result||v.reason||v.purpose||'')]))}</div>
@@ -241,7 +260,7 @@ function leadView(id){
       ${odF('Tags',`<span class="od-tagbox">${tags.map((t,i)=>`<span class="od-tag">${esc(t)}<button type="button" aria-label="Remove ${esc(t)}" onclick="Opp.tags(${A},leadOf(${A}).interests.filter((_,i)=>i!==${i}))">×</button></span>`).join('')}<input type="text" list="od-int" aria-label="Add a tag" placeholder="${tags.length?'Add…':'e.g. Safety nets'}" onchange="if(this.value.trim())Opp.tags(${A},[...(leadOf(${A}).interests||[]),this.value.trim()])"><datalist id="od-int">${crmInterests().filter(t=>!tags.includes(t)).map(t=>`<option value="${esc(t)}">`).join('')}</datalist></span>`)}</div></fieldset>
     ${odTabs([['notes','Notes',`<fieldset>${l.interest?odF('Looking for',odIn('Looking for','interest',l.interest,{extra:'maxlength="600"'})):''}<textarea class="inp od-area" name="notes" rows="5" maxlength="1000" aria-label="Notes" placeholder="Add a description…">${esc(l.notes||'')}</textarea></fieldset>`],
       ['extra','Extra information',`<fieldset class="od-cols"><div>${odF('Source',odSel('Source','source',LEAD_SOURCES.map(v=>[v,v]),l.source||'Other'))}${odF('Reference',`<span>${esc(l.no)}</span>`)}</div><div>${odF('Created',`<span>${esc(stamp(l.at)+(l.by?' · '+l.by:''))}</span>`)}${l.lost?odF('Lost because',`<span>${esc(l.lost.reason+(l.lost.note?' — '+l.lost.note:''))}</span>`):''}</div></fieldset>`]])}</form>`;
-  const view=odPage(oppName(l),[head,odSteps(PIPE.map(p=>[p[0],p[0],ages[p[0]]?ageText(ages[p[0]]):'']),col,k=>`Opp.stage(${A},'${k}')`)],body,`<button type="button" class="btn btn-sm" onclick="Pipe.add('New')">New</button>`+gear+(at>=0&&ids.length>1?`<span class="cr-pn"><button type="button" data-ok class="btn btn-sm" aria-label="Previous" ${at?'':'disabled'} onclick="leadView(${escapeArg(ids[at-1]||id)})">‹</button><button type="button" data-ok class="btn btn-sm" aria-label="Next" ${at<ids.length-1?'':'disabled'} onclick="leadView(${escapeArg(ids[at+1]||id)})">›</button></span>`:''),Chat.html('leads',l));
+  const view=odPage(oppName(l),[head,odSteps(pipeCols().map(p=>[p[0],p[2],ages[p[0]]?ageText(ages[p[0]]):'']),col,k=>`Opp.stage(${A},'${k}')`)],body,`<button type="button" class="btn btn-sm" onclick="Pipe.add('New')">New</button>`+gear+(at>=0&&ids.length>1?`<span class="cr-pn"><button type="button" data-ok class="btn btn-sm" aria-label="Previous" ${at?'':'disabled'} onclick="leadView(${escapeArg(ids[at-1]||id)})">‹</button><button type="button" data-ok class="btn btn-sm" aria-label="Next" ${at<ids.length-1?'':'disabled'} onclick="leadView(${escapeArg(ids[at+1]||id)})">›</button></span>`:''),Chat.html('leads',l));
   view.querySelector('.o-bc').insertAdjacentHTML('afterend','<span id="od-saved" class="od-saved" role="status" hidden>✓ Saved</span>');
   const form=view.querySelector('.od-opp'), coNowOf=()=>{const x=leadOf(id);return x&&(get(state,'customers',x.customerId)||oppCustomer(x.company))||null;};subBox(form.elements.contact,{cust:coNowOf});form.addEventListener('change',e=>Opp.field(e.target));
   form.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();e.target.blur();}});
@@ -252,11 +271,11 @@ function leadView(id){
 function leadQuoted(s,lid,o,was=null){
   const L=(s.leads||[]).find(x=>x.id===lid);if(!L||!leadOpen(L))return;
   L.customerId=L.customerId||o.customerId;leadLink(s,L,true);const total=round2(salesTotal(o));if(total&&(!L.value||was!=null&&L.value===was))L.value=total;
-  if(was==null&&PIPE_COL[PRIV.board('leads',L).stage]!=='Proposition'){L.stage='Ongoing';leadMove(L,'Quotation');L.pipe={from:'Ongoing',st:'Quotation',n:(Pipe.lane('Proposition',crmPipeRows())[0]?.n??1)-1,at:now(),by:meKey()};}
+  if(was==null&&pipeAt(pipeRow('leads',L).col)<pipeAt('Proposition')){L.stage='Ongoing';leadMove(L,'Quotation');L.pipe={from:'Ongoing',st:'Quotation',n:(Pipe.lane('Proposition',crmPipeRows())[0]?.n??1)-1,at:now(),by:meKey()};}
 }
 /* the order is confirmed: the opportunity is won */
 function leadWon(s,lid,sid){
   const L=(s.leads||[]).find(x=>x.id===lid), o=get(s,'sales',sid);if(!L||!o||!leadOpen(L))return;
-  L.stage='Won';leadMove(L,'Won');L.salesId=sid;L.customerId=o.customerId;L.closedAt=now();L.value=round2(salesTotal(o))||L.value;if(!L.value)delete L.value;delete L.next;delete L.nextWhat;delete L.lost;
+  L.stage='Won';leadMove(L,'Won');L.salesId=sid;L.customerId=o.customerId;L.closedAt=now();L.value=round2(salesTotal(o))||L.value;if(!L.value)delete L.value;delete L.next;delete L.nextWhat;delete L.acts;delete L.lost;
   L.log=[...(L.log||[]),{at:now(),by:whoami(),text:'Won with '+o.no,stage:'Won'}];
 }

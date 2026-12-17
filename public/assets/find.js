@@ -14,6 +14,8 @@ const FIND_PAGES={home:'start apps main',dashboard:'overview start today summary
   stockloc:'stock location store where',movement:'stock moves history in out',tracking:'live map driver trip gps where',drivers:'driver vehicle truck plate assign',whatsapp:'message status send driver',
   attributes:'color size finish options variants',materials:'raw material steel stock item items',parts:'part component item items',products:'product item items finished',
   reports:'report pdf excel numbers',tools:'calculator steel market',employees:'employee staff team people salary',import:'upload excel csv bring in',export:'download backup zip odoo',settings:'setting company logo backup options setup',
+  acts:'crm my activities activity call meeting to do plan overdue today',teams:'crm sales teams team salesmen members',crmrep:'crm reporting report forecast pipeline leads activities analysis',
+  crmset:'crm configuration settings sales teams members activity types plans stages tags lost reasons online quotation acceptance',
   users:'user sign in password account role access',places:'location store warehouse place',owner:'super admin overview',team:'activity who did what employees',items:'stock products parts materials',
   steel:'steel weight calculator kg',market:'market sections length',prodcalc:'product calculator take off',nesting:'cut cutting bars'};
 
@@ -23,6 +25,8 @@ const FIND_DO=[
   ['New opportunity','crm pipeline lead deal','pipeline',['pipeline'],()=>Pipe.add()],
   ['New customer','contact company client project','customers',['customers','contacts'],()=>{App.go('customers');masterEdit('customers');}],
   ['Log a visit','new visit meeting customer crm','visits',['visits'],()=>{App.go('visits');crmVisitEdit();}],
+  ...[['CRM settings','settings','online quotation acceptance validity'],['Sales Teams','teams','team'],['Teams Members','members','team people'],['Activity Types','types','call meeting email'],['Activity Plans','plans','steps'],['Stages','stages','pipeline columns'],['Tags','tags','interested in'],['Lost Reasons','lost','why cancelled']].map(([t,k,w])=>[t,'crm configuration '+w,'control',['crmset'],()=>Cfg.open(k)]),
+  ...[['Forecast','forecast'],['Leads report','leads'],['Pipeline report','pipeline'],['Activities report','acts']].map(([t,k])=>[t,'crm reporting report analysis','reports',['crmrep'],()=>Rep.open(k)]),
   ['Set sales targets','crm target goal month salesman salesmen','control',['control'],()=>Goal.open()],
   ['New purchase','buy something order vendor supplier po','purchase',['purchase'],()=>{App.go('purchase');purchaseEdit();}],
   ['New vendor','supplier factory subcontractor','suppliers',['suppliers'],()=>{App.go('suppliers');masterEdit('suppliers');}],

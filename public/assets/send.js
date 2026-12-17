@@ -120,6 +120,7 @@ function sendDoc(kind,a,b){
     else{const no=to.find(p=>!isMail(p.email));if(no)bad(f.elements.to,no.name+' has no email yet. Type the email here.');const c2=cc.find(v=>!isMail(v));if(c2)bad(f.elements.cc,c2+' is not an email address.');names=to.map(p=>p.email).join(', ');
       const v=f.elements.via.value;crmStore.set('via',v);const url=crmMailUrl(v,{to:to.map(p=>p.email).join(','),cc:cc.join(','),subject,body:msg});url.startsWith('mailto:')?location.href=url:window.open(url,'_blank','noopener');}
     const ch=wa?'whatsapp':'email';PdfMode.dl();if(pdf)try{await x.pdf();}catch(e){console.warn(e);}
+    let web=null;if(online){if(link&&msg.includes(link)){web={at:now(),...Web.sheet(get(state,'sales',a))};if(pdf)try{const id=await Web.file(x.pdf);if(id)web.file=id;}catch(e){console.warn(e);}}}
     await commit(s=>{s.sendLog=s.sendLog||[];s.sendLog.push({id:key(),doc:kind,ref:x.ref,partyType:x.party[0],partyId:x.party[1],channel:ch,to:names.slice(0,120),at:now(),by:whoami()});
       if(s.sendLog.length>3000)s.sendLog=s.sendLog.slice(-3000);
       const o=kind==='sales'&&get(s,'sales',a);if(!o||o.status!=='Draft')return;
@@ -127,9 +128,11 @@ function sendDoc(kind,a,b){
       const again=qStage(o)==='Sent', rev=again?qRev(o)-1:qRev(o);   // sent again without a change: the same revision
       o.talks=[...(o.talks||[]).slice(-250),{kind:'sent',rev,...note,total:round2(salesTotal(o)),
         lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price||0,...(l.options?{options:l.options}:{}),...(l.multi?{multi:l.multi}:{})})),...(again?{again:true}:{}),at:now(),by:whoami()}];
-      o.stage='Sent';});
+      o.stage='Sent';if(web)o.web=web;else if(online)delete o.web;});
     return sale&&sale.status==='Draft'?'Quotation sent.':x.word+' sent.';
   },{text:'Send',page:false,cancel:'Discard',size:'lg sdw-modal'});
+  /* a quotation: the message gets the link where the customer accepts it */
+  const online=sale?.status==='Draft'&&Web.on()&&!CLOUD.demo;let link='';
   let pdf=true;const back=form.closest('.modal-back'), cb=$('[data-cb]',form), inp=form.elements.to, chips=$('[data-chips]',form);
   const draw=()=>{chips.innerHTML=to.map((p,i)=>`<span class="sdw-chip${p.email?'':' is-bare'}" title="${esc([p.email||'no email yet',p.phone,p.mobile&&'WhatsApp '+p.mobile].filter(Boolean).join(' · '))}"><i class="pk-av">${esc(initials(p.name))}</i>${esc(p.name)}${p.name===p.email?'':`<small>${esc(p.email||p.phone||p.mobile||'no email yet')}</small>`}<button type="button" data-i="${i}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join('');inp.placeholder=to.length?'':'Name, email or phone';};
   cb._party=x.party;
@@ -140,6 +143,7 @@ function sendDoc(kind,a,b){
   chips.onclick=e=>{const b=e.target.closest('button');if(b){to.splice(+b.dataset.i,1);draw();}};
   $('[data-see]',form).onclick=()=>{PdfMode.view();x.pdf();};$('[data-drop]',form).onclick=e=>{pdf=false;e.target.closest('[data-att]').remove();};
   const send=$('[type=submit]',form), w=document.createElement('button');send.innerHTML=ic('send')+'Send';w.type='button';w.className='btn sdw-wa';w.innerHTML=(APP_ART.whatsapp||'')+'WhatsApp';w.title='Send by WhatsApp';w.onclick=()=>{form._wa=true;form.requestSubmit();};send.after(w);send.addEventListener('click',()=>{form._wa=false;});
+  if(online){send.disabled=w.disabled=true;Web.ask(a).then(l=>{link=l;const m=form.elements.msg, end='\n\nDo not hesitate';if(l)m.value=m.value.includes(end)?m.value.replace(end,'\n\nSee it and accept it here:\n'+l+end):m.value+'\n\nSee it and accept it here:\n'+l;}).finally(()=>{send.disabled=w.disabled=false;});}
   draw();return form;
 }
 

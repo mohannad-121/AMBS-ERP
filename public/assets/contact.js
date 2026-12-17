@@ -65,7 +65,7 @@ const Cust={
       b.querySelectorAll('tbody tr').forEach(tr=>{const o=tr.querySelector('.o-open');if(o){tr.classList.add('o-row');tr.onclick=()=>o.click();}});};
     const go=act=>`<button type="button" class="o-open" onclick="closeModal();${act}">View</button>`;
     if(what==='opps'){const l=this.opps(id);if(!l.length)return this.newOpp(id);
-      return list('Opportunities',l.slice().reverse().map(x=>[`<b>${esc(oppName(x))}</b>`+go(`pipeOpen('leads',${escapeArg(x.id)})`),x.value?esc(nfmt(x.value,0)):'—',esc(leadOpen(x)?pipeRow('leads',x).col:x.stage)]),['Opportunity','Expected revenue (AED)','Stage'],button('New opportunity',`closeModal();Cust.newOpp(${A})`,'btn-primary'));}
+      return list('Opportunities',l.slice().reverse().map(x=>[`<b>${esc(oppName(x))}</b>`+go(`pipeOpen('leads',${escapeArg(x.id)})`),x.value?esc(nfmt(x.value,0)):'—',esc(leadOpen(x)?pipeName(pipeRow('leads',x).col):x.stage)]),['Opportunity','Expected revenue (AED)','Stage'],button('New opportunity',`closeModal();Cust.newOpp(${A})`,'btn-primary'));}
     if(what==='sales'){const l=this.sales(id).slice().sort(dateSort);if(!l.length)return salesEdit('','',{customerId:id});
       return list('Quotations and orders',l.map(o=>[`<b>${esc(o.no)}</b>`+go(`pipeOpen('sales',${escapeArg(o.id)})`),esc(fmtDate(o.date)),fmt2(round2(salesTotal(o)+salesVat(o))),saleChip(o)]),['Number','Date','Total (AED)','Status'],button('New Quotation',`closeModal();salesEdit('','',{customerId:${A}})`,'btn-primary'));}
     if(what==='visits'){const l=(crmIndex().visits.get(id)||[]);if(!l.length)return crmVisitEdit({customerId:id});

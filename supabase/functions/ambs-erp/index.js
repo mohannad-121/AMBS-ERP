@@ -238,6 +238,49 @@ async function staffPing(request) {
   return got ? answer(got) : answer({ message: 'Sign in to AMBS again.' }, 403);
 }
 
+/* The customer's page of a quotation (quote.html). The link holds which quotation it is and who sent it, locked with a key only this server
+   has (AES-GCM), so it cannot be guessed or changed and nothing about it is stored. The quotation is read and answered with the rights of the sender. */
+let webKey;
+const quoteKey = () => webKey ||= crypto.subtle.digest('SHA-256', new TextEncoder().encode('ambs quotation link ' + serviceKey)).then(k => crypto.subtle.importKey('raw', k, 'AES-GCM', false, ['encrypt', 'decrypt']));
+async function quoteLink(email, uid, id) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), box = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await quoteKey(), new TextEncoder().encode(JSON.stringify([email, uid, id]))));
+  return btoa(String.fromCharCode(...iv, ...box)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function quoteOpen(token) {
+  if (typeof token !== 'string' || !/^[\w-]{60,900}$/.test(token)) return null;
+  try { const b = Uint8Array.from(atob(token.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const [email, uid, id] = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, await quoteKey(), b.slice(12)))); return { email, uid, id }; } catch { return null; }
+}
+async function quoteWeb(request) {
+  let body; try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
+  const k = await quoteOpen(body?.q), gone = () => answer({ message: 'This link does not work any more. Please ask us for a new one.' }, 404);
+  if (!k) return gone();
+  if (tooOften('quote ' + k.id, 60)) return answer({ message: 'Please wait a minute and try again.' }, 429);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const current = await rpc('read', { p_email: k.email }), state = current?.snapshot?.state, stamp = new Date().toISOString(), today = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+    const show = state && PRIVACY.webShow(state, k.id, today); if (!show) return gone();
+    const save = next => rpc('write', { p_email: k.email, p_actor: k.uid, p_expected: current.revision, p_snapshot: { ...current.snapshot, state: next } });
+    if (body.op === 'file') {
+      const id = show.pdf && state.sales.find(o => o.id === k.id).web.file, found = id && await rpc('pictures_get', { p_email: k.email, p_ids: [id] });
+      return found?.[id] ? answer({ file: found[id] }) : answer({ message: 'The PDF is not here. Please ask us for it.' }, 404);
+    }
+    if (body.op === 'answer') {
+      if (typeof body.accept !== 'boolean') return answer({ message: 'Invalid answer.' }, 400);
+      let done; try { done = PRIVACY.webAnswer(state, k.id, body, stamp, today); validateSnapshot({ ...current.snapshot, state: done.state }); }
+      catch (error) { return answer({ message: error.message || 'This could not be saved.', quote: show }, 409); }
+      if (await save(done.state) === null) continue;
+      later(Promise.all([shout('sales'), rpc('staff_tell', { p_actor: 'customer', p_to: [...new Set([done.owner, k.email])].filter(Boolean), p_boss: true, p_text: done.text, p_route: 'quotations' })]));
+      return answer({ quote: PRIVACY.webShow(done.state, k.id, today) });
+    }
+    // the first time he opens it, the salesman sees that in the messages of the quotation
+    const o = state.sales.find(r => r.id === k.id);
+    if (show.state === 'open' && !o.web.seen) { const next = { ...state, sales: state.sales.map(r => r === o ? { ...o, web: { ...o.web, seen: stamp } } : r) };
+      if (await save(next).catch(() => null) !== null) later(shout('sales')); }
+    return answer({ quote: show });
+  }
+  return answer({ message: 'We are busy right now. Please try again in a moment.' }, 409);
+}
+
 async function verifiedEmailRequired() {
   const response = await fetch(endpoint + '/auth/v1/settings',{ headers: { apikey: publicKey } });
   if (!response.ok) throw Error('Unable to verify the Auth settings.');
@@ -278,6 +321,13 @@ async function crm(request, path, user, email) {
     if (!await rpc('member', { p_email: email })) return answer({ message: 'This account does not have AMBS access.' }, 403);
     const address = typeof body?.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
     try { return answer(await mailCheck(address)); } catch { return answer({ ok: true, unknown: true }); }   // DNS is down: do not block the save
+  }
+  if (path.endsWith('/quote-link')) {
+    const w = await rpc('read', { p_email: email }), s = w?.snapshot?.state, id = typeof body?.id === 'string' ? body.id : '';
+    if (!s) return answer({ message: 'This account does not have AMBS access.' }, 403);
+    const own = w.role === 'staff' && PRIVACY.isSalesman(s.settings, email) ? PRIVACY.view(s, email, new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)) : s, o = (own.sales || []).find(r => r.id === id);
+    if (!o || o.masked || w.role === 'staff' && PRIVACY.isOps(s.settings, email)) return answer({ message: 'This quotation is not part of your work.' }, 403);
+    return answer({ link: SITE + '/quote.html#' + await quoteLink(email, user.id, id) });
   }
   if (path.endsWith('/vault') || path.endsWith('/people')) {
     let data;
@@ -358,6 +408,9 @@ async function handle(request) {
   }
   if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/staff-ping')) {
     try { return await staffPing(request); } catch { return answer({ message: 'Not reachable right now.' }, 503); }
+  }
+  if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/quote-web')) {
+    try { return await quoteWeb(request); } catch { return answer({ message: 'This page is not reachable right now. Please try again shortly.' }, 503); }
   }
   // A driver's phone sends its position with the private link token (drivers do not sign in).
   if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-ping')) {
@@ -450,7 +503,7 @@ async function handle(request) {
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
   const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
-  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups|member)$/.test(new URL(request.url).pathname);
+  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups|member|quote-link)$/.test(new URL(request.url).pathname);
   if (!['GET', 'PUT'].includes(request.method) && !crmCall && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
