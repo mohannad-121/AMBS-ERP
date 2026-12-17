@@ -1,86 +1,70 @@
 /* Document layout, the Send window and the invoice page, the way Odoo does them (Dec 2026).
-   Send: the first time an administrator sends a document he chooses how the PDFs look (state.settings.doc), then the message opens with
-   the recipient, the subject, the text and the PDF ready. There is no mail server: Email opens Gmail, Outlook or the email program with
+   Every paper has the AMBS format (owner, 17 Dec 2026). An administrator sets the logo, colours, text, tagline and footer (state.settings.doc)
+   under Document layout: in Settings and on a quotation. Send: the message opens with the recipient, the subject, the text and the PDF ready. There is no mail server: Email opens Gmail, Outlook or the email program with
    everything written, WhatsApp opens the chat, and the PDF is saved on the device to attach.
    Invoice: "Create invoice" asks for a regular invoice or a down payment and makes a draft; the draft is a page, Confirm posts it. */
 'use strict';
+/* ================= A PDF as pictures inside a page (pdf.js, loaded when it is needed) ================= */
+const Paper={
+  lib(){return this.p||(this.p=import('/assets/pdfjs/pdf.js?v=4.10.38').then(m=>{m.GlobalWorkerOptions.workerSrc='/assets/pdfjs/worker.js?v=4.10.38';return m;}).catch(e=>{this.p=null;throw e;}));},
+  async pages(file,width){
+    const lib=await this.lib(), job=lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,useSystemFonts:false,standardFontDataUrl:'/assets/pdfjs/fonts/'}), pdf=await job.promise, out=[];
+    try{for(let n=1;n<=Math.min(pdf.numPages,12);n++){const page=await pdf.getPage(n), one=page.getViewport({scale:1}), v=page.getViewport({scale:Math.max(width||0,420)*Math.max(2,devicePixelRatio||1)/one.width}), c=document.createElement('canvas');
+      c.width=Math.round(v.width);c.height=Math.round(v.height);c.setAttribute('role','img');c.setAttribute('aria-label','Page '+n);await page.render({canvasContext:c.getContext('2d'),viewport:v}).promise;out.push(c);}
+    }finally{job.destroy();}
+    return out;}
+};
 /* ================= How the PDFs look ================= */
-const DOC_LAYOUTS=['AMBS','Light','Bubble','Wave','Folder','Center','Dual','Lines','Compact'], DOC_TABLES=['AMBS','Light','Boxed','Bold','Striped','Bubble','Column','Compact'];
 const DOC_FONTS=[['helvetica','Helvetica (like Arial)'],['times','Times'],['courier','Courier']];
 const hexRgb=(h,d)=>{const m=/^#?([0-9a-f]{6})$/i.exec(h||'');return m?[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)):d;};
 const tintRgb=(c,t)=>c.map(v=>Math.round(v+(255-v)*t));
 const DocLook={
   trial:null,logoTrial:undefined,hook:null,
-  get(){const d=this.trial||SET.doc||{};return {layout:DOC_LAYOUTS.includes(d.layout)?d.layout:'AMBS',table:DOC_TABLES.includes(d.table)?d.table:'AMBS',font:DOC_FONTS.some(f=>f[0]===d.font)?d.font:'helvetica',
+  get(){const d=this.trial||SET.doc||{};return {font:DOC_FONTS.some(f=>f[0]===d.font)?d.font:'helvetica',
     c1:hexRgb(d.c1,[204,6,5]),c2:hexRgb(d.c2,[255,173,0]),tagline:d.tagline||'',footer:d.footer||'',address:this.trial?.address??SET.address};},
   logo(){return this.logoTrial!==undefined?this.logoTrial:SET.logo;},
   /* the PDF as a file, instead of saving it */
   async blob(make){return new Promise((ok,no)=>{this.hook=ok;Promise.resolve(make()).then(()=>{if(this.hook){this.hook=null;no(Error('The PDF could not be made.'));}},e=>{this.hook=null;no(e);});});},
   /* top of every page: 0 to 60 pt */
   head(doc,title,pic){
-    const s=this.get(), W=doc.internal.pageSize.getWidth(), {c1,c2}=s, sub=[s.address,SET.phone,SET.email].filter(Boolean).join('   ·   '), name=SET.company||'', L=s.layout;
+    const s=this.get(), W=doc.internal.pageSize.getWidth(), {c1,c2}=s, sub=[s.address,SET.phone,SET.email].filter(Boolean).join('   ·   '), name=SET.company||'';
     const logo=(x,y,h)=>{if(!pic)return 0;const r=pic.w/pic.h, w=Math.min(h*r,110), hh=w/r;try{doc.addImage(pic.data,'JPEG',x,y+(h-hh)/2,w,hh);}catch{}return w;};
-    const bold=(z,c)=>{doc.setFont('helvetica','bold');doc.setFontSize(z);doc.setTextColor(...c);}, thin=(z,c)=>{doc.setFont('helvetica','normal');doc.setFontSize(z);doc.setTextColor(...c);}, fill=c=>doc.setFillColor(...c);
-    const white=[255,255,255], ink=[35,38,45], grey=[110,115,125], up=String(title||'').toUpperCase();
-    const left=(x,y,a,b)=>{bold(14,a);doc.text(name,x,y);thin(8,b);doc.text(doc.splitTextToSize(sub,W-x-150).slice(0,1),x,y+13);if(s.tagline){thin(7.5,b);doc.text(s.tagline,x,y+23);}};
-    const right=(y,c)=>{bold(10.5,c);doc.text(up,W-40,y,{align:'right'});};
-    if(L==='AMBS'||L==='Dual'){fill(c1);doc.rect(0,0,W,56,'F');fill(c2);if(L==='AMBS')doc.rect(0,56,W,3.5,'F');else{doc.triangle(W*.66,56,W*.74,0,W,0,'F');doc.triangle(W*.66,56,W,0,W,56,'F');}
-      const x=40+(logo(40,11,34)||-10)+10;left(x,s.tagline?22:26,white,white);right(30,L==='Dual'?c1:tintRgb(c2,.5));}
-    else if(L==='Wave'){fill(c1);doc.lines([[W,0],[0,34],[-W/3,26,-2*W/3,-22,-W,10]],0,0,[1,1],'F',true);const x=40+(logo(40,6,30)||-10)+10;bold(14,white);doc.text(name,x,22);thin(7.5,white);doc.text(sub,x,33);if(s.tagline){thin(7.5,grey);doc.text(s.tagline,W-40,56,{align:'right'});}bold(10.5,white);doc.text(up,W-40,22,{align:'right'});}
-    else if(L==='Center'){const h=pic?24:0, w=pic?Math.min(h*pic.w/pic.h,110):0;logo((W-w)/2,6,h);bold(12.5,c1);doc.text(name,W/2,pic?41:26,{align:'center'});thin(7.5,grey);doc.text([s.tagline,sub].filter(Boolean).join('   ·   '),W/2,pic?52:40,{align:'center'});doc.setDrawColor(...c2);doc.setLineWidth(1.2);doc.line(W/2-60,59,W/2+60,59);}
-    else if(L==='Compact'){const x=40+(logo(40,14,22)||-8)+8;bold(11,c1);doc.text(name,x,28);thin(7.5,grey);doc.text([s.tagline,sub].filter(Boolean).join('   ·   '),W-40,28,{align:'right'});doc.setDrawColor(...c1);doc.setLineWidth(1);doc.line(40,44,W-40,44);}
-    else{
-      if(L==='Bubble'){fill(tintRgb(c1,.82));doc.circle(W-28,-4,58,'F');fill(tintRgb(c2,.72));doc.circle(W-112,-14,36,'F');}
-      if(L==='Lines'){fill(c1);doc.rect(0,0,W,6,'F');fill(c2);doc.rect(0,6,W,2,'F');doc.setDrawColor(...c1);doc.setLineWidth(1.4);doc.line(40,59,W-40,59);}
-      if(L==='Light'){doc.setDrawColor(215,218,223);doc.setLineWidth(.8);doc.line(40,59,W-40,59);}
-      if(L==='Folder'){bold(10.5,white);const w=doc.getTextWidth(up)+28;fill(c1);doc.roundedRect(W-40-w,30,w,34,6,6,'F');doc.rect(40,57,W-80,2.4,'F');doc.text(up,W-40-w/2,48,{align:'center'});}
-      const x=40+(logo(40,13,34)||-10)+10;left(x,s.tagline?24:29,c1,grey);if(L!=='Folder')right(L==='Bubble'?30:29,L==='Bubble'?c1:ink);}
+    const bold=(z,c)=>{doc.setFont('helvetica','bold');doc.setFontSize(z);doc.setTextColor(...c);}, thin=(z,c)=>{doc.setFont('helvetica','normal');doc.setFontSize(z);doc.setTextColor(...c);}, white=[255,255,255];
+    doc.setFillColor(...c1);doc.rect(0,0,W,56,'F');doc.setFillColor(...c2);doc.rect(0,56,W,3.5,'F');
+    const x=40+(logo(40,11,34)||-10)+10, y=s.tagline?22:26;bold(14,white);doc.text(name,x,y);thin(8,white);doc.text(doc.splitTextToSize(sub,W-x-150).slice(0,1),x,y+13);if(s.tagline){thin(7.5,white);doc.text(s.tagline,x,y+23);}
+    bold(10.5,tintRgb(c2,.5));doc.text(String(title||'').toUpperCase(),W-40,30,{align:'right'});
     // footer
     const H=doc.internal.pageSize.getHeight();doc.setDrawColor(225);doc.setLineWidth(.6);doc.line(40,H-32,W-40,H-32);thin(7.5,[130,130,130]);
     doc.text(name+(SET.trn?('   ·   TRN '+SET.trn):''),40,H-19);
     const mid=s.footer||'Generated '+new Date().toLocaleString('en-GB');doc.text(doc.splitTextToSize(mid,W-380).slice(0,2),W/2+10,s.footer.length>60?H-22:H-19,{align:'center'});
     doc.text('Page '+doc.internal.getCurrentPageInfo().pageNumber+' of {total_pages}',W-100,H-19);   // the total is filled in when the file is saved
   },
-  /* the lines table of the documents for customers and vendors */
-  cell(doc,c,y,h,{heading,alternate,first,width,left,index}){
-    const s=this.get(), {c1}=s, T=s.table, light=tintRgb(c1,.9), bg=heading?(['Bold','Bubble','Column','Compact'].includes(T)?c1:T==='Boxed'?light:null):
-      c.style.strong?tintRgb(c1,.86):T==='Striped'&&alternate?light:T==='Column'&&index%2?light:T==='Bubble'&&alternate?[247,248,250]:null;
-    if(bg){doc.setFillColor(...bg);if(T==='Bubble'&&heading){if(first)doc.roundedRect(left,y,width,h,7,7,'F');}else doc.rect(c.x,y,c.area,h,'F');}
-    doc.setLineWidth(.5);
-    if(T==='Boxed'){doc.setDrawColor(...tintRgb(c1,.55));doc.rect(c.x,y,c.area,h);}
-    else if(heading&&['Light','Striped'].includes(T)){doc.setDrawColor(...c1);doc.setLineWidth(1.1);doc.line(c.x,y+h,c.x+c.area,y+h);}
-    else if(T!=='Bubble'&&T!=='Striped'){doc.setDrawColor(226,229,234);doc.line(c.x,y+h,c.x+c.area,y+h);}
-    const dark=heading&&['Bold','Bubble','Column','Compact'].includes(T);doc.setTextColor(...(dark?[255,255,255]:heading||c.style.strong?tintRgb(c1,0):[30,30,30]));
-  },
   /* ---- the window that sets it ---- */
   ask(make,then){
-    const d={...(SET.doc||{layout:'Light',table:'Light'})}, s=SET, hexOf=(v,x)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:x, big=matchMedia('(min-width:900px)').matches;
-    const pills=(n,list,v)=>`<div class="dl-pills" role="radiogroup" aria-label="${n}">${list.map(x=>`<label><input type="radio" name="${n}" value="${x}"${x===v?' checked':''}><span>${x}</span></label>`).join('')}</div>`, row=(l,h)=>`<div class="dl-row"><span>${l}</span><div>${h}</div></div>`, box=(n,v,ph)=>`<input class="inp" name="${n}" aria-label="${ph}" value="${esc(v||'')}" maxlength="160" placeholder="${esc(ph)}">`;
-    const form=formModal('Configure your document layout',`<div class="dl"><div>${row('Layout',pills('layout',DOC_LAYOUTS,d.layout||'AMBS'))}${row('Tables',pills('table',DOC_TABLES,d.table||'AMBS'))}
-      ${row('Text',`<select class="sel" name="font" aria-label="Text">${DOC_FONTS.map(([v,t])=>`<option value="${v}"${v===d.font?' selected':''}>${t}</option>`).join('')}</select>`)}
+    const d={...(SET.doc||{})}, s=SET, hexOf=(v,x)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:x, big=matchMedia('(min-width:900px)').matches;
+    const row=(l,h)=>`<div class="dl-row"><span>${l}</span><div>${h}</div></div>`, box=(n,v,ph)=>`<input class="inp" name="${n}" aria-label="${ph}" value="${esc(v||'')}" maxlength="160" placeholder="${esc(ph)}">`;
+    const form=formModal('Configure your document layout',`<div class="dl"><div>${row('Text',`<select class="sel" name="font" aria-label="Text">${DOC_FONTS.map(([v,t])=>`<option value="${v}"${v===d.font?' selected':''}>${t}</option>`).join('')}</select>`)}
       ${row('Logo',`<label class="dl-logo">${validImage(s.logo)?`<img src="${s.logo}" alt="Logo">`:'<b>Your logo</b>'}<input type="file" name="photo" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Logo"></label>`)}
       ${row('Colors',`<input type="color" name="c1" aria-label="First colour" value="${hexOf(d.c1,'#cc0605')}"> <input type="color" name="c2" aria-label="Second colour" value="${hexOf(d.c2,'#ffad00')}">`)}
       ${row('Address',box('address',s.address,'Address'))}${row('Tagline',box('tagline',d.tagline,'e.g. Scaffolding and safety nets'))}${row('Footer',box('footer',d.footer,'e.g. phone, email or bank details'))}</div>
-      ${big?'<div class="dl-fit"><iframe class="dl-view" title="Preview" tabindex="-1"></iframe></div>':''}</div>`,async f=>{
+      ${big?'<div class="dl-fit"><div class="dl-view"></div></div>':''}</div>`,async f=>{
         const doc=read(f), logo=await imageValue(f,SET.logo), address=valOf(f,'address');
         await commit(x=>{x.settings={...x.settings,doc,address,...(logo!==SET.logo?{logo}:{})};});
         setTimeout(()=>then?.());return 'Layout saved for all documents.';
       },{page:false,quiet:true,size:'xl dl-modal',text:'Continue',cancel:'Discard'});
-    const read=f=>{const o={layout:valOf2(f,'layout'),table:valOf2(f,'table'),font:valOf(f,'font'),c1:valOf(f,'c1'),c2:valOf(f,'c2'),tagline:valOf(f,'tagline'),footer:valOf(f,'footer')};for(const k of ['tagline','footer'])if(!o[k])delete o[k];return o;};
-    const valOf2=(f,n)=>f.querySelector(`[name=${n}]:checked`)?.value||'AMBS';
-    const back=form.closest('.modal-back'), view=$('.dl-view',back);let t=0,url='';
-    const draw=async()=>{if(!view||!make)return;try{this.trial={...read(form),address:valOf(form,'address')};const file=await this.blob(make);if(!view.isConnected)return;const u=URL.createObjectURL(file);view.src=u+'#toolbar=0&navpanes=0&zoom='+Math.floor((view.clientWidth-14)/7.94);if(url)URL.revokeObjectURL(url);url=u;}catch(e){console.warn(e);}finally{this.trial=null;}};
+    const read=f=>{const o={layout:'AMBS',table:'AMBS',font:valOf(f,'font'),c1:valOf(f,'c1'),c2:valOf(f,'c2'),tagline:valOf(f,'tagline'),footer:valOf(f,'footer')};for(const k of ['tagline','footer'])if(!o[k])delete o[k];return o;};
+    const back=form.closest('.modal-back'), view=$('.dl-view',back);let t=0,turn=0;
+    const draw=async()=>{if(!view||!make)return;try{this.trial={...read(form),address:valOf(form,'address')};const me=++turn, file=await this.blob(make);this.trial=null;const pages=await Paper.pages(file,view.clientWidth);if(me===turn&&view.isConnected)view.replaceChildren(...pages);}catch(e){console.warn(e);}finally{this.trial=null;}};
     form.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(draw,220);});
     form.elements.photo.addEventListener('change',async()=>{try{const v=await imageValue(form,SET.logo);this.logoTrial=v;$('.dl-logo',form).querySelector('img,b').outerHTML=`<img src="${v}" alt="Logo">`;draw();}catch(e){toast(e.message,'bad');}});
-    $('.modal-foot .btn-ghost',back).onclick=()=>{crmStore.set('doclook','1');closeModal(back);then?.();};
-    new MutationObserver((_,o)=>{if(!back.isConnected){o.disconnect();this.logoTrial=undefined;clearTimeout(t);if(url)setTimeout(()=>URL.revokeObjectURL(url),500);}}).observe(document.body,{childList:true});
+    $('.modal-foot .btn-ghost',back).onclick=()=>closeModal(back);
+    new MutationObserver((_,o)=>{if(!back.isConnected){o.disconnect();this.logoTrial=undefined;clearTimeout(t);}}).observe(document.body,{childList:true});
     draw();
-  },
-  /* asked once, before the first document goes out; only an administrator can set it */
-  first(){return !SET.doc&&crmBoss()&&!isSalesman()&&!crmStore.get('doclook','')&&!App.guideOn;}
+  }
 };
-/* Settings: shown on the newest quotation, or on an empty page */
-function docLookEdit(){const o=state.sales.filter(x=>x.lines.length).sort(dateSort)[0];DocLook.ask(o?()=>salesOrderPDF(o.id):null,()=>App.render());}
+/* shown on the quotation that is open; in Settings on the newest one */
+function docLookEdit(){if(App.record&&Quo.form()){const x=Quo.live();return DocLook.ask(()=>salesOrderPDF(Quo.id,x),()=>Quo.paper());}
+  const o=state.sales.filter(x=>x.lines.length).sort(dateSort)[0];DocLook.ask(o?()=>salesOrderPDF(o.id):null,()=>App.render());}
 
 /* ================= Send ================= */
 const isMail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v||'');
@@ -110,7 +94,6 @@ function sendDoc(kind,a,b){
   if(sale&&qStage(sale)==='Request')return toast('Type the prices first, then send it.','warn');
   if(sale&&sale.status==='Draft'){const ls=sale.lines;if(!ls.length)return toast('Add a product before you send the quotation.','warn');
     if(!(ls.every(l=>l.price>0)||ls.every(l=>!l.price)))return toast('Some lines have a price and some do not. Price every line, or tick “Materials only” under Other Info.','warn');}
-  if(['sales','invoice'].includes(kind)&&DocLook.first())return DocLook.ask(x.pdf,()=>sendDoc(kind,a,b));
   const people=sendPeople(x.party), me=people[0], first=x.who&&(x.who.email||x.who.phone||x.who.mobile)?{name:x.c.name+', '+x.who.name,email:x.who.email||'',phone:x.who.phone||'',mobile:x.who.mobile||''}:me&&(me.email||me.phone)?me:people.filter(p=>!p.id).find(p=>p.name.startsWith(x.c?.name+', '))||me, to=first?[{...first}]:[];
   const text='Hello,\n\n'+x.text+'\n\nDo not hesitate to contact us if you have any questions.\n\n--\n'+whoami()+'\n'+SET.company, via=crmStore.get('via','Gmail');
   const form=formModal('Send',`<div class="sdw">

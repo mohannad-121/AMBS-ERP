@@ -123,7 +123,7 @@ const Chat={
       ${h?.r.next&&open?`<h5><span>Planned activities</span></h5><div class="od-plan"><span class="od-act is-${s}">${CLOCK}</span><div><b class="is-${s}">${s==='late'?crmN(-d,'day')+' overdue':s==='today'?'Today':d===1?'Tomorrow':'In '+d+' days'}:</b> ${esc(w.type)}${w.text?' “'+esc(w.text)+'”':''}
         ${own?'':`<div><button type="button" class="link-btn" onclick="Act.done(${A})">✓ Mark done</button><button type="button" class="link-btn" onclick="Act.plan(${A})">Edit</button><button type="button" class="link-btn" onclick="Act.cancel(${A})">Cancel</button></div>`}</div></div>`:''}
       <div class="od-log">${this.list(t,r)}</div>`;},
-  paint(t,id){const box=$('#view .od-chat');if(box)box.innerHTML=this.html(t,crmRow(t,id));},
+  paint(t,id){const box=$('#view .od-chat .qp-m')||$('#view .od-chat');if(box)box.innerHTML=this.html(t,crmRow(t,id));},
   note(b){const f=b.closest('.od-chat').querySelector('.od-note');f.hidden=!f.hidden;if(!f.hidden)f.elements.text.focus();},
   async log(t,id,f){const text=valOf(f,'text');if(!text)return f.elements.text.focus();const b=$('button',f);if(b.disabled)return;b.disabled=true;
     try{await Quo.settle();await commit(s=>{const r=(s[t]||[]).find(x=>x.id===id);need(r,'This record no longer exists.');

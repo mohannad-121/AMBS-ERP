@@ -53,7 +53,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   persist(){try{const list=[...this.all()].map(([k,v])=>[k,{...v,files:undefined}]);list.length?localStorage.setItem('ambs-quo-'+meKey(),JSON.stringify(list)):localStorage.removeItem('ambs-quo-'+meKey());}catch{}},
   drop(k){this.all().delete(k);this.persist();},
   keep(){const f=this.form();if(!f||!this.dirty)return;this.d=this.read(f);this.all().set(this.key,{d:this.d,id:this.id,base:this.base,files:this.files,at:now()});this.persist();},
-  touch(){if(!this.dirty){this.dirty=true;App.editing=true;this.mark();}clearTimeout(this.t);this.t=setTimeout(()=>this.keep(),500);},
+  touch(){this.soon();if(!this.dirty){this.dirty=true;App.editing=true;this.mark();}clearTimeout(this.t);this.t=setTimeout(()=>this.keep(),500);},
   mark(){const b=$('#od-dirty');if(b){b.hidden=!this.dirty&&!!this.id;b.classList.toggle('is-on',this.dirty);}},
   /* before every screen drawing: the same page is drawn again with what was typed, another page saves this one */
   before(){
@@ -67,6 +67,32 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     catch(err){if(!e.id&&!this.full(e.d)){this.drop(k);return;}toast('Not saved yet: '+err.message+' It waits under '+TITLES.sales+'.','warn');}
     if(!App.editing&&!_modalStack&&!this.dirty)crmDraw();},
   newKey:p=>'new'+(p?.leadId?':'+p.leadId:p?.customerId?':'+p.customerId:''),
+
+  /* ---- the paper next to it: the real PDF, drawn again while you type ---- */
+  live(){
+    const o=this.id?get(state,'sales',this.id):null, f=this.form();if(!f||o&&!saleEditable(o))return {o,customer:o&&get(state,'customers',o.customerId)};
+    const d=this.read(f), num=v=>Math.max(0,Number(v)||0), items=d.lines.map((l,ln)=>({...l,ln})).filter(l=>l.sku&&item(state,l.sku)), talks=(o?.talks||[]).filter(t=>t.kind!=='request');
+    return {customer:get(state,'customers',d.customer)||(d.newCust||d.typed?{name:d.newCust||d.typed,phone:d.newPhone||'',code:''}:null),
+      o:{...(o||{}),id:this.id,no:o?.no||'New',status:o?.status||'Draft',customerId:d.customer,siteId:d.site||'',date:d.date,valid:isoDate(d.valid)?d.valid:'',due:isoDate(d.due)?d.due:'',terms:d.terms||'',reference:d.reference||'',referenceDate:d.referenceDate||'',notes:d.notes||'',
+        contact:d.contact||'',prepay:num(d.prepay),payMethod:d.payMethod||'',incoterm:d.incoterm||'',incotermPlace:d.incotermPlace||'',shipPolicy:d.shipPolicy||'',invoiceAddress:d.invoiceAddress||'',talks:[{kind:'request',ref:d.ref||''},...talks],
+        heads:(d.heads||[]).filter(h=>h.text).map(h=>({...h,at:items.filter(l=>l.ln<h.at).length})),lines:items.map(l=>({sku:l.sku,qty:num(l.qty),price:d.noPrice?0:num(l.price),delivered:0,options:l.options,multi:l.multi,custom:l.custom}))}};},
+  side(o,chat){const t=this.sideTab(o);return `<div class="qp-t" role="tablist" aria-label="Beside the quotation">${[['paper','Paper'],['msg','Messages']].map(([k,l])=>`<button type="button" data-ok role="tab" data-k="${k}" aria-selected="${k===t}" onclick="Quo.sideGo('${k}')">${l}</button>`).join('')}</div>
+    <div class="qp" data-side="paper"${t==='paper'?'':' hidden'}></div><div class="qp-m" data-side="msg"${t==='msg'?'':' hidden'}>${chat}</div>`;},
+  /* the paper for a quotation, the messages for an order, or what was opened last */
+  sideTab:o=>o&&pipeAsks(o.id).some(m=>!m.answer&&m.to===meKey())?'msg':crmStore.get('qside-'+(!o||o.status==='Draft'?'q':'o'),'')||(!o||o.status==='Draft'?'paper':'msg'),
+  sideGo(k){const o=this.id&&get(state,'sales',this.id);crmStore.set('qside-'+(!o||o.status==='Draft'?'q':'o'),k);const box=$('#view .od-chat');
+    box.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===k));box.querySelectorAll('[data-side]').forEach(x=>x.hidden=x.dataset.side!==k);box.parentNode.classList.toggle('has-paper',k==='paper');this.paper();},
+  soon(){clearTimeout(this.pt);this.pt=setTimeout(()=>this.paper(),450);},
+  async paper(){
+    const box=$('#view .qp');if(!box||box.hidden||!window.jspdf)return;
+    if(this.drawing){this.again=true;return;}
+    const x=this.live();if(!x.o)return;const sig=JSON.stringify([x.o,x.customer,SET.doc,SET.address,SET.company,String(SET.logo||'').length]), top=box.scrollTop;
+    if(this.shot?.sig===sig){if(!box.contains(this.shot.pages[0]))box.replaceChildren(...this.shot.pages);return;}
+    if(this.shot?.key===this.key&&!box.firstChild)box.replaceChildren(...this.shot.pages);   // the page was drawn again: the last paper stays until the new one is ready
+    this.drawing=true;try{await PDFR._prepare();const pages=await Paper.pages(await DocLook.blob(()=>salesOrderPDF(this.id,x)),box.clientWidth);
+      this.shot={sig,key:this.key,pages};if(box.isConnected){box.replaceChildren(...pages);box.scrollTop=top;}else this.again=true;
+    }catch(e){console.warn(e);if(box.isConnected&&!box.firstChild)box.innerHTML='<p class="od-new">The paper could not be shown here. Click Preview.</p>';}finally{this.drawing=false;if(this.again){this.again=false;this.soon();}}
+  },
 
   /* ---- save ---- */
   save(quiet,full){return this.busy||(this.busy=this.store(quiet,full).finally(()=>{this.busy=null;}));},
@@ -91,6 +117,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   settle(){return this.dirty&&this.form()?this.save(true):Promise.resolve();},
   /* a button of the page: save first, then do it */
   async go(what){
+    if(what==='preview'&&this.form()){PdfMode.view();return salesOrderPDF(this.id,this.live());}   // the paper as it is on the screen: nothing has to be filled in or saved first
     const full=['send','confirm'].includes(what);let id;try{id=await this.save(true,full);}catch(e){if(!e.shown)toast(e.message,'bad');return;}
     ({send:()=>sendDoc('sales',id),confirm:()=>salesStatus(id,'Confirmed'),preview:()=>{PdfMode.view();recordPDF('sales',id);},file:()=>{PdfMode.dl();recordPDF('sales',id);},draw:()=>drawingsAdd(id),copy:()=>salesDuplicate(id),lost:()=>salesLost(id)})[what]();
   },
@@ -157,7 +184,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const go=(t,w,cls='')=>button(t,`Quo.go('${w}')`,cls), openQty=o?o.lines.some(l=>l.qty-l.delivered>EPS):false, open=o&&['Confirmed','Partially delivered'].includes(o.status), none=!o||o.lines.every(l=>l.delivered===0), sent=o&&qStage(o)==='Sent';
     const acts=own?[button('Preview',`Quo.go('preview')`).replace('<button ','<button data-ok ')]:draft?[...(sent?[go('Confirm','confirm','btn-primary'),go('Send','send')]:[go('Send','send','btn-primary'),go('Confirm','confirm')]),go('Preview','preview')]:
       off?[none?button('Set to Quotation',`salesRequote(${a})`,'btn-primary'):'',go('Preview','preview')]:[...saleActs(o),go('Send','send',me?'btn-primary':''),go('Preview','preview'),none?`<button type="button" class="btn" data-keep onclick="salesStatus(${a},'Cancelled')">Cancel</button>`:''];
-    const gear=own?'':!o?odGear([['Download PDF',"Quo.go('file')"]]):odGear([['Download PDF',"Quo.go('file')"],['Duplicate',"Quo.go('copy')"],draft?['Cancel quotation',"Quo.go('lost')"]:0,open?['Partial delivery',`salesDeliver(${a})`]:0,open?['Change plan',`dplanEdit(${a})`]:0,
+    const look=crmBoss()?['Document layout','docLookEdit()']:0, gear=own?'':!o?odGear([['Download PDF',"Quo.go('file')"],look]):odGear([['Download PDF',"Quo.go('file')"],look,['Duplicate',"Quo.go('copy')"],draft?['Cancel quotation',"Quo.go('lost')"]:0,open?['Partial delivery',`salesDeliver(${a})`]:0,open?['Change plan',`dplanEdit(${a})`]:0,
       !draft&&!off?['Packing list',`packingListPDF('sale',${a})`]:0,!draft&&!off?['Delivery note',`deliveryNotePDF('sale',${a})`]:0,o.lines.some((l,ln)=>l.delivered-returnedQty(o,ln)>EPS)?['Return',`returnEdit(${a})`]:0,
       open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?['Remove / replace parts',`salesChanges(${a})`]:0,o.status==='Partially delivered'?['Close the rest (no backorder)',`salesCloseRest(${a})`]:0,
       none&&!(o.invoices||[]).some(i=>i.status!=='Draft')?['Delete',`deleteOperation('sales',${a})`,'danger']:0]);
@@ -185,7 +212,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       <div class="od-cols"><div>${left}</div><div>${right}</div></div>
       ${odTabs([['lines','Order Lines',this.lines(o,edit)],['info','Other Info',info],['files','Drawings'+(draws.length?` <b>${draws.length}</b>`:''),files]])}</form>
       ${o&&!draft?dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+linkedDocsPanel(o.id)+(me?'':panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===o.id)))):''}`;
-    const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,(own||!o?'':'<button type="button" class="btn btn-sm" onclick="salesEdit()">New</button>')+gear,Chat.html('sales',o));
+    const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,(own||!o?'':'<button type="button" class="btn btn-sm" onclick="salesEdit()">New</button>')+gear,this.side(o,Chat.html('sales',o)));
+    view.querySelector('.od-wrap').classList.toggle('has-paper',this.sideTab(o)==='paper');setTimeout(()=>this.paper());
     if(edit){view.querySelector('.o-bc').insertAdjacentHTML('afterend',`<span id="od-dirty" class="od-dirty"><button type="button" class="btn btn-sm btn-primary" onclick="Quo.save().catch(()=>{})">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.discard()">Discard</button></span>`);this.wire(view.querySelector('form.od-so'));}
     if(use)App.editing=true;this.mark();studioApply(view.querySelector('form.od-so'));
     return view;
