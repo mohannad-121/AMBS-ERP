@@ -48,7 +48,15 @@ const CF={   /* what can be searched, in Odoo's order */
   tag:{l:'Tag',more:w=>[...new Set(contactRows().flatMap(x=>x.tags))].filter(t=>contactHas(t,w)).sort(),hit:(x,v,exact)=>x.tags.some(t=>exact?t===v:contactHas(t,v))},
   owner:{l:'Salesperson',office:true,more:w=>[...new Set(contactRows().map(x=>ownerLabel(x.owner)).filter(Boolean))].filter(t=>contactHas(t,w)).sort(),hit:(x,v,exact)=>exact?ownerLabel(x.owner)===v:contactHas(ownerLabel(x.owner),v)}
 };
-const CF_FILTERS=[['person','Persons'],['company','Companies'],null,['archived','Archived']];
+/* what a customer still misses: [key, label, the words that ask for it, the test]. It counts customers, and people only together with "Persons" */
+const noTel=p=>String(p||'').replace(/\D/g,'').length<5;
+const CF_MISS=[['no-email','No email',/^e-?mails?$|^mails?$/,x=>!x.email.includes('@')],['no-phone','No phone number',/^(tele)?phones?$|^numbers?$|^tel$/,x=>noTel(x.phone)&&noTel(x.mobile)],['no-mobile','No personal number',/^personal$|^mobiles?$|^whats?app$/,x=>noTel(x.mobile)],
+  ['no-person','No contact person',/^persons?$|^people$|^contacts?$/,x=>x.main&&!contactPeople(x.c).length],['no-address','No address',/^address(es)?$|^location$/,x=>!(x.street||x.city).trim()],['no-trn','No TRN',/^trn$|^tax$|^vat$/,x=>!x.trn.trim()]];
+/* "no email", "customers without phone number", "dont have trn": which of them is meant; only "no" or "without" offers all */
+const missAsked=w=>{const l=contactLow(w).replace(/[’']/g,'').split(/\s+/);if(!l.some(x=>/^(no|not|without|missing|miss|empty|dont|doesnt|havent|none)$/.test(x)))return [];
+  const key=m=>l.some(x=>m[2].test(x)), hit=CF_MISS.filter(key), sure=hit.filter(m=>m[0]!=='no-person');
+  return (sure.some(m=>m[0]==='no-mobile')?sure.filter(m=>m[0]!=='no-phone'):sure.length?sure:hit).concat(l.length===1?CF_MISS:[]);};
+const CF_FILTERS=[['person','Persons'],['company','Companies'],null,...CF_MISS.map(m=>[m[0],m[1]]),null,['archived','Archived']], isMiss=f=>f.startsWith('no-');
 const CF_GROUPS=[['owner','Salesperson',x=>ownerLabel(x.owner)],['company','Company',x=>x.group],['country','Country',x=>x.country]];
 const CF_COLS=[['email','Email'],['phone','Phone'],['mobile','Personal number'],['activity','Activities'],['country','Country'],['trn','TRN'],['owner','Salesperson'],['job','Job position'],['street','Street'],['city','City'],['state','Emirate'],['tags','Tags']], CF_SHOWN=['email','phone','mobile','activity'];
 const CF_IC={funnel:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 4h18l-7 8.500V20l-4-2.200v-5.300z"/></svg>',group:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>',
@@ -75,8 +83,8 @@ class ContactList{
 
   /* ---- the rows ---- */
   rows(){
-    const z=this.z, t=z.filters.filter(f=>f!=='archived');
-    const list=contactRows({archived:z.filters.includes('archived'),only:this.only,pick:!!this.pickOne}).filter(x=>(!this.who||Contacts.whose(x.owner)===this.who)&&(!t.length||t.includes(x.isCompany?'company':'person'))&&z.facets.every(f=>f.vals.some(v=>CF[f.k].hit(x,v.v,v.exact))));
+    const z=this.z, t=z.filters.filter(f=>f!=='archived'&&!isMiss(f)), miss=CF_MISS.filter(m=>z.filters.includes(m[0]));
+    const list=contactRows({archived:z.filters.includes('archived'),only:this.only,pick:!!this.pickOne}).filter(x=>(!this.who||Contacts.whose(x.owner)===this.who)&&(!t.length?!miss.length||x.main:t.includes(x.isCompany?'company':'person'))&&(!miss.length||!x.c.masked&&!x.c.partial&&miss.some(m=>m[3](x)))&&z.facets.every(f=>f.vals.some(v=>CF[f.k].hit(x,v.v,v.exact))));
     const val=x=>z.sort==='owner'?ownerLabel(x.owner):z.sort==='activity'?x.main&&x.c.next||'9999':z.sort==='tags'?x.tags.join():x[z.sort]||'';
     if(z.sort==='name'&&z.dir>0)list.sort(contactOrder);
     else if(z.sort==='name')list.sort((a,b)=>b.group.localeCompare(a.group,undefined,{sensitivity:'base',numeric:true})||contactOrder(a,b));
@@ -107,7 +115,7 @@ class ContactList{
   draw(){
     const z=this.z, all=this.rows(), grouped=z.groups.length>0&&z.view!=='cards', last=Math.max(1,Math.ceil(all.length/this.SIZE));z.page=Math.min(z.page,last);
     const from=(z.page-1)*this.SIZE, rows=grouped?all:all.slice(from,from+this.SIZE), h=this.host;
-    h.querySelector('.oc-fs').innerHTML=this.chips();this.inp.placeholder=h.querySelector('.oc-f')?'':'Search…';
+    h.querySelector('.oc-fs').innerHTML=this.chips();this.inp.placeholder=h.querySelector('.oc-f')?'':this.pickOne?'Search…':'Search… or type: no email';
     h.querySelector('.oc-pg').innerHTML=!all.length?'':grouped?`<b>${all.length}</b>`:`<b>${from+1}-${from+rows.length}</b> / ${all.length}<button type="button" data-ok data-turn="-1" aria-label="Previous"${z.page>1?'':' disabled'}>‹</button><button type="button" data-ok data-turn="1" aria-label="Next"${z.page<last?'':' disabled'}>›</button>`;
     h.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===z.view));
     h.querySelector('.oc-body').innerHTML=!all.length?`<p class="oc-none">${z.facets.length||z.filters.length?'No contact found. Take a search label away to see more.':'No contacts yet. Click New to add the first one.'}</p>`:z.view==='cards'?`<div class="oc-cards">${rows.map(x=>this.card(x)).join('')}</div>`:this.table(rows,this.cols());
@@ -117,20 +125,22 @@ class ContactList{
   chips(){
     const z=this.z, chip=(i,head,text,act)=>`<span class="oc-f"><em>${head}</em><span>${text}</span><button type="button" data-ok data-off="${i}" aria-label="Remove ${esc(act)}">×</button></span>`, or=' <i>or</i> ';
     return z.facets.map((f,i)=>chip('f'+i,esc(CF[f.k].l),f.vals.map(v=>esc(v.v)).join(or),CF[f.k].l)).join('')+
-      (z.filters.length?chip('t',CF_IC.funnel,z.filters.map(f=>CF_FILTERS.find(x=>x?.[0]===f)[1]).join(or),'the filter'):'')+(z.groups.length?chip('g',CF_IC.group,z.groups.map(g=>CF_GROUPS.find(x=>x[0]===g)[1]).join(' <i>&gt;</i> '),'the grouping'):'');
+      [['t',z.filters.filter(f=>!isMiss(f))],['m',z.filters.filter(isMiss)]].map(([i,l])=>l.length?chip(i,CF_IC.funnel,l.map(f=>CF_FILTERS.find(x=>x?.[0]===f)[1]).join(or),'the filter'):'').join('')+(z.groups.length?chip('g',CF_IC.group,z.groups.map(g=>CF_GROUPS.find(x=>x[0]===g)[1]).join(' <i>&gt;</i> '),'the grouping'):'');
   }
-  off(i){const z=this.z;if(i==='t')z.filters=[];else if(i==='g'){z.groups=[];z.open={};}else z.facets.splice(+i.slice(1),1);z.page=1;z.fav='';this.draw();}
+  off(i){const z=this.z;if(i==='t'||i==='m')z.filters=z.filters.filter(f=>isMiss(f)!==(i==='m'));else if(i==='g'){z.groups=[];z.open={};}else z.facets.splice(+i.slice(1),1);z.page=1;z.fav='';this.draw();}
   suggest(){
     const w=this.inp.value.trim();if(!w)return this.shut();this.list=[];
+    const miss=this.pickOne?[]:missAsked(w).map(m=>({k:'miss',v:m[0],html:`<i class="oc-x">${CF_IC.funnel}</i><span>Show customers with <b>${m[1].toLowerCase().replace('trn','TRN')}</b></span>`})), first=w.includes(' ');if(first)this.list.push(...miss);
     for(const [k,f] of Object.entries(CF)){if(f.office&&(isSalesman()||isOps())||this.only&&k==='company')continue;
       this.list.push({k,v:w,html:`${f.more?`<button type="button" data-ok tabindex="-1" class="oc-x" aria-label="Show the matches">${this.wide===k?'▾':'▸'}</button>`:'<i class="oc-x"></i>'}<span>Search <em>${f.l}</em> for: <b>${esc(w)}</b></span>`});
       if(f.more&&this.wide===k){const m=f.more(w);m.slice(0,8).forEach(v=>this.list.push({k,v,exact:true,sub:true,html:`<span>${esc(v)}</span>`}));if(!m.length)this.list.push({none:true,sub:true,html:'<span class="sub">(no result)</span>'});}}
+    if(!first)this.list.push(...miss);
     this.at=Math.min(this.at,this.list.length-1);this.drop.className='oc-drop is-sug';
     this.drop.innerHTML=this.list.map((x,i)=>`<div role="option" class="oc-o${x.sub?' is-sub':''}${i===this.at?' is-at':''}" data-i="${i}" aria-selected="${i===this.at}">${x.html}</div>`).join('');this.show();
   }
   panel(){
     const z=this.z, row=(a,on,l)=>`<button type="button" data-ok class="oc-m${on?' on':''}" aria-pressed="${!!on}" data-do="${a}">${l}</button>`, favs=this.favs();
-    this.drop.className='oc-drop is-panel';this.drop.innerHTML=`<section><h4>${CF_IC.funnel} Filters</h4>${CF_FILTERS.filter(f=>!this.only||!f||f[0]==='archived').map(f=>f?row('t:'+f[0],z.filters.includes(f[0]),f[1]):'<hr>').join('')}</section>
+    this.drop.className='oc-drop is-panel';this.drop.innerHTML=`<section><h4>${CF_IC.funnel} Filters</h4>${CF_FILTERS.filter((f,i,a)=>this.pickOne?f?!isMiss(f[0])&&(!this.only||f[0]==='archived'):i===2:true).map(f=>f?row('t:'+f[0],z.filters.includes(f[0]),f[1]):'<hr>').join('')}</section>
       ${this.pickOne?'':`<section><h4>${CF_IC.group} Group By</h4>${CF_GROUPS.filter(g=>g[0]!=='owner'||!isSalesman()&&!isOps()).map(g=>row('g:'+g[0],z.groups.includes(g[0]),g[1])).join('')}</section>
       <section><h4>${CF_IC.star} Favorites</h4>${favs.map((f,i)=>`<span class="oc-fav">${row('v:'+i,z.fav===f.name,esc(f.name))}<button type="button" data-ok data-do="d:${i}" aria-label="Delete ${esc(f.name)}">${ic('trash')}</button></span>`).join('')}
         <div class="oc-save"><input class="inp" type="text" data-fav maxlength="60" aria-label="Name of this search" placeholder="Name of this search"><label><input type="checkbox" data-favon> Default filter</label><button type="button" data-ok class="btn btn-sm btn-primary" data-do="s:">Save current search</button></div></section>`}`;this.show();
@@ -146,8 +156,8 @@ class ContactList{
   }
   show(){this.drop.hidden=false;this.inp.setAttribute('aria-expanded','true');}
   shut(){this.drop.hidden=true;this.drop.innerHTML='';this.list=[];this.at=0;this.wide='';this.inp.setAttribute('aria-expanded','false');}
-  take(i){const x=this.list[i];if(!x||x.none)return;this.inp.value='';this.z.q='';this.shut();this.add(x.k,x.v,x.exact);this.inp.focus();}
-  widen(i,on){const x=this.list[i];if(!x||x.sub||!CF[x.k].more)return false;this.wide=on&&this.wide!==x.k||on===undefined&&this.wide!==x.k?x.k:'';this.at=this.list.slice(0,i).filter(y=>!y.sub).length;const k=x.k;this.suggest();this.at=this.list.findIndex(y=>y.k===k&&!y.sub);this.suggest();return true;}
+  take(i){const x=this.list[i];if(!x||x.none)return;this.inp.value='';this.z.q='';this.shut();if(x.k==='miss'){const z=this.z;if(!z.filters.includes(x.v))z.filters.push(x.v);z.page=1;z.fav='';this.draw();}else this.add(x.k,x.v,x.exact);this.inp.focus();}
+  widen(i,on){const x=this.list[i];if(!x||x.sub||!CF[x.k]?.more)return false;this.wide=on&&this.wide!==x.k||on===undefined&&this.wide!==x.k?x.k:'';this.at=this.list.slice(0,i).filter(y=>!y.sub).length;const k=x.k;this.suggest();this.at=this.list.findIndex(y=>y.k===k&&!y.sub);this.suggest();return true;}
   openRow(id,cust){
     const x=contactRows({archived:this.z.filters.includes('archived'),only:this.only}).find(r=>r.id===id);if(!x)return;
     if(this.pickOne)return this.pickOne(x.c,x.person||null);
@@ -163,7 +173,7 @@ class ContactList{
       else if(k==='ArrowRight'&&open&&i.selectionStart===i.value.length&&this.list[this.at]&&this.wide!==this.list[this.at].k){if(this.widen(this.at,true))stop();}
       else if(k==='ArrowLeft'&&open&&this.wide){stop();this.wide='';this.at=0;this.suggest();}
       else if(k==='Escape'&&!this.drop.hidden){stop();this.shut();}
-      else if(k==='Backspace'&&!i.value){const z=this.z;if(z.groups.length)this.off('g');else if(z.filters.length)this.off('t');else if(z.facets.length)this.off('f'+(z.facets.length-1));}});
+      else if(k==='Backspace'&&!i.value){const z=this.z;if(z.groups.length)this.off('g');else if(z.filters.some(isMiss))this.off('m');else if(z.filters.length)this.off('t');else if(z.facets.length)this.off('f'+(z.facets.length-1));}});
     h.querySelector('.oc-s').addEventListener('mousedown',e=>{if(!e.target.closest('input,button,.oc-drop')){e.preventDefault();i.focus();}});
     this.drop.addEventListener('mousedown',e=>{if(!e.target.closest('input,label'))e.preventDefault();});
     this.drop.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-fav]')){e.preventDefault();this.do('s:');}if(e.key==='Escape'){e.stopPropagation();this.shut();i.focus();}});
@@ -210,5 +220,7 @@ const Contacts={keep:null,who:'',
   show(who){App.go('contacts');this.who=who;this.keep=null;App.render();scrollTo(0,0);},
   page(){setTimeout(()=>this.mount());const l=this.lists(), me=l.find(x=>x[0]===this.who);return head('Lists',TITLES.contacts+(me?' · '+me[1]:''),button('New',"masterEdit('customers')",'btn-primary','plus'))+Owners.pills('Contacts',l)+'<section class="card ls" id="ls" data-k="contacts"></section>';},
   mount(){const h=document.querySelector('#ls[data-k=contacts]');if(!h||h.dataset.on)return;h.dataset.on='1';const first=!this.keep, l=new ContactList(h,{keep:this.keep,who:this.who});this.keep=l.z;this.now=l;if(l.z.q){l.inp.value=l.z.q;l.inp.focus({preventScroll:true});l.suggest();}else if(first&&!matchMedia('(hover:none)').matches&&!document.querySelector('.modal-back'))l.inp.focus({preventScroll:true});},
+  /* from the search on Home: the customers that miss something */
+  missing(k){this.show('');this.keep={facets:[],filters:[k],groups:[],open:{},sort:'name',dir:1,page:1,view:'list'};App.render();},
   of(cust){const c=get(state,'customers',cust);App.go('contacts');this.keep={facets:c?[{k:'company',vals:[{v:c.name,exact:true}]}]:[],filters:[],groups:[],open:{},sort:'name',dir:1,page:1,view:'list'};const h=document.querySelector('#ls[data-k=contacts]');if(h){h.replaceWith(Object.assign(document.createElement('section'),{className:'card ls',id:'ls'}));const n=document.getElementById('ls');n.dataset.k='contacts';this.mount();}}
 };
