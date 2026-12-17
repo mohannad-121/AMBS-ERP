@@ -7,7 +7,7 @@ const SALE_STEPS=[['Quotation','Quotation'],['Sent','Quotation Sent'],['Order','
 const saleStep=o=>!o||['Request','Quotation'].includes(qStage(o))?'Quotation':qStage(o)==='Sent'?'Sent':o.status==='Cancelled'?'':'Order';
 const saleName=o=>o.status==='Cancelled'?'Cancelled':SALE_STEPS.find(s=>s[0]===saleStep(o))[1];
 const saleChip=o=>`<span class="od-st is-${o.status==='Cancelled'?'off':saleStep(o).toLowerCase()}">${saleName(o)}</span>`;
-const saleEditable=o=>!isOwner()&&(!o||['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>!(l.delivered>0))&&!(o.invoices||[]).some(i=>i.status!=='Cancelled'));
+const saleEditable=o=>!o||['Draft','Confirmed'].includes(o.status)&&o.lines.every(l=>!(l.delivered>0))&&!(o.invoices||[]).some(i=>i.status!=='Cancelled');
 const TERMS=['Immediate payment','50% advance, 50% on delivery','Cash on delivery','15 days','30 days','45 days','60 days','90 days','PDC 30 days','PDC 60 days','PDC 90 days'];
 const PAY_WAYS=['Bank transfer','Cash','Cheque','Post-dated cheque'], INCOTERMS=['EXW','FCA','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'], SHIP_POLICY=['As soon as possible','When all products are ready'];
 const SALE_EXTRA=['contact','prepay','payMethod','tags','incoterm','incotermPlace','shipPolicy'];
@@ -15,7 +15,7 @@ const lineFail=(msg,line,col)=>{const e=Error(msg);e.line=line;e.col=col;throw e
 /* what a confirmed order needs now */
 function saleActs(o){
   const a=escapeArg(o.id), me=isSalesman(), open=['Confirmed','Partially delivered'].includes(o.status), trip=activeTrip('salesId',o.id), out=[];
-  if(isOwner()||me)return out;
+  if(me)return out;
   if(trip)out.push(button('Trip '+trip.no+' · '+trip.status,`tripView(${escapeArg(trip.id)})`,'btn-primary'));
   else if(open&&truckRows(o).length)out.push(button('Assign driver',`assignDelivery('sale',${a})`,'btn-primary'));
   if(salesInvoiceStatus(o)==='To invoice')out.push(button('Create invoice',`invoiceCreate(${a})`,out.length?'':'btn-primary'));
@@ -180,11 +180,11 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const k=o?o.id:this.newKey(preset), kept=this.all().get(k), edit=saleEditable(o);
     this.key=k;this.id=o?.id||'';this.n=0;this.items=null;
     const use=edit&&kept;this.d=use?kept.d:o?this.from(o):this.blank(preset);this.base=use?kept.base:o;this.files=use&&kept.files||[];this.dirty=!!use;
-    const d=this.d, a=o?escapeArg(o.id):'', draft=!o||o.status==='Draft', off=o?.status==='Cancelled', own=isOwner(), me=isSalesman(), brief=me&&draft, lead=d.leadId&&crmRow('leads',d.leadId), c=get(state,'customers',d.customer);
+    const d=this.d, a=o?escapeArg(o.id):'', draft=!o||o.status==='Draft', off=o?.status==='Cancelled', me=isSalesman(), brief=me&&draft, lead=d.leadId&&crmRow('leads',d.leadId), c=get(state,'customers',d.customer);
     const go=(t,w,cls='')=>button(t,`Quo.go('${w}')`,cls), openQty=o?o.lines.some(l=>l.qty-l.delivered>EPS):false, open=o&&['Confirmed','Partially delivered'].includes(o.status), none=!o||o.lines.every(l=>l.delivered===0), sent=o&&qStage(o)==='Sent';
-    const acts=own?[button('Preview',`Quo.go('preview')`).replace('<button ','<button data-ok ')]:draft?[...(sent?[go('Confirm','confirm','btn-primary'),go('Send','send')]:[go('Send','send','btn-primary'),go('Confirm','confirm')]),go('Preview','preview')]:
+    const acts=draft?[...(sent?[go('Confirm','confirm','btn-primary'),go('Send','send')]:[go('Send','send','btn-primary'),go('Confirm','confirm')]),go('Preview','preview')]:
       off?[none?button('Set to Quotation',`salesRequote(${a})`,'btn-primary'):'',go('Preview','preview')]:[...saleActs(o),go('Send','send',me?'btn-primary':''),go('Preview','preview'),none?`<button type="button" class="btn" data-keep onclick="salesStatus(${a},'Cancelled')">Cancel</button>`:''];
-    const look=crmBoss()?['Document layout','docLookEdit()']:0, gear=own?'':!o?odGear([['Download PDF',"Quo.go('file')"],look]):odGear([['Download PDF',"Quo.go('file')"],look,['Duplicate',"Quo.go('copy')"],draft?['Cancel quotation',"Quo.go('lost')"]:0,open?['Partial delivery',`salesDeliver(${a})`]:0,open?['Change plan',`dplanEdit(${a})`]:0,
+    const look=crmBoss()?['Document layout','docLookEdit()']:0, gear=!o?odGear([['Download PDF',"Quo.go('file')"],look]):odGear([['Download PDF',"Quo.go('file')"],look,['Duplicate',"Quo.go('copy')"],draft?['Cancel quotation',"Quo.go('lost')"]:0,open?['Partial delivery',`salesDeliver(${a})`]:0,open?['Change plan',`dplanEdit(${a})`]:0,
       !draft&&!off?['Packing list',`packingListPDF('sale',${a})`]:0,!draft&&!off?['Delivery note',`deliveryNotePDF('sale',${a})`]:0,o.lines.some((l,ln)=>l.delivered-returnedQty(o,ln)>EPS)?['Return',`returnEdit(${a})`]:0,
       open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))?['Remove / replace parts',`salesChanges(${a})`]:0,o.status==='Partially delivered'?['Close the rest (no backorder)',`salesCloseRest(${a})`]:0,
       none&&!(o.invoices||[]).some(i=>i.status!=='Draft')?['Delete',`deleteOperation('sales',${a})`,'danger']:0]);
@@ -204,15 +204,15 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
           (draft?f('Request came by','via',d.via,odSel('Request came by','via',REQ_VIA.map(v=>[v,v]),d.via))+(brief?'':f('Expected month','expMonth',d.expMonth,odIn('Expected month','expMonth',d.expMonth,{type:'month'}))):''))}
       ${grp('Invoicing',pick('Payment Method','payMethod',PAY_WAYS)+f('Invoice Address','invoiceAddress',d.invoiceAddress,`<textarea class="inp" rows="2" name="invoiceAddress" aria-label="Invoice address" maxlength="400" placeholder="Only if it is not the customer’s own address">${esc(d.invoiceAddress)}</textarea>`)+(!draft&&!off?odF('Invoicing',txt(salesInvoiceStatus(o))):''))}
       ${grp('Delivery',pick('Incoterm','incoterm',INCOTERMS)+f('Incoterm Location','incotermPlace',d.incotermPlace,odIn('Incoterm Location','incotermPlace',d.incotermPlace,{extra:'maxlength="80"'}))+pick('Shipping Policy','shipPolicy',SHIP_POLICY)+(!draft&&!off?odF('Delivered',txt(salesProgress(o)+'%')):''))}</div>${edit?studioSlot('sales',{x:d.x},'more','grid'):studioFieldsHTML('sales',o)}`;
-    const files=`${draws.length?table(['Drawing','Added',''],draws.map(x=>[`<b>${esc(x.name)}</b>`,esc([stamp(x.at),x.by].filter(Boolean).join(' · ')),`<div class="inv-acts">${okBtn('Open',`drawingOpen(${a},${escapeArg(x.id)})`)}${own?'':small('Remove',`Quo.settle().then(()=>drawingRemove(${a},${escapeArg(x.id)}))`)}</div>`])):''}
-      ${own?draws.length?'':'<p class="od-new">No drawings.</p>':o?button('Add drawings',"Quo.go('draw')",'btn-sm'):`<label class="od-file">PDF or pictures of the customer, up to 6 MB each<input class="inp" type="file" data-files multiple accept="${DRAW_ACCEPT}" aria-label="Drawings"></label><p class="od-new" data-filenames>${esc(this.files.map(x=>x.name).join(', '))}</p>`}`;
+    const files=`${draws.length?table(['Drawing','Added',''],draws.map(x=>[`<b>${esc(x.name)}</b>`,esc([stamp(x.at),x.by].filter(Boolean).join(' · ')),`<div class="inv-acts">${okBtn('Open',`drawingOpen(${a},${escapeArg(x.id)})`)}${small('Remove',`Quo.settle().then(()=>drawingRemove(${a},${escapeArg(x.id)}))`)}</div>`])):''}
+      ${o?button('Add drawings',"Quo.go('draw')",'btn-sm'):`<label class="od-file">PDF or pictures of the customer, up to 6 MB each<input class="inp" type="file" data-files multiple accept="${DRAW_ACCEPT}" aria-label="Drawings"></label><p class="od-new" data-filenames>${esc(this.files.map(x=>x.name).join(', '))}</p>`}`;
     const body=`<div class="co-smart-row">${lead?`<button type="button" data-ok class="co-smart" onclick="pipeOpen('leads',${escapeArg(lead.id)})">${ic('chart')}<span><b>1</b><small>Opportunity</small></span></button>`:''}</div>
       <form class="od-form od-so" data-studio="sales:${edit?'form':'details'}" autocomplete="off" onsubmit="return false"><div class="erp-error" role="alert"></div>
       ${off?`<span class="od-ribbon is-lost">Cancelled</span>`:''}<h1 class="od-no">${esc(o?.no||'New')}${o&&draft&&qRev(o)-(sent?1:0)>0?`<small>Rev ${qRev(o)-(sent?1:0)}</small>`:''}</h1>${o?.lost?`<p class="od-lostwhy">${esc(o.lost.reason+(o.lost.note?' — '+o.lost.note:''))}</p>`:''}
       <div class="od-cols"><div>${left}</div><div>${right}</div></div>
       ${odTabs([['lines','Order Lines',this.lines(o,edit)],['info','Other Info',info],['files','Drawings'+(draws.length?` <b>${draws.length}</b>`:''),files]])}</form>
       ${o&&!draft?dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+linkedDocsPanel(o.id)+(me?'':panel('Deliveries',eventsTable(state.events.filter(e=>e.salesId===o.id)))):''}`;
-    const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,(own||!o?'':'<button type="button" class="btn btn-sm" onclick="salesEdit()">New</button>')+gear,this.side(o,Chat.html('sales',o)));
+    const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,(!o?'':'<button type="button" class="btn btn-sm" onclick="salesEdit()">New</button>')+gear,this.side(o,Chat.html('sales',o)));
     view.querySelector('.od-wrap').classList.toggle('has-paper',this.sideTab(o)==='paper');setTimeout(()=>this.paper());
     if(edit){view.querySelector('.o-bc').insertAdjacentHTML('afterend',`<span id="od-dirty" class="od-dirty"><button type="button" class="btn btn-sm btn-primary" onclick="Quo.save().catch(()=>{})">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.discard()">Discard</button></span>`);this.wire(view.querySelector('form.od-so'));}
     if(use)App.editing=true;this.mark();studioApply(view.querySelector('form.od-so'));
@@ -307,7 +307,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
 for(const e of ['pagehide','visibilitychange'])addEventListener(e,()=>{if(e==='pagehide'||document.hidden)Quo.keep();},true);
 /* a new quotation (the first argument is an existing one, kept for older callers) */
 function salesEdit(id,mode,preset){if(id)return pipeOpen('sales',id);
-  if(isOwner())return toast('The owner account is view-only.','warn');document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));App.show('sales','salesNew',preset||null);App.render();scrollTo(0,0);}
+  document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));App.show('sales','salesNew',preset||null);App.render();scrollTo(0,0);}
 function salesNew(preset){if(!App.recordRendering)return salesEdit('','',preset);_odTab='';return Quo.page(null,preset||{});}
 function salesView(id){const o=get(state,'sales',id);
   if(!o||o.masked){if(!App.recordRendering)return toast('This quotation no longer exists.','warn');throw Error('gone');}

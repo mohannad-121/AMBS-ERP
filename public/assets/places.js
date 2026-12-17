@@ -16,7 +16,7 @@ const Places={
       .sort((a,b)=>a.n-b.n||a.c.name.localeCompare(b.c.name)).slice(0,5).map(x=>x.c);
   },
   wire(form,old){
-    const name=form.querySelector('.cf-name');if(!name||isOwner())return;
+    const name=form.querySelector('.cf-name');if(!name)return;
     const id=old?.id||'', el=k=>form.elements.namedItem(k), box=document.createElement('div');
     box.className='pl-box';box.id='pl-box';box.hidden=true;box.setAttribute('role','listbox');box.setAttribute('aria-label','Companies');
     const wrap=document.createElement('div');wrap.className='pl-wrap';name.before(wrap);wrap.append(name,box);
@@ -38,7 +38,7 @@ const Places={
       const q=name.value.trim(), n=++seq;if(q.length<3||this.off){busy=false;google=[];note='';return show();}
       busy=true;note='';show();
       try{const r=await this.ask({q,session:key()});if(n!==seq)return;google=r.places||[];note=google.length?'':'No company found on Google Maps.';}
-      catch(e){if(n!==seq)return;google=[];if(e.status===501){this.off=e.message;note=CLOUD.role==='admin'?e.message:'';}else note=e.status?e.message:'No internet: companies cannot be searched now.';}
+      catch(e){if(n!==seq)return;google=[];if(e.status===501){this.off=e.message;note=isAdmin()?e.message:'';}else note=e.status?e.message:'No internet: companies cannot be searched now.';}
       busy=false;show();
     };
     const fill=(k,v)=>{const i=el(k);if(!i||!v||i.readOnly)return false;i.value=v;i.dispatchEvent(new Event('change',{bubbles:true}));return true;};
