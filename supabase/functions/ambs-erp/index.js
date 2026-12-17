@@ -581,6 +581,7 @@ async function handle(request) {
     // A salesman (business role Sales) receives the other salesmen's customers, leads and sales masked, and his saves
     // are merged back over the full workspace (see privacy.js). Dates are counted in UAE time.
     const salesman = current.role === 'staff' && !!current.snapshot?.state && PRIVACY.isSalesman(current.snapshot.state.settings, email);
+    const ops = current.role === 'staff' && !!current.snapshot?.state && PRIVACY.isOps(current.snapshot.state.settings, email);
     const today = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
     if (request.method === 'GET') {
       // an open tab asks only whether something changed (the workspace itself is large)
@@ -589,6 +590,7 @@ async function handle(request) {
       rpc('signin', { p_email: email, p_ip: (request.headers.get('x-forwarded-for') || '').split(',')[0].trim(), p_agent: request.headers.get('user-agent') || '' }).catch(() => {});
       return answer({ ...current, identity: email,
         ...(salesman ? { snapshot: { legacy: Object.fromEntries(Object.keys(current.snapshot.legacy || {}).map(k => [k, []])), state: PRIVACY.view(current.snapshot.state, email, today) } } :
+          ops ? { snapshot: { ...current.snapshot, state: PRIVACY.opsView(current.snapshot.state, email) } } :
           current.role === 'staff' && current.snapshot?.state ? { snapshot: { ...current.snapshot, state: PRIVACY.staffView(current.snapshot.state, email) } } : {}) });
     }
 
@@ -603,6 +605,10 @@ async function handle(request) {
         if (!data.snapshot?.state || typeof data.snapshot.state !== 'object') throw new Error('Invalid AMBS workspace.');
         data.snapshot = { ...data.snapshot, legacy: current.snapshot.legacy,
           state: PRIVACY.merge(current.snapshot.state, data.snapshot.state, email, today, new Date().toISOString()) };
+      }
+      if (ops) {      // Operations: quotations, prices and accounting were not sent to him, so they are put back here
+        if (!data.snapshot?.state || typeof data.snapshot.state !== 'object') throw new Error('Invalid AMBS workspace.');
+        data.snapshot = { ...data.snapshot, state: PRIVACY.opsMerge(current.snapshot.state, data.snapshot.state, email) };
       }
       if (current.snapshot?.state && data.snapshot?.state) data.snapshot.state = PRIVACY.finish(current.snapshot.state, data.snapshot.state, { email, role: current.role }, new Date().toISOString());
       validateSnapshot(data.snapshot);
@@ -633,10 +639,10 @@ async function handle(request) {
           priorReal.some((event, index) => canonical(event) !== canonical(nextReal[index])))) {
           return answer({ message: 'Existing stock movements cannot be changed or removed.' }, 422);
         }
-        // Purchase approval: with roles set, only a Manager (or an administrator) may approve a purchase at or above the
+        // Purchase approval: with roles set, only a Manager, Operations (or an administrator) may approve a purchase at or above the
         // limit, or move one straight from Draft / To approve to Ordered.
         const roles = candidate.settings?.roles || {};
-        if (!boss && Object.keys(roles).length && roles[email] !== 'Manager') {
+        if (!boss && Object.keys(roles).length && !['Manager', 'Operations'].includes(roles[email])) {
           const limit = Number.isFinite(candidate.settings?.poLimit) ? candidate.settings.poLimit : 5000;
           const sub = p => (p.lines || []).reduce((n, l) => n + (+l.qty || 0) * (+l.price || 0), 0);
           const old = new Map((prior.purchases || []).map(p => [p.id, p]));

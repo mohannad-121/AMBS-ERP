@@ -508,15 +508,6 @@ html[data-theme=dark] .o-gsearch input{border:1px solid var(--o-border);backgrou
 html[data-theme=dark] .o-gsearch input:focus{outline:0;background:#1a1c21;border-color:var(--o-accent);box-shadow:var(--ring)}
 html[data-theme=dark] .o-gsearch kbd{border:1px solid var(--o-border);color:var(--o-muted);background:#1a1c21}
 html[data-theme=dark] .o-gs-results{background:#1a1c21;border:1px solid var(--o-border);box-shadow:var(--sh-lg)}
-html[data-theme=dark] .o-gs-head{color:var(--o-muted)}
-html[data-theme=dark] .o-gs-item{color:var(--o-text-2)}
-html[data-theme=dark] .o-gs-item svg{color:var(--red)}
-html[data-theme=dark] .o-gs-item .o-ssug-pic svg{color:#969ead}
-html[data-theme=dark] .o-gs-item.on,html[data-theme=dark] .o-gs-item:hover{background:var(--o-accent-soft);color:var(--o-text)}
-html[data-theme=dark] .o-gs-item b{color:var(--o-text)}
-html[data-theme=dark] .o-gs-sep{color:var(--o-muted)}
-html[data-theme=dark] .o-gs-last{color:var(--o-text)}
-html[data-theme=dark] .o-gs-empty{color:var(--o-muted)}
 html[data-theme=dark] .o-gs-field{border:1px solid var(--o-border);background:#1d1f25}
 html[data-theme=dark] .o-gs-field:focus-within{background:#1a1c21;border-color:var(--o-accent);box-shadow:var(--ring)}
 html[data-theme=dark] .o-gs-field>svg{color:var(--o-muted)}
@@ -524,10 +515,6 @@ html[data-theme=dark] .o-gsearch .o-gs-field input{border:0!important;background
 html[data-theme=dark] .o-gsearch .o-gs-field input:focus{outline:0}
 html[data-theme=dark] .o-gs-clear{border:0;background:none;color:var(--o-muted)}
 html[data-theme=dark] .o-gs-clear:hover{background:var(--o-hover);color:var(--red)}
-html[data-theme=dark] .o-gs-head.o-gs-group{border-top:1px solid var(--o-border-2,#353a44)}
-html[data-theme=dark] .o-gs-more{border:0;background:none;color:var(--o-accent,#84b0f1)}
-html[data-theme=dark] .o-gs-more:hover{text-decoration:underline}
-html[data-theme=dark] .o-gs-opt-t small,html[data-theme=dark] .o-gs-rec small{color:var(--o-muted)}
 html[data-theme=dark] .o-gs-enter{border:1px solid var(--o-border);color:var(--o-muted);background:#1a1c21}
 html[data-theme=dark] .material-table .tbl td,html[data-theme=dark] .material-table .tbl td .num{color:var(--o-text)!important}
 html[data-theme=dark] .dlv-summary{background:#1d1f25;border:1px solid var(--o-border)}
@@ -704,7 +691,6 @@ html[data-theme=dark] .m-back:active,html[data-theme=dark] .m-icon:active{backgr
 html[data-theme=dark] body.m-searching .o-gs-field{border:0;background:#1a1c21}
 html[data-theme=dark] body.m-searching .m-search-x{border:0;background:none;color:#fff}
 html[data-theme=dark] .o-gs-results{border:0!important}
-html[data-theme=dark] .o-gs-item{border-bottom:1px solid var(--o-border-2)}
 html[data-theme=dark] .view-head{border:0!important}
 html[data-theme=dark] .o-cp{background:#1a1c21;border-bottom:1px solid var(--o-border)!important}
 html[data-theme=dark] .m-fab{box-shadow:0 10px 24px -8px rgba(155,28,28,.6),0 2px 6px rgba(0,0,0,.15)!important}
@@ -890,7 +876,6 @@ html[data-theme=dark] .mv-qty.in{color:#77f0bd}
 html[data-theme=dark] .mv-more{border:0;background:none;color:var(--red)}
 html[data-theme=dark] .mv-more:hover{text-decoration:underline}
 html[data-theme=dark] .mv-date small{color:#969ead}
-html[data-theme=dark] .o-gs-item .o-ssug-pic>svg{color:var(--red)}
 html[data-theme=dark] .mv-lines li.mv-lead{border-bottom:1px solid #3b404b}
 html[data-theme=dark] .q-neg{color:#ee8981!important}
 html[data-theme=dark] .q-pos{color:#77f0bd!important}

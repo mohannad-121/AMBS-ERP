@@ -63,6 +63,11 @@ html:root body #home-search#home-search{flex:1;min-width:0;height:100%!important
 .hs-t{min-width:0}.hs-t b{display:block;overflow:hidden;font-size:15px;font-weight:550;text-overflow:ellipsis;white-space:nowrap}.hs-t b b{display:inline;font-weight:750;color:var(--o-accent,#9b1c1c)}
 .hs-t small{display:block;overflow:hidden;font-size:12.5px;color:var(--o-muted);text-overflow:ellipsis;white-space:nowrap}
 .hs-o.is-all{padding:6px 12px 8px 59px}.hs-o.is-all .hs-p{display:none}.hs-o.is-all b{font-size:13.5px;color:var(--o-accent,#9b1c1c)}
+/* the same list under the box at the top of every page */
+html:root:root body .o-gs-results{padding:6px;border-radius:16px;background:var(--hs-bg);border:0;box-shadow:0 0 0 1px var(--ez-line),0 26px 50px -22px rgba(30,30,70,.5);max-height:min(70vh,560px)}
+.o-gs-results .hs-g{padding:8px 10px 4px}.o-gs-results .hs-o{gap:11px;padding:7px 10px;border-radius:10px}.o-gs-results .hs-t b{font-size:14px}.o-gs-results .hs-p{width:30px;height:30px}.o-gs-results .hs-p>*{max-width:30px;max-height:30px}.o-gs-results .hs-p>svg{width:24px;height:24px}
+.o-gs-results .hs-o.is-all{padding-left:51px}
+@media(max-width:760px){.o-gs-results .hs-o{padding:11px 12px}.o-gs-results .hs-t b{font-size:15.5px}}
 .hs-none{margin:0;padding:18px 14px;font-size:14.5px;color:var(--o-muted)}
 .hm-jobs{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:760px;margin-top:28px}
 .hm-job{display:inline-flex;align-items:center;gap:9px;min-height:42px;padding:0 17px 0 12px;border:0;border-radius:21px;background:var(--ez-card);box-shadow:inset 0 0 0 1px var(--ez-line);color:var(--o-text);font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,box-shadow .15s}
@@ -94,3 +99,5 @@ html:root body #home-search#home-search{flex:1;min-width:0;height:100%!important
 @media(prefers-reduced-motion:reduce){.hm-job,.hs-box,.hs-box::before,.qs-more>summary::after{transition:none}}
 .modal textarea[name=msg]{min-height:150px}
 #view .db-hero-acts .btn-primary{background:#fff!important;color:#9b1c1c!important}
+@media(max-width:760px){html:root:root body.m-searching .m-search-x{color:var(--o-text)}}
+.ops-no{font-weight:650}

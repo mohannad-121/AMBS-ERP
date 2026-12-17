@@ -178,7 +178,7 @@ function validateState(s){
     (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
   need(s.settings.roles==null||s.settings.roles&&typeof s.settings.roles==='object'&&!Array.isArray(s.settings.roles)&&Object.keys(s.settings.roles).length<=300&&
-    Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
+    Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Operations','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
   need(s.settings.poLimit==null||Number.isFinite(s.settings.poLimit)&&s.settings.poLimit>=0,'Invalid purchase approval limit.');
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);

@@ -125,7 +125,7 @@ const Sync={
       say('orders','Production order','production',x=>x.no,x=>x.status);say('jobs','Dispatch job','dispatch',x=>x.no,x=>x.status);
       const ev=had('events'), n=(b.events||[]).filter(x=>!ev.has(x.id)).length;if(n)add(n===1?'1 stock movement':n+' stock movements','movement');
     }
-    if(!crmBoss())say('sales','Sale','sales',x=>x.no,qLabel);
+    if(!crmBoss()&&!isOps())say('sales','Sale','sales',x=>x.no,qLabel);
     return out;
   },
   tell(a,b){

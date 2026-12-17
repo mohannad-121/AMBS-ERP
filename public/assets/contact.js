@@ -163,7 +163,7 @@ function customerEdit(id,pop){
   const cell=(label,name,value,o='')=>`<div class="field"><label>${esc(label)}<input class="inp" name="${name}" aria-label="${esc(label)}" value="${esc(value??'')}" ${o}></label></div>`;
   const pic=validImage(row.image), tabs=(k,t)=>[k,t];
   const form=formModal(pop?(old?'Open: ':'Create ')+(pop.what==='company'?'Company':'Customer'):(old?'Edit ':'New ')+'Customer',`<div class="cf ct">
-    <div class="co-smart-row ct-smart">${Cust.smart(id).map(([k,i,t,n])=>`<button type="button" class="co-smart" data-go="${k}">${ic(i)}<span><b>${esc(n)}</b><small>${esc(t)}</small></span></button>`).join('')}</div>
+    <div class="co-smart-row ct-smart">${(isOps()?[]:Cust.smart(id)).map(([k,i,t,n])=>`<button type="button" class="co-smart" data-go="${k}">${ic(i)}<span><b>${esc(n)}</b><small>${esc(t)}</small></span></button>`).join('')}</div>
     <div class="cf-top">
       <div class="cf-avatar" data-image-picker>
         <label class="image-preview cf-pic" for="cf-photo" title="${pic?'Change':'Add'} logo">${pic?thumb(row.image,'Logo','thumb-preview'):`<span class="cf-pic-empty">${CF_ICON.logo}<b>Add Logo</b></span>`}</label>
@@ -199,16 +199,16 @@ function customerEdit(id,pop){
     ${odTabs([
       ['people','Contacts',`<input type="hidden" name="relatedContacts" value="${esc(JSON.stringify(people))}"><div data-people></div>`],
       ['projects','Projects','<div data-projects></div>'],
-      ['sales','Sales &amp; Purchase',`<div class="cf-groups"><div class="cf-group">
-        ${office?(salesmen().length?cfRow('Salesperson','cf-owner',`<select id="cf-owner" name="owner" aria-label="Salesperson"><option value="">Office (no salesman)</option>${salesmen().map(k=>`<option value="${esc(k)}"${PRIV.lc(row.owner)===k?' selected':''}>${esc(ownerLabel(k))}</option>`).join('')}</select>`):''):cfRow('Salesperson','cf-me',`<span id="cf-me" class="ct-txt">${esc(ownerLabel(old?.owner||meKey()))}</span>`)}
+      ['sales',isOps()?'More':'Sales &amp; Purchase',`<div class="cf-groups"><div class="cf-group">
+        ${isOps()?'':office?(salesmen().length?cfRow('Salesperson','cf-owner',`<select id="cf-owner" name="owner" aria-label="Salesperson"><option value="">Office (no salesman)</option>${salesmen().map(k=>`<option value="${esc(k)}"${PRIV.lc(row.owner)===k?' selected':''}>${esc(ownerLabel(k))}</option>`).join('')}</select>`):''):cfRow('Salesperson','cf-me',`<span id="cf-me" class="ct-txt">${esc(ownerLabel(old?.owner||meKey()))}</span>`)}
         ${cfRow('Payment terms','cf-terms',`<input id="cf-terms" name="paymentTerms" aria-label="Payment terms" value="${esc(row.paymentTerms||'')}" maxlength="80" list="ct-terms" ${ph('fills every new quotation, e.g. 30 days')}><datalist id="ct-terms">${TERMS.map(t=>`<option value="${t}">`).join('')}</datalist>`)}
-        ${cfRow('Priority','cf-prio',`<select id="cf-prio" name="priority" aria-label="Priority"><option value="">Not set</option>${OPP_STARS.map(([k,t])=>`<option value="${k}"${row.priority===k?' selected':''}>${t}</option>`).join('')}</select>`)}
+        ${isOps()?'<input type="hidden" name="priority">':cfRow('Priority','cf-prio',`<select id="cf-prio" name="priority" aria-label="Priority"><option value="">Not set</option>${OPP_STARS.map(([k,t])=>`<option value="${k}"${row.priority===k?' selected':''}>${t}</option>`).join('')}</select>`)}
       </div><div class="cf-group">
         ${cfCode('customers',old).replace('>Code<','>Reference<')}
         ${cfRow('Short name','cf-short',`<input id="cf-short" name="short" aria-label="Short name" value="${esc(row.short||'')}" maxlength="30" ${ph('e.g. Emaar — used in lists and messages')}>`)}
       </div></div>`],
-      ['money','Accounting',`<div class="cf-groups"><div class="cf-group">${cfRow('Credit limit (AED)','cf-credit',`<input id="cf-credit" name="creditLimit" aria-label="Credit limit" type="number" min="0" step="1" value="${esc(row.creditLimit??'')}" ${office?ph('no limit'):'placeholder="set by the office" disabled'}>`)}</div>
-        <div class="cf-group">${cfRow('Invoiced','cf-inv',`<span id="cf-inv" class="ct-txt">${old?esc(nfmt(Cust.invoiced(id),2)):'0.00'} AED</span>`)}</div></div>`],
+      ...(isOps()?[]:[['money','Accounting',`<div class="cf-groups"><div class="cf-group">${cfRow('Credit limit (AED)','cf-credit',`<input id="cf-credit" name="creditLimit" aria-label="Credit limit" type="number" min="0" step="1" value="${esc(row.creditLimit??'')}" ${office?ph('no limit'):'placeholder="set by the office" disabled'}>`)}</div>
+        <div class="cf-group">${cfRow('Invoiced','cf-inv',`<span id="cf-inv" class="ct-txt">${old?esc(nfmt(Cust.invoiced(id),2)):'0.00'} AED</span>`)}</div></div>`]]),
       ['notes','Notes',`<textarea class="inp od-area" name="notes" rows="4" maxlength="4000" aria-label="Notes" placeholder="Internal notes…">${esc(row.notes||'')}</textarea>`]])}
     ${studioSlot('customers',row,'more')}
   </div>`,async f=>{
@@ -227,7 +227,7 @@ function customerEdit(id,pop){
     for(const [k,n] of [['trn',30],['short',30],['employer',120],['job',80],['paymentTerms',80],['priority',10]])put(k,valOf(f,k).slice(0,n));
     data.notes=f.elements.notes.value.trim().slice(0,4000);
     put('interests',crmTags(valOf(f,'interests')));
-    if(office){const c=valOf(f,'creditLimit');put('creditLimit',c===''?'':qty(c,'Credit limit',true));}
+    if(office&&f.elements.creditLimit){const c=valOf(f,'creditLimit');put('creditLimit',c===''?'':qty(c,'Credit limit',true));}
     // contact people
     const contacts=ctList();need(contacts.length<=50,'A customer can have 50 contacts at most.');
     if(JSON.stringify(contacts)!==JSON.stringify(people))ctStore(data,contacts);
@@ -331,7 +331,8 @@ function customerEdit(id,pop){
 
   // messages on the right
   const wrap=document.createElement('div');wrap.className='o-form-wrap od-wrap';const sheet=form.querySelector('.o-sheet-edit');
-  if(sheet){sheet.classList.add('od-sheet');sheet.before(wrap);wrap.append(sheet);const side=document.createElement('aside');side.className='od-chat';side.innerHTML=old?`<div class="od-log">${Chat.list('customers',old)}</div>`:'<p class="od-new">Messages, notes and activities show here after you save.</p>';wrap.append(side);}
+  if(sheet&&isOps())sheet.classList.add('od-sheet');
+  else if(sheet){sheet.classList.add('od-sheet');sheet.before(wrap);wrap.append(sheet);const side=document.createElement('aside');side.className='od-chat';side.innerHTML=old?`<div class="od-log">${Chat.list('customers',old)}</div>`:'<p class="od-new">Messages, notes and activities show here after you save.</p>';wrap.append(side);}
   chips();count();
   Places.wire(form,old);
   const free=['priority','notes','interests','owner'];

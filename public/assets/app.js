@@ -3218,7 +3218,7 @@ const CLOUD = {
     if (this.demo) {
       // the local demo follows the same salesman rules as the server (assets/privacy.js)
       const local = await DEMO_STORE.read(), full = local.snapshot?.state, me = PRIV.lc(full?.settings?.currentUser);
-      const salesman = !!full && PRIV.isSalesman(full.settings, me), who = { email: me, role: salesman ? 'staff' : this.role === 'owner' ? 'owner' : 'admin' };
+      const salesman = !!full && PRIV.isSalesman(full.settings, me), ops = !!full && this.role !== 'owner' && PRIV.isOps(full.settings, me), who = { email: me, role: salesman || ops ? 'staff' : this.role === 'owner' ? 'owner' : 'admin' };
       if (path === '/crm') {
         const done = PRIV.act(full, who, data, now(), todayISO());
         await DEMO_STORE.write(local.revision, { ...local.snapshot, state: done.state });
@@ -3229,9 +3229,9 @@ const CLOUD = {
       if (path === '/places') { if (data.check) return { taken: PRIV.taken(full, data.check) }; throw Object.assign(Error('Companies on Google Maps can be searched on the website, not in this local copy.'), { status: 501 }); }
       if (path === '/mail-check') return { ok: !/\.(test|invalid)$/i.test(data.email), reason: 'domain' };
       if (path.startsWith('?rev=') && local.revision === Number(path.slice(5))) return { unchanged: true };
-      if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : {}), role: this.role === 'owner' ? 'owner' : 'admin', identity: 'This browser' };
+      if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : ops ? { snapshot: { ...local.snapshot, state: PRIV.opsView(full, me) } } : {}), role: this.role === 'owner' ? 'owner' : 'admin', identity: 'This browser' };
       if (method === 'PUT') return DEMO_STORE.write(data.revision, full && data.snapshot?.state ? { ...data.snapshot, ...(salesman ? { legacy: local.snapshot.legacy } : {}),
-        state: PRIV.finish(full, salesman ? PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) : data.snapshot.state, who, now()) } : data.snapshot);
+        state: PRIV.finish(full, salesman ? PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) : ops ? PRIV.opsMerge(full, data.snapshot.state, me) : data.snapshot.state, who, now()) } : data.snapshot);
       throw Error('Unsupported local demo operation.');
     }
     if (!this.session) throw Error('Sign in to AMBS.');
@@ -3586,7 +3586,7 @@ async function transactionOnce(names,mode,work){
     try{work(connector,value=>{result=value;},abort);finish();}
     catch(error){abort(error);}
   });
-  if(mutated){const saved=await CLOUD.api('PUT',{revision:remote.revision,snapshot});CLOUD.rev=saved?.revision||CLOUD.rev;CLOUD.stale=isSalesman();}   // stale: the server merged a salesman's save, read it once again
+  if(mutated){const saved=await CLOUD.api('PUT',{revision:remote.revision,snapshot});CLOUD.rev=saved?.revision||CLOUD.rev;CLOUD.stale=isSalesman()||isOps();}   // stale: the server merged a salesman's save, read it once again
   return result;
 }
 
@@ -3674,15 +3674,16 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1451';
+const AMBS_VERSION='2026.12.17-1520';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
-const isAdmin=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
+const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & sign-ins, admin only). Stored in settings.roles as {person: role}: the person is the
    sign-in email on the website, the operator name in this browser. With no roles set, everybody works as a Manager.
    A purchase whose untaxed amount reaches the approval limit goes to "To approve" when a non-manager marks it ordered. */
-const BIZ_ROLES=['Manager','Purchase','Sales','Store','Driver','Accounts'];
-const BIZ_ROLE_TEXT={Manager:'Approves purchases above the limit, sees everything',Purchase:'Makes purchase requests and orders',
+const BIZ_ROLES=['Manager','Operations','Purchase','Sales','Store','Driver','Accounts'];
+const BIZ_ROLE_TEXT={Manager:'Approves purchases above the limit, sees everything',Operations:'Products, purchasing, vendors, customers, drivers and deliveries. No quotations, sales, CRM, accounting or settings',
+  Purchase:'Makes purchase requests and orders',
   Sales:'Salesman: only his own customers, leads, requests and quotations; stock view-only',Store:'Receives, picks and delivers stock',Driver:'Delivery trips',Accounts:'Invoices, bills, payments and the Accounting page'};
 const PO_LIMIT_DEFAULT=5000;
 const meKey=()=>String(typeof CLOUD!=='undefined'&&!CLOUD.demo?CLOUD.email||'':SET.currentUser||'').trim().toLowerCase();
@@ -3691,7 +3692,7 @@ function myRole(s=state){
   if(typeof CLOUD!=='undefined'&&!CLOUD.demo&&['admin','owner'].includes(CLOUD.role))return 'Manager';
   return roleOf(s,meKey());
 }
-const canApprove=(s=state)=>myRole(s)==='Manager';
+const canApprove=(s=state)=>['Manager','Operations'].includes(myRole(s));
 /* Salesmen (business role Sales, not an administrator): each one works on his own customers, leads, requests and quotations.
    The other salesmen's rows reach him masked from the server (assets/privacy.js) and are left out of every list. He sees
    the stock in our stores (one read-only list) and no other menu. A customer or open lead with no sign of life is Sleeping after
@@ -3708,7 +3709,14 @@ const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['clock','clock'],['v
 const oneList=()=>isOwner()||isSalesman();
 const SALES_ROUTES=new Set(['home','leads','sales',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock','export','import'].includes(x))]);
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:isOps()?opsGroups():crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock','export','import'].includes(x))]);
+/* Operations (business role): products, purchasing, production, stock, customers, vendors, drivers and deliveries. The server sends no
+   quotations, prices of sales, leads or accounting (opsView in privacy.js); here their pages and buttons are left out as well. */
+const isOps=(s=state)=>typeof CLOUD!=='undefined'&&(CLOUD.demo?CLOUD.role!=='owner':CLOUD.role==='staff')&&!!s&&PRIV.isOps(s.settings,meKey());
+const opsGroups=()=>[['Overview',[['dashboard','dashboard']]],['Lists',[['contacts','users']],true],...GROUPS.filter(([g])=>['Purchase','Manufacturing','Inventory','Tracking','Transport','Products'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>!['bills','lcs'].includes(r))])];
+const opsMay=r=>['home','customers','plan-new','purchase-new'].includes(r)||opsGroups().some(([,rows])=>rows.some(([x])=>x===r));
+const OPS_OFF=/(^|[^\w.'])(sales(View|Edit|New|Status|Lost|Requote|Shipment|Changes|CloseRest|Deliver|Duplicate|OrderPDF)|lead[A-Z]\w*|invoice[A-Z]\w*|bill(Create|Edit|View|Pay|Post|Cancel)|credit[A-Z]\w*|return(Edit|Repair)|statementAsk|vat[A-Z]\w*|advance(Pay|Remove)|lcEdit|journal[A-Z]\w*|account(Edit|Delete)|crm[A-Z]\w*|pipeOpen|(Act|Cust|Chat|Pipe|Opp|Sal|Quo|Lists|Win)\.\w+)\(/;
+const opsOff=act=>OPS_OFF.test(act||'')||[...(act||'').matchAll(/(?:App|Mobile)\.go\('([\w-]+)'/g)].some(m=>!opsMay(m[1]));
 const lookOnly=()=>isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
 function Ages(){if(!_ages||_ages.s!==state||_ages.d!==todayISO())_ages={s:state,d:todayISO(),a:PRIV.ages(state,todayISO())};return _ages.a;}
@@ -3764,6 +3772,10 @@ const WRITE_ACTION=/^(New|Edit|Log call|Got a request|Mark as lost|Reopen|Make q
 const SALES_HIDE=/^(Load the worked example|Deliver orders|Assign driver|Partial delivery|Change plan|Create invoice|Packing list|Delivery note|Remove \/ replace parts|Other trip|Register payment|Credit note|Return)/i;
 function stripWrites(root){
   if(root&&isSalesman())root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(SALES_HIDE.test(b.textContent.trim()))b.remove();});
+  if(root&&isOps())root.querySelectorAll('[onclick]').forEach(b=>{if(!opsOff(b.getAttribute('onclick')))return;
+    if(!b.matches('button,a.btn,.o-gear-item'))return b.removeAttribute('onclick');
+    // the number of an order stays as plain words; a button that does something goes
+    if(/View\(|pipeOpen\(/.test(b.getAttribute('onclick'))&&!b.matches('.o-open,.o-gear-item')&&b.textContent.trim()&&!/^(View|Open|Track)\b/.test(b.textContent.trim())){const t=document.createElement('span');t.className='ops-no';t.innerHTML=b.innerHTML;b.replaceWith(t);}else b.remove();});
   if(!lookOnly()||!root)return;
   const more=/^(Pack|Correct|Stock|Adjust|Count|Print|Label|Buy|Order|Make|Produce|Move|Send|Request)/;   // a salesman only looks at the items
   root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(b.hasAttribute('data-ok'))return;const t=b.textContent.trim();if(WRITE_ACTION.test(t)||more.test(t)||b.matches('.mv-act,.o-card-act'))b.remove();});
@@ -5532,7 +5544,7 @@ function projectFilesPanels(l,sales){
   const S=escapeArg(l.id);
   const acts=(list,d)=>`<div class="inv-acts">${small('Open',`fileOpen('locations',${S},'${list}',${escapeArg(d.id)})`)}${small('Remove',`projectFileRemove(${S},'${list}',${escapeArg(d.id)})`)}</div>`;
   const order=o=>small('Open '+o.no,`closeModal();salesView(${escapeArg(o.id)})`), name=d=>`<b>${esc(d.name)}</b>${d.note?`<div class="sub">${esc(d.note)}</div>`:''}`;
-  const foot=(list,text)=>edit?`<div class="inv-acts" style="padding:10px 16px">${button(text,`projectFilesAdd(${S},'${list}')`,'btn-sm','plus')}</div>`:'';
+  const foot=(list,text)=>`<div class="inv-acts" style="padding:10px 16px">${button(text,`projectFilesAdd(${S},'${list}')`,'btn-sm','plus')}</div>`;
   const drawings=[...(l.drawings||[]).map(d=>({at:d.at,row:[name(d),esc([stamp(d.at),d.by].filter(Boolean).join(' · ')),acts('drawings',d)]})),
     ...sales.flatMap(o=>(o.drawings||[]).map(d=>({at:d.at,row:[name(d)+`<div class="sub">from ${esc(o.no)}</div>`,esc([stamp(d.at),d.by].filter(Boolean).join(' · ')),
       `<div class="inv-acts">${small('Open',`drawingOpen(${escapeArg(o.id)},${escapeArg(d.id)})`)}</div>`]})))];
@@ -5545,11 +5557,11 @@ function projectFilesPanels(l,sales){
       esc(t.total?nfmt(t.total,2):'Materials only'),esc(answer(o.talks,i)),`<div class="inv-acts">${order(o)}</div>`]}).filter(Boolean))];
   const rows=list=>list.sort((a,b)=>String(b.at||'').localeCompare(String(a.at||''))).map(x=>x.row);
   return panel('Project drawings',table(['Drawing','Added',''],rows(drawings),'No drawings yet.')+foot('drawings','Add drawings'))+
-    panel('Proposals sent',table(['Proposal','Sent','Value (AED)','Customer\'s answer',''],rows(proposals),'No proposals yet. Quotations sent from AMBS show here by themselves.')+foot('proposals','Add proposal'));
+    (isOps()?'':panel('Proposals sent',table(['Proposal','Sent','Value (AED)','Customer\'s answer',''],rows(proposals),'No proposals yet. Quotations sent from AMBS show here by themselves.')+foot('proposals','Add proposal')));
 }
 function projectView(siteId){
   const l=get(state,'locations',siteId);if(!l)return;
-  const c=get(state,'customers',l.ownerId), r=projectRecords(siteId), S=escapeArg(siteId), sm=isSalesman();   // drivers and dispatch are not a salesman's work
+  const c=get(state,'customers',l.ownerId), r=projectRecords(siteId), S=escapeArg(siteId), sm=isSalesman(), op=isOps();   // drivers and dispatch are not a salesman's work
   r.sales=seen(r.sales);
   const tel=p=>p?`<a class="co-link" href="tel:${esc(p.replace(/[^\d+]/g,''))}">${esc(p)}</a>`:'—';
   const delivered=r.trips.filter(t=>t.status==='Delivered').length, km=tripKm(r.trips.filter(t=>t.status!=='Cancelled'));
@@ -5557,12 +5569,12 @@ function projectView(siteId){
     crmProjectTop(l)+kv([['Customer',c?.name||'—'],['Project',l.name],['Location (Delivery address)',l.address||'—'],
       ['Contact person',l.contactName||'—'],['Phone number',l.contactPhone||'—'],...(siteMobile(l)?[['Personal number',siteMobile(l)]]:[]),['Consultant',l.consultant||'—'],['Notes',l.notes||'']])+
     `<div class="proj-links">${mapBtn(l.url||mapsLink(l)||'','Open in Google Maps')} ${l.contactPhone?tel(l.contactPhone):''} ${siteMobile(l)?Lists.tel(siteMobile(l)):''}</div>`+
-    `<div class="co-smart-row">${[['invoice','Requests and orders',r.sales.length],...(sm?[]:[['box','Dispatch jobs',r.jobs.length]]),['truck',sm?'Deliveries':'Trips',r.trips.length],
+    `<div class="co-smart-row">${[...(op?[]:[['invoice','Requests and orders',r.sales.length]]),...(sm?[]:[['box','Dispatch jobs',r.jobs.length]]),['truck',sm?'Deliveries':'Trips',r.trips.length],
       ['check','Delivered',delivered],...(sm?[]:[['route','Km driven',km?nfmt(km,1):'0'],['layers','Items on site',r.stock.length]])]
       .map(([i,t,v])=>`<div class="co-smart">${ic(i)}<span><b>${esc(v)}</b><small>${esc(t)}</small></span></div>`).join('')}</div>`+
     projectFilesPanels(l,r.sales)+
-    panel('Requests, quotations and orders',table(['Order','Date','Delivered','Value (AED)','Status'],r.sales.map(o=>[cell(o.no,o.reference)+openBtn(`closeModal();salesView(${escapeArg(o.id)})`),
-      esc(fmtDate(o.date)),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(qLabel(o))]),'No requests or orders for this project yet.'))+
+    (op?'':panel('Requests, quotations and orders',table(['Order','Date','Delivered','Value (AED)','Status'],r.sales.map(o=>[cell(o.no,o.reference)+openBtn(`closeModal();salesView(${escapeArg(o.id)})`),
+      esc(fmtDate(o.date)),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(qLabel(o))]),'No requests or orders for this project yet.')))+
     (sm?panel('Deliveries',table(['Trip','Date','Status'],r.trips.map(t=>[esc(t.no),esc(fmtDate(t.date)),tripChip(t)]),'No deliveries to this project yet.')):
     panel('Dispatch jobs',table(['Job','Item','Delivered','Status'],r.jobs.map(j=>[cell(j.no,j.name)+openBtn(`closeModal();dispatchView(${escapeArg(j.id)})`),
       esc(labelOf(state,j.productId)),esc(j.delivered+' / '+j.qty),chip(j.status)]),'No dispatch jobs for this project yet.'))+
@@ -5606,7 +5618,7 @@ function projectsPanel(customerId){
       `<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
   return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Projects</div></div>
     <div class="toolbar proj-bar"><button type="button" class="btn btn-sm btn-primary proj-add" title="Add a project" aria-label="Add a project" onclick="projectEdit(${C})">${ic('plus')} Project</button>
-    <span class="pill-legend">Open a project to see its drawings, proposals, orders and deliveries</span></div>
+    <span class="pill-legend">Open a project to see its drawings${isOps()?'':', proposals, orders'} and deliveries</span></div>
     ${table(['Project','Location (Delivery address)','Contact person','Phone','Orders','Trips',''],rows,'No projects yet. Click + Project to add the first one.')}</section>`;
 }
 /* Quick add / edit of one delivery (customer) or factory (vendor) address, or one contact person,
@@ -5653,7 +5665,7 @@ function companyContactEdit(type,id,index=-1){
 function companyView(type,id){
   const r=get(state,type,id), sites=companyLocations(state,type,id,false), siteIds=new Set(sites.map(l=>l.id));
   const contacts=companyContacts(r), stock=stockRows(state).filter(b=>siteIds.has(b.location));
-  const sales=type==='customers'?state.sales.filter(o=>o.customerId===id).sort(dateSort):[];
+  const op=isOps(), sales=type==='customers'&&!op?state.sales.filter(o=>o.customerId===id).sort(dateSort):[];
   const jobs=type==='customers'?state.jobs.filter(j=>j.customerId===id).sort(dateSort):[];
   const purchases=type==='suppliers'?state.purchases.filter(p=>p.supplierId===id).sort(dateSort):[];
   const orders=state.orders.filter(o=>type==='customers'?o.customerId===id:['processors','suppliers'].includes(type)?o.processorId===id:false).sort(dateSort);
@@ -5690,6 +5702,7 @@ function companyView(type,id){
   const link=(href,text)=>text?`<a href="${esc(href)}" class="co-link"${href.startsWith('http')?' target="_blank" rel="noopener noreferrer"':''}>${esc(text)}</a>`:'—';
   const supplies=type==='suppliers'?vendorSupplies(r):[];
   if(type==='suppliers')smart.unshift(['stack','Items supplied',supplies.length,nfmt(supplies.reduce((n,x)=>n+x.bundles,0),2)+' bundles in total','co-supplies']);
+  if(op&&type==='customers')smart.splice(0,3);   // sales, invoiced, ordered value
   const simple=true;
   if(simple)for(let i=smart.length-1;i>=0;i--)if(!smart[i][2]||smart[i][2]==='—')smart.splice(i,1);
   const tel=p=>p?link('tel:'+p.replace(/[^\d+]/g,''),p):'—';
@@ -5742,7 +5755,7 @@ function companyView(type,id){
       `<strong>${esc(c.name)}</strong>`,esc(c.job||'—'),c.phone?link('tel:'+c.phone.replace(/[^\d+]/g,''),c.phone):'—',c.email?link('mailto:'+c.email,c.email):'—']),
       'No contact people yet. Click Edit → Contacts to add them.'))))+
 
-    (type==='customers'?section('co-sales',panel('Sales orders',table(['Order','Order date','Requested','Delivered','Value (AED)','Status',''],sales.map(o=>[
+    (type==='customers'&&!op?section('co-sales',panel('Sales orders',table(['Order','Order date','Requested','Delivered','Value (AED)','Status',''],sales.map(o=>[
       cell(o.no,o.reference),esc(fmtDate(o.date)),esc(o.due?fmtDate(o.due):'—'),esc(salesProgress(o)+'%'),esc(salesTotal(o)?nfmt(salesTotal(o),2):'—'),chip(o.status),
       openBtn(`salesView(${escapeArg(o.id)})`)]),'No sales orders yet.'))):'')+
     (type==='customers'&&invs.length?section('co-invoices',panel('Invoices',table(['Invoice','Date','Sales order','Total (AED)','Amount due','Status'],
@@ -5770,7 +5783,7 @@ function companyView(type,id){
     section('co-moves',panel('Recent stock movements',events.length?eventsTable(events.slice(0,15)):table(['Movement'],[],'No stock movements linked to this company yet.')))),
     actionGroup(button('Edit',`closeModal();masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
       ['customers','suppliers'].includes(type)?button('Statement of account',`statementAsk(${escapeArg(type)},${escapeArg(id)})`,'btn-sm','pdf'):'',
-      dangerSmall('Delete',`closeModal();deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
+      op&&type==='customers'?'':dangerSmall('Delete',`closeModal();deleteMaster(${escapeArg(type)},${escapeArg(id)})`)));
 }
 function masterEdit(type,id){
   if(isSalesman()&&type!=='customers')return toast('You can look at this, but only the office changes it.','warn');
@@ -6004,7 +6017,7 @@ function connectedPanels(type,row){
   append('Production order',state.orders.filter(o=>o.customerId===row.id||o.processorId===row.id||o.partId===row.id||skuIds.has(o.sku)||
     o.materials.some(l=>skuIds.has(l.sku))),'orderView');
   append('Purchase',state.purchases.filter(p=>p.supplierId===row.id||p.lines.some(l=>skuIds.has(l.sku))),'purchaseView');
-  append('Sales order',state.sales.filter(o=>o.customerId===row.id||o.lines.some(l=>skuIds.has(l.sku))),'salesView');
+  if(!isOps())append('Sales order',state.sales.filter(o=>o.customerId===row.id||o.lines.some(l=>skuIds.has(l.sku))),'salesView');
   append('Dispatch',state.jobs.filter(j=>j.customerId===row.id||j.productId===row.id||
     j.parts.some(l=>l.partId===row.id||skuIds.has(l.sku))),'dispatchView');
   const related=operations.length?panel('Linked operations',table(['Type','Reference','Status','Action'],operations)):'';
@@ -9575,7 +9588,7 @@ function planningPage(){
   return head('Operations',TITLES.planning,snap?button('Back to live','PPlan.set(\'snap\',\'\')','btn-primary'):
       actionGroup(button('Ordered → RFQ ('+shortBuy.length+')','planRFQ()','btn-primary','cart'),small('Freeze','planFreeze()'),small('Download sheet','planCSV()')))+(snap?'':pplansPanel())+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">${snap?esc('Frozen '+stamp(snap.at)+' by '+snap.by+(snap.note?' · '+snap.note:'')):'What open orders need'}</div></div>
-    ${snap?'':`<div class="mv-tabs">${tab('by','customer','By customer')}${tab('by','month','By month')}<span style="display:inline-block;width:18px"></span>${tab('quotes',true,'With quotations')}${tab('quotes',false,'Confirmed only')}</div>`}
+    ${snap?'':`<div class="mv-tabs">${tab('by','customer','By customer')}${tab('by','month','By month')}<span style="display:inline-block;width:18px"></span>${isOps()?'':tab('quotes',true,'With quotations')+tab('quotes',false,'Confirmed only')}</div>`}
     <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">Need = what is still to deliver on ${g.quotes?'confirmed orders and quotations (expected orders)':'confirmed orders'}, sets counted as their parts. Short = need − on hand − on order.
       ${(state.planSnaps||[]).length&&!snap?'Frozen: '+state.planSnaps.slice(-6).reverse().map(x=>`<a href="#" onclick="PPlan.set('snap','${esc(x.id)}');return false">${esc(fmtDate(x.at)+(x.note?' '+x.note:''))}</a>`).join(' · '):''}</div></details>
     ${table(['Item',...g.cols,'Total need','On hand','On order','Short','Vendor'],g.rows.map(r=>[`<b>${esc(r.code)}</b><div class="sub">${esc(r.name)}</div>`,
@@ -9777,9 +9790,9 @@ function sheetsPage(){
     d.rows.forEach(r=>{const k=cat(r);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r);});
     const span=d.orders.length+7;
     const nExp=d.orders.filter(x=>x.o.status==='Draft').length, nShort=d.rows.filter(r=>r.toOrder>EPS).length;
-    body=`<div class="sh-figs"><div class="sh-fig"><span>Expected orders (quotations)</span><b>${nExp}</b></div><div class="sh-fig"><span>Confirmed, not delivered</span><b>${d.orders.length-nExp}</b></div>
+    body=`<div class="sh-figs">${isOps()?'':`<div class="sh-fig"><span>Expected orders (quotations)</span><b>${nExp}</b></div>`}<div class="sh-fig"><span>Confirmed, not delivered</span><b>${d.orders.length-nExp}</b></div>
         <div class="sh-fig${nShort?' alarm':''}"><span>Parts to order</span><b>${nShort}</b></div></div>`+
-      `<div class="sheet-legend">${['exp','wait','blue','pur','yel','red'].map(k=>`<span><i class="sc-${k}"></i>${esc(SHEET_COLORS[k][0])}</span>`).join('')}</div>`+
+      `<div class="sheet-legend">${['exp','wait','blue','pur','yel','red'].slice(isOps()?1:0).map(k=>`<span><i class="sc-${k}"></i>${esc(SHEET_COLORS[k][0])}</span>`).join('')}</div>`+
       (d.rows.length?`<div class="tbl-wrap sh-wrap"><table class="tbl sh-tbl" data-enhanced="1"><thead><tr><th class="sh-item">Part · by category</th>${d.orders.map(th).join('')}
         <th class="n">Expected</th><th class="n">On hand</th><th class="n">Promised</th><th class="n">On the way</th><th class="n">Min</th><th class="n sh-to">To order</th></tr></thead>
         <tbody>${[...groups].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,rs])=>`<tr class="sh-grp"><td class="sh-item"><b>${esc(k)}</b> <span>(${rs.length})</span></td><td colspan="${span-1}"></td></tr>`+
@@ -9803,6 +9816,7 @@ function sheetCSV(){
 }
 /* Today at a glance (round 17/18 dashboard cards): each card counts something to act on and opens its page */
 function glanceItems(){
+  if(isOps()&&!glanceItems.on){glanceItems.on=true;try{return glanceItems().filter(x=>opsMay(x[2]));}finally{glanceItems.on=false;}}
   const s=state, c=[];
   const push=(n,text,go,action,bad)=>{if(n)c.push([n,n+' '+text,go,action,'g:'+text,bad]);};
   try{const alloc=dplanAllocation(s), rows=s.sales.filter(dplanOpen).flatMap(dplanRows).filter(x=>!x.rest);
@@ -9845,7 +9859,7 @@ const billedQty=(p,ln)=>(p.bills||[]).filter(b=>b.status!=='Cancelled').reduce((
 const toBill=p=>p.lines.map((l,ln)=>({sku:l.sku,ln,qty:roundMeasured((l.received||0)-billedQty(p,ln)),price:+l.price||0})).filter(l=>l.qty>EPS);
 const billsOf=s=>s.purchases.flatMap(p=>(p.bills||[]).map(b=>({p,b})));
 const billName=b=>b.no||'Draft bill';
-const purBillStatus=p=>!(p.bills||[]).some(b=>b.status!=='Cancelled')&&!p.lines.some(l=>l.received>0)?'':toBill(p).length?'To bill':'Fully billed';
+const purBillStatus=p=>isOps()||!(p.bills||[]).some(b=>b.status!=='Cancelled')&&!p.lines.some(l=>l.received>0)?'':toBill(p).length?'To bill':'Fully billed';
 function nextBillNo(s,date){
   const pre='BILL/'+String(date||todayISO()).slice(0,4)+'/';
   const top=billsOf(s).map(x=>x.b.no||'').filter(n=>n.startsWith(pre)).reduce((m,n)=>Math.max(m,realNo(+n.slice(pre.length)||0)),0);
@@ -12560,7 +12574,7 @@ function validateState(s){
     (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
   need(s.settings.roles==null||s.settings.roles&&typeof s.settings.roles==='object'&&!Array.isArray(s.settings.roles)&&Object.keys(s.settings.roles).length<=300&&
-    Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
+    Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Operations','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
   need(s.settings.poLimit==null||Number.isFinite(s.settings.poLimit)&&s.settings.poLimit>=0,'Invalid purchase approval limit.');
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
@@ -15004,7 +15018,7 @@ function attentionItems(){
     [n('orders',o=>o.status==='Draft'),`🏭 ${plural(n('orders',o=>o.status==='Draft'),'production order is','production orders are')} waiting to start`,'production','Release'],
     [n('orders',o=>o.status==='Released'),`⚙️ ${plural(n('orders',o=>o.status==='Released'),'production order is','production orders are')} being made`,'production','Receive pieces'],
     [badPapers,`🛂 ${plural(badPapers,'driver has','drivers have')} missing or expired papers`,'drivers','Fix papers'],
-    [out+warn,`⚠️ ${plural(out+warn,'item is','items are')} out of stock or running low`,'materials','Check']].filter(x=>x[0]).map(x=>[...x,x[2]+':'+x[3]]);
+    [out+warn,`⚠️ ${plural(out+warn,'item is','items are')} out of stock or running low`,'materials','Check']].filter(x=>x[0]&&(!isOps()||opsMay(x[2]))).map(x=>[...x,x[2]+':'+x[3]]);
 }
 function dashboard(){
   if(isSalesman())return (typeof Guide!=='undefined'?Guide.banner():'')+salesHome();
@@ -15035,8 +15049,8 @@ function dashboard(){
   return head('Overview','Dashboard',liveChip())+
     `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
       <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${bits.length?esc(bits.join(' · ')):'Everything is on track. Nothing urgent is waiting.'}</p></div>
-      <div class="db-hero-acts">${qa('invoice','Make a quotation','salesEdit()',true)}${qa('cart','Buy something','purchaseEdit()')}${qa('swap','Move stock',"inventoryForm('transfer')")}${qa('wrench','Make parts','orderEdit()')}</div></section>`+
-    (state.reviews.some(r=>!r.resolved)?note('Legacy data is available under Settings for review.','warn'):'')+
+      <div class="db-hero-acts">${isOps()?qa('cart','Buy something','purchaseEdit()',true)+qa('users','Add a customer',"App.go('customers');masterEdit('customers')"):qa('invoice','Make a quotation','salesEdit()',true)+qa('cart','Buy something','purchaseEdit()')}${qa('swap','Move stock',"inventoryForm('transfer')")}${qa('wrench','Make parts','orderEdit()')}</div></section>`+
+    (state.reviews.some(r=>!r.resolved)&&isAdmin()?note('Legacy data is available under Settings for review.','warn'):'')+
     // four plain numbers about today
     `<div class="db-kpis">${kpi('route',moving.length,'Trucks on the road','deliveries')}${kpi('truck',queue,'Orders waiting for a driver','deliveries')}
       ${kpi('ok',month.length,'Delivered this month','deliveries')}${kpi('layers',held,'Items in stock','inventory')}</div>`+
@@ -15061,93 +15075,7 @@ function dashboard(){
       })):'<div class="ow-ok">No stock has moved yet.</div>'}</section>`;
 }
 
-/* ---------------- Odoo-style global search with chips ----------------
-   Type a word and press Enter: it becomes a chip with an ×. Type the next word, Enter again: every chip narrows the results.
-   A chip is one of three things:
-     · a kind of record    "Trips", "Customers"…            (several kinds = either one)
-     · one exact record    "Customer: Al Futtaim", "Driver: Shabir"  (also brings up everything linked to it: its trips, orders…)
-     · a plain word        must appear somewhere in the record
-   Backspace in the empty box removes the last chip. Arrow down + Enter (or a click) opens a record. ---------------- */
-const TOOL_PAGES=[['steel','Tools'],['market','Tools'],['prodcalc','Tools'],['nesting','Tools']];
-const GS={chips:[]};
-// [type, plural, singular, icon, words that mean this kind]
-const GS_TYPES=[
-  ['customers','Customers','Customer','users','customer customers client clients'],
-  ['suppliers','Vendors','Vendor','warehouse','vendor vendors supplier suppliers processing processor'],
-  ['drivers','Drivers','Driver','driver','driver drivers'],
-  ['trips','Trips','Trip','truck','trip trips delivery deliveries'],
-  ['sales','Quotations & Orders','Quotation or order','invoice','sales sale order orders so quotation quotations quote'],
-  ['purchases','Purchase Orders','Purchase order','cart','purchase purchases purchasing po'],
-  ['jobs','Dispatch Jobs','Dispatch job','truck','dispatch job jobs packing'],
-  ['plans','Production Plans','Production plan','wrench','production plan plans'],
-  ['orders','Production Orders','Production order','wrench','production order orders'],
-  ['materials','Raw Materials','Raw material','stack','raw material materials'],
-  ['parts','Parts','Part','nut','part parts'],
-  ['products','Products','Product','box','product products']
-];
-const GS_PICKABLE=new Set(['customers','suppliers','drivers','materials','parts','products']);
-const GS_SALES_TYPES=new Set(['customers','sales','leads']);
-const gsTypes=()=>GS_TYPES.filter(([t])=>!isSalesman()||GS_SALES_TYPES.has(t));
-const gsType=t=>GS_TYPES.find(x=>x[0]===t);
-const gsKey=(type,id)=>(['materials','parts','products'].includes(type)?'item':type)+':'+id;
-function searchIndex(){
-  const menuGroups=navGroups();
-  const menus=menuGroups.flatMap(([group,rows])=>rows.map(([r,i])=>({kind:'menu',icon:i,path:['AMBS',group,TITLES[r]],go:()=>App.go(r)})));
-  if(!isSalesman())for(const [r,parent] of TOOL_PAGES)menus.push({kind:'menu',path:['AMBS','System',parent,TITLES[r]],go:()=>App.go(r)});
-  return {menus,records:gsRecords()};
-}
-/* every record the search can find: its words, and the customers / vendors / drivers / items it is linked to */
-function gsRecords(){
-  const allowed=new Set(gsTypes().map(t=>t[0])), out=[];
-  const nm=(t,id)=>id?get(state,t,id)?.name||'':'';
-  const vendor=id=>id?procOf(state,id)?.name||'':'';
-  const item=id=>id?labelOf(state,id)||'':'';
-  const custByName=new Map(state.customers.map(c=>[searchKey(c.name),c.id]));
-  const add=(type,r,title,sub,words,links,pic,go)=>{
-    if(!allowed.has(type)||!r||r.masked)return;
-    out.push({type,id:r.id,self:gsKey(type,r.id),title:String(title||'—'),sub:String(sub||''),
-      text:searchKey([title,sub,...words].filter(Boolean).join(' ')),links:links.filter(x=>x&&!/:(undefined|null)?$/.test(x)),pic,go});
-  };
-  for(const type of ['customers','suppliers','materials','parts','products'])for(const r of state[type]||[])
-    add(type,r,r.name,r.code||'',[r.phone,r.position,r.category,r.size,r.color,r.address2,r.work,...(type==='customers'?[r.phone,r.mobile,...contactPeople(r).flatMap(p=>[p.phone,p.mobile])].flatMap(telKeys).concat(contactPeople(r).map(p=>p.name)):[])],[],
-      ()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),
-      ()=>{App.go(type);masterView(type,r.id);});
-  for(const d of state.drivers||[])add('drivers',d,d.name,[d.code,d.plateNo].filter(Boolean).join(' · '),[d.phone,d.kind,d.vehicleType],[],
-    ()=>companyAvatar(d,''),()=>{App.go('drivers');driverView(d.id);});
-  for(const t of state.trips||[]){
-    const customer=t.customerId||custByName.get(searchKey(t.customerName||'')), driver=nm('drivers',t.driverId);
-    add('trips',t,t.no+(t.customerName?' · '+t.customerName:''),[fmtDate(t.date),driver,t.status].filter(Boolean).join(' · '),
-      [t.project,t.location,t.vehicle,t.system,t.description,t.priority,nm('customers',customer)],
-      ['customers:'+customer,'drivers:'+t.driverId],()=>ic('truck'),()=>{App.go('deliveries');tripView(t.id);});
-  }
-  for(const o of state.sales||[])add('sales',o,o.no+' · '+nm('customers',o.customerId),[fmtDate(o.date||o.at),o.status].filter(Boolean).join(' · '),
-    (o.lines||[]).map(l=>item(l.sku)),['customers:'+o.customerId,...(o.lines||[]).map(l=>'item:'+l.sku)],()=>ic('invoice'),()=>{App.go('sales');salesView(o.id);});
-  for(const p of state.purchases||[])add('purchases',p,p.no+' · '+vendor(p.supplierId),[fmtDate(p.date||p.at),p.status].filter(Boolean).join(' · '),
-    (p.lines||[]).map(l=>item(l.sku)),['suppliers:'+p.supplierId,...(p.lines||[]).map(l=>'item:'+l.sku)],()=>ic('cart'),()=>{App.go('purchase');purchaseView(p.id);});
-  for(const j of state.jobs||[])add('jobs',j,j.no+' · '+(j.name||''),[nm('customers',j.customerId),j.status].filter(Boolean).join(' · '),
-    [item(j.productId),...(j.parts||[]).map(p=>item(p.sku))],['customers:'+j.customerId,'item:'+j.productId,...(j.parts||[]).map(p=>'item:'+p.sku)],
-    ()=>ic('truck'),()=>{App.go('dispatch');dispatchView(j.id);});
-  for(const p of state.plans||[])add('plans',p,p.no+' · '+(p.name||''),[nm('customers',p.customerId),p.status].filter(Boolean).join(' · '),
-    (p.products||[]).map(x=>item(x.productId)),['customers:'+p.customerId,...(p.products||[]).map(x=>'item:'+x.productId)],
-    ()=>ic('wrench'),()=>{App.go('production');planView(p.id);});
-  for(const o of state.orders||[])add('orders',o,o.no+' · '+item(o.sku),[vendor(o.processorId),o.status].filter(Boolean).join(' · '),
-    [nm('customers',o.customerId),o.notes],['customers:'+o.customerId,'suppliers:'+o.processorId,'item:'+o.sku,'item:'+o.partId],
-    ()=>ic('wrench'),()=>{App.go('production');orderView(o.id);});
-  return out;
-}
-/* does a record pass every chip? kinds: any of them; exact records of one kind: any of them; different kinds and words: all */
-function gsPass(e,chips){
-  const kinds=chips.filter(c=>c.k==='type').map(c=>c.type);
-  if(kinds.length&&!kinds.includes(e.type))return false;
-  const groups={};
-  for(const c of chips)if(c.k==='rec')(groups[c.key.split(':')[0]]??=[]).push(c.key);
-  for(const keys of Object.values(groups))if(!keys.some(k=>e.self===k||e.links.includes(k)))return false;
-  return chips.every(c=>c.k!=='word'||OSearch.match(c.text,e.text));
-}
-function searchMatch(entry,words){
-  const text=searchKey(entry.path.join(' ')+' '+(entry.extra||''));
-  return words.every(w=>text.includes(w));
-}
+/* the words of a search, shown in bold in its results (the search itself is in find.js) */
 function markWords(text,words){
   let html=esc(text);
   for(const w of words.filter(w=>w.length>0).sort((x,y)=>y.length-x.length)){
@@ -15155,113 +15083,8 @@ function markWords(text,words){
   }
   return html;
 }
-function gsChipHtml(c,i){
-  const head=c.k==='type'?'Show':c.k==='rec'?gsType(c.type)?.[2]||'':'Has';
-  return `<span class="o-chip o-gs-chip" title="${esc(head+': '+c.label)}"><b>${esc(head)}</b><span class="o-gs-chip-t">${esc(c.label)}</span>`+
-    `<button type="button" data-x="${i}" aria-label="Remove ${esc(c.label)}">×</button></span>`;
-}
-function wireGlobalSearch(){
-  const input=$('#o-gsearch-input'), box=$('#o-gs-results'), chipsEl=$('#o-gs-chips'), wrap=input?.closest('.o-gsearch');
-  if(!input)return;
-  let items=[], active=0, more={};
-  const close=()=>{box.hidden=true;box.replaceChildren();items=[];};
-  const paintChips=()=>{
-    chipsEl.innerHTML=GS.chips.map(gsChipHtml).join('');
-    wrap.classList.toggle('has-chips',GS.chips.length>0);
-    input.placeholder=GS.chips.length?'Add another word…':'Search anything… (trips, a customer, a driver, an item…)';
-  };
-  const addChip=c=>{
-    if(!GS.chips.some(x=>x.k===c.k&&(x.key||x.type||x.text)===(c.key||c.type||c.text)))GS.chips.push(c);
-    input.value='';more={};paintChips();draw();input.focus();
-  };
-  const draw=()=>{
-    const q=input.value.trim(), words=searchKey(q).split(' ').filter(Boolean);
-    if(!words.length&&!GS.chips.length){close();return;}
-    const all=gsRecords(), live=words.length?[...GS.chips,{k:'word',text:q}]:GS.chips;
-    let hits=all.filter(e=>gsPass(e,live));
-    const opts=[];
-    if(words.length){
-      // 1. a kind of record: "trips" → Show: Trips
-      for(const [t,plural,,icon,alias] of gsTypes()){
-        const names=searchKey(plural+' '+alias).split(' ');
-        if(!GS.chips.some(c=>c.k==='type'&&c.type===t)&&words.every(w=>names.some(n=>n.startsWith(w))))
-          opts.push({kind:'chip',icon,html:`Show only <b>${esc(plural)}</b>`,chip:{k:'type',type:t,label:plural}});
-      }
-      // typing a kind ("trips") previews those records straight away
-      const kinds=opts.map(o=>o.chip.type);
-      if(kinds.length)hits=[...all.filter(e=>kinds.includes(e.type)&&gsPass(e,GS.chips)),...hits.filter(e=>!kinds.includes(e.type))];
-      // 2. one exact customer / vendor / driver / item: "shabir" → Driver: Shabir Ahmad
-      const pick=all.filter(e=>GS_PICKABLE.has(e.type)&&!GS.chips.some(c=>c.key===e.self)&&OSearch.match(q,e.title+' '+e.sub))
-        .sort((a,b)=>(searchKey(b.title).startsWith(words[0])?1:0)-(searchKey(a.title).startsWith(words[0])?1:0)).slice(0,5);
-      const wordOpt={kind:'chip',icon:'search',html:`Search everything for: <i>${esc(q)}</i>`,chip:{k:'word',text:q,label:q}};
-      // Enter takes the exact one only when it is the only match; with several, Enter keeps the word
-      if(pick.length>1)opts.push(wordOpt);
-      for(const e of pick)opts.push({kind:'chip',pic:e.pic,html:`${esc(gsType(e.type)[2])}: <b>${markWords(e.title,words)}</b>`+
-        `<small>${esc(e.type==='drivers'||COMPANIES.includes(e.type)?'only this one + its records':'only this item + where it is used')}</small>`,
-        chip:{k:'rec',type:e.type,key:e.self,label:e.title}});
-      // 3. a plain word
-      if(pick.length<=1)opts.push(wordOpt);
-    }
-    // 4. the records themselves, grouped by kind
-    const byType=gsTypes().map(([t,plural,,icon])=>({t,plural,icon,list:hits.filter(e=>e.type===t)})).filter(g=>g.list.length);
-    const per=byType.length===1?40:words.length||GS.chips.length>1?6:8;
-    const recRows=[];
-    for(const g of byType){
-      const shown=more[g.t]?g.list.slice(0,200):g.list.slice(0,per);
-      recRows.push({head:g,rest:g.list.length-shown.length});
-      for(const e of shown)recRows.push({rec:e});
-    }
-    const menus=words.length&&!GS.chips.some(c=>c.k!=='word')?searchIndex().menus.filter(e=>searchMatch(e,[...GS.chips.flatMap(c=>searchKey(c.text).split(' ')),...words])):[];
-    items=[...opts,...recRows.filter(r=>r.rec).map(r=>({kind:'rec',e:r.rec})),...menus.map(m=>({kind:'menu',m}))];
-    if(active>=items.length)active=0;
-    const marks=[...words,...GS.chips.filter(c=>c.k==='word').flatMap(c=>searchKey(c.text).split(' '))];
-    let n=0, html='';
-    if(opts.length){
-      html+='<div class="o-gs-head">Add a filter</div>'+opts.map(o=>`<div class="o-gs-item o-gs-opt${n===active?' on':''}" role="option" data-i="${n++}">`+
-        `${o.pic?`<span class="o-ssug-pic">${o.pic()}</span>`:ic(o.icon||'search')}<span class="o-gs-opt-t">${o.html}</span><kbd class="o-gs-enter">Enter</kbd></div>`).join('');
-    }
-    for(const r of recRows){
-      if(r.head){html+=`<div class="o-gs-head o-gs-group">${esc(r.head.plural)} · ${r.head.list.length}`+
-        (r.rest>0?` <button type="button" class="o-gs-more" data-more="${r.head.t}">show all ${r.head.list.length}</button>`:'')+
-        (GS.chips.some(c=>c.k==='type'&&c.type===r.head.t)||byType.length===1?'':` <button type="button" class="o-gs-more" data-only="${r.head.t}">only ${esc(r.head.plural.toLowerCase())}</button>`)+'</div>';continue;}
-      const e=r.rec;
-      html+=`<div class="o-gs-item${n===active?' on':''}" role="option" data-i="${n++}"><span class="o-ssug-pic">${e.pic?.()||ic('search')}</span>`+
-        `<span class="o-gs-rec"><span class="o-gs-last">${markWords(e.title,marks)}</span>${e.sub?`<small>${markWords(e.sub,marks)}</small>`:''}</span></div>`;
-    }
-    if(!recRows.length)html+=`<div class="o-gs-empty">No records match${GS.chips.length?' all these chips':''}${q?' and “'+esc(q)+'”':''}.</div>`;
-    if(menus.length)html+='<div class="o-gs-head">Menus</div>'+menus.map(e=>`<div class="o-gs-item${n===active?' on':''}" role="option" data-i="${n++}">${ic(e.icon||'grid')}`+
-      `<span>${e.path.map((p,j)=>j===e.path.length-1?`<span class="o-gs-last">${markWords(p,words)}</span>`:markWords(p,words)).join('<span class="o-gs-sep"> / </span>')}</span></div>`).join('');
-    box.innerHTML=html;box.hidden=false;
-  };
-  const choose=i=>{
-    const it=items[i];if(!it)return;
-    if(it.kind==='chip'){active=0;addChip(it.chip);return;}
-    input.value='';close();input.blur();document.body.classList.remove('m-searching');
-    (it.kind==='rec'?it.e.go:it.m.go)();
-  };
-  const mark=()=>box.querySelectorAll('.o-gs-item').forEach(el=>{const on=+el.dataset.i===active;el.classList.toggle('on',on);if(on)el.scrollIntoView({block:'nearest'});});
-  const removeChip=i=>{GS.chips.splice(i,1);more={};active=0;paintChips();draw();input.focus();};
-  paintChips();
-  input.addEventListener('input',()=>{active=0;draw();});
-  input.addEventListener('focus',draw);
-  input.addEventListener('keydown',e=>{
-    if(e.key==='ArrowDown'&&items.length){e.preventDefault();active=(active+1)%items.length;mark();}
-    else if(e.key==='ArrowUp'&&items.length){e.preventDefault();active=(active-1+items.length)%items.length;mark();}
-    else if(e.key==='Enter'){e.preventDefault();choose(active);}
-    else if(e.key==='Backspace'&&!input.value&&GS.chips.length){e.preventDefault();removeChip(GS.chips.length-1);}
-    else if(e.key==='Escape'){e.stopPropagation();if(input.value){input.value='';draw();}else{close();input.blur();}}
-  });
-  box.addEventListener('mousedown',e=>{
-    const btn=e.target.closest('.o-gs-more');
-    if(btn){e.preventDefault();if(btn.dataset.more){more[btn.dataset.more]=true;draw();}
-      else{const t=gsType(btn.dataset.only);addChip({k:'type',type:t[0],label:t[1]});}return;}
-    const el=e.target.closest('.o-gs-item');if(el){e.preventDefault();choose(+el.dataset.i);}
-  });
-  chipsEl.addEventListener('mousedown',e=>{const x=e.target.closest('[data-x]');if(x){e.preventDefault();removeChip(+x.dataset.x);}});
-  $('#o-gs-clear')?.addEventListener('mousedown',e=>{e.preventDefault();GS.chips=[];input.value='';more={};paintChips();draw();input.focus();});
-  wrap.addEventListener('mousedown',e=>{if(e.target===wrap||e.target.closest('.o-gs-field')&&!e.target.closest('button,input')){e.preventDefault();input.focus();}});
-  input.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==input)close();},150));
-}
+/* the box at the top of every page */
+const wireGlobalSearch=()=>Find.wire({input:$('#o-gsearch-input'),drop:$('#o-gs-results'),clear:$('#o-gs-clear'),id:'gs',done:()=>document.body.classList.remove('m-searching')});
 // "/" or Ctrl+K jumps to the search box from anywhere (unless typing in a field)
 window.addEventListener('keydown',e=>{
   const typing=e.target.closest?.('input,textarea,select,[contenteditable]');
@@ -16028,6 +15851,8 @@ function homeJobs(){
   if(isSalesman())return [J('sales','Make a quotation','A customer asks for a price',"App.go('sales');salesEdit()"),J('customers','Add a customer','With the contacts and the projects',"App.go('customers');masterEdit('customers')"),
     J('tree','Add an opportunity','A new company you met or called','Pipe.add()'),J('visits','Log a visit','Where you went and what happened',"App.go('visits');crmVisitEdit()"),
     J('pipeline','See my pipeline','Every deal and where it stands',"App.go('pipeline')"),J('inventory','Check the stock','What is in the store now',"App.go('inventory')")];
+  if(isOps())return [J('purchase','Buy something','Order from a vendor',"App.go('purchase');purchaseEdit()"),J('deliveries','Send a delivery','Choose a driver and start the trip',"App.go('deliveries')"),J('drivers','Add a driver','With the car and the papers',"App.go('drivers');driverEdit()"),
+    J('contacts','Add a customer','With the contacts and the projects',"App.go('customers');masterEdit('customers')"),J('suppliers','Add a vendor','Somebody we buy from',"App.go('suppliers');masterEdit('suppliers')"),J('parts','Add a part','A new part or component',"App.go('parts');masterEdit('parts')"),J('inventory','Check the stock','What we have and where',"App.go('inventory')")];
   return [J('sales','Make a quotation','A customer asks for a price',"App.go('sales');salesEdit()"),J('deliveries','Send a delivery','Choose a driver and start the trip',"App.go('deliveries')"),
     J('purchase','Buy something','Order from a vendor',"App.go('purchase');purchaseEdit()"),J('production','Make parts','Start a production order',"App.go('production');orderEdit()"),
     J('inventory','Check the stock','What we have and where',"App.go('inventory')"),J('invoices','Invoices','Make one or record a payment',"App.go('invoices')")];
@@ -16038,48 +15863,14 @@ function homePage(){
   const tile=(r,i,g)=>`<a href="#/${r}" class="o-app" data-r="${r}" data-g="${esc(g)}" onclick="event.preventDefault();App.go('${r}')"><span class="o-app-ic">${appArt(r,i)}${navBadge(r)}</span><span class="o-app-name">${esc(TITLES[r])}</span></a>`;
   return `<div class="o-home"><div class="hm-top"><h1 class="hm-q">What do you want to do?</h1>
     <div class="hs"><div class="hs-box">${APP_ART.search}<input id="home-search" type="text" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="home-drop" aria-autocomplete="list"
-      placeholder="${matchMedia('(max-width:760px)').matches?'Search anything…':'Search a customer, a quotation, a page…'}" aria-label="Search everything"><button type="button" class="hs-x" aria-label="Clear" hidden>${ic('x')}</button><kbd>/</kbd></div>
+      placeholder="${matchMedia('(max-width:760px)').matches?'Search anything…':'Search a customer, '+(isOps()?'a driver':'a quotation')+', a page…'}" aria-label="Search everything"><button type="button" class="hs-x" aria-label="Clear" hidden>${ic('x')}</button><kbd>/</kbd></div>
       <div class="hs-drop" id="home-drop" role="listbox" aria-label="Results" hidden></div></div>
     <div class="hm-jobs">${homeJobs().map(([icon,t,s,act])=>`<button type="button" class="hm-job" title="${esc(s)}" onclick="${act}">${appArt(icon,'plus')}<span>${esc(t)}</span></button>`).join('')}</div></div>
     <details class="hm-all"${homeAll()?' open':''} ontoggle="homeAll(this.open)"><summary>All pages</summary>
     <div id="o-apps">${homeGroups().filter(([,rows])=>rows.length).map(([g,rows])=>`<section class="hm-grp"><h2>${esc(g)}</h2><div class="o-apps">${rows.map(([r,i])=>tile(r,i,g)).join('')}</div></section>`).join('')}</div></details>
     <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
 }
-function wireHome(){
-  const input=$('#home-search');if(!input)return;
-  const drop=$('#home-drop'), x=document.querySelector('.hs-x'), jobs=[...document.querySelectorAll('.hm-job')], pages=[...document.querySelectorAll('#o-apps .o-app')];
-  let list=[], active=0, records=null, wide='';   // wide: the kind that is shown in full
-  const show=on=>{drop.hidden=!on;input.setAttribute('aria-expanded',String(on));};
-  const mark=()=>drop.querySelectorAll('[data-k]').forEach(o=>{const on=+o.dataset.k===active;o.classList.toggle('on',on);o.setAttribute('aria-selected',on);if(on){input.setAttribute('aria-activedescendant',o.id);o.scrollIntoView({block:'nearest'});}});
-  const draw=()=>{
-    const q=input.value.trim(), words=OSearch.tokens(q);x.hidden=!input.value;
-    if(!q){list=[];show(false);return;}
-    records||=gsRecords();   // read once per visit to the box
-    const first=r=>searchKey(r.title).startsWith(searchKey(q))?0:OSearch.match(q,r.title)?1:2;
-    const kinds=gsTypes().map(([type,plural])=>[plural,records.filter(r=>r.type===type&&(!wide||wide===type)&&OSearch.match(q,r.text)).sort((a,b)=>first(a)-first(b)),type]).filter(k=>k[1].length), per=wide?200:kinds.length>2?3:6;
-    const groups=[['Do',jobs.filter(b=>!wide&&OSearch.match(q,b.textContent+' '+b.title)).map(b=>({pic:b.querySelector('svg')?.outerHTML||'',title:b.textContent.trim(),sub:b.title,go:()=>b.click()}))],
-      ['Pages',pages.filter(a=>!wide&&OSearch.match(q,TITLES[a.dataset.r]+' '+a.dataset.g)).slice(0,8).map(a=>({pic:a.querySelector('svg')?.outerHTML||'',title:TITLES[a.dataset.r],sub:a.dataset.g,go:()=>a.click()}))],
-      ...kinds.map(([plural,rows,type])=>[plural,rows.slice(0,per).map(r=>({pic:r.pic?.()||'',title:r.title,sub:r.sub,go:r.go})),rows.length>per&&{type,label:plural,n:rows.length}])].filter(g=>g[1].length);
-    list=[];active=0;
-    drop.innerHTML=groups.length?groups.map(([g,rows,all])=>`<div class="hs-g">${esc(g)}</div>`+[...rows,...(all?[{all,title:'Show all '+all.n,sub:'',pic:'',go:()=>{wide=all.type;draw();}}]:[])].map(r=>{const k=list.push(r)-1;
-        return `<div class="hs-o${r.all?' is-all':''}" id="hs-${k}" data-k="${k}" role="option"><span class="hs-p">${r.pic}</span><span class="hs-t"><b>${r.all?esc(r.title):markWords(r.title,words)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span></div>`;}).join('')).join('')
-      :`<p class="hs-none">Nothing found for “${esc(q)}”.</p>`;
-    show(true);mark();
-  };
-  const open=k=>{const r=list[k];if(!r)return;if(r.all){r.go();drop.scrollTop=0;return;}input.value='';input.blur();show(false);r.go();};
-  input.addEventListener('input',()=>{wide='';draw();});
-  input.addEventListener('focus',()=>{records=null;wide='';draw();});
-  input.addEventListener('keydown',e=>{
-    if(e.key==='Enter'){e.preventDefault();open(active);}
-    else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&list.length){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+list.length)%list.length;mark();}
-    else if(e.key==='Escape'){input.value='';draw();}
-  });
-  drop.addEventListener('mousedown',e=>e.preventDefault());
-  drop.addEventListener('click',e=>{const o=e.target.closest('[data-k]');if(o)open(+o.dataset.k);});
-  x.addEventListener('mousedown',e=>e.preventDefault());
-  x.addEventListener('click',()=>{input.value='';input.focus();draw();});
-  input.addEventListener('blur',()=>show(false));
-}
+const wireHome=()=>Find.wire({input:$('#home-search'),drop:$('#home-drop'),clear:document.querySelector('.hs-x'),id:'hs'});
 
 /* ---------------- Type anywhere to search (like Odoo): when nothing is focused, typed letters go to the page's search box ---------------- */
 function pageSearchInput(){
@@ -16167,7 +15958,7 @@ const App={
     if(r==='purchase-new')purchaseEdit();
   },
   nav(){
-    const selected=['market','steel','prodcalc','prodcalc-new','nesting'].includes(this.route)?'tools':this.route==='sales'&&oneList()?'quotations':this.route;
+    const selected=['market','steel','prodcalc','prodcalc-new','nesting'].includes(this.route)?'tools':this.route==='sales'&&oneList()?'quotations':this.route==='customers'&&isOps()?'contacts':this.route;
     const ownerMenu=isOwner();
     /* Settings stands by itself at the bottom of the menu for the super admin and the administrators */
     const pin=isAdmin()&&!isSalesman(), groups=navGroups().map(([g,rows,flat])=>[g,pin?rows.filter(([r])=>r!=='settings'):rows,flat]), setOn=['settings','users','places'].includes(selected);
@@ -16192,10 +15983,10 @@ const App={
       <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('${isOwner()?'owner':'home'}')">${APP_ART.apps}</button>
       <button type="button" id="nav-toggle" class="o-nav-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"
         onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${APP_ART.menu}</button>
-      <div class="o-gsearch" role="search"><div class="o-gs-field">${APP_ART.search}<span class="o-gs-chips" id="o-gs-chips"></span><input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false"
-        placeholder="Search anything… (trips, a customer, a driver, an item…)" aria-label="Search records and menus" aria-controls="o-gs-results">
-        <button type="button" class="o-gs-clear" id="o-gs-clear" aria-label="Clear all search chips" title="Clear all">×</button><kbd>/</kbd></div>
-        <div class="o-gs-results" id="o-gs-results" role="listbox" hidden></div></div>
+      <div class="o-gsearch" role="search"><div class="o-gs-field">${APP_ART.search}<input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-autocomplete="list"
+        placeholder="Search a page, a customer, a number…" aria-label="Search everything" aria-controls="o-gs-results">
+        <button type="button" class="o-gs-clear" id="o-gs-clear" aria-label="Clear" hidden>×</button><kbd>/</kbd></div>
+        <div class="o-gs-results" id="o-gs-results" role="listbox" aria-label="Results" hidden></div></div>
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
         ${typeof Guide!=='undefined'?Guide.button():''}${Theme.button()}
@@ -16229,8 +16020,13 @@ const App={
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       owner:ownerPage,team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),users:usersPage,places:placesPage};
     if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
-    if(['export','import','users'].includes(this.route)&&!isAdmin()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
+    if(['export','import','users'].includes(this.route)&&!isAdmin()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
+    if(isOps()){
+      if(!opsMay(this.route)){this.route='dashboard';this.record=null;history.replaceState(history.state,'','#/dashboard');}
+      else if(this.route==='customers'&&!this.record){this.route='contacts';history.replaceState(history.state,'','#/contacts');}
+      if(this.record&&opsOff(this.record.fn+'('))this.record=null;
+    }
     document.body.classList.toggle('o-viewonly',lookOnly());
     const utilities={steel:Tools,market:Market,prodcalc:PWC,nesting:Nest};
     const utility=utilities[this.route];
@@ -16273,6 +16069,7 @@ const Mobile={
   tabs(){
     return isOwner()?[['owner','grid','Overview'],['clock','clock','Time Clock'],['tree','tree','Contacts'],['pipeline','chart','Pipeline']]:
       isSalesman()?[['clock','clock','Time Clock'],['pipeline','chart','Pipeline'],['quotations','invoice','Quotations'],['customers','users','Customers']]:
+      isOps()?[['home','grid','Home'],['deliveries','truck','Deliveries'],['purchase','cart','Purchasing'],['tracking','route','Stock']]:
       [['home','grid','Home'],['deliveries','truck','Deliveries'],['sales','invoice','Sales'],['tracking','route','Stock']];
   },
   tabbar(){
@@ -16642,6 +16439,7 @@ for(const fn of ['masterView','companyView','driverView','tripView','recipeView'
   const orig=window[fn];
   if(typeof orig!=='function')continue;
   window[fn]=function(...args){
+    if(isOps()&&opsOff(fn+'('))return toast('This is not part of your work.','warn');
     if(App.recordRendering||_modalStack||/^(salesView|salesNew|leadView|invoiceView)$/.test(fn))return orig.apply(this,args);   // these open under their own menu (pipeOpen)
     App.record={fn,args};App.render();window.scrollTo(0,0);
   };
