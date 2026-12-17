@@ -294,6 +294,24 @@ async function crm(request, path, user, email) {
     return ok ? answer({ ok: true }) :
       answer({ message: 'Only the owner can do this, and only for staff accounts.' }, 403);
   }
+  // the nightly copies of the workspace: list them, make one now, go back to one (the database checks owner / administrator)
+  if (path.endsWith('/backups')) {
+    const no = () => answer({ message: 'Only the super admin or an administrator can do this.' }, 403);
+    if (!['list', 'now', 'restore'].includes(body?.op) || body.op === 'restore' && !Number.isSafeInteger(body.id)) return answer({ message: 'Invalid request.' }, 400);
+    const boss = ['admin', 'owner'].includes(await rpc('member', { p_email: email }));
+    if (!boss) return no();
+    try {
+      if (body.op === 'now') { if (!await rpc('backup_now', { p_email: email })) return no(); }
+      if (body.op === 'restore') {
+        const revision = await rpc('backup_restore', { p_email: email, p_actor: user.id, p_id: body.id });
+        if (revision === null) return answer({ message: 'This copy is not there any more.' }, 404);
+        later(shout('sales'));
+        return answer({ revision });
+      }
+      const data = await rpc('backups', { p_email: email });
+      return data === null ? no() : answer({ data });
+    } catch { return answer({ message: 'The backups are not reachable right now. Nothing was changed. Try again.' }, 503); }
+  }
   if (path.endsWith('/staff-link')) {
     try { const token = await rpc('staff_link', { p_email: email, p_renew: body?.renew === true }); return token ? answer({ token }) : answer({ message: 'This account does not have AMBS access.' }, 403); }
     catch { return answer({ message: 'This part is waiting for the database update.' }, 501); }
@@ -422,7 +440,7 @@ async function handle(request) {
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
   const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
-  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link)$/.test(new URL(request.url).pathname);
+  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups)$/.test(new URL(request.url).pathname);
   if (!['GET', 'PUT'].includes(request.method) && !crmCall && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
