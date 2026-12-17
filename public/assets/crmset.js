@@ -22,7 +22,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')for(const d of docum
 const crmTeams=()=>SET.teams?.length?SET.teams:[{id:'sales',name:'Sales',lead:'',people:salesmen().map(PRIV.lc)}];
 const teamHas=(id,k)=>!!crmTeams().find(t=>t.id===id)?.people.includes(PRIV.lc(k));
 const teamOf=k=>crmTeams().find(t=>t.people.includes(PRIV.lc(k)));
-const crmFace=k=>`<span class="fc is-man" style="--f:${faceColor(ownerLabel(k))}" title="${crmWho(k)}">${esc(initials(ownerLabel(k)))}</span>`;
+const crmFace=k=>`<span class="fc is-man" style="--f:${faceColor(ownerLabel(k)||'Office')}" title="${crmWho(k)}">${esc(initials(ownerLabel(k)||'Office'))}</span>`;
 function crmTeamsPage(){
   const m=thisMonth(), open=crmPipeRows().filter(x=>!x.won), aed=v=>nfmt(v,0)+' AED';
   return head('CRM',TITLES.teams,button('New team',"Cfg.team('')",'btn-primary','plus'))+`<div class="tm">${crmTeams().map(t=>{
@@ -84,26 +84,13 @@ const Rep={tab:'forecast',sum:{pipeline:'value',leads:'count',acts:'count'},by:{
     infoModal(g.label,table(acts?['Activity','Contact or opportunity','Salesperson','Month']:['Opportunity','Customer','Salesperson','Stage','Expected revenue (AED)'],g.rows.slice(0,300).map(x=>acts?[`<b>${esc(x.type)}</b>`+openBtn(open(x)),esc(x.name),x.owner?crmWho(x.owner):'Office',esc(pipeMonth(x.month))]:[`<b>${esc(x.name)}</b>`+openBtn(open(x)),esc(x.cust),x.owner?crmWho(x.owner):'Office',esc(x.stage),x.value?esc(nfmt(x.value,2)):'—'])));},
   page(){
     const t=this.tab, tabs=`<div class="mv-tabs">${REP_TABS.map(([k,l])=>`<button type="button" data-ok class="mv-tab${t===k?' on':''}" onclick="Rep.set('tab','${k}')">${l}</button>`).join('')}</div>`;
-    if(t==='forecast')return head('CRM',t==='acts'?'Activities report':REP_TABS.find(x=>x[0]===t)[1]+(t==='forecast'?'':' report'))+`<section class="card">${tabs}</section>`+this.forecast();
+    if(t==='forecast')return crmPipelinePage(true);   // the pipeline by month (pipe.js)
     const by=t==='acts'?['type','who','state','month']:t==='leads'?['made','stage','who','team','source','tag','lost','cust']:['stage','who','team','month','made','source','tag','lost','cust'], name=k=>t==='acts'&&k==='month'?'Month':REP_BY[k][0];
     const pick=(l,k,rows,v)=>`<label>${l}<select class="sel" aria-label="${l}" onchange="Rep.set('${k}',this.value)">${rows.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select></label>`;
     const list=this.shown=this.groups(), sum=this.sum[t], total=list.reduce((n,g)=>n+g.sum,0), fmt=v=>nfmt(v,0)+(sum==='count'?'':' AED');
     return head('CRM',t==='acts'?'Activities report':REP_TABS.find(x=>x[0]===t)[1]+(t==='forecast'?'':' report'))+`<section class="card erp-table">${tabs}<div class="rp-by">${t==='acts'?'':pick('Measure','sum',Object.entries(REP_SUM).map(([k,v])=>[k,v[0]]),sum)}${pick('Group by','by',by.map(k=>[k,name(k)]),this.by[t])}</div>
       <div class="rp-c">${hbars(list.slice(0,30).map((g,i)=>({label:g.label,value:g.sum,go:`Rep.show(${i})`})),{fmt,empty:'Nothing to show yet.'})}</div>
-      ${list.length?table([name(this.by[t]),'Count',...(sum==='count'?[]:[REP_SUM[sum][0]]),'Share'],list.map((g,i)=>[`<b>${esc(g.label)}</b>`+openBtn(`Rep.show(${i})`),esc(nfmt(g.rows.length,0)),...(sum==='count'?[]:[esc(nfmt(g.sum,0))]),total?Math.round(g.sum/total*100)+'%':'—'])):''}</section>`;},
-  /* ---- forecast: one column per month of the expected closing; a card is moved to another month ---- */
-  forecast(){
-    const open=crmPipeRows().filter(x=>!x.won), now=thisMonth(), far=open.map(x=>x.month).filter(m=>m>now).sort().pop()||now, months=[...(open.some(x=>!x.month)?['']:[]),...(open.some(x=>x.month&&x.month<now)?['late']:[])];
-    for(let m=now,i=0;i<12&&(i<4||m<=far);i++,m=Goal.step(m,1))months.push(m);const last=months[months.length-1], at=x=>!x.month?'':x.month<now?'late':x.month>last?last:x.month;
-    const due=x=>x.value*(x.t==='leads'?oppPct(x.r,x.col):pipePct(x.col))/100;
-    return `<div class="mf-b">${months.map(m=>{const list=open.filter(x=>at(x)===m).sort((a,b)=>b.value-a.value), sum=list.reduce((n,x)=>n+x.value,0), w=list.reduce((n,x)=>n+due(x),0);
-      return `<section class="mf-l" data-m="${m}" ondragover="Rep.over(event,this)" ondragleave="this.classList.remove('is-over')" ondrop="Rep.drop(event,this)"><header><b>${m==='late'?'Earlier months':esc(pipeMonth(m))}</b><span>${list.length}</span></header><p title="Expected revenue, and how much of it is likely">${esc(nfmt(sum,0))} AED${sum?`<small>likely ${esc(nfmt(w,0))}</small>`:''}</p>
-        <div>${list.slice(0,200).map(x=>`<article class="mf-k" draggable="true" data-id="${esc(x.id)}" data-t="${x.t}" tabindex="0" onclick="pipeOpen('${x.t}',${escapeArg(x.id)})" onkeydown="if(event.key==='Enter'&&event.target===this)this.click()" ondragstart="Rep.drag=this;event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',this.dataset.id)"><b>${esc(x.name)}</b><small>${esc(x.cust)}</small><footer><span>${x.value?esc(nfmt(x.value,0)+' AED'):'No value yet'}</span><em>${esc(pipeName(x.col))}</em></footer>
-          <label onclick="event.stopPropagation()">Closing<input type="month" aria-label="Expected closing of ${esc(x.name)}" value="${esc(x.month)}" onchange="Rep.move('${x.t}',${escapeArg(x.id)},this.value)"></label></article>`).join('')||'<p class="mf-0">Nothing yet</p>'}</div></section>`;}).join('')}</div>`;},
-  over(e,l){if(!this.drag||l.dataset.m==='late')return;e.preventDefault();l.classList.add('is-over');},
-  drop(e,l){e.preventDefault();l.classList.remove('is-over');const c=this.drag;this.drag=null;if(c&&l.dataset.m!=='late')this.move(c.dataset.t,c.dataset.id,l.dataset.m);},
-  async move(t,id,m){if(m&&!/^\d{4}-\d{2}$/.test(m))return;
-    try{await commit(s=>{const r=(s[t]||[]).find(x=>x.id===id);need(r,'This record no longer exists.');if(m)r.expMonth=m;else delete r.expMonth;});crmDraw();toast(m?'Expected closing: '+pipeMonth(m)+'.':'No expected closing.','ok');}catch(e){toast(e.message,'bad');}}
+      ${list.length?table([name(this.by[t]),'Count',...(sum==='count'?[]:[REP_SUM[sum][0]]),'Share'],list.map((g,i)=>[`<b>${esc(g.label)}</b>`+openBtn(`Rep.show(${i})`),esc(nfmt(g.rows.length,0)),...(sum==='count'?[]:[esc(nfmt(g.sum,0))]),total?Math.round(g.sum/total*100)+'%':'—'])):''}</section>`;}
 };
 
 /* ================= Configuration ================= */

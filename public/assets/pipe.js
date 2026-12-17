@@ -30,7 +30,7 @@ function pipeRow(t,r){
   const b=PRIV.board(t,r), put=Pipe.local.get(r.id), lead=t==='leads', c=get(state,'customers',r.customerId), l=!lead&&r.siteId?get(state,'locations',r.siteId):null, v=lead?r.value||0:salesTotal(r);
   const won=lead?r.stage==='Won':['Confirmed','Partially delivered','Delivered'].includes(r.status), home=lead?r:c||{}, holds=lead?[r.hold]:[l?.hold,c?.hold], at=put?.st||b.stage||(won?'Won':''), stage=pipeCol(at)?at:b.real||at;
   return {t,id:r.id,r,c,stage,col:pipeCol(stage),real:b.real,n:won?-(Date.parse(lead?r.closedAt:saleWonAt(r))||0):put?.n??b.n??-v-pipeSeed(r.id),value:v,won,off:holds.some(h=>h?.state==='Cancelled'),
-    cust:lead?r.company:c?.name||'—',name:lead?oppName(r):l?.name?l.name+' · '+r.no:r.no,tags:(lead?r.interests:c?.interests)||[],month:lead?r.expMonth||'':r.expMonth||String(r.due||'').slice(0,7),
+    cust:lead?r.company:c?.name||'—',name:lead?oppName(r):l?.name?l.name+' · '+r.no:r.no,tags:(lead?r.interests:c?.interests)||[],month:put?.m??(lead?r.expMonth||'':r.expMonth||String(r.due||'').slice(0,7)),
     owner:lead?PRIV.lc(r.owner):crmOwnerOf(r),level:home.priority||'',hold:holds.find(Boolean),next:home.next||'',what:home.nextWhat||'',q:pipeAsks(r.id).filter(m=>crmBoss()||m.to===meKey())};
 }
 /* an opportunity stands for its quotations: they are not shown a second time */
@@ -59,7 +59,10 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
     (!this.flt||(this.flt==='High'?x.level==='High':this.flt==='ask'?x.q.some(m=>!m.answer):!x.won&&actState(x.next)===this.flt))&&
     (!w||[x.name,x.cust,x.r.no,x.tags.join(' '),ownerLabel(x.owner),x.r.contact,x.r.phone,x.r.email].join(' ').toLowerCase().includes(w)));},
   /* the last deal that was won is on top of Won */
-  lane(k,all=this.rows()){return all.filter(x=>x.col===k).sort((a,b)=>a.n-b.n);},
+  /* the forecast board hangs the cards by the month they should close; a column is then m:2027-01, m: for no month yet, m:late for the months that passed */
+  months(){return App.route==='crmrep'||this.view==='forecast';},
+  here(){return App.route==='pipeline'||App.route==='crmrep'&&Rep.tab==='forecast';},
+  lane(k,all=this.rows()){if(k.startsWith('m:'))return all.filter(x=>!x.won&&monthCol(x.month)===k).sort((a,b)=>b.value-a.value||a.name.localeCompare(b.name));return all.filter(x=>x.col===k).sort((a,b)=>a.n-b.n);},
   /* redraw the board only: every column stays where it was scrolled to, and the card being written stays open */
   /* the whole screen is drawn again while a card is being written: the card stays as it is */
   hold(){const c=$('#pk .od-qc');this.card=c&&this.adding===c.dataset.v?c:null;},
@@ -77,11 +80,11 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
   keep(){const b=$('.pk-board');if(b)this.pos={x:b.scrollLeft,y:Object.fromEntries([...b.querySelectorAll('.pk-lane')].map(l=>[l.dataset.v,l.querySelector('.pk-list').scrollTop]))};},
   fit(){const b=$('.pk-board');if(!b)return;b.scrollLeft=this.pos.x||0;for(const l of b.querySelectorAll('.pk-lane'))l.querySelector('.pk-list').scrollTop=this.pos.y?.[l.dataset.v]||0;},
   /* after every screen draw */
-  after(){if(App.route==='pipeline'&&!App.record&&!App.editing){this.fit();const c=$('#pk .od-qc');if(this.card&&c&&c!==this.card&&c.dataset.v===this.card.dataset.v)c.replaceWith(this.card);this.card=null;if(crmBoss())crmStore.set('ans-seen',now());this.count();}else{this.shown=null;if(App.route!=='pipeline')this.adding='';}},
+  after(){if(this.here()&&!App.record&&!App.editing){this.fit();const c=$('#pk .od-qc');if(this.card&&c&&c!==this.card&&c.dataset.v===this.card.dataset.v)c.replaceWith(this.card);this.card=null;if(crmBoss())crmStore.set('ans-seen',now());this.count();}else{this.shown=null;if(!this.here())this.adding='';}},
 
   /* put a card in a column, at place n (no n = on top). Shown at once, saved behind it. */
   async put(t,id,col,n){
-    const x=pipeRow(t,crmRow(t,id));if(!x)return;
+    const x=pipeRow(t,crmRow(t,id));if(!x)return;if(col.startsWith('m:'))return this.month(x,col.slice(2));
     if(x.won)return col==='Won'?this.draw():this.unwin(x,col,n);
     if(!x.real)return;if(col==='Won')return this.win(x);
     const st=col===x.col?x.stage:pipeStage(t,col,x.real);
@@ -92,6 +95,25 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
     if(this.local.get(id)===mark)this.local.delete(id);
     this.draw();this.flash(id,false);
   },
+  /* another month of the expected closing */
+  async month(x,m){
+    if(m==='late'||m===x.month)return this.draw();
+    if(!m&&x.t==='sales'&&x.r.due){this.draw();return toast('This quotation has a promised delivery date, so it stays in '+pipeMonth(x.r.due.slice(0,7))+' or a month you choose.','warn');}
+    const mark={...this.local.get(x.id),m};this.local.set(x.id,mark);this.draw();this.flash(x.id);
+    const job=this.q.then(()=>commit(s=>{const r=(s[x.t]||[]).find(r=>r.id===x.id);need(r,'This record no longer exists.');if(m)r.expMonth=m;else delete r.expMonth;}));this.q=job.catch(()=>{});
+    try{await job;}catch(e){toast(e.message,'bad');}
+    if(this.local.get(x.id)===mark)this.local.delete(x.id);this.draw();this.flash(x.id,false);},
+  /* the face on a card: give the card to another salesperson */
+  assign(b,t,id){
+    const was=$('.pk-men');this.unmenu?.();if(was?._for===b)return;const x=pipeRow(t,crmRow(t,id)), m=document.createElement('div');if(!x)return;m.className='pk-men';m._for=b;
+    m.innerHTML='<h6>Salesperson</h6>'+[...salesmen().map(PRIV.lc),''].map(k=>`<button type="button" data-ok data-k="${esc(k)}" class="${k===x.owner?'on':''}">${crmFace(k)}${crmWho(k)}</button>`).join('');
+    document.body.append(m);const r=b.getBoundingClientRect(), up=r.bottom+m.offsetHeight+10>innerHeight;m.style.left=Math.max(8,Math.min(r.right-m.offsetWidth,innerWidth-m.offsetWidth-8))+'px';m.style.top=Math.max(8,up?r.top-m.offsetHeight-5:r.bottom+5)+'px';
+    const away=e=>{if(e.type==='keydown'?e.key==='Escape':e.type==='scroll'||!m.contains(e.target)&&!b.contains(e.target))this.unmenu();};
+    this.unmenu=()=>{m.remove();this.unmenu=null;for(const [e,c] of [['pointerdown',true],['keydown',true],['scroll',true]])document.removeEventListener(e,away,c);};for(const e of ['pointerdown','keydown','scroll'])document.addEventListener(e,away,true);
+    m.onclick=async e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(k===undefined)return;this.unmenu();if(k===x.owner)return;
+      try{await commit(s=>{const r=(s[t]||[]).find(r=>r.id===id);need(r,'This record no longer exists.');if(k){r.owner=k;if(t==='leads')r.ownedAt=now();r.salesperson=ownerLabel(k);}else{delete r.owner;delete r.ownedAt;delete r.salesperson;}});
+        this.draw();toast(x.name+' is now with '+(ownerLabel(k)||'the office')+'.','ok');}catch(e){toast(e.message,'bad');}};
+    m.querySelector('button').focus({preventScroll:true});},
   async win(x){
     if(x.t==='sales'&&!x.r.lines.length){this.draw();return toast('Add the products to the quotation first.','warn');}
     // the card is in Won at once; when it cannot be saved it goes back
@@ -126,14 +148,15 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
   nextAsk(){const m=pipeWaiting()[0];if(m)pipeOpen(...m.ref);},
 
   /* ---- the small card that writes a new opportunity ---- */
-  add(col='New'){
+  add(col=this.here()&&this.months()?'m:'+thisMonth():'New'){
+    if(col.startsWith('m:')){this.adding=col;this.flt==='lost'?this.set('flt',''):this.draw();const f=$('.od-qc');f?.closest('.pk-lane').scrollIntoView({block:'nearest',inline:'center'});return f?.elements.company.focus();}
     if(App.route!=='pipeline'||App.record){this.view='board';this.adding=col;App.route='pipeline';App.record=null;location.hash='#/pipeline';App.render();}
     else{this.adding=col;if(this.view!=='board'||this.flt==='lost'){this.view='board';this.flt='';App.render();}else this.draw();}
     const f=$('.od-qc');f?.closest('.pk-lane').scrollIntoView({block:'nearest',inline:'center'});f?.elements.company.focus();},
   stop(){this.adding='';this.draw();},
   async save(f,open){
     if(f.dataset.busy)return;clearFieldErrors(f);if(!valOf(f,'company')){showFieldError(f.elements.company,'Choose the customer.');f.elements.company.focus();return toast('Missing required fields','bad');}f.dataset.busy='1';
-    try{const id=await Opp.create({company:valOf(f,'company'),title:valOf(f,'title'),email:valOf(f,'email').toLowerCase(),phone:valOf(f,'phone'),contact:valOf(f,'contact'),value:valOf(f,'value'),priority:f.dataset.level||''},f.dataset.v);
+    try{const id=await Opp.create({company:valOf(f,'company'),title:valOf(f,'title'),email:valOf(f,'email').toLowerCase(),phone:valOf(f,'phone'),contact:valOf(f,'contact'),value:valOf(f,'value'),priority:f.dataset.level||'',owner:salesmen().map(PRIV.lc).includes(this.who)?this.who:''},f.dataset.v);
       this.adding='';if(open)pipeOpen('leads',id);else{App.render();this.flash(id);}
     }catch(e){delete f.dataset.busy;if(!markFieldError(f,e.message))toast(e.message,'bad');}
   },
@@ -150,11 +173,11 @@ const pipeAskTag=x=>x.q.some(m=>!m.answer)?`<span class="nx nx-today">${crmBoss(
 const pipeClick=x=>`data-id="${esc(x.id)}" data-t="${x.t}" tabindex="0" onclick="pipeOpen('${x.t}',${escapeArg(x.id)})" onkeydown="if(event.key==='Enter'&&event.target===this)this.click()"`;
 const actButton=(t,id,next,what)=>{const s=actState(next), tip=s==='none'?'Plan an activity':ACT_WORD[s]+': '+(what||'activity')+' · '+fmtDate(next);
   return `<button type="button" class="od-act is-${s}" title="${esc(tip)}" aria-label="${esc(tip)}" onclick="event.stopPropagation();Act.plan('${t}',${escapeArg(id)})">${CLOCK}</button>`;};
-function pipeCard(x){
-  return `<article class="pk${x.won?' is-won':''}" data-drag aria-label="${esc(x.name+', '+x.cust)}" ${pipeClick(x)}>
+function pipeCard(x,stage=false){
+  return `<article class="pk${x.won?' is-won':''}" data-drag data-val="${x.value}" aria-label="${esc(x.name+', '+x.cust)}" ${pipeClick(x)}>
     <i class="pk-grip" aria-hidden="true"></i><b>${esc(x.name)}</b>${x.value?`<strong>${esc(pipeAed(x.value))}</strong>`:''}<span class="pk-sub">${faceTile(x.cust,(x.t==='leads'?get(state,'customers',x.r.customerId):x.c)?.image)}<span>${esc(x.cust)}</span></span>
-    ${x.tags.length||x.hold||x.q.length?`<div class="pk-tags">${x.tags.slice(0,3).map(tagPill).join('')}${x.hold?`<span class="o-tag">${esc(x.hold.state)}</span>`:''}${pipeAskTag(x)}</div>`:''}
-    <footer>${oppStars(x.level)}${x.won?'':actButton(x.t,x.id,x.next,x.what)}<span class="fc is-man" style="--f:${faceColor(x.owner?ownerLabel(x.owner):'Office')}" title="${crmWho(x.owner)}">${esc(initials(x.owner?ownerLabel(x.owner):'Office'))}</span></footer></article>`;
+    ${stage||x.tags.length||x.hold||x.q.length?`<div class="pk-tags">${stage?`<span class="od-st is-${x.col.toLowerCase()}">${esc(pipeName(x.col))}</span>`:''}${x.tags.slice(0,3).map(tagPill).join('')}${x.hold?`<span class="o-tag">${esc(x.hold.state)}</span>`:''}${pipeAskTag(x)}</div>`:''}
+    <footer>${oppStars(x.level)}${x.won?'':actButton(x.t,x.id,x.next,x.what)}${isSalesman()||!teamOf(x.owner)?'':`<span class="pk-tm">${esc(teamOf(x.owner).name)}</span>`}${crmBoss()&&!x.won&&salesmen().length?`<button type="button" class="pk-who" title="${crmWho(x.owner)} · give it to somebody else" aria-label="Salesperson: ${crmWho(x.owner)}. Change" onclick="event.stopPropagation();Pipe.assign(this,'${x.t}',${escapeArg(x.id)})">${crmFace(x.owner)}</button>`:crmFace(x.owner)}</footer></article>`;
 }
 const pipeQuick=col=>`<form class="od-qc" data-v="${col}" autocomplete="off" onsubmit="event.preventDefault();Pipe.save(this)" onkeydown="if(event.key==='Escape')Pipe.stop()">
   <label>Customer${coBox('company','Customer',{extra:'onchange="Pipe.fill(this.form)"',placeholder:'e.g. Skyline Contracting'})}</label><input type="hidden" name="contact">
@@ -167,7 +190,7 @@ function pipeBoard(all){
   return `<div class="pk-board">${pipeCols().map(([k,p,nm])=>{const list=Pipe.lane(k,all), sum=list.reduce((n,x)=>n+x.value,0), part=s=>list.filter(x=>actState(x.next)===s).length;
     const bar=k==='Won'?`<i class="is-won" style="flex-grow:${list.length?1:0}"></i>`:['next','today','late','none'].map(s=>`<i class="is-${s}" style="flex-grow:${part(s)}" title="${part(s)} ${ACT_WORD[s]}"></i>`).join('');
     return `<section class="pk-lane${k==='Won'?' is-won':''}" data-v="${k}"><header><b>${esc(nm)}</b><span class="pk-n">${list.length}</span>${k==='Won'?'':`<button type="button" class="pk-add" aria-label="New opportunity in ${esc(nm)}" title="New opportunity" onclick="Pipe.add('${k}')">+</button>`}</header>
-      <div class="pk-sum"><span class="od-bar">${bar}</span><b data-sum="${Math.round(sum)}" title="${p}% chance to win">${esc(nfmt(sum,0))}</b></div><div class="pk-list">${Pipe.adding===k?pipeQuick(k):''}${list.slice(0,300).map(pipeCard).join('')}</div></section>`;}).join('')}</div>`;
+      <div class="pk-sum"><span class="od-bar">${bar}</span><b data-sum="${Math.round(sum)}" title="${p}% chance to win">${esc(nfmt(sum,0))}</b></div><div class="pk-list">${Pipe.adding===k?pipeQuick(k):''}${list.slice(0,300).map(x=>pipeCard(x)).join('')}</div></section>`;}).join('')}</div>`;
 }
 function pipeList(all){
   const rows=pipeCols().flatMap(p=>Pipe.lane(p[0],all));
@@ -179,26 +202,41 @@ function pipeLost(){
   return `<div class="pk-scroll"><table class="pk-table"><thead><tr><th>Opportunity</th><th>Customer</th><th>Lost because</th><th class="num">Expected revenue</th><th>Salesperson</th></tr></thead><tbody>${rows.map(l=>`<tr tabindex="0" onclick="pipeOpen('leads',${escapeArg(l.id)})" onkeydown="if(event.key==='Enter')this.click()">
     <td><b>${esc(oppName(l))}</b></td><td>${esc(l.company)}</td><td>${esc(l.lost?.reason||'')}${l.lost?.note?`<small>${esc(l.lost.note)}</small>`:''}</td><td class="num">${esc(pipeAed(l.value))}</td><td>${crmWho(l.owner)}</td></tr>`).join('')||'<tr><td colspan="5"><div class="ld-empty">No lost opportunities.</div></td></tr>'}</tbody></table></div>`;
 }
+/* the months of the forecast: none, the ones that passed (only when something is there), this month and the next ones */
+const monthCol=m=>!m?'m:':m<thisMonth()?'m:late':'m:'+m;
+function monthBoard(all){
+  const open=all.filter(x=>!x.won), now=thisMonth(), far=open.map(x=>x.month).sort().pop()||now, cols=[...(open.some(x=>!x.month)||Pipe.adding==='m:'?['m:']:[]),...(open.some(x=>monthCol(x.month)==='m:late')?['m:late']:[])];
+  for(let m=now,i=0;i<4||m<=far&&i<24;i++,m=Goal.step(m,1))cols.push('m:'+m);
+  return `<div class="pk-board is-months">${cols.map(k=>{const list=Pipe.lane(k,open), sum=list.reduce((n,x)=>n+x.value,0), likely=list.reduce((n,x)=>n+pipeLikely(x),0), m=k.slice(2), nm=!m?'None':m==='late'?'Earlier months':pipeMonth(m), part=s=>list.filter(x=>actState(x.next)===s).length;
+    return `<section class="pk-lane" data-v="${k}"><header><b>${esc(nm)}</b><span class="pk-n">${list.length||''}</span>${m==='late'?'':`<button type="button" class="pk-add" aria-label="New opportunity in ${esc(nm)}" title="New opportunity" onclick="Pipe.add('${k}')">+</button>`}</header>
+      <div class="pk-sum"><span class="od-bar">${['next','today','late','none'].map(s=>`<i class="is-${s}" style="flex-grow:${part(s)}" title="${part(s)} ${ACT_WORD[s]}"></i>`).join('')}</span><b data-sum="${Math.round(sum)}" title="Expected revenue">${esc(nfmt(sum,0))}</b></div>${sum?`<div class="pk-lk">Likely ${esc(pipeAed(likely))}</div>`:''}<div class="pk-list">${Pipe.adding===k?pipeQuick(k):''}${list.slice(0,300).map(x=>pipeCard(x,true)).join('')}</div></section>`;}).join('')}</div>`;
+}
+/* the expected revenue times the chance to win */
+const pipeLikely=x=>x.value*(x.t==='leads'?oppPct(x.r,x.col):pipePct(x.col))/100;
 function pipeForecast(all){
-  const sum=(r,f=x=>x.value)=>r.reduce((n,x)=>n+f(x),0), w=x=>x.value*(x.t==='leads'?oppPct(x.r,x.col):pipePct(x.col))/100, open=all.filter(x=>!x.won), won=all.filter(x=>x.won), months=[...new Set(open.map(x=>x.month))].sort((a,b)=>(a||'9999').localeCompare(b||'9999'));
-  return `<div class="pk-tot"><span><b>${open.length} open</b> ${esc(pipeAed(sum(open)))}</span><span title="Expected revenue × chance"><b>Forecast</b> ${esc(pipeAed(sum(open,w)))}</span><span class="ok"><b>${won.length} won this month</b> ${esc(pipeAed(sum(won)))}</span></div>`+
-    panel('Forecast by month','<div class="crm-pad">'+hbars(months.map(m=>{const r=open.filter(x=>x.month===m);return {label:pipeMonth(m),value:sum(r,w),sub:' of '+nfmt(sum(r),0)};}),{fmt:v=>nfmt(v,0)+' AED',empty:'No open opportunities.'})+'</div>')+
-    crmQuotePanel(isSalesman()?meKey():/^(-$|t:)/.test(Pipe.who)?'':Pipe.who);
+  const sum=(r,f=x=>x.value)=>r.reduce((n,x)=>n+f(x),0), open=all.filter(x=>!x.won), won=all.filter(x=>x.won);
+  return `<div class="pk-tot"><span><b>${open.length} open</b> ${esc(pipeAed(sum(open)))}</span><span title="Expected revenue × chance"><b>Forecast</b> ${esc(pipeAed(sum(open,pipeLikely)))}</span><span class="ok"><b>${won.length} won this month</b> ${esc(pipeAed(sum(won)))}</span></div>`+
+    monthBoard(all)+(App.route==='crmrep'?'':crmQuotePanel(isSalesman()?meKey():/^(-$|t:)/.test(Pipe.who)?'':Pipe.who));
 }
 function pipeHtml(){
   const all=Pipe.rows(), wait=pipeWaiting();
   return (wait.length?`<button type="button" data-ok class="pk-ban" onclick="Pipe.nextAsk()"><span>${crmBoss()?`${crmN(wait.length,'question waits','questions wait')} for the answer of the salesman`:`You have ${crmN(wait.length,'question')} to answer`}</span><b>${crmBoss()?'Show':'Answer'} →</b></button>`:'')+
-    (Pipe.flt==='lost'?pipeLost():Pipe.view==='list'?pipeList(all):Pipe.view==='forecast'?pipeForecast(all):pipeBoard(all));
+    (Pipe.flt==='lost'&&App.route!=='crmrep'?pipeLost():Pipe.months()?pipeForecast(all):Pipe.view==='list'?pipeList(all):pipeBoard(all));
 }
 const PIPE_VIEWS=[['board','Kanban','M4 4h5v16H4zM10.5 4h5v10h-5zM17 4h3v13h-3z'],['list','List','M4 6h16M4 12h16M4 18h16'],['forecast','Forecast','M5 20V11M12 20V4M19 20v-6']];
-function crmPipelinePage(){
-  Pipe.view=crmStore.get('pipe-view2','board');Pipe.keep();Pipe.hold();
+/* All Teams: a whole team or one salesperson, each with what is open now, the way Odoo has it beside New */
+function pipeTeams(){
+  if(isSalesman())return '';const open=crmPipeRows().filter(x=>!x.won), w=Pipe.who, team=w.startsWith('t:')&&crmTeams().find(t=>t.id===w.slice(2)), known=new Set(crmTeams().flatMap(t=>t.people)), alone=salesmen().map(PRIV.lc).filter(k=>!known.has(k));
+  const row=(v,l,rows,cls='')=>`<button type="button" data-ok class="${cls}${w===v?' on':''}" aria-pressed="${w===v}" onclick="this.closest('details').open=false;Pipe.set('who',${escapeArg(v)})"><span>${l}</span><small><b>${rows.length}</b>${esc(nfmt(rows.reduce((n,x)=>n+x.value,0),0))} AED</small></button>`, man=k=>row(k,crmFace(k)+crmWho(k),open.filter(x=>x.owner===k),'is-man');
+  return `<details class="cb-m pk-teams"><summary${w?' class="on"':''}>${!w?'All Teams':team?esc(team.name):(w==='-'?crmFace(''):crmFace(w))+(w==='-'?'Office':crmWho(w))}<i aria-hidden="true"></i></summary><div class="cb-d">${row('','All Teams',open,'is-tm')}${crmTeams().map(t=>row('t:'+t.id,esc(t.name),open.filter(x=>t.people.includes(x.owner)),'is-tm')+t.people.map(man).join('')).join('')}${alone.map(man).join('')}${row('-',crmFace('')+'Office',open.filter(x=>!x.owner),'is-man')}${isOwner()?`<hr><button type="button" data-ok onclick="Cfg.open('teams')"><span>Manage Teams</span></button>`:''}</div></details>`;
+}
+function crmPipelinePage(fc=false){
+  if(!fc)Pipe.view=crmStore.get('pipe-view2','board');Pipe.keep();Pipe.hold();
   const opt=(v,l,on)=>`<option value="${esc(v)}"${on?' selected':''}>${l}</option>`;
-  return head('CRM',TITLES.pipeline,button('New',"Pipe.add('New')",'btn-primary','plus'))+`<div class="pk-bar">
+  return head('CRM',fc?'Forecast':TITLES.pipeline,button('New','Pipe.add()','btn-primary','plus'))+`<div class="pk-bar">${pipeTeams()}
     <label class="od-find">${ic('search')}<input class="inp" type="search" aria-label="Search the pipeline" placeholder="Search…" value="${esc(Pipe.find)}" oninput="Pipe.search(this.value)"></label>
-    <select class="sel" aria-label="Filter" onchange="Pipe.set('flt',this.value)">${PIPE_FILTERS.map(([v,l])=>opt(v,l,v===Pipe.flt)).join('')}</select>
-    ${isSalesman()?'':`<select class="sel" aria-label="Salesperson" onchange="Pipe.set('who',this.value)">${opt('','All salespeople',!Pipe.who)}${salesmen().map(k=>opt(k,crmWho(k),Pipe.who===k)).join('')}${opt('-','Office',Pipe.who==='-')}${crmTeams().length>1||Pipe.who.startsWith('t:')?crmTeams().map(t=>opt('t:'+t.id,'Team '+esc(t.name),Pipe.who==='t:'+t.id)).join(''):''}</select>`}
-    <div class="od-views" role="group" aria-label="View">${PIPE_VIEWS.map(([k,l,d])=>`<button type="button" data-ok class="${Pipe.view===k?'on':''}" aria-pressed="${Pipe.view===k}" aria-label="${l}" title="${l}" onclick="Pipe.set('view','${k}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}</div></div>
+    <select class="sel" aria-label="Filter" onchange="Pipe.set('flt',this.value)">${PIPE_FILTERS.filter(f=>!fc||f[0]!=='lost').map(([v,l])=>opt(v,l,v===Pipe.flt)).join('')}</select>
+    ${fc?'':`<div class="od-views" role="group" aria-label="View">${PIPE_VIEWS.map(([k,l,d])=>`<button type="button" data-ok class="${Pipe.view===k?'on':''}" aria-pressed="${Pipe.view===k}" aria-label="${l}" title="${l}" onclick="Pipe.set('view','${k}')"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}</div>`}</div>
     <div id="pk">${pipeHtml()}</div>`;
 }
 
@@ -245,12 +283,12 @@ const Win={
     for(const c of [...cards,null]){const gap=Math.abs(mid-y-h/2);if(gap<far){far=gap;best=c;}if(c)y+=c.offsetHeight+8;}return best;};
   const over=()=>{const d=Pipe.drag;if(d.done)return;d.ghost.style.transform=`translate(${d.x-d.dx}px,${d.y-d.dy}px) rotate(2deg)`;
     const board=$('.pk-board');if(!board)return end(false);const b=board.getBoundingClientRect(), far=r=>Math.max(r.left-d.x,d.x-r.right,0);
-    const lane=d.y<b.top-60||d.y>b.bottom+60?null:[...board.querySelectorAll('.pk-lane')].map(l=>[far(l.getBoundingClientRect()),l]).sort((p,q)=>p[0]-q[0])[0][1];
+    const lane=d.y<b.top-60||d.y>b.bottom+60?null:[...board.querySelectorAll('.pk-lane:not([data-v="m:late"])')].map(l=>[far(l.getBoundingClientRect()),l]).sort((p,q)=>p[0]-q[0])[0][1];
     if(lane!==d.lane){d.lane?.classList.remove('is-over');lane?.classList.add('is-over');d.lane=lane;}
     if(!lane){d.line.remove();d.before=null;return;}
     // places are measured without the running animation; a won card always lands on top of Won
     const list=lane.querySelector('.pk-list'), cards=[...list.querySelectorAll('.pk:not(.is-src)')], top=lane.getBoundingClientRect().top-list.scrollTop, mid=d.y-d.dy+d.ghost.offsetHeight/2;
-    const next=lane.dataset.v==='Won'?(d.from==='Won'?d.card.nextElementSibling===d.line?d.line.nextElementSibling:d.card.nextElementSibling:cards[0]||null):spot(cards,top,mid,d.ghost.offsetHeight);
+    const next=lane.dataset.v.startsWith('m:')?cards.find(c=>+c.dataset.val<+d.card.dataset.val)||null:lane.dataset.v==='Won'?(d.from==='Won'?d.card.nextElementSibling===d.line?d.line.nextElementSibling:d.card.nextElementSibling:cards[0]||null):spot(cards,top,mid,d.ghost.offsetHeight);
     if(d.before!==next||d.line.parentNode!==list){d.before=next;soft(d,list,next);}};
   /* near an edge the column, the board or the page rolls by itself */
   const tick=()=>{const d=Pipe.drag;if(!d||d.done)return;frame=requestAnimationFrame(tick);const board=$('.pk-board'), list=d.lane?.querySelector('.pk-list');let moved=0;
@@ -266,7 +304,7 @@ const Win={
     if(Pipe.drag!==d)return;const lane=d.lane?.dataset.v, list=lane&&lane!=='Won'?[...d.lane.querySelectorAll('.pk:not(.is-src)')]:[], at=d.before?list.indexOf(d.before):list.length, old=[...d.card.parentNode?.querySelectorAll('.pk')||[]].indexOf(d.card);
     d.ghost.remove();d.line.remove();d.card.classList.remove('is-src');Pipe.drag=null;
     if(!ok||!lane||lane===d.from&&(at===old||lane==='Won'))return Pipe.draw();
-    if(lane==='Won')return Pipe.put(d.t,d.id,'Won');
+    if(lane==='Won'||lane.startsWith('m:'))return Pipe.put(d.t,d.id,lane);
     const n=i=>list[i]?pipeRow(list[i].dataset.t,crmRow(list[i].dataset.t,list[i].dataset.id)).n:null, a=n(at-1), b=n(at);
     Pipe.put(d.t,d.id,lane,a!==null&&b!==null?(a+b)/2:b!==null?b-1:a!==null?a+1:pipeRow(d.t,crmRow(d.t,d.id)).n);};
   document.addEventListener('pointerdown',e=>{if(Pipe.drag||e.button||!e.isPrimary)return;const card=e.target.closest?.('#pk .pk[data-drag]');if(!card||e.target.closest('label,select,button,a'))return;
