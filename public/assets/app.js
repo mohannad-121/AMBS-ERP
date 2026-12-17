@@ -3674,7 +3674,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1633';
+const AMBS_VERSION='2026.12.17-1721';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -3740,28 +3740,6 @@ function salesTeamPanel(){
   const quiet=ageRows('');
   return panel('Salesmen',table(['Salesman','Customers','Opportunities','Requests & quotations','Orders','Sleeping','Floating'],rows,'')+
     (quiet.length?`<details class="mv-legacy"><summary>Sleeping and floating (${quiet.length})</summary>${ageTable(quiet,true)}</details>`:''));
-}
-/* the salesman's own home: what waits for him, and who is about to become visible to everyone */
-function salesHome(){
-  const me=meKey(), sales=seen(state.sales), st=n=>sales.filter(o=>qStage(o)===n).length, due=leadsDue().length;
-  const quiet=ageRows(me), warn=quiet.filter(x=>x.a.warn), floating=[...seen(state.customers),...seen(state.leads)].filter(r=>r.owner&&!mineRow(r));
-  const hour=new Date().getHours(), hello=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
-  const who=typeof CLOUD!=='undefined'&&CLOUD.name?', '+CLOUD.name.split(' ')[0]:'';
-  const p=(n,one,many)=>n===1?one:many, tab=x=>`App.go('sales');Sal.set('${x}')`;
-  const todo=[[st('Request'),p(st('Request'),'customer waits for your price','customers wait for your price'),'sales',tab('Request'),'Add prices'],
-    [st('Quotation'),p(st('Quotation'),'quotation is ready to send','quotations are ready to send'),'sales',tab('Quotation'),'Send'],
-    [due,p(due,'activity is due today or late','activities are due today or late'),'pipeline',"App.go('pipeline')",'Open'],
-    [st('Sent'),p(st('Sent'),'quotation waits for the customer\'s answer','quotations wait for the customer\'s answer'),'sales',tab('Sent'),'Ask them'],
-    [quiet.length,p(quiet.length,'customer is sleeping: call or visit','customers are sleeping: call or visit them'),'customers',"App.go('customers')",'Open'],
-    [floating.length,p(floating.length,'floating customer is open to you','floating customers are open to you'),'customers',"App.go('customers')",'Open']].filter(x=>x[0]);
-  return head('Overview','Dashboard')+
-    `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
-      <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${todo.length?esc(todo.length+' thing'+(todo.length===1?'':'s')+' waiting for you.'):'Nothing is waiting. Visit a customer and add an opportunity.'}</p></div>
-      <div class="db-hero-acts">${button('New quotation','salesEdit()','btn-primary','plus')}${button('New opportunity','Pipe.add()','','plus')}</div></section>`+
-    Goal.mine()+ckTwo(crmHomeTop()+(warn.length?note(warn.length+' of your customers '+(warn.length===1?'is':'are')+' about to become visible to every salesman: '+warn.map(x=>x.name+' (in '+x.a.left+' day'+(x.a.left===1?'':'s')+')').join(', ')+'. A call, a visit or a new request keeps them yours.','warn'):''),
-    `<section class="card db-todos no-sbox"><div class="card-head"><div class="card-title">What to do now${todo.length?` <span class="db-count">${todo.length}</span>`:''}</div></div>${todo.length?`<div class="db-todo-list">${todo.map(([n,t,r,act,a])=>
-      `<button type="button" class="db-todo${r==='clock'?' is-red':''}" onclick="${act}">${APP_ART[r]?`<span class="db-todo-ic">${APP_ART[r]}</span>`:''}<b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(a)} →</span></button>`).join('')}</div>`:'<div class="ow-ok">All done. Nothing is waiting for you.</div>'}</section>`)+
-    crmQuotePanel(me)+panel('Your sleeping customers',ageTable(quiet,false)+note('Sleeping: no call, visit, request or quotation for '+PRIV.times(state).sleep+' days. After '+PRIV.times(state).float+' days the customer is Floating: every salesman sees it, and the first one who works on it owns it.'));
 }
 const poLimit=(s=state)=>Number.isFinite(s?.settings?.poLimit)?s.settings.poLimit:PO_LIMIT_DEFAULT;
 const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
@@ -4067,7 +4045,9 @@ const HINT_LABELS={
   'Reference / project':'e.g. Dubai Hills Tower B','Material name':'e.g. MS SHS 50×50×2.5 mm',
   'Password':'Your password','New password':'At least 12 characters','Tax registration':'e.g. 100123456700003',
   'Reference / notes':'e.g. Urgent, needed for Dubai Hills site','Location notes':'e.g. Gate 3, call before arrival',
-  'Line notes':'e.g. Cut to 6 m lengths','Verification reason / reference':'e.g. Physical count on 24 Nov'
+  'Line notes':'e.g. Cut to 6 m lengths','Verification reason / reference':'e.g. Physical count on 24 Nov',
+  'Why do you want to quote it?':'e.g. They called me and asked for a price','What went wrong?':'e.g. I forgot to check in','Reason':'e.g. Family matter',
+  'What do you want to change, and why?':'e.g. The phone number changed','Reason (the owner reads it)':'e.g. The customer asked for another day'
 };
 const HINTS={
   invoiceAddress:'Only if the invoice goes somewhere else than the project. e.g. Emaar Properties, Accounts dept., PO Box 9440, Dubai',
@@ -14357,7 +14337,7 @@ function ownerPage(){
   const onRoad=state.trips.filter(t=>t.status==='On the way').length;
   const badPapers=state.drivers.filter(d=>d.active!==false&&!papersOk(d)).length;
   const hour=new Date().getHours(), hello=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening';
-  const big=(value,label,sub,go)=>`<button type="button" class="ow-big" onclick="App.go('${go}')"><b>${esc(value)}</b><span>${esc(label)}</span><small>${esc(sub)}</small></button>`;
+  const big=(value,label,sub,go)=>`<button type="button" class="ow-big" onclick="App.go('${go}')">${APP_ART[{team:'employees',items:'inventory'}[go]||go]||''}<b>${esc(value)}</b><span>${esc(label)}</span><small>${esc(sub)}</small></button>`;
   const attention=[
     queue&&[`🚚 ${queue} order${queue>1?'s are':' is'} waiting for a driver`,'deliveries'],
     onRoad&&[`🛣️ ${onRoad} deliver${onRoad>1?'ies are':'y is'} on the road right now`,'tracking'],
@@ -14365,7 +14345,7 @@ function ownerPage(){
     badPapers&&[`🛂 ${badPapers} driver${badPapers>1?'s have':' has'} missing or expired papers`,'deliveries'],
     warn&&[`⚠️ ${warn} stock warning${warn>1?'s':''} (items running low or short)`,'items']].filter(Boolean);
   return head(isOwner()?'Super admin':'Owner view','Overview',liveChip())+
-    `<h2 class="ow-hello">${hello}${CLOUD.name?', '+esc(CLOUD.name.split(' ')[0]):''}.</h2><p class="sub ow-sub">This page shows what your team did and what needs attention. Click anything to see the details.</p>`+
+    `<h2 class="ow-hello">${hello}${CLOUD.name?', '+esc(CLOUD.name.split(' ')[0]):''}.</h2>`+
     `<div class="ow-bigs">${big(today.length,'Things done today',people.length?'by '+people.map(p=>p.name).join(', '):'nobody has worked in the system yet today','team')}
       ${big(month.length,'Deliveries this month',month.length?nfmt(tripKm(month),0)+' km driven':'no deliveries yet this month','deliveries')}
       ${big(queue,'Waiting for a driver',queue?'orders ready to go out':'nothing waiting','deliveries')}
@@ -15463,7 +15443,7 @@ const OSearch={
       tbl.dataset.sbox='1';
       const card=tbl.closest('.card');
       if(!card||card.querySelector('.search')||card.querySelectorAll('.tbl').length!==1)continue;
-      if(dataRows(card).length<2)continue;
+      if(dataRows(card).length<6)continue;   // a short list is read faster than it is searched
       const bar=document.createElement('div');bar.className='toolbar o-auto-search';
       bar.innerHTML=`<div class="search">${ic('search')}<input class="inp" aria-label="Search this table" placeholder="Search…"></div><span class="pill-legend">${dataRows(card).length} records</span>`;
       card.dataset.noun=card.dataset.noun||'records';
@@ -16101,6 +16081,8 @@ const Mobile={
     document.body.classList.toggle('m-form',form);
     document.body.classList.toggle('m-rec',record);
     const title=$('#m-title');if(title)title.textContent=this.title();
+    const row=$('.m-approw'), on=row?.querySelector('.on');if(on&&this.on()){const a=row.getBoundingClientRect(), b=on.getBoundingClientRect();row.scrollLeft+=b.left-a.left-(a.width-b.width)/2;}   // the page you are on is always in sight
+    const at=App.route+(App.record?'/'+App.record.fn:'')+(form?'/form':'');if(this.on()&&this.at&&this.at!==at){const v=$('#view');v.classList.remove('m-in');void v.offsetWidth;v.classList.add('m-in');}this.at=at;
     document.body.classList.toggle('m-sub',form||record);
     this.tabbar();
     // the page's main "New" button floats above the tab bar
@@ -16134,6 +16116,8 @@ const Mobile={
       <div class="m-more-body">${pin?`<section class="m-more-list"><button type="button" onclick="Mobile.go('settings')">${ic('gear')}<span>Settings</span></button></section>`:''}${groups.map(([group,rows])=>`<section><h3>${esc(group)}</h3><div class="m-tiles">${rows.concat(group==='System'?tools.filter(([r])=>!rows.some(x=>x[0]===r)):[]).map(([r,i])=>
         `<button type="button" class="m-tile${App.route===r?' on':''}" onclick="Mobile.go('${r}')"><span>${appArt(r,i)}${navBadge(r)}</span><em>${esc(TITLES[r])}</em></button>`).join('')}</div></section>`).join('')}
         <section class="m-more-list">
+          ${typeof Guide!=='undefined'?`<button type="button" onclick="Mobile.closeMore();Guide.open()">${APP_ART.help}<span>Guide: how to do it</span></button>`:''}
+          <button type="button" onclick="Mobile.closeMore();Theme.toggle()">${Theme.icon(Theme.current())}<span>${Theme.label(Theme.current()).replace('Switch to d','D').replace('Switch to l','L')}</span></button>
           ${$('.as-fab')?`<button type="button" onclick="Mobile.closeMore();document.querySelector('.as-fab').click()">💬<span>Ask AMBS — help with any page</span></button>`:''}
           <button type="button" onclick="Mobile.closeMore();refreshCloudWorkspace(true)">${ic('refresh')}<span>Refresh data</span></button>
           ${CLOUD.demo?'':`<button type="button" onclick="CLOUD.signOut()">${ic('x')}<span>Sign out${CLOUD.email?' · '+esc(CLOUD.email):''}</span></button>`}
@@ -16543,12 +16527,25 @@ function favMenu(card){
   };
   return s;
 }
+/* on a phone a line of a list reads like an app: the name and the state on top, the rest in small words under it, the buttons last (day.css).
+   The columns are sorted into those places by their titles. */
+const PL_NAME=/^(customer|vendor|visit to|name|item|part|product|material|salesman|account|work center|project|component|attribute)/i, PL_STATE=/status|state|stage|zone|answer/i, PL_SUM=/total|amount|on hand|balance|value|debit|credit|quantity|^qty|hours|left/i;
+function phoneList(tbl,heads){
+  if(heads.length<3||tbl.matches('.cs-t,.oc-t,.zl-table')||tbl.closest('form,.o-listview,.mv-card,.acc-sheet,.dlv-tw,.pp-table,.sh-tbl,.cost-tbl,.no-plist'))return;
+  const name=Math.max(0,heads.findIndex(h=>PL_NAME.test(h))), states=heads.map((h,i)=>i!==name&&PL_STATE.test(h)?i:-1).filter(i=>i>=0), state=states[states.length-1]??-1;
+  let sum=-1;heads.forEach((h,i)=>{if(i!==name&&i!==state&&PL_SUM.test(h)&&tbl.querySelector(`thead th:nth-child(${i+1}).num`))sum=i;});
+  tbl.classList.add('p-list');
+  for(const tr of tbl.tBodies[0]?.rows||[]){
+    if(tr.cells.length!==heads.length)continue;tr.classList.add('p-row');
+    [...tr.cells].forEach((td,i)=>{const t=td.textContent.trim();td.classList.add(i===name?'p-t':!t&&!td.querySelector('svg,img,button,input')||t==='—'||t==='-'?'p-e':i===state?'p-s':td.querySelector('.btn,.inv-acts,.erp-actions')?'p-x':td.querySelector('.mv-lines,ul,table,.bom-mini')?'p-w':i===sum?'p-n':'p-o');});
+  }
+}
 function enhanceTables(root){
   const tables=root.matches?.('.tbl')?[root]:[...(root.querySelectorAll?.('.tbl')||[])];
   for(const tbl of tables){
     if(tbl.dataset.enhanced)continue;tbl.dataset.enhanced='1';
     const heads=[...tbl.querySelectorAll('thead th')].map(th=>th.textContent.trim());
-    tbl.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{if(heads[i])td.dataset.label=heads[i];}));
+    tbl.querySelectorAll('tbody tr').forEach(tr=>[...tr.children].forEach((td,i)=>{if(heads[i])td.dataset.label=heads[i];}));phoneList(tbl,heads);
     const card=tbl.closest('.card')||tbl.parentElement;
     const rows=dataRows(card);
     if(rows.length<2)continue;
