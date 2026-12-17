@@ -3589,7 +3589,6 @@ async function transactionOnce(names,mode,work){
 }
 
 async function commit(change){
-  if(isOwner())throw Error('The owner account is view-only — nothing can be changed from it.');
   const next=await transaction(['erpV3'],'readwrite',(t,done,abort)=>{
     const store=t.objectStore('erpV3'), request=store.get('state');
     request.onsuccess=()=>{
@@ -3670,11 +3669,12 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   tools:'Tools',settings:'Settings & Data',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing',
-  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
-/* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
+  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
+/* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1211';
+const AMBS_VERSION='2026.12.17-1240';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
+const isAdmin=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
    sign-in email on the website, the operator name in this browser. With no roles set, everybody works as a Manager.
@@ -3706,8 +3706,8 @@ const SALES_GROUPS=[['Overview',[['dashboard','dashboard'],['clock','clock'],['v
 const oneList=()=>isOwner()||isSalesman();
 const SALES_ROUTES=new Set(['home','leads','sales',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock'].includes(x))]);
-const lookOnly=()=>isOwner()||isSalesman()&&SALES_LOOK.includes(App.route);
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','visits','tree','clock','export'].includes(x))]);
+const lookOnly=()=>isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
 function Ages(){if(!_ages||_ages.s!==state||_ages.d!==todayISO())_ages={s:state,d:todayISO(),a:PRIV.ages(state,todayISO())};return _ages.a;}
 function ageChip(a){return a.state==='Active'?'':statusChip(a.state==='Floating'?'neutral':'warn',a.state==='Floating'?'Floating · open to every salesman':a.warn?'Sleeping · floats in '+a.left+' day'+(a.left===1?'':'s'):'Sleeping');}
@@ -3756,23 +3756,15 @@ function salesHome(){
 const poLimit=(s=state)=>Number.isFinite(s?.settings?.poLimit)?s.settings.poLimit:PO_LIMIT_DEFAULT;
 const needsApproval=(s,p)=>poLimit(s)>0&&purSub(p)>=poLimit(s);
 const OPEN_PUR=['Draft','To approve','Ordered'];
-/* the owner starts with the sales system: the same folders and pages the salesmen use, with everybody's work in them */
-const OWNER_GROUPS=[
-  ['Lists',[['contacts','users'],['quotations','invoice']],true],
-  ['CRM',[['pipeline','chart'],['customers','users'],['tree','tree'],['visits','pin'],['clock','clock'],['marketing','send'],['control','ok']]],
-  ['Super admin',[['owner','chart'],['team','users'],['items','box']]],
-  ['View only',[['tracking','route'],['deliveries','truck'],['suppliers','warehouse'],['accounting','money'],['whatsapp','phone']]]
-];
-const OWNER_ROUTES=new Set(['leads','sales',...OWNER_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
-/* The owner account only looks: no New / Edit / Delete / status buttons, no photo uploads, and saving is refused. */
+/* where an account only looks (lookOnly), the buttons that change something are taken away */
 const WRITE_ACTION=/^(New|Edit|Log call|Got a request|Mark as lost|Reopen|Make quotation|Send quotation|Customer accepted|Customer wants|Customer said|Customer replied|Customer declined|Delete|Archive|Restore|Assign driver|Start trip|Start|Delivered|Confirm|Cancel|Mark |Receive|Release|Reserve|Close reservation|Partial delivery|Other trip|Variants|Create BOM|Edit BOM|Add |Save|Import|Export Backup|Transfer Stock|Stock Adjustment|Stock Check|Remove|Copy|Duplicate|\+ New)/;
 /* a salesman sells: delivering, driving and invoicing belong to the store and to accounts */
 const SALES_HIDE=/^(Load the worked example|Deliver orders|Assign driver|Partial delivery|Change plan|Create invoice|Packing list|Delivery note|Remove \/ replace parts|Other trip|Register payment|Credit note|Return)/i;
 function stripWrites(root){
-  if(root&&!isOwner()&&isSalesman())root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(SALES_HIDE.test(b.textContent.trim()))b.remove();});
+  if(root&&isSalesman())root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(SALES_HIDE.test(b.textContent.trim()))b.remove();});
   if(!lookOnly()||!root)return;
-  const more=isOwner()?null:/^(Pack|Correct|Stock|Adjust|Count|Print|Label|Buy|Order|Make|Produce|Move|Send|Request)/;   // a salesman only looks at the items
-  root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(b.hasAttribute('data-ok'))return;const t=b.textContent.trim();if(WRITE_ACTION.test(t)||more&&(more.test(t)||b.matches('.mv-act,.o-card-act')))b.remove();});
+  const more=/^(Pack|Correct|Stock|Adjust|Count|Print|Label|Buy|Order|Make|Produce|Move|Send|Request)/;   // a salesman only looks at the items
+  root.querySelectorAll('button,a.btn,.o-gear-item').forEach(b=>{if(b.hasAttribute('data-ok'))return;const t=b.textContent.trim();if(WRITE_ACTION.test(t)||more.test(t)||b.matches('.mv-act,.o-card-act'))b.remove();});
   root.querySelectorAll('details.o-gear').forEach(g=>{g.querySelectorAll('.o-gear-sep').forEach(s=>{if(!s.nextElementSibling)s.remove();});if(!g.querySelector('.o-gear-item'))g.remove();});
 }
 /* The menu is grouped by Odoo app (Sales, Purchase, Manufacturing, Inventory …), with the menus used inside each one.
@@ -3789,7 +3781,14 @@ const GROUPS=[
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
   ['Transport',[['tracking','route'],['drivers','driver'],['whatsapp','phone']]],
   ['Products',[['attributes','list'],['materials','stack'],['parts','nut'],['products','box']]],
-  ['System',[['reports','chart'],['tools','calc'],['employees','users'],['settings','gear']]]
+  ['System',[['reports','chart'],['tools','calc'],['employees','users'],['export','download'],['settings','gear']]]
+];
+/* the owner starts with the sales system (the folders of the salesmen), then his own pages, then every other menu of AMBS.
+   Quotations and orders are his Quotation List, so the Sales menu keeps the invoices only. */
+const OWNER_GROUPS=[
+  ...['Lists','CRM'].map(n=>GROUPS.find(([g])=>g===n)),
+  ['Super admin',[['owner','chart'],['team','users'],['items','box'],['dashboard','dashboard']]],
+  ...GROUPS.filter(([g])=>!['Overview','Lists','CRM'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>r!=='sales')])
 ];
 /* on a phone, the menus of the current app stay in a row at the top of the page */
 const appRow=()=>{const g=navGroups().find(([,rows])=>rows.some(([x])=>x===App.route));if(!g||g[1].length<2)return '';
@@ -3801,7 +3800,6 @@ function navCounts(){
   if(NAV_COUNTS)return NAV_COUNTS;
   const c={};
   try{if(state&&isSalesman()){for(let [n,,route] of crmAttention()){if(route==='sales')route='quotations';c[route]=(c[route]||0)+n;}}
-  else if(state&&isOwner()){for(const [n,,route,,k] of crmAttention())if(k==='req')c[route]=n;}
   else if(state){
     if(crmBoss())c.control=crmReqsFor().length;
     c.deliveries=deliveryQueue().length;
@@ -3829,7 +3827,7 @@ const menuGroup=()=>{const r=typeof App!=='undefined'?App.route:'';
   if(['steel','market','prodcalc','prodcalc-new','nesting'].includes(r))return 'System / Tools';
   if(['owner','team','items'].includes(r))return isOwner()?'Super admin':'Owner view';
   if(r==='sales'&&oneList())return 'Lists';
-  if(isOwner()&&OWNER_ROUTES.has(r))return OWNER_GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'CRM';
+  if(isOwner())return OWNER_GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';
   if(isSalesman()&&['visits','clock'].includes(r))return 'Overview';
   return GROUPS.find(([,rows])=>rows.some(([x])=>x===r))?.[0]||'';};
 const crumbParent=()=>menuGroup()?`<span class="o-bc-parent">${esc(menuGroup())}</span><span class="o-bc-sep">/</span>`:'';
@@ -4034,7 +4032,7 @@ function foldProcessorsIntoVendors(s){
   s.processors=[];
 }
 async function foldProcessorsOnce(){
-  if(foldProcessorsOnce.done||isOwner()||!(state.processors||[]).length)return;
+  if(foldProcessorsOnce.done||!(state.processors||[]).length)return;
   foldProcessorsOnce.done=true;
   const n=state.processors.length;
   try{await commit(foldProcessorsIntoVendors);App.render();toast(n+' processing compan'+(n===1?'y':'ies')+' moved into Vendors.','ok');}
@@ -4291,7 +4289,7 @@ function precheckFields(form){
 }
 /* Empty lists: when the empty message names a button ("Click “New part” to add one."), show that button right there. */
 function emptyActions(root){
-  if(!root||(typeof isOwner==='function'&&isOwner()))return;
+  if(!root)return;
   root.querySelectorAll('td[colspan],.o-empty,.dl-empty').forEach(cell=>{
     if(cell.querySelector('.empty-cta,button'))return;
     const m=cell.textContent.match(/Click (?:“([^”]+)”|"([^"]+)"|(New|\+ ?[A-Z][a-z]+))(?=\s|\.|$)/);
@@ -5528,8 +5526,8 @@ function projectFileRemove(siteId,list,did){
 /* the project popup again with what was just saved */
 function projectReload(siteId){setTimeout(()=>{document.querySelectorAll('.modal-back[data-project]').forEach(b=>closeModal(b));projectView(siteId);},0);}
 function projectFilesPanels(l,sales){
-  const S=escapeArg(l.id), edit=!isOwner();
-  const acts=(list,d)=>`<div class="inv-acts">${small('Open',`fileOpen('locations',${S},'${list}',${escapeArg(d.id)})`)}${edit?small('Remove',`projectFileRemove(${S},'${list}',${escapeArg(d.id)})`):''}</div>`;
+  const S=escapeArg(l.id);
+  const acts=(list,d)=>`<div class="inv-acts">${small('Open',`fileOpen('locations',${S},'${list}',${escapeArg(d.id)})`)}${small('Remove',`projectFileRemove(${S},'${list}',${escapeArg(d.id)})`)}</div>`;
   const order=o=>small('Open '+o.no,`closeModal();salesView(${escapeArg(o.id)})`), name=d=>`<b>${esc(d.name)}</b>${d.note?`<div class="sub">${esc(d.note)}</div>`:''}`;
   const foot=(list,text)=>edit?`<div class="inv-acts" style="padding:10px 16px">${button(text,`projectFilesAdd(${S},'${list}')`,'btn-sm','plus')}</div>`:'';
   const drawings=[...(l.drawings||[]).map(d=>({at:d.at,row:[name(d),esc([stamp(d.at),d.by].filter(Boolean).join(' · ')),acts('drawings',d)]})),
@@ -5568,7 +5566,7 @@ function projectView(siteId){
     panel('Trips',table(['Trip','Date','Driver','Vehicle','Km','Status'],r.trips.map(t=>[cell(t.no,t.description)+openBtn(`closeModal();tripView(${escapeArg(t.id)})`),
       esc(fmtDate(t.date)),esc(get(state,'drivers',t.driverId)?.name||'—'),esc(t.vehicle||'—'),esc(t.km?nfmt(t.km,1):'—'),tripChip(t)]),'No trips to this project yet.')))+
     (r.stock.length&&!sm?panel('Stock left on site',textTable(['Item','Quantity'],r.stock.map(b=>[labelOf(state,b.sku),qfmt(b.qty,item(state,b.sku)?.unit)]))):''),
-    (isOwner()?'':button('Edit project',`closeModal();projectEdit(${escapeArg(l.ownerId)},${S})`,'btn-sm btn-primary'))+crmProjectActs(l)+
+    button('Edit project',`closeModal();projectEdit(${escapeArg(l.ownerId)},${S})`,'btn-sm btn-primary')+crmProjectActs(l)+
       (projectBusy(siteId)?'':dangerSmall('Remove project',`projectRemove(${S})`)));
   if(back?.dataset)back.dataset.project=siteId;
 }
@@ -5580,7 +5578,7 @@ function companyAddressBox(type,id){
   infoModal('Company address · '+r.name,
     kv([[ENTITY[type]||'Company',r.name],['Address',r.address||'—'],['Phone',r.phone||'—'],['Email',r.email||'—']])+
     `<div class="proj-links">${mapBtn(map||'','Open in Google Maps')}</div>`,
-    isOwner()?'':button('Edit',`closeModal();masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'));
+    button('Edit',`closeModal();masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'));
 }
 function companyLocationsPanel(type,id){
   const r=get(state,type,id), list=companyLocations(state,type,id), T=escapeArg(type), I=escapeArg(id), canAdd=type==='suppliers';
@@ -5596,15 +5594,15 @@ function companyLocationsPanel(type,id){
     ${table(['Location','Address','Holds AMBS stock',''],rows,'No locations yet. Click + Location to add the first one.')}</section>`;
 }
 function projectsPanel(customerId){
-  const list=customerProjects(state,customerId).filter(l=>!l.masked), C=escapeArg(customerId), look=isOwner();
+  const list=customerProjects(state,customerId).filter(l=>!l.masked), C=escapeArg(customerId);
   const rows=list.map(l=>{const r=projectRecords(l.id);
     return [`<button type="button" class="link-btn" onclick="projectView(${escapeArg(l.id)})"><b>${esc(l.name)}</b></button>`+openBtn(`projectView(${escapeArg(l.id)})`)+(n=>n.length?`<div class="sub">${esc(n.join(' · '))}</div>`:'')([['drawing',l.drawings],['proposal',l.proposals]].filter(([,x])=>x?.length).map(([w,x])=>x.length+' '+w+(x.length===1?'':'s'))),
       `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,esc(l.contactName||'—')+(l.consultant?'<div class="sub">Consultant: '+esc(l.consultant)+'</div>':''),
       l.contactPhone?`<a class="co-link" href="tel:${esc(l.contactPhone.replace(/[^\d+]/g,''))}">${esc(l.contactPhone)}</a>`+(siteMobile(l)?`<div class="sub">${telLink(siteMobile(l),true)} personal</div>`:''):siteMobile(l)?telLink(siteMobile(l),true)+'<div class="sub">personal</div>':'—',
       esc(r.sales.length+r.jobs.length),esc(r.trips.length),
-      look?'':`<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
+      `<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
   return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Projects</div></div>
-    <div class="toolbar proj-bar">${look?'':`<button type="button" class="btn btn-sm btn-primary proj-add" title="Add a project" aria-label="Add a project" onclick="projectEdit(${C})">${ic('plus')} Project</button>`}
+    <div class="toolbar proj-bar"><button type="button" class="btn btn-sm btn-primary proj-add" title="Add a project" aria-label="Add a project" onclick="projectEdit(${C})">${ic('plus')} Project</button>
     <span class="pill-legend">Open a project to see its drawings, proposals, orders and deliveries</span></div>
     ${table(['Project','Location (Delivery address)','Contact person','Phone','Orders','Trips',''],rows,'No projects yet. Click + Project to add the first one.')}</section>`;
 }
@@ -6409,7 +6407,7 @@ const TripGPS={list:[],at:0,busy:null,timer:null,later:null,points:new Map(),
     })();
   },
   async match(){
-    if(isOwner()||!state)return;
+    if(!state)return;
     for(const p of this.list){
       if(!this.live(p))continue;
       const t=this.tripFor(p.driverId);if(!t)continue;
@@ -6512,7 +6510,7 @@ const TripShare={set:null,
   }};
 /* remember that the driver got this trip's request (shown on the trip, its badge and the Deliveries list) */
 async function tripSent(id,how,offer){
-  if(!offer||isOwner())return;
+  if(!offer)return;
   try{await commit(s=>{const t=get(s,'trips',id);if(t){Object.assign(t,{linkSentAt:now(),linkSentBy:whoami(),linkSentHow:how,offerToken:offer,offerAt:now(),acceptedAt:''});t.updated=now();}});
     TripOffers.poll();
     setTimeout(()=>{Sync.draw();TripGPS.paint();},400);}catch{}
@@ -10309,7 +10307,7 @@ function accountingPage(){
   const cur=Object.entries(per).find(([,p])=>p[1]===Acc.from&&p[2]===Acc.to)?.[0];
   const rows=sh.rows.slice(0,Acc.tab==='journal'?600:5000).map(r=>r.c.map((x,i)=>{const t=r.b?`<b>${esc(x)}</b>`:esc(x);
     return !i&&r.custom?t+openBtn(`accountEdit(${escapeArg(r.custom)})`):!i&&r.open&&Acc.tab!=='gl'&&Acc.tab!=='accounts'?t+openBtn(`Acc.open(${escapeArg(r.open)})`):i===1&&r.journal&&r.first!==false?t+openBtn(`journalEdit(${escapeArg(r.journal)})`):t;}));
-  return head('Accounting',TITLES.accounting,isOwner()?'':button('New journal entry','journalEdit()','btn-primary','plus'),button('PDF','accPDF()','btn-sm','pdf'),small('Download sheet','accCSV()'))+
+  return head('Accounting',TITLES.accounting,button('New journal entry','journalEdit()','btn-primary','plus'),button('PDF','accPDF()','btn-sm','pdf'),small('Download sheet','accCSV()'))+
     `<div class="db-kpis acc-kpis">${kpi('invoice',aed(inc),'Income (AED)',"Acc.set('tab','pl')")}${kpi('cart',aed(cost),'Costs and expenses',"Acc.set('tab','pl')")}
       ${kpi('chart',aed(inc-cost),inc-cost>=0?'Net profit':'Net loss',"Acc.set('tab','pl')")}${kpi('money',aed(cash),'Cash and bank now',"Acc.open('1010')")}</div>
     <div class="acc-bar"><div class="mv-tabs">${ACC_TABS.map(([t,l])=>`<button type="button" class="mv-tab${Acc.tab===t?' on':''}" onclick="Acc.set('tab','${t}')">${esc(l)}</button>`).join('')}</div>
@@ -10318,7 +10316,7 @@ function accountingPage(){
         <label>To <input type="date" class="inp" value="${esc(Acc.to)}" onchange="Acc.set('to',this.value||todayISO())"></label></div></div>
     <section class="card erp-table acc-sheet acc-r${sh.right} no-sbox" id="acc-sheet"><div class="card-head"><div class="card-title">${esc(sh.title)}</div>${
       Acc.tab==='gl'?`<select class="sel acc-pick" aria-label="Account" onchange="Acc.set('account',this.value)">${accList(state).map(a=>`<option value="${a.code}"${a.code===Acc.account?' selected':''}>${esc(a.code+' · '+a.name)}</option>`).join('')}</select>`:
-      Acc.tab==='accounts'&&!isOwner()?button('New account','accountEdit()','btn-sm btn-primary','plus'):''}</div>
+      Acc.tab==='accounts'?button('New account','accountEdit()','btn-sm btn-primary','plus'):''}</div>
       ${table(sh.cols,rows,'Nothing in this period yet. Confirmed invoices, vendor bills and payments appear here by themselves.')}</section>`+
     (Acc.tab==='journal'&&sh.rows.length>600?note('Showing the latest entries. Choose a shorter period or download the sheet to see them all.'):'')+
     `<p class="sub acc-how">Entries are made by themselves from confirmed invoices, credit notes, vendor bills, payments, advances, landed costs and stock movements. Stock is valued at today’s unit costs, as in Reports › Stock value. Use <b>New journal entry</b> for what AMBS cannot know: opening balances, capital, salaries, rent, loans and paying landed costs.</p>`;
@@ -10338,7 +10336,6 @@ async function accPDF(){
 function journalEdit(id){
   const old=id?get(state,'journals',id):null;
   if(id&&!old)return toast('This entry comes from a document: change the invoice, bill or payment itself.','warn');
-  if(isOwner())return;
   const opts=accList(state).map(a=>[a.code,a.code+' · '+a.name]);
   const form=formModal(old?'Edit journal entry '+old.no:'New journal entry',`<div class="form-grid">${input('Date','date',old?.date||todayISO(),{type:'date',required:true})}
     ${input('Description','memo',old?.memo||'',{required:true,extra:'maxlength="200" placeholder="e.g. Salaries for November, Opening balances, Rent"'})}</div><div data-jl data-tbl></div><div class="acc-diff" data-diff></div>`+
@@ -10367,7 +10364,7 @@ function journalDelete(id){
     await commit(s=>{s.journals=s.journals.filter(x=>x.id!==id);});setTimeout(()=>{if(App.editing)App.leaveForm();},0);return 'Deleted.';},{text:'Delete',danger:true});
 }
 function accountEdit(id){
-  const old=id?(state.accounts||[]).find(a=>a.id===id):null;if(isOwner())return;
+  const old=id?(state.accounts||[]).find(a=>a.id===id):null;
   const used=old&&state.journals.some(j=>j.lines.some(l=>l.account===old.code));
   formModal(old?'Edit account '+old.code:'New account',`<div class="form-grid">${input('Code (4 digits)','code',old?.code||'',{required:true,extra:'maxlength="4" inputmode="numeric" placeholder="e.g. 6150"'+(used?' readonly':'')})}
     ${input('Name','name',old?.name||'',{required:true,extra:'maxlength="80" placeholder="e.g. Staff accommodation"'})}${select('Type','type',same(ACC_TYPES),old?.type||'Expense')}</div>`+
@@ -10986,7 +10983,7 @@ function replenishRun(){
 const Scheduler={busy:false,
   key:()=>'ambs-scheduler-'+todayISO(),
   async maybe(){
-    if(this.busy||typeof state==='undefined'||!state||isOwner())return;
+    if(this.busy||typeof state==='undefined'||!state)return;
     try{if(localStorage.getItem(this.key()))return;}catch{return;}
     const due=replenishRows(state).filter(x=>x.auto&&x.toOrder>0&&!snoozed(x)&&canOrder(x));
     try{localStorage.setItem(this.key(),'1');}catch{}
@@ -12457,10 +12454,10 @@ function settingsPage(){
           <div class="settings-meta">${SET.email?`<span>${esc(SET.email)}</span>`:''}${SET.phone?`<span>${esc(SET.phone)}</span>`:''}</div>
           ${actionGroup(button('Edit company profile','profileEdit()','','edit'),button('Document layout','docLookEdit()','','pdf'))}</div></section>
       <section class="card settings-card"><div class="card-head"><div class="card-title">Back up and restore</div></div>
-        <div class="card-body"><p>Export a JSON copy before moving to another computer or browser profile.</p>
+        <div class="card-body">${isAdmin()?`<p>All the data in one file: for Odoo, for another CRM, as Excel sheets, or as a backup.</p>${actionGroup(button('Export & import',"App.go('export')",'btn-primary','download'))}`:`<p>Export a JSON copy before moving to another computer or browser profile.</p>
           ${actionGroup(button('Export Backup (JSON)','exportBackup()','btn-primary','download'),
             button('Import Backup',"document.getElementById('backup-file').click()",'','refresh'))}
-          <input type="file" id="backup-file" accept=".json,application/json" hidden onchange="previewBackup(this)"></div></section>
+          <input type="file" id="backup-file" accept=".json,application/json" hidden onchange="previewBackup(this)">`}</div></section>
       ${usersCard()}
       ${Sample.card()}
     </div>`+
@@ -12472,7 +12469,7 @@ function settingsPage(){
 /* Users & approvals: each person's business role and the purchase approval limit (admin only; the server refuses others). */
 function usersCard(){
   const roles=Object.entries(SET.roles||{}).sort((a,b)=>a[0].localeCompare(b[0]));
-  const admin=typeof CLOUD==='undefined'||CLOUD.demo||CLOUD.role==='admin';
+  const admin=isAdmin();
   return `<section class="card settings-card"><div class="card-head"><div class="card-title">Users & approvals</div>${chip(myRole()||'No role')}</div>
     <div class="card-body"><p>You are <b>${esc(whoami())}</b>${myRole()?' · '+esc(myRole()):' · no role yet (ask an administrator)'}.
       Purchases of <b>${esc(nfmt(poLimit(),2))} AED</b> or more (before VAT) need a Manager’s approval${poLimit()>0?'':' — switched off'}.</p>
@@ -12919,7 +12916,7 @@ const Example={
   NAME:'DEMO Example Contracting (fictional)',
   loaded(s=state){return s.customers.some(c=>c.example&&!c.guide&&!c.demo);},
   product(s=state){return s.products.find(p=>p.active!==false&&/SAFETY NET SYSTEM/i.test(p.name)&&isKit(s,p.id)&&configCombos(s,p).length);},
-  allowed(){return !isOwner()&&(CLOUD.demo||CLOUD.role==='admin');},
+  allowed:()=>isAdmin(),
   button(){
     if(!this.allowed())return '';
     if(this.loaded())return small('Remove example','Example.remove()');
@@ -13030,7 +13027,7 @@ const Example={
 };
 const Sample={
   loaded(){let old=false;try{old=CLOUD.demo&&localStorage.getItem('ambs-sample')==='1';}catch(e){}return !!state?.settings?.sample||old;},
-  allowed(){return !isOwner()&&(CLOUD.demo||CLOUD.role==='admin');},
+  allowed:()=>isAdmin(),
   empty(s){return LIVE.every(n=>n==='parts'?s.parts.every(isDefaultWorkbookPart):!s[n].length);},
   card(){
     if(!this.allowed())return '';
@@ -13119,11 +13116,14 @@ const Sample={
     },{text:'Clear data',danger:true,page:false});
   }
 };
+function backupFile(){
+  const names=[...LEGACY,'erpV3'];
+  return transaction(names,'readonly',(t,done,abort)=>reads(t,names,r=>done({_app:'AMBS_MRP',_version:3,_exported:now(),
+    state:r.erpV3[0].data,legacy:Object.fromEntries(LEGACY.map(n=>[n,r[n]]))}),abort));
+}
 async function exportBackup(){
   try{
-    const names=[...LEGACY,'erpV3'];
-    const file=await transaction(names,'readonly',(t,done,abort)=>reads(t,names,r=>done({_app:'AMBS_MRP',_version:3,_exported:now(),
-      state:r.erpV3[0].data,legacy:Object.fromEntries(LEGACY.map(n=>[n,r[n]]))}),abort));
+    const file=await backupFile();
     download('AMBS_Backup_'+todayISO()+'.json',JSON.stringify(file,null,2));
     toast('Backup exported.','ok');
   }catch(e){toast(e.message,'bad');}
@@ -13192,10 +13192,10 @@ const XLSX={
     const t=this._crc||(this._crc=Array.from({length:256},(_,n)=>{let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;return c>>>0;}));
     let c=0xFFFFFFFF;for(const b of bytes)c=t[(c^b)&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;
   },
-  zip(files){
+  zip(files,type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'){
     const enc=new TextEncoder(), parts=[], central=[];let offset=0;
     for(const f of files){
-      const name=enc.encode(f.name), data=enc.encode(f.data), crc=this.crc(data);
+      const name=enc.encode(f.name), data=typeof f.data==='string'?enc.encode(f.data):f.data, crc=this.crc(data);
       const local=new DataView(new ArrayBuffer(30));
       local.setUint32(0,0x04034b50,true);local.setUint16(4,20,true);local.setUint16(6,0x0800,true);local.setUint16(12,0x21,true);
       local.setUint32(14,crc,true);local.setUint32(18,data.length,true);local.setUint32(22,data.length,true);local.setUint16(26,name.length,true);
@@ -13208,13 +13208,13 @@ const XLSX={
     }
     const size=central.reduce((n,p)=>n+p.length,0), end=new DataView(new ArrayBuffer(22));
     end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,size,true);end.setUint32(16,offset,true);
-    return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    return new Blob([...parts,...central,new Uint8Array(end.buffer)],{type});
   },
   col(i){let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;},
   x(v){return String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');},
   sheet(columns,rows){
     const all=[columns,...rows], last=this.col(columns.length-1)+all.length;
-    const widths=columns.map((_,i)=>Math.min(48,Math.max(9,...all.map(r=>String(r[i]??'').length))+2));
+    const widths=columns.map((_,i)=>Math.min(48,all.reduce((n,r)=>Math.max(n,String(r[i]??'').length),9)+2));
     const cell=(v,r,c)=>{const ref=this.col(c)+(r+1), s=r?'':' s="1"';
       return typeof v==='number'&&Number.isFinite(v)?`<c r="${ref}"${s}><v>${v}</v></c>`:
         `<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${this.x(v)}</t></is></c>`;};
@@ -13224,7 +13224,8 @@ const XLSX={
       `<sheetData>${all.map((r,ri)=>`<row r="${ri+1}">${r.map((v,ci)=>cell(v,ri,ci)).join('')}</row>`).join('')}</sheetData>`+
       `<autoFilter ref="A1:${last}"/></worksheet>`;
   },
-  save(filename,sheets){
+  save(filename,sheets){download(filename.replace(/[^a-z0-9_.-]+/gi,'_')+'.xlsx',this.build(sheets),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');},
+  build(sheets){
     const names=sheets.map((s,i)=>(String(s.name).replace(/[\[\]:*?\/\\]/g,' ').slice(0,31).trim()||'Sheet'+(i+1)));
     const ns='http://schemas.openxmlformats.org/', head='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
     const files=[
@@ -13235,7 +13236,7 @@ const XLSX={
       {name:'xl/styles.xml',data:head+`<styleSheet xmlns="${ns}spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC00605"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`},
       ...sheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:this.sheet(s.columns,s.rows)}))
     ];
-    download(filename.replace(/[^a-z0-9_.-]+/gi,'_')+'.xlsx',this.zip(files),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    return this.zip(files);
   }
 };
 
@@ -13696,7 +13697,7 @@ function tripView(id){
       t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm'+(t.linkSentAt?' btn-primary':'')):'',
       t.status==='On the way'?button('Mark as delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
       ['Next','On the way'].includes(t.status)?small('Edit',`tripEdit(${args})`):'',
-      ['Next','On the way'].includes(t.status)&&!isOwner()?small('Cancel trip',`closeModal();tripCancel(${args})`):'',
+      ['Next','On the way'].includes(t.status)?small('Cancel trip',`closeModal();tripCancel(${args})`):'',
       // the signed delivery note comes back after the delivery: record it here
       t.status==='Delivered'&&t.paperStatus!=='Signed & returned'?button('Mark note signed',`tripPapers(${args},'Signed & returned')`,'btn-sm btn-primary','ok'):'',
       t.status==='Delivered'&&t.paperStatus!=='Missing'?small('Mark note missing',`tripPapers(${args},'Missing')`):'',
@@ -13736,7 +13737,7 @@ const photoChip=p=>p.status==='approved'?statusChip('ok','Approved'):p.status===
 /* the photo's trip: the one in the link, else the trip the driver is on the way with (general driver link) */
 const photoTrip=p=>get(state,'trips',p.tripId)||(p.driverId?driverTrips(p.driverId).find(t=>t.status==='On the way'):null)||null;
 const PhotoReview={list:[],seen:null,timer:null,
-  on(){return typeof CLOUD!=='undefined'&&!CLOUD.demo&&!!CLOUD.session&&typeof state!=='undefined'&&!!state&&!isOwner();},
+  on(){return typeof CLOUD!=='undefined'&&!CLOUD.demo&&!!CLOUD.session&&typeof state!=='undefined'&&!!state;},
   start(){if(this.timer||!this.on())return;this.timer=setInterval(()=>this.poll(),60000);this.poll().then(()=>Realtime.connect());},
   label(p){const d=get(state,'drivers',p.driverId), t=photoTrip(p);
     return (d?.name||'Driver')+(t?' · Trip '+t.no+(t.customerName?' · '+t.customerName:''):'');},
@@ -14857,12 +14858,12 @@ function trackItem(id){
       esc(stamp(r.e.at)),esc(moveLabel(r.e,r.l)),routeCell(r),
       `<strong class="num ${r.l.delta<0?'trk-out':'trk-in'}">${r.l.delta<0?'':'+'}${esc(qfmt(r.l.delta,it.unit))}</strong>`,esc(qfmt(r.bal)),
       tripCell(r.trip),esc(r.e.note||'—')]),'No movements yet.')),
-    actionGroup(...(isOwner()?[]:(()=>{
+    actionGroup(...(()=>{
       // start a movement for this item; the location holding most of it is picked for you
       const at=here.slice().sort((a,b)=>b.qty-a.qty)[0]?.location||'', arg=escapeArg({sku:id,location:at});
       return [button('Transfer',`closeModal();inventoryForm('transfer',${arg})`,'btn-sm btn-primary','swap'),
         button('Adjust',`closeModal();inventoryForm('adjust',${arg})`,'btn-sm','plus'),
-        button('Count',`closeModal();inventoryForm('count',${arg})`,'btn-sm','check')];})()),
+        button('Count',`closeModal();inventoryForm('count',${arg})`,'btn-sm','check')];})(),
       small('Open item',`closeModal();masterView(${escapeArg(get(state,'variants',id)?'variants':get(state,'materials',id)?'materials':get(state,'parts',id)?'parts':'products')},${escapeArg(id)})`)));
 }
 /* period groups (per item if byItem) with the from -> to routes and quantity in each */
@@ -15020,7 +15021,7 @@ function liveChip(){
 /* Main dashboard: a few big numbers, what to do now, what is on the road, and the latest stock movements — in plain words. */
 /* What needs doing now: shared by the dashboard and the notification bell. [count, text, route, action, key] */
 function attentionItems(){
-  if(isSalesman()||isOwner())return crmAttention();
+  if(isSalesman())return crmAttention();
   const moving=state.trips.filter(t=>t.status==='On the way'), ready=state.trips.filter(t=>t.status==='Next');
   let queue=0;try{queue=deliveryQueue().length;}catch{}
   let warn=0;try{warn=warningRows().length;}catch{}
@@ -15128,21 +15129,20 @@ const GS_TYPES=[
   ['parts','Parts','Part','nut','part parts'],
   ['products','Products','Product','box','product products']
 ];
-const GS_OWNER_TYPES=new Set(['customers','suppliers','trips','materials','parts','products']);
 const GS_PICKABLE=new Set(['customers','suppliers','drivers','materials','parts','products']);
 const GS_SALES_TYPES=new Set(['customers','sales','leads']);
-const gsTypes=()=>GS_TYPES.filter(([t])=>(!isOwner()||GS_OWNER_TYPES.has(t))&&(!isSalesman()||GS_SALES_TYPES.has(t)));
+const gsTypes=()=>GS_TYPES.filter(([t])=>!isSalesman()||GS_SALES_TYPES.has(t));
 const gsType=t=>GS_TYPES.find(x=>x[0]===t);
 const gsKey=(type,id)=>(['materials','parts','products'].includes(type)?'item':type)+':'+id;
 function searchIndex(){
   const menuGroups=navGroups();
   const menus=menuGroups.flatMap(([group,rows])=>rows.map(([r,i])=>({kind:'menu',icon:i,path:['AMBS',group,TITLES[r]],go:()=>App.go(r)})));
-  if(!isOwner()&&!isSalesman())for(const [r,parent] of TOOL_PAGES)menus.push({kind:'menu',path:['AMBS','System',parent,TITLES[r]],go:()=>App.go(r)});
+  if(!isSalesman())for(const [r,parent] of TOOL_PAGES)menus.push({kind:'menu',path:['AMBS','System',parent,TITLES[r]],go:()=>App.go(r)});
   return {menus,records:gsRecords()};
 }
 /* every record the search can find: its words, and the customers / vendors / drivers / items it is linked to */
 function gsRecords(){
-  const owner=isOwner(), allowed=new Set(gsTypes().map(t=>t[0])), out=[];
+  const allowed=new Set(gsTypes().map(t=>t[0])), out=[];
   const nm=(t,id)=>id?get(state,t,id)?.name||'':'';
   const vendor=id=>id?procOf(state,id)?.name||'':'';
   const item=id=>id?labelOf(state,id)||'':'';
@@ -15155,7 +15155,7 @@ function gsRecords(){
   for(const type of ['customers','suppliers','materials','parts','products'])for(const r of state[type]||[])
     add(type,r,r.name,r.code||'',[r.phone,r.position,r.category,r.size,r.color,r.address2,r.work,...(type==='customers'?[r.phone,r.mobile,...contactPeople(r).flatMap(p=>[p.phone,p.mobile])].flatMap(telKeys).concat(contactPeople(r).map(p=>p.name)):[])],[],
       ()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),
-      owner&&!OWNER_ROUTES.has(type)?()=>{App.go('items');trackItem(r.id);}:()=>{App.go(type);masterView(type,r.id);});
+      ()=>{App.go(type);masterView(type,r.id);});
   for(const d of state.drivers||[])add('drivers',d,d.name,[d.code,d.plateNo].filter(Boolean).join(' · '),[d.phone,d.kind,d.vehicleType],[],
     ()=>companyAvatar(d,''),()=>{App.go('drivers');driverView(d.id);});
   for(const t of state.trips||[]){
@@ -15726,6 +15726,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   tools:`<rect x="9" y="5" width="30" height="38" rx="6" fill="${c.d}"/><rect x="14" y="10" width="20" height="9" rx="2.5" fill="${c.t}"/><circle cx="17" cy="26" r="3" fill="${c.y}"/><circle cx="24" cy="26" r="3" fill="${c.y}"/><circle cx="31" cy="26" r="3" fill="${c.r}"/><circle cx="17" cy="35" r="3" fill="${c.y}"/><circle cx="24" cy="35" r="3" fill="${c.y}"/><circle cx="31" cy="35" r="3" fill="${c.o}"/>`,
   leads:`<path d="M5 8h38l-14 17v13l-10 5V25z" fill="${c.b}"/><path d="M5 8h38l-5 6H10z" fill="${c.y}"/><circle cx="37" cy="37" r="7" fill="${c.r}"/><path d="M34 37l2 2 4-4" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>`,
   employees:`<rect x="5" y="10" width="38" height="29" rx="6" fill="${c.b}"/><circle cx="17" cy="21" r="5" fill="${c.y}"/><path d="M9 34a8 7 0 0 1 16 0z" fill="${c.y}"/><rect x="28" y="18" width="10" height="3" rx="1.5" fill="${c.w}"/><rect x="28" y="25" width="7" height="3" rx="1.5" fill="${c.w}"/><rect x="18" y="6" width="12" height="7" rx="3" fill="${c.p}"/>`,
+  export:`<rect x="8" y="26" width="32" height="15" rx="4" fill="${c.p}"/><rect x="13" y="30" width="22" height="4" rx="2" fill="${c.w}"/><path d="M21 6h6v12h7L24 29 14 18h7z" fill="${c.t}"/>`,
   settings:`${gear(24,24,15,c.p,7)}<circle cx="24" cy="24" r="7" fill="${c.o}"/><circle cx="24" cy="24" r="3" fill="${c.y}"/>`,
   owner:`<path d="M8 34L5 13l11 9 8-13 8 13 11-9-3 21z" fill="${c.y}"/><rect x="8" y="36" width="32" height="6" rx="2" fill="${c.o}"/><circle cx="24" cy="25" r="3.5" fill="${c.r}"/>`,
   team:`<circle cx="12" cy="17" r="5.5" fill="${c.t}"/><circle cx="36" cy="17" r="5.5" fill="${c.o}"/><path d="M2 36a10 9 0 0 1 20 0zM26 36a10 9 0 0 1 20 0z" fill="${c.d}" opacity=".85"/><circle cx="24" cy="21" r="7" fill="${c.p}"/><path d="M12 43a12 11 0 0 1 24 0z" fill="${c.p}"/>`,
@@ -15821,7 +15822,7 @@ const waAsks=()=>[...(state.waAsks||[]),...WA.local].sort((a,b)=>String(b.at).lo
 function whatsappPage(){
   const tab=(v,l,n)=>`<button type="button" class="mv-tab${WA.tab===v?' on':''}" onclick="WA.set('tab','${v}')">${esc(l)}${n!=null?` <span class="dl-count">${n}</span>`:''}</button>`;
   const cards=waCards();
-  return head('WhatsApp',TITLES.whatsapp,WA.tab==='status'&&!isOwner()?button('New status card','waCardEdit()','btn-primary','plus'):'')+
+  return head('WhatsApp',TITLES.whatsapp,WA.tab==='status'?button('New status card','waCardEdit()','btn-primary','plus'):'')+
     `<section class="card erp-table wa-page"><div class="mv-tabs">${tab('status','Status cards',cards.length)}${tab('drivers','Send a trip to drivers')}</div>
     ${WA.tab==='status'?waStatusTab(cards):waDriversTab()}</section>`;
 }
@@ -15832,7 +15833,7 @@ function waStatusTab(cards){
     (switch it off in Edit), so it always shows. Tip: on the phone, open this page and use <b>Add to Home screen</b> — then the AMBS icon
     (long-press → <b>Status</b>) opens here straight away.</div></details>`;
   if(!cards.length)return help+`<div class="wa-empty"><span class="wa-empty-ic">${APP_ART.whatsapp||''}</span><h4>No status cards yet</h4>
-    <p>Add a picture and a text once, then post it to your WhatsApp status with one tap.</p>${isOwner()?'':button('New status card','waCardEdit()','btn-primary','plus')}</div>`;
+    <p>Add a picture and a text once, then post it to your WhatsApp status with one tap.</p>${button('New status card','waCardEdit()','btn-primary','plus')}</div>`;
   for(const id of [...WA.sel])if(!cards.some(c=>c.id===id))WA.sel.delete(id);
   const n=WA.sel.size;
   return help+(n?`<div class="wa-selbar"><b>${n} selected</b><button type="button" class="link-btn" onclick="WA.sel.clear();App.render()">Clear</button>
@@ -15845,8 +15846,8 @@ function waStatusTab(cards){
       ${img&&band?`<div class="wa-band">${esc(c.text)}</div>`:''}
       <div class="wa-body">${c.title?`<b class="wa-title">${esc(c.title)}</b>`:''}${!band&&img&&c.text?`<p class="wa-text">${esc(c.text)}</p>`:''}
         <small class="wa-meta">${c.posts?'Posted '+c.posts+' time'+(c.posts===1?'':'s')+(c.postedAt?' · last '+esc(fmtDate(c.postedAt.slice(0,10))):''):'Not posted yet'}</small></div>
-      ${isOwner()?'':`<details class="wa-more" onclick="event.stopPropagation()"><summary title="More" aria-label="More">⋯</summary><div class="wa-more-m">
-        <button type="button" onclick="waCardEdit(${A})">${ic('edit')}Edit</button><button type="button" class="danger" onclick="waCardDelete(${A})">${ic('trash')}Delete</button></div></details>`}
+      <details class="wa-more" onclick="event.stopPropagation()"><summary title="More" aria-label="More">⋯</summary><div class="wa-more-m">
+        <button type="button" onclick="waCardEdit(${A})">${ic('edit')}Edit</button><button type="button" class="danger" onclick="waCardDelete(${A})">${ic('trash')}Delete</button></div></details>
     </article>`;}).join('')}</div>`;
 }
 function waSel(id){if(WA.sel.has(id))WA.sel.delete(id);else WA.sel.add(id);App.render();}
@@ -16008,7 +16009,7 @@ function waDriversTab(){
       return `<div class="wa-log-row"><div class="wa-log-top"><b>${esc(doc?.no||'—')}</b> · ${esc(doc?deliveryInfo(a.kind,doc).customerName:'')} · ${esc(nfmt(a.price,2))} AED
           <small class="sub">· ${esc(stamp(a.at))}</small>${trip?` ${statusChip('ok','Given to '+(get(state,'drivers',trip.driverId)?.name||'a driver'))} ${small('Open trip',`tripView(${escapeArg(trip.id)})`)}`:''}</div>
         <div class="wa-log-drv">${a.sent.map(x=>{const d=get(state,'drivers',x.driverId);return `<span class="wa-log-d">${esc(d?.name||'Driver')}
-          ${open&&!isOwner()?`<button type="button" class="btn btn-sm btn-primary" onclick="waGive(${escapeArg(a.id)},${escapeArg(x.driverId)})">Give the trip</button>`:''}</span>`;}).join('')}</div></div>`;}).join('')}</div>`:'';
+          ${open?`<button type="button" class="btn btn-sm btn-primary" onclick="waGive(${escapeArg(a.id)},${escapeArg(x.driverId)})">Give the trip</button>`:''}</span>`;}).join('')}</div></div>`;}).join('')}</div>`:'';
   return help+`<div class="wa-step"><h4 class="wa-h"><span class="wa-n">1</span>Choose the delivery</h4>${pickList}</div>${body}${log}`;
 }
 function waPreview(){const q=waEntry(WA.pick), b=document.querySelector('[data-wa-msg]');if(q&&b)b.textContent=waMessage(q,{...WA,date:WA.date||todayISO()});}
@@ -16048,7 +16049,7 @@ async function waSendAll(oneByOne=false){
   };
   step();
 }
-/* saved after every driver, so closing the window halfway keeps what was sent; the owner (view only) keeps it in this tab */
+/* saved after every driver, so closing the window halfway keeps what was sent; without internet it stays in this tab */
 async function waSave(ask){
   const copy=JSON.parse(JSON.stringify(ask));
   try{await commit(s=>{const all=(s.waAsks||[]).filter(a=>a.id!==copy.id);s.waAsks=[...all,copy].slice(-500);});}
@@ -16067,7 +16068,6 @@ function waGive(askId,driverId){
 /* The jobs people do every day, as big buttons in plain words */
 function homeJobs(){
   const J=(icon,t,s,act)=>[icon,t,s,act];
-  if(isOwner())return [];
   if(isSalesman())return [J('sales','Make a quotation','A customer asks for a price',"App.go('sales');salesEdit()"),J('customers','Add a customer','With the contacts and the projects',"App.go('customers');masterEdit('customers')"),
     J('tree','Add an opportunity','A new company you met or called','Pipe.add()'),J('visits','Log a visit','Where you went and what happened',"App.go('visits');crmVisitEdit()"),
     J('pipeline','See my pipeline','Every deal and where it stands',"App.go('pipeline')"),J('inventory','Check the stock','What is in the store now',"App.go('inventory')")];
@@ -16262,11 +16262,10 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      owner:ownerPage,team:teamPage,items:itemsPage};
+      owner:ownerPage,team:teamPage,items:itemsPage,export:()=>Exp.page()};
     if(['owner','team','items'].includes(this.route)&&!isOwner())this.route='dashboard';
-    if(['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
+    if(this.route==='export'&&!isAdmin()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
-    if(isOwner()&&!OWNER_ROUTES.has(this.route)){this.route='owner';this.record=null;history.replaceState(null,'','#/owner');}
     document.body.classList.toggle('o-viewonly',lookOnly());
     const utilities={steel:Tools,market:Market,prodcalc:PWC,nesting:Nest};
     const utility=utilities[this.route];
@@ -16284,7 +16283,7 @@ const App={
     document.body.classList.toggle('o-record',!!this.record);
     document.body.classList.toggle('o-home-on',this.route==='home'&&!this.record);
     if(this.route==='home'&&!this.record)wireHome();
-    if(!this.record&&!utility&&!isOwner()){
+    if(!this.record&&!utility){
       const bar=Drafts.bar(this.route);
       if(bar){const head=view.querySelector(':scope > .view-head,:scope > .o-cp');head?head.insertAdjacentHTML('afterend',bar):view.insertAdjacentHTML('afterbegin',bar);}
     }
@@ -16362,7 +16361,7 @@ const Mobile={
   more(){
     if($('.m-more'))return this.closeMore();
     const groups=navGroups();
-    const tools=isOwner()||isSalesman()?[]:[['tools','calc']];
+    const tools=isSalesman()?[]:[['tools','calc']];
     const sheet=document.createElement('div');sheet.className='m-more';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','Menu');
     sheet.innerHTML=`<div class="m-more-head"><span class="o-brand-mark">AM</span><div><b>AMBS</b><small>${esc(SET.company)}</small></div>
         <button type="button" class="m-more-x" aria-label="Close menu" onclick="Mobile.closeMore()">${ic('x')}</button></div>
@@ -16413,7 +16412,7 @@ const Drafts={
   drop(id){const all=this.all();if(all[id]&&!all[id].deleted){all[id]={deleted:true,at:new Date().toISOString()};this.put(all);this.push();}},
   live(){return Object.entries(this.all()).filter(([,d])=>!d.deleted);},
   /* ---- cloud sync: the same drafts on every device this employee signs in on (newest copy of each draft wins) ---- */
-  cloud(){return typeof CLOUD!=='undefined'&&!CLOUD.demo&&!!CLOUD.session&&!isOwner();},
+  cloud(){return typeof CLOUD!=='undefined'&&!CLOUD.demo&&!!CLOUD.session;},
   push(){
     if(!this.cloud())return;
     clearTimeout(this.pushTimer);
@@ -16549,7 +16548,7 @@ const Drafts={
   resume(){
     const id=this.getOpen(), d=id&&this.get(id);
     if(!d){this.setOpen('');return;}
-    if(typeof window[d.fn]!=='function'||isOwner())return;
+    if(typeof window[d.fn]!=='function')return;
     if(App.route!==d.route)App.go(d.route);
     try{window[d.fn](...d.args);}catch(e){toast(e.message,'bad');}
   }
@@ -16596,7 +16595,7 @@ var Notify={
   sync(){
     if(!this.on())return;
     this.seen=this.counts(); // after our own saves: the new totals are not news
-    if(!isOwner()&&!isSalesman()){PhotoReview.start();TripGPS.start();TripOffers.start();Scheduler.maybe();}   // deliveries are the office's work
+    if(!isSalesman()){PhotoReview.start();TripGPS.start();TripOffers.start();Scheduler.maybe();}   // deliveries are the office's work
     const n=this.drafts().length+this.items().length+PhotoReview.list.length, b=$('#o-bell-n');
     if(b){b.textContent=n>99?'99+':String(n);b.hidden=!n;}
     if($('#o-notify'))this.toggle(true);
@@ -16913,7 +16912,7 @@ const STUDIO_COLUMNS=new Set(['customers','suppliers','drivers']);   // lists th
 const studioType=t=>STUDIO_TYPES.find(x=>x[0]===t)||STUDIO_TYPES[0];
 const Studio={
   on:false,scope:'',where:'',sel:null,draft:null,
-  canEdit(){return typeof CLOUD!=='undefined'&&(CLOUD.demo||CLOUD.role==='admin');},
+  canEdit:()=>isAdmin(),
   cfg(scope){const c=state?.settings?.studio?.[scope]||{};return {fields:Array.isArray(c.fields)?c.fields:[],hide:c.hide||{},labels:c.labels||{}};},
   fields(scope,where){return this.cfg(scope).fields.filter(f=>!where||f[where]!==false);},
   async change(fn){
@@ -17181,7 +17180,7 @@ function studioApply(root){
 }
 const STUDIO_BUTTON=false;   // Dec 2026: the owner asked to hide the Studio button everywhere; set true to bring it back
 function studioButton(el,scope,where){
-  if(!STUDIO_BUTTON||!Studio.canEdit()||isOwner())return;
+  if(!STUDIO_BUTTON||!Studio.canEdit())return;
   const btn=`<button type="button" class="studio-btn" data-studio-btn="${esc(scope)}:${esc(where)}" title="Studio — add, rename or hide fields" aria-label="Studio" onclick="Studio.open('${esc(scope)}','${esc(where)}')">${ic('wrench')}<span>Studio</span></button>`;
   let host=null;
   if(where==='list')host=el.querySelector('.o-search-hero')||el.querySelector('.card-head');

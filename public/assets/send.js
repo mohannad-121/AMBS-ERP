@@ -208,11 +208,11 @@ function invoiceView(salesId,invId){
   const o=get(state,'sales',salesId), inv=o?.invoices?.find(i=>i.id===invId);
   if(!inv){if(App.recordRendering)throw Error('gone');return toast('This invoice no longer exists.','warn');}
   if(!App.recordRendering){document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));Mobile.closeMore();_odTab='';App.editing=false;App.show(App.route==='invoices'?'invoices':'sales','invoiceView',salesId,invId);App.render();scrollTo(0,0);return;}
-  const a=escapeArg(salesId)+','+escapeArg(invId), st=invState(inv), draft=inv.status==='Draft', own=isOwner(), edit=draft&&!own&&!isSalesman(), free=edit&&!inv.down&&!inv.deduct, c=get(state,'customers',o.customerId), posted=inv.status==='Posted', due=invDue(inv);
+  const a=escapeArg(salesId)+','+escapeArg(invId), st=invState(inv), draft=inv.status==='Draft', edit=draft&&!isSalesman(), free=edit&&!inv.down&&!inv.deduct, c=get(state,'customers',o.customerId), posted=inv.status==='Posted', due=invDue(inv);
   const ok=(t,act)=>okBtn(t,act).replace('btn-sm',''), pv=ok('Preview',`PdfMode.view();invoicePDF(${a})`);
-  const acts=own||isSalesman()?[pv]:draft?[button('Confirm',`invoicePost(${a})`,'btn-primary'),pv,button('Cancel',`invoiceCancel(${a})`).replace('<button ','<button data-keep ')]:
+  const acts=isSalesman()?[pv]:draft?[button('Confirm',`invoicePost(${a})`,'btn-primary'),pv,button('Cancel',`invoiceCancel(${a})`).replace('<button ','<button data-keep ')]:
     posted?[due>0.005?button('Register payment',`invoicePay(${a})`,'btn-primary'):'',invPending(inv)?button('Reconcile',`invoiceReconcile(${a})`,due>0.005?'':'btn-primary'):'',button('Send',`sendDoc('invoice',${a})`),ok('Download',`PdfMode.dl();invoicePDF(${a})`),pv,(inv.payments||[]).length?'':button('Cancel invoice',`invoiceCancel(${a})`).replace('<button ','<button data-keep ')]:[pv];
-  const gear=own?'':odGear([free?['Invoice what was delivered',`InvPage.delivered(${a})`]:0,free?['Edit all lines',`invoiceEdit(${a})`]:0]);
+  const gear=odGear([free?['Invoice what was delivered',`InvPage.delivered(${a})`]:0,free?['Edit all lines',`invoiceEdit(${a})`]:0]);
   const date=(l,n,v)=>odF(l,edit?odIn(l,n,v,{type:'date'}):`<span>${esc(v?fmtDate(v):'')}</span>`), rows=invPrint(o,inv), u=r=>r.unit?' '+esc(r.unit):'';
   const site=get(state,'locations',o.siteId), addr=o.invoiceAddress||contactForText(c,'invoice')||c?.address||[site?.name,site?.address].filter(Boolean).join(', ');
   const lines=`<table class="od-lines iv-lines"><thead><tr><th>Product</th><th class="num">Quantity</th><th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="od-p"><b>${esc([r.code,r.name].filter(Boolean).join(' · '))}</b>${r.more?`<small>${esc(r.more)}</small>`:''}</td>
@@ -227,7 +227,7 @@ function invoiceView(salesId,invId){
     <form class="od-form od-inv" autocomplete="off" onsubmit="return false"><div class="erp-error" role="alert"></div>${ribbon}<p class="iv-kind">${inv.down?'Down payment invoice':'Customer Invoice'}</p><h1 class="od-no">${esc(inv.no||'Draft')}</h1>
     <div class="od-cols"><div>${odF('Customer',c?`<button type="button" data-ok class="link-btn" onclick="App.go('customers');masterView('customers',${escapeArg(c.id)})"><b>${esc(c.name)}</b></button>`:'—','is-main')}${addr?`<p class="od-addr">${esc(addr)}</p>`:''}</div>
       <div>${date('Invoice Date','date',inv.date)}${date('Due Date','due',inv.due)}${odF('Payment Terms',`<span>${esc(o.terms||'')}</span>`)}</div></div>${odTabs([['lines','Invoice Lines',lines],['items','Journal Items',items],['info','Other Info',info]])}</form>`;
-  const chat=`<div class="od-cb">${own||isSalesman()||!posted?'':`<button type="button" class="btn btn-sm btn-primary" onclick="sendDoc('invoice',${a})">Send message</button>`}</div><div class="od-log">${Chat.rows(InvPage.story(o,inv))}</div>`;
+  const chat=`<div class="od-cb">${isSalesman()||!posted?'':`<button type="button" class="btn btn-sm btn-primary" onclick="sendDoc('invoice',${a})">Send message</button>`}</div><div class="od-log">${Chat.rows(InvPage.story(o,inv))}</div>`;
   const view=odPage(inv.no||'Draft invoice',[acts.filter(Boolean).join(''),odSteps([['Draft','Draft'],['Posted','Posted']],inv.status)],body,gear,chat), form=view.querySelector('.od-inv');
   form.addEventListener('change',e=>{if(e.target.name)InvPage.field(salesId,invId,e.target);});form.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();e.target.blur();}});
   return view;

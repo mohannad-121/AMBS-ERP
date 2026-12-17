@@ -61,14 +61,14 @@ const Cust={
   async open(what,id){
     const c=get(state,'customers',id);if(!c)return;const A=escapeArg(id);
     const list=(title,rows,head,more)=>{const b=openModal(`<div class="modal-head"><h3>${esc(title+' · '+c.name)}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(head,rows)}</div>
-      <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Close</button>${isOwner()?'':more}</div>`,'lg');
+      <div class="modal-foot"><button class="btn btn-ghost" onclick="closeModal()">Close</button>${more}</div>`,'lg');
       b.querySelectorAll('tbody tr').forEach(tr=>{const o=tr.querySelector('.o-open');if(o){tr.classList.add('o-row');tr.onclick=()=>o.click();}});};
     const go=act=>`<button type="button" class="o-open" onclick="closeModal();${act}">View</button>`;
-    if(what==='opps'){const l=this.opps(id);if(!l.length)return isOwner()?toast('No opportunities yet.','warn'):this.newOpp(id);
+    if(what==='opps'){const l=this.opps(id);if(!l.length)return this.newOpp(id);
       return list('Opportunities',l.slice().reverse().map(x=>[`<b>${esc(oppName(x))}</b>`+go(`pipeOpen('leads',${escapeArg(x.id)})`),x.value?esc(nfmt(x.value,0)):'—',esc(leadOpen(x)?pipeRow('leads',x).col:x.stage)]),['Opportunity','Expected revenue (AED)','Stage'],button('New opportunity',`closeModal();Cust.newOpp(${A})`,'btn-primary'));}
-    if(what==='sales'){const l=this.sales(id).slice().sort(dateSort);if(!l.length)return isOwner()?toast('No quotations yet.','warn'):salesEdit('','',{customerId:id});
+    if(what==='sales'){const l=this.sales(id).slice().sort(dateSort);if(!l.length)return salesEdit('','',{customerId:id});
       return list('Quotations and orders',l.map(o=>[`<b>${esc(o.no)}</b>`+go(`pipeOpen('sales',${escapeArg(o.id)})`),esc(fmtDate(o.date)),fmt2(round2(salesTotal(o)+salesVat(o))),saleChip(o)]),['Number','Date','Total (AED)','Status'],button('New Quotation',`closeModal();salesEdit('','',{customerId:${A}})`,'btn-primary'));}
-    if(what==='visits'){const l=(crmIndex().visits.get(id)||[]);if(!l.length)return isOwner()?toast('No visits yet.','warn'):crmVisitEdit({customerId:id});
+    if(what==='visits'){const l=(crmIndex().visits.get(id)||[]);if(!l.length)return crmVisitEdit({customerId:id});
       return list('Visits',l.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(v=>[esc(fmtDate(v.date)),crmWho(v.by),crmVisitChip(v),esc(v.result||v.reason||v.purpose||'')]),['Date','Salesperson','Status','Result'],button('Log a visit',`closeModal();crmVisitEdit({customerId:${A}})`,'btn-primary'));}
     const s=document.getElementById(what==='invoices'?'co-invoices':'co-projects');if(what==='invoices'&&s)return $(`#view .co-smart[data-target="co-invoices"]`)?.click();
     if(what==='invoices')return toast('Nothing invoiced yet.','warn');s?.scrollIntoView({behavior:'smooth'});
@@ -101,10 +101,10 @@ function ctStore(c,next){
 const ctCard=(p,i)=>{const t=ctType(p), a=t[0]==='contact'?'':ctAddress(p);return `<div class="ct-card" role="button" tabindex="0" data-ct="${i}" aria-label="Open ${esc(p.name)}"><span class="pk-av${t[0]==='contact'?'':' is-ic'}">${t[0]==='contact'?esc(initials(p.name)):ctIcon(t)}</span><div><b>${esc(p.name)}</b>${ctNamed(p)&&t[0]!=='contact'?`<small>${t[3]}</small>`:''}${p.job?`<small>${esc(p.job)}</small>`:''}${p.email?`<a class="co-link" href="mailto:${esc(p.email)}">${esc(p.email)}</a>`:''}${telLink(p.phone)}${p.mobile?`<span class="ct-own"><small>Personal</small>${Lists.tel(p.mobile)}</span>`:''}${a?`<small>${esc(a)}</small>`:''}</div></div>`;};
 const ctClick=(box,open)=>{box.addEventListener('click',e=>{const k=e.target.closest('[data-ct]');if(k&&!e.target.closest('a'))open(+k.dataset.ct);});box.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-ct]')){e.preventDefault();open(+e.target.dataset.ct);}});};
 /* the window. p: the contact to open (nothing = a new one); home: the address of the company; save(contact) and remove() give it back */
-function contactWindow({p=null,home='',look=false,lock=false,co='',save,remove,type='contact',name=''}){
+function contactWindow({p=null,home='',lock=false,co='',save,remove,type='contact',name=''}){
   const x=p||{type,name,country:HOME_LAND}, ph=t=>`placeholder="${esc(t)}" autocomplete="off"`, v=k=>esc(x[k]||''), box=(label,n,o='')=>`<input name="${n}" aria-label="${label}" value="${v(n)}" maxlength="120" ${ph(label)} ${o}>`;
   const b=openModal(`<form autocomplete="off"><div class="modal-head"><h3>${p?'Open: Related Contacts':'Create Related Contacts'}</h3><button type="button" data-ok class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
-    <div class="modal-body erp-modal-body"><div class="erp-error" role="alert"></div><fieldset class="cf ct cw"${look?' disabled':''}>
+    <div class="modal-body erp-modal-body"><div class="erp-error" role="alert"></div><fieldset class="cf ct cw">
       <div class="cw-types" role="radiogroup" aria-label="Type">${CT_TYPES.map(t=>`<label><input type="radio" name="type" value="${t[0]}"${ctType(x)[0]===t[0]?' checked':''}><span>${ctIcon(t)}${t[1]}</span></label>`).join('')}</div>
       <div class="cf-top"><div class="cw-pic" aria-hidden="true"></div><div class="cf-main">
         <input class="cf-name" name="name" maxlength="80" value="${ctNamed(x)?v('name'):''}" ${ph('Name')} aria-label="Name">
@@ -116,7 +116,7 @@ function contactWindow({p=null,home='',look=false,lock=false,co='',save,remove,t
           <div class="ct-3">${box('City','city')}${box('Emirate','state','list="cw-em"')}${box('ZIP','zip')}${box('Country','country')}</div><datalist id="cw-em">${EMIRATES.map(e=>`<option value="${e}">`).join('')}</datalist></div></div>
         <div class="cf-row" data-home><label>Company Address</label><div class="cf-val"><span class="ct-txt">${esc(home||'—')}</span></div></div></div>
         <div class="cf-group"><textarea class="inp od-area" name="notes" rows="3" maxlength="2000" aria-label="Notes" ${ph('Internal notes…')}>${v('notes')}</textarea></div></div></fieldset></div>
-    <div class="modal-foot cw-foot">${look?`<button type="button" data-ok class="btn btn-ghost" onclick="closeModal()">Close</button>`:`<button type="submit" class="btn btn-primary">Save &amp; Close</button>${p?'':'<button type="button" class="btn btn-primary" data-new>Save &amp; New</button>'}<button type="button" class="btn btn-ghost" onclick="closeModal()">Discard</button>${p&&remove&&!lock?`<button type="button" class="btn btn-ghost cw-del" data-del>${ic('trash')}Remove</button>`:''}`}</div></form>`,'lg cm');
+    <div class="modal-foot cw-foot"><button type="submit" class="btn btn-primary">Save &amp; Close</button>${p?'':'<button type="button" class="btn btn-primary" data-new>Save &amp; New</button>'}<button type="button" class="btn btn-ghost" onclick="closeModal()">Discard</button>${p&&remove&&!lock?`<button type="button" class="btn btn-ghost cw-del" data-del>${ic('trash')}Remove</button>`:''}</div></form>`,'lg cm');
   const f=b.querySelector('form'), kind=()=>CT_TYPES.find(t=>t[0]===f.elements.type.value);f.noValidate=true;
   const face=()=>{const t=kind(), person=t[0]==='contact';f.querySelector('.cw-pic').innerHTML=ctIcon(t);f.querySelectorAll('[data-job]').forEach(e=>{e.hidden=!person;});f.querySelector('[data-adr]').hidden=person;f.querySelector('[data-home]').hidden=!person;f.querySelector('[data-adr]>label').textContent=t[3];};
   f.querySelectorAll('[name=type]').forEach(r=>r.addEventListener('change',face));face();
@@ -136,13 +136,13 @@ function contactWindow({p=null,home='',look=false,lock=false,co='',save,remove,t
     catch(e){delete f.dataset.busy;if(e.at){showFieldError(e.at,e.message);e.at.focus();}else f.querySelector('.erp-error').textContent=e.message;}};
   f.onsubmit=e=>{e.preventDefault();go(false);};const n=f.querySelector('[data-new]'), d=f.querySelector('[data-del]');if(n)n.onclick=()=>go(true);
   if(d)d.onclick=async()=>{try{await remove();closeModal(b);}catch(e){f.querySelector('.erp-error').textContent=e.message;}};
-  if(!look&&!p)f.elements.name.focus();
+  if(!p)f.elements.name.focus();
   return b;
 }
 /* the same window on the customer's page: saved at once */
 Cust.contact=(id,i=-1)=>{
   const r=get(state,'customers',id), list=contactPeople(r), p=list[i]||null;
-  return contactWindow({p,home:r.address||'',co:r.name,look:isOwner(),lock:!!p&&!crmMay('customers',r),save:async x=>{await Cust.put(id,l=>p?l.map((y,n)=>n===i?x:y):[...l,x],p?r:null);toast(p?'Contact saved.':x.name+' added.','ok');},remove:()=>Cust.put(id,l=>l.filter((y,n)=>n!==i),r)});
+  return contactWindow({p,home:r.address||'',co:r.name,lock:!!p&&!crmMay('customers',r),save:async x=>{await Cust.put(id,l=>p?l.map((y,n)=>n===i?x:y):[...l,x],p?r:null);toast(p?'Contact saved.':x.name+' added.','ok');},remove:()=>Cust.put(id,l=>l.filter((y,n)=>n!==i),r)});
 };
 Cust.put=async(id,change,was)=>{await commit(s=>{const c=get(s,'customers',id);need(c&&(!was||sameCloudRecord(was,c)),'This customer changed. Close the window and open it again.');const next=change(contactPeople(c));need(next.length<=50,'A customer can have 50 contacts at most.');
   const old=contactPeople(c);ctStore(c,next);personSpread(s,c,old);c.at=now();});App.render();};
@@ -150,7 +150,7 @@ Cust.put=async(id,change,was)=>{await commit(s=>{const c=get(s,'customers',id);n
 function contactsPanel(id){
   const list=contactPeople(get(state,'customers',id)), A=escapeArg(id);
   setTimeout(()=>{const b=document.querySelector('#co-people .ct-cards');if(b&&!b.dataset.on){b.dataset.on='1';ctClick(b,i=>Cust.contact(id,i));}});
-  return `<section class="card erp-table proj-panel" id="co-people"><div class="card-head"><div class="card-title">Contacts</div>${isOwner()?'':`<button type="button" class="co-mini" onclick="Cust.contact(${A})">Add</button>`}</div>
+  return `<section class="card erp-table proj-panel" id="co-people"><div class="card-head"><div class="card-title">Contacts</div><button type="button" class="co-mini" onclick="Cust.contact(${A})">Add</button></div>
     ${list.length?`<div class="ct-cards">${list.map(ctCard).join('')}</div>`:'<p class="od-new ct-none">No contacts yet.</p>'}</section>`;
 }
 /* ---- the form ---- */

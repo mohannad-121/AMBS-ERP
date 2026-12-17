@@ -103,7 +103,7 @@ function crmQuotePanel(who=''){
   if(!all.length)return '';
   return panel('Quotation zones',`<div class="zn-bar">${['red','amber','green'].map(z=>`<span class="zn zn-${z}"><b>${n(z)}</b> ${z==='red'?'no update for '+crmN(crmT().quote,'day'):z==='amber'?'getting old':'fresh'}</span>`).join('')}</div>`+
     (late.length?table(['Quotation','Customer',...(isSalesman()?[]:['Salesman']),'Zone',''],late.slice(0,30).map(({o,z})=>[`<b>${esc(o.no)}</b>`,esc(get(state,'customers',o.customerId)?.name||'—'),...(isSalesman()?[]:[crmWho(crmOwnerOf(o))]),crmZoneTag(z),
-      `<div class="inv-acts">${small('Open',`App.go('sales');salesView(${escapeArg(o.id)})`)}${isOwner()?'':small('Turn off',`salesLost(${escapeArg(o.id)})`)}</div>`])):'<div class="ld-empty">All quotations were updated recently.</div>'));
+      `<div class="inv-acts">${small('Open',`App.go('sales');salesView(${escapeArg(o.id)})`)}${small('Turn off',`salesLost(${escapeArg(o.id)})`)}</div>`])):'<div class="ld-empty">All quotations were updated recently.</div>'));
 }
 /* next activity: late (red), today (orange), later (green) */
 function crmNextTag(next,what=''){
@@ -209,14 +209,14 @@ function zlBody(kind,{rows}){
   const z=zl(kind), pages=Math.max(1,Math.ceil(rows.length/z.size));z.page=Math.min(z.page,pages);
   const part=rows.slice((z.page-1)*z.size,z.page*z.size);
   for(const id of z.sel)if(!crmRow(kind,id))z.sel.delete(id);
-  const sel=z.sel.size?`<div class="zl-sel"><b>${z.sel.size} selected</b>${okBtn('Send email',`MK.from('${kind}')`,'btn-sm','send')}${isOwner()?'':`<select class="sel" aria-label="Set priority" onchange="ZL.prio('${kind}',this.value)"><option value="">Set priority…</option>${PRIV.LEVELS.map(l=>`<option>${l}</option>`).join('')}</select>`}
+  const sel=z.sel.size?`<div class="zl-sel"><b>${z.sel.size} selected</b>${okBtn('Send email',`MK.from('${kind}')`,'btn-sm','send')}<select class="sel" aria-label="Set priority" onchange="ZL.prio('${kind}',this.value)"><option value="">Set priority…</option>${PRIV.LEVELS.map(l=>`<option>${l}</option>`).join('')}</select>
     ${crmBoss()&&salesmen().length?`<select class="sel" aria-label="Move to salesman" onchange="ZL.move('${kind}',this.value)"><option value="">Move to…</option>${salesmen().map(k=>`<option value="${esc(k)}">${crmWho(k)}</option>`).join('')}<option value="-">Office (no salesman)</option></select>`:''}<button type="button" data-ok class="link-btn" onclick="zl('${kind}').sel.clear();ZL.body('${kind}')">Clear</button></div>`:'';
   if(!rows.length)return sel+`<div class="ld-empty big">${zlRows(kind).length?'Nothing matches these filters.':kind==='leads'?'No opportunities yet.':'No customers yet. Click New to add the first one.'}</div>`;
   if(z.view==='board')return sel+zlBoard(kind,rows);
   if(z.view==='chart')return sel+zlChart(kind,rows);
   const cols=zlCols(kind).filter(c=>!z.hide.has(c[0]));
   return sel+`<div class="zl-scroll"><table class="zl-table"><thead><tr><th class="zl-ck"><input type="checkbox" aria-label="Select all on this page" ${part.every(x=>z.sel.has(x.id))?'checked':''} onchange="ZL.all('${kind}',this.checked)"></th>${cols.map(c=>`<th>${esc(c[1])}</th>`).join('')}<th></th></tr></thead><tbody>${part.map(x=>
-    `<tr tabindex="0" data-id="${esc(x.id)}" class="${x.hold?.state==='Cancelled'?'is-off':''}" onclick="${crmOpen(kind,x.id)}" onkeydown="if(event.key==='Enter'&&event.target===this)this.click()"><td class="zl-ck" onclick="event.stopPropagation()"><input type="checkbox" aria-label="Select ${esc(x.name)}" ${z.sel.has(x.id)?'checked':''} onchange="ZL.one('${kind}',${escapeArg(x.id)},this.checked)"></td>${cols.map(c=>`<td data-l="${esc(c[1])}" class="zc-${c[0]}">${c[2](x)}</td>`).join('')}<td class="zl-end">${isOwner()||x.partial?'':`<button type="button" class="zl-ic" title="Write a note" aria-label="Write a note on ${esc(x.name)}" onclick="event.stopPropagation();crmNote('${kind}',${escapeArg(x.id)})">${ic('edit')}</button>`}</td></tr>`).join('')}</tbody></table></div>
+    `<tr tabindex="0" data-id="${esc(x.id)}" class="${x.hold?.state==='Cancelled'?'is-off':''}" onclick="${crmOpen(kind,x.id)}" onkeydown="if(event.key==='Enter'&&event.target===this)this.click()"><td class="zl-ck" onclick="event.stopPropagation()"><input type="checkbox" aria-label="Select ${esc(x.name)}" ${z.sel.has(x.id)?'checked':''} onchange="ZL.one('${kind}',${escapeArg(x.id)},this.checked)"></td>${cols.map(c=>`<td data-l="${esc(c[1])}" class="zc-${c[0]}">${c[2](x)}</td>`).join('')}<td class="zl-end">${x.partial?'':`<button type="button" class="zl-ic" title="Write a note" aria-label="Write a note on ${esc(x.name)}" onclick="event.stopPropagation();crmNote('${kind}',${escapeArg(x.id)})">${ic('edit')}</button>`}</td></tr>`).join('')}</tbody></table></div>
     <div class="zl-foot"><span>Total records <b>${rows.length}</b></span><select class="sel" aria-label="Records per page" onchange="ZL.size('${kind}',+this.value)">${[10,20,50,100].map(n=>`<option value="${n}"${n===z.size?' selected':''}>${n} per page</option>`).join('')}</select>
     <span class="zl-pg"><button type="button" data-ok class="btn btn-sm" aria-label="Previous page" ${z.page<2?'disabled':''} onclick="ZL.go('${kind}',-1)">‹</button>${(z.page-1)*z.size+1} – ${Math.min(rows.length,z.page*z.size)}<button type="button" data-ok class="btn btn-sm" aria-label="Next page" ${z.page>=pages?'disabled':''} onclick="ZL.go('${kind}',1)">›</button></span></div>`;
 }
@@ -225,7 +225,7 @@ function zlBoard(kind,rows){
   const z=zl(kind), can=[...(kind==='leads'?[['stage','Stage']]:[]),['priority','Priority'],...(isSalesman()?[]:[['owner','Salesman']])];
   const by=z.group&&can.some(c=>c[0]===z.group)?z.group:crmBoss()&&salesmen().length?'owner':can[0][0];
   const lanes=by==='stage'?[...new Set(['Initial','Ongoing',...rows.map(x=>x.stage)])].map(v=>[v,v]):by==='priority'?[...PRIV.LEVELS.map(l=>[l,l.toUpperCase()]),['','Not set']]:[...salesmen().map(k=>[k,ownerLabel(k)]),['','Office']];
-  const drag=by==='owner'?crmBoss():!isOwner();
+  const drag=by!=='owner'||crmBoss();
   return `<div class="zl-by"><span>Columns</span>${can.map(([k,l])=>`<button type="button" data-ok class="mv-tab${by===k?' on':''}" onclick="ZL.set('${kind}','group','${k}')">${l}</button>`).join('')}${drag?`<span class="sub">Drag a card to another column${by==='owner'?' to give the contact to that salesman':''}.</span>`:''}</div>
   <div class="zl-board">${lanes.map(([v,l])=>{const list=rows.filter(x=>x[by]===v), sum=list.reduce((n,x)=>n+x.value,0);
     return `<section class="zl-lane" data-v="${esc(v)}" ${drag?`ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="ZL.drop(event,'${kind}','${by}',${escapeArg(v)})"`:''}><div class="zl-lane-h"><b>${esc(l)}</b><span>${list.length}${sum?' · '+esc(nfmt(sum,0))+' AED':''}</span></div>
@@ -336,7 +336,7 @@ const CRMR={cur:null,
   after(rec){
     Pipe.after();this.cur=null;if(!rec||!['masterView','companyView'].includes(rec.fn)||rec.args[0]!=='customers')return;
     const id=rec.args[1], r=crmRow('customers',id), view=$('#view'), wrap=view.querySelector('.o-form-wrap'), sheet=wrap?.querySelector('.o-sheet');if(!r||!sheet)return;
-    this.cur={t:'customers',id};const A=escapeArg(id), own=isOwner(), part=r.partial, boss=crmBoss(), p=crmPerson(r), cp=view.querySelector('.o-cp-actions');
+    this.cur={t:'customers',id};const A=escapeArg(id), part=r.partial, boss=crmBoss(), p=crmPerson(r), cp=view.querySelector('.o-cp-actions');
     const row=sheet.querySelector('.co-smart-row');
     if(row&&!part){const add=(icon,n,t,k)=>`<button type="button" data-ok class="co-smart" onclick="Cust.open('${k}',${A})">${ic(icon)}<span><b>${esc(n)}</b><small>${t}</small></span></button>`;
       row.querySelectorAll('.co-smart').forEach(b=>{if(/^(Contacts|Sales orders|Item movements)$/.test(b.querySelector('small')?.textContent||''))b.remove();});
@@ -345,18 +345,18 @@ const CRMR={cur:null,
     const top=document.createElement('div');top.className='cr-top';
     top.innerHTML=`<div class="cr-over">${crmHoldNote('customers',r)}${part?note('You see this customer because a project was shared with you. The contact belongs to '+ownerLabel(r.owner)+'.'):''}
       ${part?'':`<div class="cr-next"><div><small>Priority</small>${oppStars(r.priority)}</div>
-        <div><small>Tags</small>${(r.interests||[]).map(i=>`<span class="od-tag">${esc(i)}</span>`).join(' ')||'<span class="sub">None</span>'}</div>${own?'':`<button type="button" class="co-mini" onclick="crmClass('customers',${A})">Change</button>`}</div>`}</div>`;
+        <div><small>Tags</small>${(r.interests||[]).map(i=>`<span class="od-tag">${esc(i)}</span>`).join(' ')||'<span class="sub">None</span>'}</div><button type="button" class="co-mini" onclick="crmClass('customers',${A})">Change</button></div>`}</div>`;
     const hero=sheet.querySelector(':scope > .co-strip')||sheet.querySelector(':scope > .co-hero,:scope > .o-rec-title');hero?hero.after(top):sheet.prepend(top);
     if(part)sheet.querySelectorAll('.co-acts,[data-studio]').forEach(e=>e.remove());
     // header buttons: the two things done every day stay visible, the rest is under Actions
     if(part)cp.querySelectorAll('button,details').forEach(b=>b.remove());
     else{
-      const more=[own?'':['Log call',`crmNote('customers',${A})`],p.email?['Send email',`crmMail('customers',${A})`]:'',r.hold?'':['Postpone or cancel',`crmHoldAsk('customers',${A})`],
+      const more=[['Log call',`crmNote('customers',${A})`],p.email?['Send email',`crmMail('customers',${A})`]:'',r.hold?'':['Postpone or cancel',`crmHoldAsk('customers',${A})`],
         isSalesman()&&!crmMay('customers',r)&&!crmAsked('customers',id)?['Ask to edit',`crmAsk('customers',${A})`]:'',boss&&salesmen().length?['Move to another salesman',`crmMove('customers',${A})`]:''].filter(Boolean);
       let gear=cp.querySelector('details.o-gear');if(!gear&&more.length){gear=document.createElement('details');gear.className='o-gear';gear.innerHTML=`<summary class="btn btn-sm" title="More actions">${ic('gear')}Actions</summary><div class="o-gear-menu" role="menu"></div>`;gear.addEventListener('click',e=>{if(e.target.closest('.o-gear-item'))gear.open=false;});cp.prepend(gear);}
       const menu=gear?.querySelector('.o-gear-menu');more.reverse().forEach(([l,a])=>menu.insertAdjacentHTML('afterbegin',okBtn(l,a).replace('class="btn btn-sm"','class="o-gear-item" role="menuitem"')));
       cp.querySelectorAll('button:not(.o-gear-item)').forEach(b=>{const t=b.textContent.trim();if(/^Statement of account/.test(t)&&menu){b.className='o-gear-item';menu.querySelector('.o-gear-sep')?menu.querySelector('.o-gear-sep').before(b):menu.append(b);}else if(t==='Edit')b.classList.remove('btn-primary');});
-      if(!own)cp.insertAdjacentHTML('afterbegin',button('New Quotation',`salesEdit('','',{customerId:${A}})`,'btn-sm btn-primary')+button('Log a visit',`crmVisitEdit({customerId:${A}})`,'btn-sm'));
+      cp.insertAdjacentHTML('afterbegin',button('New Quotation',`salesEdit('','',{customerId:${A}})`,'btn-sm btn-primary')+button('Log a visit',`crmVisitEdit({customerId:${A}})`,'btn-sm'));
     }
     if(!boss)view.querySelectorAll('button').forEach(b=>{if(/^Delete$/.test(b.textContent.trim())&&!r.guide){b.previousElementSibling?.matches('.o-gear-sep')&&b.previousElementSibling.remove();b.remove();}});   // contacts are never deleted by the team
     view.querySelectorAll('details.o-gear').forEach(g=>{if(!g.querySelector('.o-gear-item'))g.remove();});
@@ -388,7 +388,7 @@ function crmAskProject(){
 function crmProjectTop(l){return crmHoldNote('locations',l)+((l.sharedWith||[]).length?`<div class="crm-chips"><span class="sub">Shared with</span>${l.sharedWith.map(k=>`<span class="o-tag">${crmWho(k)}</span>`).join('')}</div>`:'');}
 function crmProjectActs(l){
   const c=get(state,'customers',l.ownerId), A=escapeArg(l.id);if(!c||c.partial)return '';
-  return (c.owner&&(crmBoss()||isSalesman()&&mineRow(c))&&salesmen().length>1?okBtn('Assign',`crmShare(${A})`):'')+(isOwner()?'':button('Log a visit',`closeModal();crmVisitEdit({customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+button('New Quotation',`closeModal();salesEdit('','',{customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm'))+
+  return (c.owner&&(crmBoss()||isSalesman()&&mineRow(c))&&salesmen().length>1?okBtn('Assign',`crmShare(${A})`):'')+button('Log a visit',`closeModal();crmVisitEdit({customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+button('New Quotation',`closeModal();salesEdit('','',{customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+
     (l.hold?'':okBtn('Postpone or cancel',`crmHoldAsk('locations',${A})`));
 }
 /* ---- requests ---- */

@@ -264,7 +264,7 @@ async function setup(request) {
   return answer({ message: 'Check your email for the AMBS confirmation code and enter it in the app.' });
 }
 
-/* Sales actions (see act() in privacy.js): the owner decides here although his account cannot edit the workspace. The action runs on
+/* Sales actions (see act() in privacy.js): requests, decisions, visits and messages. The action runs on
    the newest workspace; if a colleague saved in the same moment it runs again on top of that. */
 async function isSales(email) {
   try { return await rpc('is_sales', { p_email: email }); }
@@ -564,7 +564,6 @@ async function handle(request) {
           current.role === 'staff' && current.snapshot?.state ? { snapshot: { ...current.snapshot, state: PRIVACY.staffView(current.snapshot.state, email) } } : {}) });
     }
 
-    if (current.role === 'owner') return answer({ message: 'The owner account is view-only — nothing can be changed from it.' }, 403);
     let data;
     try { data = await readBody(request); }
     catch { return answer({ message: 'Invalid workspace data or payload is too large.' }, 400); }

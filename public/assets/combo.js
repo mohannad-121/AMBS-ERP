@@ -68,7 +68,7 @@ const Combo={
 };
 document.addEventListener('focusin',e=>{const cb=Combo.box(e.target);if(cb&&e.target.matches('input:not([type=hidden])')&&!e.target.value)Combo.show(cb);else if(Combo.open&&!cb)Combo.close();});
 document.addEventListener('click',e=>{const cb=Combo.box(e.target);if(cb&&e.target.matches('.cb-go')){const c=Combo.chosen(cb);if(!c)return;e.preventDefault();
-  return cb.closest('.od-qc,.modal')&&!isOwner()?coEdit(c.id,'',()=>{}):(App.go('customers'),masterView('customers',c.id));}
+  return cb.closest('.od-qc,.modal')?coEdit(c.id,'',()=>{}):(App.go('customers'),masterView('customers',c.id));}
   if(cb&&Combo.open!==cb&&e.target===Combo.text(cb))Combo.show(cb);});
 document.addEventListener('input',e=>{const cb=Combo.box(e.target);if(!cb||!e.isTrusted)return;cb._person=null;const h=cb.querySelector('input[type=hidden]');if(h&&h.value){h.value='';h.dispatchEvent(new Event('change',{bubbles:true}));}Combo.arrow(cb);Combo.show(cb);});
 document.addEventListener('change',e=>{const cb=Combo.box(e.target);if(cb?._hold||cb?._sel&&e.target!==cb._sel){e.stopImmediatePropagation();e.stopPropagation();}else if(cb)Combo.arrow(cb);},true);
@@ -131,7 +131,7 @@ async function coMake(name){
   return get(state,'customers',id);
 }
 /* the full customer form in a window; done(customer) after Save */
-function coEdit(id,name,done,what='customer'){if(isOwner())return toast('The owner account is view-only.','warn');return customerEdit(id,{name,done,what});}
+function coEdit(id,name,done,what='customer'){return customerEdit(id,{name,done,what});}
 /* all contacts in a window, with the same search as the Contact List: click one to choose it */
 function coSearch(words,done,what='customer'){
   const b=openModal(`<div class="modal-head"><h3>Search: ${esc(what[0].toUpperCase()+what.slice(1))}</h3><button type="button" class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>

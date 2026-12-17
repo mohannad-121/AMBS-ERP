@@ -72,7 +72,6 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
     this.draw();this.flash(id,false);
   },
   win(x){this.draw();
-    if(isOwner())return toast('The salesman or the office marks it as won.','warn');
     if(x.t==='leads')return Opp.won(x.id);
     if(!x.r.lines.length)return toast('Add the products to the quotation first.','warn');
     salesStatus(x.id,'Confirmed');},
@@ -105,7 +104,7 @@ const CLOCK='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke=
 const pipeAskTag=x=>x.q.some(m=>!m.answer)?`<span class="nx nx-today">${crmBoss()?'Waiting for the answer':'Question for you'}</span>`:crmBoss()&&x.q.some(m=>crmDays(todayISO(),m.answer.at)<7)?'<span class="nx nx-next">Answered</span>':'';
 const pipeClick=x=>`data-id="${esc(x.id)}" data-t="${x.t}" tabindex="0" onclick="pipeOpen('${x.t}',${escapeArg(x.id)})" onkeydown="if(event.key==='Enter'&&event.target===this)this.click()"`;
 const actButton=(t,id,next,what)=>{const s=actState(next), tip=s==='none'?'Plan an activity':ACT_WORD[s]+': '+(what||'activity')+' · '+fmtDate(next);
-  return isOwner()?`<span class="od-act is-${s}" title="${esc(tip)}">${CLOCK}</span>`:`<button type="button" class="od-act is-${s}" title="${esc(tip)}" aria-label="${esc(tip)}" onclick="event.stopPropagation();Act.plan('${t}',${escapeArg(id)})">${CLOCK}</button>`;};
+  return `<button type="button" class="od-act is-${s}" title="${esc(tip)}" aria-label="${esc(tip)}" onclick="event.stopPropagation();Act.plan('${t}',${escapeArg(id)})">${CLOCK}</button>`;};
 function pipeCard(x){
   return `<article class="pk${x.won?' is-won':''}" ${x.won?'':'data-drag'} aria-label="${esc(x.name+', '+x.cust)}" ${pipeClick(x)}>
     ${x.won?'':'<i class="pk-grip" aria-hidden="true"></i>'}<b>${esc(x.name)}</b>${x.value?`<strong>${esc(pipeAed(x.value))}</strong>`:''}<span class="pk-sub">${esc(x.cust)}</span>
@@ -122,7 +121,7 @@ const pipeQuick=col=>`<form class="od-qc" data-v="${col}" autocomplete="off" ons
 function pipeBoard(all){
   return `<div class="pk-board">${PIPE.map(([k,p])=>{const list=Pipe.lane(k,all), sum=list.reduce((n,x)=>n+x.value,0), part=s=>list.filter(x=>actState(x.next)===s).length;
     const bar=k==='Won'?`<i class="is-won" style="flex:1"></i>`:['next','today','late','none'].map(s=>part(s)?`<i class="is-${s}" style="flex:${part(s)}" title="${part(s)} ${ACT_WORD[s]}"></i>`:'').join('');
-    return `<section class="pk-lane${k==='Won'?' is-won':''}" data-v="${k}"><header><b>${k}</b><span class="pk-n">${list.length}</span>${isOwner()||k==='Won'?'':`<button type="button" class="pk-add" aria-label="New opportunity in ${k}" title="New opportunity" onclick="Pipe.add('${k}')">+</button>`}</header>
+    return `<section class="pk-lane${k==='Won'?' is-won':''}" data-v="${k}"><header><b>${k}</b><span class="pk-n">${list.length}</span>${k==='Won'?'':`<button type="button" class="pk-add" aria-label="New opportunity in ${k}" title="New opportunity" onclick="Pipe.add('${k}')">+</button>`}</header>
       <div class="pk-sum"><span class="od-bar">${bar}</span><b title="${p}% chance to win">${esc(nfmt(sum,0))}</b></div><div class="pk-list">${Pipe.adding===k?pipeQuick(k):''}${list.slice(0,300).map(pipeCard).join('')}</div></section>`;}).join('')}</div>`;
 }
 function pipeList(all){

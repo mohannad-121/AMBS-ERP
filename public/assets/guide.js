@@ -540,13 +540,13 @@ const CH=[
     {t:'Download a report',at:['btn:^Stock PDF$'],say:'Click <b>Stock PDF</b> for a stock report, or scroll to see the value and production reports. Press Next.',tip:'Try it'}],
    recap:'You can print or send the numbers whenever you need them.'},
   {id:'owner',min:2,t:'The owner’s view',
-   why:['The owner account is <b>view-only</b>. It opens on <b>Owner overview</b> (today’s work, what needs attention, who worked today), <b>Team activity</b> (every action by every employee) and <b>Items & stock</b>. Every save records who did it.'],
+   why:['The owner account (<b>super admin</b>) has every right: view, create, edit, delete, import and export, on every page. It opens on <b>Owner overview</b> (today’s work, what needs attention, who worked today), <b>Team activity</b> (every action by every employee) and <b>Items & stock</b>. Every save records who did it.'],
    steps:[{t:'Owner pages',at:'css:.o-side-nav',say:'Administrators find the owner pages under <b>Owner view</b> in the menu. Press Next.',tip:''}],
-   recap:'The owner sees everything without changing anything.'},
-  {id:'backup',min:2,t:'Backups and practice data',
-   why:['<b>Export Backup (JSON)</b> saves all data in one file; <b>Import Backup</b> merges one back. <b>Add demo data</b> (administrators) fills the whole system with four months of practice work, and <b>Remove demo data</b> takes it out again. <b>Clear data (keep parts & raw materials)</b> deletes everything else after downloading a backup.'],
-   steps:[go('settings','Settings & Data','System'),
-    {t:'Export a backup',at:'btn:^Export Backup',say:'Click <b>Export Backup (JSON)</b> and keep the file somewhere safe. Press Next.',tip:'Save a copy'}],
+   recap:'The owner sees everything and can change everything.'},
+  {id:'backup',min:2,t:'Export, backups and practice data',
+   why:['<b>Export & import</b> (System menu; super admin and administrators) puts everything in one ZIP: numbered files for Odoo, CSV files for any other CRM, all tables in Excel, every picture and paper, and a backup. <b>START HERE</b> inside says which Odoo page each file goes to.','<b>Export Backup (JSON)</b> saves all data in one file; <b>Import Backup</b> merges one back. <b>Add demo data</b> (administrators) fills the whole system with four months of practice work, and <b>Remove demo data</b> takes it out again. <b>Clear data (keep parts & raw materials)</b> deletes everything else after downloading a backup.'],
+   steps:[go('export','Export & import','System'),
+    {t:'Export everything',at:'btn:^Export everything',say:'Click <b>Export everything</b> and keep the ZIP file somewhere safe. Press Next.',tip:'Save a copy'}],
    recap:'Your data is safe.'},
   {id:'tools',min:2,t:'Tools: steel calculators and nesting',
    why:['<b>Tools</b> has the Steel Weight Calculator, the Market Sections catalogue, the Product Calculator (take-offs and costing) and Product Nesting (bars to buy and cutting plans). They never move stock.'],
@@ -928,7 +928,6 @@ window.Guide={
     return `<div class="g-az g-home"><div class="g-az-t"><b>${fin?'Your practice data is still here':'🤝 Try it once: '+esc(SZ.t)}</b><span>${fin?'Remove it when you are done looking.':'Customer, contact, project, visit, quotation and order. The practice data goes away with one click.'}</span></div><div class="g-az-b">${fin?'<button type="button" class="btn btn-primary" onclick="Guide.azRemove()">Remove practice data</button>':`<button type="button" class="btn btn-primary" onclick="Guide.start('sz',${i})">${i?'Continue · step '+(i+1):'Start the guide'} →</button>`}</div></div>`;
   },
   button(){
-    if(typeof isOwner==='function'&&isOwner())return '';
     const fresh=!doneCount()&&!P.cur;
     return `<button type="button" class="o-nav-btn o-bell o-guide-btn${fresh?' g-new':''}" onclick="Guide.open()" title="Guide: the whole job from A to Z" aria-label="Guide">${typeof APP_ART!=='undefined'?APP_ART.help:typeof ic==='function'?ic('help'):'?'}<span>Guide</span></button>`;
   }

@@ -240,7 +240,7 @@ Keywords: vendor, supplier renamed, driver, delivery, trip, papers, tracking, li
 - **Raw materials**: the form starts with **Material name**, followed by code, category and a **Material photo** box. **Parts** and **Products** have a **Part photo** / **Product photo** box in the form. A photo is added, changed or removed only from **Edit**; the list and the item page just show it. The old safety stock field was replaced by **reordering rules** (see *Reordering rules and the Replenishment page*).
 - **Bills of Materials**: **Create BOM** opens a large window with a search box and the full list, each item shown with its photo — type part of a name or code to narrow it down. Item search boxes elsewhere (BOM lines, sales, stock) also show photos. Click a BOM row to see what is inside. In the BOM form there is no "Add line" button: it opens with one line, and the next line appears by itself only after the current one is complete (raw material + formula, or part + quantity); empty lines are ignored.
 - **Drivers & Deliveries** (`#/drivers`): add drivers with the same form layout as customers (photo square on the left, the name as a big title, phone under it; then Code, WhatsApp and Notes; then a **Documents** section) — code (D-001 …), phone, photo and three optional **document attachments** — **Driving licence**, **Mulkiya** and **Emirates ID** (a photo or a PDF of each). (Driver type, vehicle type and the papers tick box were removed in Dec 2026.) The documents are **optional** (since Dec 2026): any driver can be chosen for a trip and can start and deliver it with or without them. The driver card shows **Papers OK** when all three are attached, otherwise a grey *2 of 3 documents* / *No documents* tag (just information, nothing is blocked). Each trip has a packing number (PL2026-11-001), customer, project, system, short description, from / delivery location, distance in km, priority, status (Next → On the way → Delivered), delivery date and signed delivery note status. Export everything with **PDF** or **Excel** (Excel has a Deliveries sheet and a Drivers sheet); each driver's page has its own PDF / Excel under **⚙ Actions**.
-- **WhatsApp** (`#/whatsapp`, Transport menu; the owner sees it under View only) has two tabs:
+- **WhatsApp** (`#/whatsapp`, Transport menu) has two tabs:
   - **Status cards**: **New status card** → a picture and/or a text (up to 700 characters), with a phone preview. **Write the text on the picture** (on by default) draws the text on a dark band under the photo — or, with no photo, makes a brand-coloured picture of the text — so it always shows even when WhatsApp drops captions; switch it off to send the text as the caption. **Tap a card to post it**: on a phone the share menu opens with the picture ready — pick WhatsApp → **My status** (top of the list) → send. On a computer a **QR code** shows: scan it with the phone camera, the card opens there, tap **Post to Status** (the first time the phone asks to sign in, then opens the card; "Download the picture instead" is under the code). Tick the **✓** on several cards and press **Post N to Status** to post them together. Edit and Delete are under **⋯** on each card. The card counts how many times it was posted. WhatsApp does not let a website (or its API) post a status by itself, so the last tap is always on the phone. Tip: add AMBS to the phone's home screen; long-pressing the icon offers **Status**, which opens this page.
   - **Send a trip to drivers**: 1 choose a delivery that waits for a driver (same list as Deliveries), 2 type the price you offer, the date, vehicle and a note, 3 tick the drivers (drivers without a phone or with missing papers cannot be ticked) and click **Send to the ticked drivers**. With two or more drivers, WhatsApp's share window opens once with the message: tick all the drivers there (as saved in your contacts) and send — they get it at the same time (WhatsApp allows up to 5 chats per share). A website cannot open several chats in one click, so **Or send one by one** under the button is the fallback; it walks through the drivers one by one: **Open WhatsApp** opens the chat with the trip request ready (from/to with map links, the load, the price, "Reply YES"), send it, then **Sent — next driver**. The request is listed under **Sent requests**; when a driver answers on WhatsApp, click **Give the trip** next to their name — the usual Assign driver opens with that driver, price, date and vehicle filled in. No WhatsApp Business account is needed (each message is one tap).
 - **Live Tracking** (`#/tracking`): every movement reads **From → To** (vendor → store, store → store, store → production, store → customer site with a 📍 map pin) with the **trip and driver** that carried it; a **Waiting to be delivered** panel lists open dispatch jobs and sales orders per item with from → to and the assigned trip (or an **Assign driver** button). The **Movement feed** is a timeline grouped by day: one card per movement (a transfer shows once, not as an out line and an in line), coloured by kind — green *stock in*, orange *stock out*, blue *moved*, purple *production*, amber *correction* — with the item, quantity, from → to (or *at* a location), the balance left there, the reference, the trip and who did it. Click an item name to track it. Also: where every item is now (click a row to track it), filters for item type, location, movement type and dates, a **Track** timeline per item, and an Excel export. Dashboard, Live Tracking and Drivers refresh themselves every 30 seconds.
@@ -307,7 +307,7 @@ Studio opens a panel on the right. At the top choose what you are designing: **F
 - **Change a field**: in Studio click any field on the page (or use the **Fields** tab) to rename it or **Hide** it on that screen. Hidden fields keep their data; **Show** brings them back. Name and Code are needed to save, so they can be renamed but not hidden. Each screen (form, record page, list) has its own names and hidden fields.
 - An added field can be moved up / down, edited or **Deleted** (values already typed stay in the records but are no longer shown).
 - Values of added fields are saved with the record, shown on its page, searchable from the list search box (and the list chip search for columns), and kept in backups.
-Only administrators see Studio (the view-only owner and staff do not); changes are stored in the company settings and apply to every user.
+Only administrators and the owner see Studio (staff do not); changes are stored in the company settings and apply to every user.
 
 ## Where did the button go? (⚙ Actions menu)
 Keywords: where is delete, where is pdf, missing button, button gone, button disappeared, actions menu, gear, settings icon, archive button, cancel button, partial delivery, excel button, packing list button, fewer buttons, وين زر, وين الحذف, اختفى الزر
@@ -324,18 +324,36 @@ AMBS shows only the buttons you need right now (like Odoo):
 If a button is not in the menu either, the record's status does not allow it (for example **Delete** disappears after the first delivery or receipt).
 
 ## Owner area (super admin): see every employee's work 👑
-Keywords: owner, super admin, manager view, boss, team activity, who did what, employee work, view only, read only, items and stock, owner overview, المالك, المدير, شغل الموظفين
+Keywords: owner, super admin, manager view, boss, team activity, who did what, employee work, full access, all rights, items and stock, owner overview, المالك, المدير, شغل الموظفين
 
-The owner (role **owner**, super admin) is a **view-only** account. The owner always lands on **Owner overview** (after signing in and after every refresh). His menu:
+The owner (role **owner**, super admin) has **every right**: view, create, edit, delete, import and export, on every page. He always lands on **Owner overview** (after signing in and after every refresh). His menu:
 - **Super admin**
   - **Owner overview** in plain words: things done today, deliveries this month, orders waiting for a driver, items in stock; **Needs your attention**; **Who worked today**; **What happened last**.
   - **Team activity**: every action by every employee, by person and period, with search.
   - **Items & stock**: every raw material, part and product — how much, where, and the last movement with who made it. Click an item for its tracking timeline.
-- **View only**: **Live Tracking**, **Deliveries**, **Customers**, **Vendors** — open and search them, open any record.
+- Under it: every other menu of AMBS, the same as an administrator (Sales, Purchase, Accounting, Manufacturing, Inventory, Transport, Products, System).
 
-The owner cannot add, edit, delete, change status or upload photos: those buttons are hidden and any save is refused ("The owner account is view-only"). PDF, Excel, packing list and movement exports still work. Employees (admin and staff) keep the full system; administrators also see the owner pages under **Owner view**.
+The owner can do everything an administrator can: change records, company settings and users, approve, clear data, import a backup and export everything. Posted stock movements cannot be rewritten by anybody; correct them with an adjustment.
 
 Every save and stock movement records the signed-in person (their name, or their email). Records saved before this was added show as "Someone".
+
+## Export everything / move to Odoo or another CRM 📦
+Keywords: export, export all, export everything, download data, excel, sheet, csv, zip, odoo, move to odoo, migrate, migration, other crm, zoho, hubspot, salesforce, import in odoo, contact list export, backup, all data
+
+**System → Export & import** (`#/export`; super admin and administrators).
+1. Click **Export everything**. One ZIP file is downloaded. Nothing is changed or deleted in AMBS.
+2. Open **START HERE** in the ZIP: it names the Odoo page of every file.
+
+Inside the ZIP:
+- **1 Odoo**: Excel files numbered in the order they are imported: contact tags, contacts (companies, people, projects, vendors, drivers), products, vendor prices, bills of materials, opportunities, quotations, orders still to deliver, purchases still to receive, unpaid invoices and bills, stock on hand, employees. Finished documents are in **History** (optional).
+- **2 Any other CRM**: Contacts, Deals and Products as CSV.
+- **3 Everything in Excel**: every table as readable sheets.
+- **4 Files**: pictures, drawings, proposals, papers, delivery photos.
+- **5 AMBS backup**: the file **Import Backup** reads.
+
+In Odoo: open the page, click the gear → **Import records**, upload the file, **Test**, then **Import**. Importing the same file again updates the rows and makes no duplicates (except Stock on hand: once only). Made for Odoo 19 or newer. Invite the employees in Odoo first, with the same emails, so each customer keeps its salesperson.
+
+**Only the contact list** downloads the contacts as one Excel sheet. Demo data is left out unless you tick the box.
 
 ## Guide button: learn the whole job from start to end 🎓
 Keywords: guide, tutorial, lessons, training, learn, teach me, walkthrough, academy, how do I start, new user, onboarding, شرح, تعليم
@@ -600,7 +618,7 @@ If the code is wrong or expired, you see "Unable to verify the reset code. Reque
 ## Administrator vs staff permissions
 Keywords: admin, staff, role, permission, access denied, not allowed, صلاحيات, مسؤول
 
-In the cloud workspace, each member is **admin**, **staff** or **owner** (view only, see *Owner area*). Members and roles are set by the administrator in the database, not inside the app. In the browser workspace you are always admin.
+In the cloud workspace, each member is **admin**, **staff** or **owner** (super admin: every right, see *Owner area*). Members and roles are set by the administrator in the database, not inside the app. In the browser workspace you are always admin.
 
 Both roles see the same pages and buttons. The server enforces these rules when you save:
 
@@ -1245,7 +1263,7 @@ A user with the business role **Sales** (set by an administrator in **Settings &
 - **Sleeping**: no call, visit, request or quotation for **90 days**. Still private. It is listed on the salesman's Dashboard under *Your sleeping customers*.
 - **Floating**: after **104 days** every salesman gets a notice and sees the customer (or open lead). The owner changes all these days in **Sales Control › Time limits**. The first salesman who saves a **request** for it (or logs a call on a floating lead) becomes its owner and it is private again. A customer with a confirmed order still being delivered never floats.
 - The office and the owner see a **Salesmen** table at the top of **CRM › Customers**: customers, open leads, requests & quotations, orders, sleeping and floating per salesman.
-- Administrators no longer have the **Owner view** menu; only the owner account (super admin, view-only) has it.
+- Administrators no longer have the **Owner view** menu; only the owner account (super admin) has it.
 
 ## Locked contacts, Ask to edit and Sales Control (Dec 2026) 🛡️
 Keywords: locked, contact locked, edit contact, ask to edit, permission, one day, 24 hours, request, requests, approve, deny, sales control, super admin, moaath, owner, download contacts, contact list, export contacts, time limits, what changed, log, history, handover, salesman leaves, resign, switch off sign-in, deleted contact, delete customer, protected copy
@@ -1384,7 +1402,7 @@ A lead is now called an **opportunity** and lives on **CRM › Pipeline** (`#/pi
 - **The column on the right** keeps everything that happened: **Send message** (WhatsApp or email), **Log note**, and **Activity** (call, meeting, email or to do, with a date). **Mark done** asks what happened and plans the next one. Late activities show as a red number on the **Pipeline** menu and on the Dashboard.
 - **Meetings** (the box on top) lists the visits and plans a new one.
 - ⚙ Actions: log a visit, postpone or cancel, move to another salesman (administrators), delete (administrators).
-- The owner sees everything (view only) and can **Ask** the salesman.
+- The owner sees and can change everything, and can **Ask** the salesman.
 
 ## Project page: drawings and proposals (Dec 2026) 📁
 Keywords: project drawings, project files, proposal, proposals, proposal sent, upload proposal, add proposal, upload drawings, project details, project page, what did we send, old offer, project notes, remember, customer project
