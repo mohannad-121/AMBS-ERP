@@ -28,7 +28,8 @@ page(){
     `<section class="card ex-card"><div class="card-head"><div class="card-title">Moving to Odoo</div></div><div class="card-body"><ol class="ex-steps">
       ${step('Export everything','Open the ZIP file and the folder “1 Odoo”.')}${step('Open the page in Odoo','Start with file 01. Click the gear, then Import records.')}
       ${step('Upload the file','Click Test, then Import. Then take the next number.')}</ol><p class="sub">“START HERE” in the ZIP names the Odoo page of every file.</p></div></section>
-    <section class="card ex-card"><div class="card-head"><div class="card-title">Backup of AMBS</div></div><div class="card-body">
+    ${Backups.card()}
+    <section class="card ex-card"><div class="card-head"><div class="card-title">Backup file</div></div><div class="card-body">
       <p>Bring a backup file back into AMBS. What is already here stays; only what is missing is added.</p>
       <div class="ex-acts">${button('Import Backup',"document.getElementById('backup-file').click()",'','refresh')}${button('Export Backup (JSON)','exportBackup()','','download')}</div>
       <input type="file" id="backup-file" accept=".json,application/json" hidden onchange="previewBackup(this)"></div></section>`);
@@ -330,4 +331,42 @@ async all(){
   finally{this.on=false;}
 },
 log(what){crmAct({op:'export',what}).catch(e=>console.warn('export log',e));}
+};
+
+/* ================= The automatic backup: a copy of everything, every night at 02:00 (kept in the database; see migration 20261217140000) ================= */
+const Backups={
+  list:null,err:'',busy:false,all:false,
+  /* the cloud keeps the copies; the browser-only demo has none */
+  on:()=>!CLOUD.demo&&isAdmin(),
+  async load(op='list',id){
+    this.busy=true;
+    try{this.list=(await CLOUD.raw('POST',{op,...(id?{id}:{})},'/backups')).data||[];this.err='';}
+    catch(e){this.err=e.message||'The backups could not be read.';}
+    finally{this.busy=false;this.at=Date.now();this.paint();}
+  },
+  paint(){const b=document.getElementById('bk-body');if(b)b.innerHTML=this.body();},
+  card(){if(!this.on())return '';if(!this.busy&&Date.now()-(this.at||0)>60000)setTimeout(()=>this.load(),0);
+    return `<section class="card ex-card"><div class="card-head"><div class="card-title">Automatic backup</div></div><div class="card-body" id="bk-body">${this.body()}</div></section>`;},
+  n:(c,one,many)=>(c||0)+' '+(c===1?one:many),
+  name(b){return b.kind==='night'?'Automatic':b.kind==='before'?'Before going back':'Made by hand';},
+  body(){
+    const l=this.list;if(!l)return `<p class="sub" role="status">${this.err?esc(this.err):'Loading…'}</p>`;
+    const night=l.find(b=>b.kind==='night'), old=!night||Date.now()-new Date(night.at)>26*3600e3, show=this.all?l:l.slice(0,7), c=b=>b.info||{};
+    return `<p>AMBS saves a copy of everything every night at 02:00. Copies stay for 30 days, and one of each month for a year.</p>
+      ${this.err?`<p class="bk-bad" role="alert">${esc(this.err)}</p>`:old?'<p class="bk-bad" role="alert">There is no copy from last night. Click Save a copy now, and tell the person who looks after AMBS.</p>':''}
+      <ul class="bk-l">${show.map(b=>`<li><span><b>${esc(stamp(b.at))}</b><small>${esc(this.name(b))}${b.by?' · '+esc(ownerLabel(b.by)):''} · ${Backups.n(c(b).customers,'customer','customers')}, ${Backups.n(c(b).sales,'quotation or order','quotations and orders')}</small></span>${button('Go back to this',`Backups.ask(${Number(b.id)})`,'btn-sm')}</li>`).join('')}</ul>
+      <div class="ex-acts">${button('Save a copy now','Backups.now()','','download')}${l.length>7?`<button type="button" class="link-btn" onclick="Backups.all=!Backups.all;Backups.paint()">${this.all?'Show fewer':'Show all '+l.length}</button>`:''}</div>`;
+  },
+  async now(){if(this.busy)return;const top=this.list?.[0]?.id;await this.load('now');if(!this.err)toast(this.list[0]?.id===top?'Nothing changed since the last copy, so it is already safe.':'Copy saved.','ok');},
+  ask(id){
+    const b=this.list?.find(x=>x.id===id);if(!b)return;
+    confirmModal({title:'Go back to '+stamp(b.at)+'?',danger:true,confirmText:'Go back',
+      message:'AMBS becomes exactly as it was then, <b>for everybody</b>. Everything typed after that time goes away.<br><br>AMBS saves a copy of today first, so you can undo this from the same list.',
+      onConfirm:async()=>{
+        if(this.busy)return;this.busy=true;
+        try{await CLOUD.raw('POST',{op:'restore',id},'/backups');toast('Done. AMBS is as it was on '+stamp(b.at)+'.','ok');setTimeout(()=>location.reload(),900);}
+        catch(e){toast(e.message||'Nothing was changed. Try again.','bad');}
+        finally{this.busy=false;}
+      }});
+  }
 };

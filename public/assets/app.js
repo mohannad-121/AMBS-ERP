@@ -3672,7 +3672,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1306';
+const AMBS_VERSION='2026.12.17-1404';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);

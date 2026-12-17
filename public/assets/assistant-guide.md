@@ -337,6 +337,18 @@ The owner can do everything an administrator can: change records, company settin
 
 Every save and stock movement records the signed-in person (their name, or their email). Records saved before this was added show as "Someone".
 
+## Automatic daily backup 🛟
+
+Keywords: backup, automatic backup, daily backup, restore, go back, undo, lost data, deleted by mistake, recover, yesterday
+
+**System → Export & import** (`#/export`; super admin and administrators) → card **Automatic backup**.
+
+- AMBS saves a copy of everything every night at 02:00 (UAE time). Copies stay for 30 days, and the first one of each month for a year.
+- **Go back to this** next to a copy makes AMBS exactly as it was then, for everybody. What was typed after that time goes away. AMBS first saves a copy of today (**Before going back**), so it can be undone from the same list.
+- **Save a copy now**: use it before a big change.
+- The copies are kept in the same cloud database as AMBS. Click **Export everything** once a month as well and keep that ZIP on a computer or disk.
+- The website on localhost (demo) has no automatic backup.
+
 ## Export everything / move to Odoo or another CRM 📦
 Keywords: export, export all, export everything, download data, excel, sheet, csv, zip, odoo, move to odoo, migrate, migration, other crm, zoho, hubspot, salesforce, import in odoo, contact list export, backup, all data
 
