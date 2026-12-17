@@ -656,13 +656,11 @@ function crmTreePage(){
 }
 
 /* ================= Home and notifications ================= */
-/* the owner's overview: today's sales work */
+/* the owner's dashboard: today's sales work (what waits for an answer is in "Needs your attention") */
 function crmOwnerPanel(){
-  const people=salesmen();if(!people.length)return '';const T=todayISO(), wait=crmReqsFor().length, red=crmQuotes().filter(x=>x.z.zone==='red').length, last=(state.crmLog||[]).slice(-5).reverse();
+  const people=salesmen();if(!people.length)return '';const T=todayISO();
   const line=(go,html,act)=>`<button type="button" data-ok class="ow-line" onclick="${go}"><span>${html}</span><em>${act}</em></button>`;
-  return `<section class="card"><div class="card-head"><div class="card-title">Sales today</div><button type="button" data-ok class="link-btn" onclick="App.go('clock')">Time Clock →</button></div><div class="ow-list">${wait?line("Ctl.tab='requests';App.go('control')",`<b>${crmN(wait,'request')}</b> waiting for your answer`,'Answer →'):''}${red?line("App.go('pipeline')",`${crmN(red,'quotation')} without update for ${crmN(crmT().quote,'day')}`,'Open →'):''}
-    ${people.map(k=>{const s=(state.shifts||[]).filter(x=>x.by===k&&x.day===T), v=(state.visits||[]).filter(x=>x.by===k&&x.date===T);return line("App.go('clock')",`<b>${crmWho(k)}</b> ${ckMissing(k)?ckLate(ckMissing(k))+' ':ckLate(s[0]?.late)+' '}${s.length?(s.some(x=>!x.out)?'at work since '+crmTime(s[0].in):'checked out at '+crmTime(s[s.length-1].out)):'not checked in'} · ${v.filter(x=>x.status==='Done').length} of ${crmN(v.length,'visit')} done`,'Open →');}).join('')}
-    ${last.map(x=>line("Ctl.tab='log';App.go('control')",`${crmWho(x.by)}: ${esc(x.text)}`,esc(agoText(x.at)))).join('')}</div></section>`;
+  return `<section class="card"><div class="card-head"><div class="card-title">Sales today</div><button type="button" data-ok class="link-btn" onclick="App.go('clock')">Time Clock →</button></div><div class="ow-list">${people.map(k=>{const s=(state.shifts||[]).filter(x=>x.by===k&&x.day===T), v=(state.visits||[]).filter(x=>x.by===k&&x.date===T);return line("App.go('clock')",`<span class="ow-who"><b>${crmWho(k)}</b> ${ckMissing(k)?ckLate(ckMissing(k))+' ':ckLate(s[0]?.late)+' '}${s.length?(s.some(x=>!x.out)?'at work since '+crmTime(s[0].in):'checked out at '+crmTime(s[s.length-1].out)):'not checked in'} · ${v.filter(x=>x.status==='Done').length} of ${crmN(v.length,'visit')} done</span>`,'Open →');}).join('')}</div></section>`;
 }
 /* [count, text, route, action, key] like attentionItems() */
 function crmAttention(){
