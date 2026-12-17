@@ -3674,7 +3674,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1431';
+const AMBS_VERSION='2026.12.17-1451';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -11096,6 +11096,7 @@ function salesRequote(id){
   },'Set to Quotation');
 }
 let _confirming='';
+const saleBare=o=>o.lines.filter(l=>/\bbare\b/i.test(optText(state,l)||''));
 function salesStatus(id,status){
   const copy={Cancelled:['Cancel Sales Order','Cancel this order. Possible only while nothing is delivered and no invoice is confirmed. Set to Quotation brings it back.','Cancel Order']}[status];
   const work=s=>{
@@ -11120,11 +11121,11 @@ function salesStatus(id,status){
   };
   if(status!=='Confirmed')return approval(copy[0],copy[1],work,copy[2]);
   // one click, like Odoo; only untreated steel asks first, because the customer must have accepted it in writing
-  const so=get(state,'sales',id);if(!so)return;const bare=so.lines.filter(l=>/\bbare\b/i.test(optText(state,l)||''));
+  const so=get(state,'sales',id);if(!so)return;const bare=saleBare(so);
   const run=async()=>{
     let result;await commit(s=>{const from=qLabel(get(s,'sales',id));result=work(s);const o=get(s,'sales',id), po=(o.reference||'').slice(0,80);if(bare.length)o.bareOk={at:now(),by:whoami()};
       {const l=saleLead(o);if(l)leadWon(s,l.id,id);}o.talks=[...(o.talks||[]),{kind:'accepted',from,...(po?{po}:{}),at:now(),by:whoami()}];});
-    return 'Sales order confirmed. '+replenishText(result);};
+    setTimeout(()=>Win.show('sales',id),80);return 'Sales order confirmed. '+replenishText(result);};
   if(bare.length)return formModal('Confirm order',note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
       `<label class="tick"><input type="checkbox" name="bareOk"> The customer accepted untreated steel in writing</label>`,async f=>{
     need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');return run();
