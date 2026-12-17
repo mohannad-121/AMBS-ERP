@@ -607,7 +607,7 @@ function numval(id){return parseFloat(val(id))||0;}
 function drawPDFTable(doc,options){
   const head=options.head[0], margin=options.margin||{}, left=margin.left??40, right=margin.right??40;
   const width=doc.internal.pageSize.getWidth()-left-right, stop=doc.internal.pageSize.getHeight()-(margin.bottom??40);
-  const fontSize=options.styles?.fontSize||8.5, pad=options.look&&DocLook.get().table==='Compact'?2.5:options.styles?.cellPadding||4;
+  const fontSize=options.styles?.fontSize||8.5, pad=options.styles?.cellPadding||4;
   const step=fontSize*1.2, cols=options.widths?options.widths.map(w=>w*width):head.map(()=>width/head.length);
   let y=options.startY??margin.top??70;
   function content(row){
@@ -638,15 +638,12 @@ function drawPDFTable(doc,options){
   function rowHeight(cells){return Math.max(Math.max(1,...cells.map(c=>c.strings.length))*step,...cells.map(c=>c.image?c.fit.h+(c.caption?CAP_LINE:0):0),...cells.map(galleryHeight))+pad*2;}
   function draw(cells,heading,alternate,maxLines=Infinity){
     const height=Math.min(rowHeight(cells),maxLines*step+pad*2);
-    const look=options.look&&DocLook.get().table!=='AMBS', wide=cells.reduce((n,c)=>n+c.area,0);
-    for(const [ci,c] of cells.entries()){
-      if(look)DocLook.cell(doc,c,y,height,{heading,alternate,first:!ci,width:wide,left,index:ci});
-      else{
+    for(const c of cells){
       const bg=c.style.fillColor||(heading?(options.headStyles?.fillColor||[30,35,43]):alternate?[248,249,250]:[255,255,255]);
       if(Array.isArray(bg))doc.setFillColor(...bg);else doc.setFillColor(bg);
       doc.setDrawColor(227,230,234);doc.setLineWidth(.4);doc.rect(c.x,y,c.area,height,'FD');
       const fg=c.style.textColor??(heading?255:30);
-      if(Array.isArray(fg))doc.setTextColor(...fg);else doc.setTextColor(fg);}
+      if(Array.isArray(fg))doc.setTextColor(...fg);else doc.setTextColor(fg);
       doc.setFont('helvetica',c.style.fontStyle||(heading?'bold':'normal'));doc.setFontSize(fontSize);
       const align=c.style.halign==='right'?'right':'left';
       doc.text(c.strings.splice(0,maxLines),align==='right'?c.x+c.area-pad:c.x+pad,y+pad+fontSize,{align,lineHeightFactor:1.2});
@@ -3676,7 +3673,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List'};
 /* Owner (super admin) gets his own menu: the team's work, items and tracking. Admins see the same pages under "Owner view". */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.16-2201';
+const AMBS_VERSION='2026.12.17-1211';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
 /* Business roles (Settings → Users & approvals, admin only). Stored in settings.roles as {person: role}: the person is the
@@ -11758,7 +11755,7 @@ async function invoicePDF(salesId,invId){
   const tot=(t,v,bold)=>['','',{content:t,styles:{halign:'right',fontStyle:bold?'bold':'normal'}},'','',{content:v,styles:{halign:'right',fontStyle:bold?'bold':'normal'}}];
   rows.push(tot('Untaxed amount',aed(invSub(inv))),tot('VAT '+nfmt(inv.vat,2)+'%',aed(invVat(inv))),tot('Total (AED)',aed(invTotal(inv)),true));
   if(invPaid(inv))rows.push(tot('Paid',aed(invPaid(inv))),tot('Amount due (AED)',aed(invDue(inv)),true));
-  doc.autoTable({look:true,head:[['#','Code','Description','Quantity','Unit price','Amount']],body:rows,startY:y+4,widths:[.05,.14,.45,.12,.12,.12],
+  doc.autoTable({head:[['#','Code','Description','Quantity','Unit price','Amount']],body:rows,startY:y+4,widths:[.05,.14,.45,.12,.12,.12],
     margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   PDFR._sig(doc,doc.lastAutoTable.finalY+20,['Issued by','Received by (customer)']);
@@ -12054,12 +12051,13 @@ async function packingListPDF(kind,id){
 }
 /* Sales order PDF: customer details at the top, then every line with a large picture, prices and delivery progress,
    the order total, and each delivery made so far with pictures of what went out. */
-async function salesOrderPDF(id){
+/* live: the quotation as it is on the screen, not saved yet: {o, customer} */
+async function salesOrderPDF(id,live){
   if(!PDFR._ok())return;
   await PDFR._prepare();
-  const o=get(state,'sales',id);if(!o)return;
-  const customer=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
-  const deliveries=state.events.filter(e=>e.salesId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
+  const o=live?live.o:get(state,'sales',id);if(!o)return;
+  const customer=live?live.customer:get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
+  const deliveries=state.events.filter(e=>id&&e.salesId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
 
   const quote=o.status==='Draft', doc=PDFR._doc(), header=PDFR._hf(doc,quote?'Quotation':'Sales order');
   header();
@@ -12096,7 +12094,7 @@ async function salesOrderPDF(id){
   }
   const plain=quote&&!total, heads=o.heads||[];   // materials only: no prices; a quotation has no delivered or outstanding columns
   const cut=r=>plain?r.slice(0,4):quote?[...r.slice(0,4),...r.slice(6)]:r;
-  doc.autoTable({head:[plain?['#','Code','Description','Quantity']:quote?['#','Code','Description','Quantity','Price each (AED)','Total (AED)']:['#','Code','Description','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)']],body:rows.flatMap((r,i)=>[...(i<=o.lines.length?heads.filter(h=>Math.min(h.at,o.lines.length)===i).map(h=>[{content:h.text,colSpan:8,styles:h.kind==='section'?{fontStyle:'bold',fillColor:[238,240,243],strong:true}:{fontStyle:'italic'}}]):[]),cut(r)]).concat(rows.length===o.lines.length?heads.filter(h=>h.at>=o.lines.length).map(h=>[{content:h.text,colSpan:8,styles:{fontStyle:h.kind==='section'?'bold':'italic'}}]):[]),startY:y,look:true,
+  doc.autoTable({head:[plain?['#','Code','Description','Quantity']:quote?['#','Code','Description','Quantity','Price each (AED)','Total (AED)']:['#','Code','Description','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)']],body:rows.flatMap((r,i)=>[...(i<=o.lines.length?heads.filter(h=>Math.min(h.at,o.lines.length)===i).map(h=>[{content:h.text,colSpan:8,styles:h.kind==='section'?{fontStyle:'bold',fillColor:[238,240,243],strong:true}:{fontStyle:'italic'}}]):[]),cut(r)]).concat(rows.length===o.lines.length?heads.filter(h=>h.at>=o.lines.length).map(h=>[{content:h.text,colSpan:8,styles:{fontStyle:h.kind==='section'?'bold':'italic'}}]):[]),startY:y,
     widths:plain?[.05,.2,.55,.2]:quote?[.05,.16,.37,.12,.15,.15]:[.04,.12,.3,.1,.1,.1,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   y=doc.lastAutoTable.finalY+18;
