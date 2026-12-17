@@ -6,6 +6,17 @@
    Loaded before app.js; uses its helpers only when a screen is drawn. */
 'use strict';
 const contactLow=x=>String(x||'').trim().toLowerCase();
+/* the picture before a name: the logo, else a coloured tile with the letters; a name always keeps its colour (white text reads well on all of them) */
+const FACE=['#b4402f','#a65a00','#3f7d20','#0f7b6c','#0b7285','#2563c9','#5b4bc4','#8a3ab9','#b8327a','#8c4a2f','#4d6475','#1f7a4d'];
+const faceColor=n=>FACE[Math.floor(pipeSeed(contactLow(n))*1000*FACE.length)%FACE.length];
+const faceTile=(name,img='',cls='')=>validImage(img)?`<img class="fc is-img ${cls}" src="${esc(img)}" alt="" loading="lazy">`:`<span class="fc ${cls}" style="--f:${faceColor(name)}" aria-hidden="true">${esc(initials(name).slice(0,cls.includes('is-man')?2:1))}</span>`;
+const tagPill=t=>`<span class="od-tag is-c" style="--f:${faceColor(t)}">${esc(t)}</span>`;
+/* the planned activity as Odoo shows it: a sign for its kind, then what it is; nothing planned is only a clock */
+const ACT_SIGN={Call:'M6.6 3.500l3 .3 1.200 4-2 1.600a12 12 0 0 0 5.800 5.800l1.600-2 4 1.200.3 3c-.2 1.600-1.600 2.800-3.200 2.600C10 19.200 4.800 14 3.900 6.700 3.800 5.100 5 3.700 6.600 3.500z',Email:'M3.500 6h17v12h-17zM4 6.500l8 6.500 8-6.500',Meeting:'M9 11a3.200 3.200 0 1 0 0-6.400A3.200 3.200 0 0 0 9 11zM3 19.500c.4-3.600 2.800-5.500 6-5.500s5.600 1.900 6 5.500M16 5a3 3 0 0 1 0 5.900M17.500 14.300c2 .6 3.300 2.300 3.500 5.200','To do':'M5 12.500l4.500 4.500L19 7.500'};
+const actLine=(t,id,next,what)=>{if(!next)return actButton(t,id,'','');const s=actState(next), w=Act.split(what), kind=w.type!=='To do'?w.type:/^(call|phone|ring)/i.test(w.text)?'Call':/^(visit|meet)/i.test(w.text)?'Meeting':/^(send|email|mail)/i.test(w.text)?'Email':'To do', tip=ACT_WORD[s]+' · '+fmtDate(next)+' · '+w.type+(w.text?': '+w.text:'');
+  return `<button type="button" class="ac-l" title="${esc(tip)}" aria-label="${esc(tip)}" onclick="event.stopPropagation();Act.plan('${t}',${escapeArg(id)})"><i class="is-${s}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ACT_SIGN[kind]}"/></svg></i><span>${esc(w.text||w.type)}</span><small class="is-${s}">${esc(dayShort(next))}</small></button>`;};
+/* 17 Dec; the year only when it is another one */
+const dayShort=d=>{const x=new Date(String(d).slice(0,10)+'T00:00:00');return isNaN(x)?'':x.toLocaleDateString('en-GB',{day:'numeric',month:'short',...(x.getFullYear()===new Date().getFullYear()?{}:{year:'numeric'})});};
 /* every contact: the companies first, each with its people. A customer with a company written on it is a person of that company. */
 function contactRows({archived=false,only='',pick=false}={}){
   const out=[], ix=crmIndex(), sites=new Map(), names=new Map();
@@ -78,12 +89,12 @@ class ContactList{
   cell(x,k){
     if(k==='email')return !x.email?'':this.pickOne?esc(x.email):`<a class="co-link" href="mailto:${esc(x.email)}" title="Write an email">${esc(x.email)}</a>`;
     if(k==='phone'||k==='mobile')return !x[k]?'':this.pickOne?`<span class="nw">${esc(x[k])}</span>`:Lists.tel(x[k]);
-    if(k==='activity')return x.main?this.pickOne?(x.c.next?crmNextTag(x.c.next):''):actButton('customers',x.cust,x.c.next,x.c.nextWhat):'';
-    if(k==='owner')return esc(ownerLabel(x.owner));
-    if(k==='tags')return x.tags.map(t=>`<span class="od-tag">${esc(t)}</span>`).join(' ');
+    if(k==='activity')return x.main?this.pickOne?(x.c.next?crmNextTag(x.c.next):''):actLine('customers',x.cust,x.c.next,x.c.nextWhat):'';
+    if(k==='owner')return x.owner?`<span class="fc-l">${faceTile(ownerLabel(x.owner),'','is-man')}${esc(ownerLabel(x.owner))}</span>`:'';
+    if(k==='tags')return x.tags.map(tagPill).join(' ');
     return esc(x[k]||'');
   }
-  face(x){return x.type?`<span class="pk-av oc-av is-ic" aria-hidden="true">${ctIcon(ctType(x))}</span>`:x.main&&x.c.image?thumb(x.c.image,x.short,'oc-av is-img'):`<span class="pk-av oc-av${x.isCompany?' is-co':''}" aria-hidden="true">${esc(initials(x.short))}</span>`;}
+  face(x){return x.type?`<span class="pk-av oc-av is-ic" aria-hidden="true">${ctIcon(ctType(x))}</span>`:faceTile(x.short,x.main?x.c.image:'','oc-av'+(x.isCompany?' is-co':' is-man'));}
   attr(x){return `tabindex="0" data-row="${esc(x.id)}" data-cust="${esc(x.cust)}"`;}
   table(rows,cols){
     const z=this.z, th=(k,l)=>`<th class="oc-${k}" aria-sort="${z.sort===k?z.dir>0?'ascending':'descending':'none'}"><button type="button" data-ok data-sort="${k}">${l}${z.sort===k?z.dir>0?' ↑':' ↓':''}</button></th>`, line=x=>`<tr ${this.attr(x)} class="${x.depth?'is-sub':''}"><td class="oc-name"><span class="oc-nm">${this.face(x)}<b>${esc(x.name)}</b></span></td>${cols.map(k=>`<td class="oc-${k}" data-l="${esc(CF_COLS.find(c=>c[0]===k)[1])}">${this.cell(x,k)}</td>`).join('')}<td class="oc-st">${this.stats(x)}</td></tr>`;

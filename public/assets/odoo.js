@@ -202,12 +202,13 @@ const Opp={q:Promise.resolve(),
   tags(id,list){return this.act(id,l=>{const t=crmTags(list.join(','));if(t.length)l.interests=t;else delete l.interests;});},
   async stage(id,col){
     if(col==='Won')return this.won(id);
+    if(leadOf(id).stage==='Won')return Pipe.unwin(pipeRow('leads',leadOf(id)),col);
     if(!leadOpen(leadOf(id))&&!await this.act(id,x=>{x.stage='Ongoing';delete x.lost;delete x.closedAt;delete x.pipe;x.log=[...(x.log||[]),{at:now(),by:whoami(),text:'Opened again',stage:'Ongoing'}];}))return;
     const x=pipeRow('leads',leadOf(id));if(x.col===col)return crmDraw();
     const st=pipeStage('leads',col), from=st==='Initial'?'Initial':'Ongoing', n=(Pipe.lane(col,crmPipeRows())[0]?.n??1)-1;
     return this.act(id,y=>{y.stage=from;leadMove(y,st);y.pipe={from,...(st!==from?{st}:{}),n,at:now(),by:meKey()};});
   },
-  async won(id){if(await this.act(id,l=>{l.stage='Won';leadMove(l,'Won');l.closedAt=now();delete l.lost;delete l.next;delete l.nextWhat;l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Won',stage:'Won'}];}))toast('🎉 Won! Well done.','ok');},
+  async won(id){if(await this.act(id,l=>{l.stage='Won';leadMove(l,'Won');l.closedAt=now();delete l.lost;delete l.next;delete l.nextWhat;l.log=[...(l.log||[]),{at:now(),by:whoami(),text:'Won',stage:'Won'}];}))Win.show('leads',id);},
   sales(id){const l=leadOf(id), list=oppSales(l);if(!list.length)return salesEdit('','',{leadId:id});if(list.length===1)return pipeOpen('sales',list[0].id);
     const b=openModal(`<div class="modal-head"><h3>${esc('Quotations · '+oppName(l))}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Number','Date','Total (AED)','Status'],list.map(o=>[`<b>${esc(o.no)}</b><button type="button" class="o-open" onclick="pipeOpen('sales',${escapeArg(o.id)})">View</button>`,esc(fmtDate(o.date)),fmt2(round2(salesTotal(o)+salesVat(o))),saleChip(o)]))}</div>`,'lg');
     b.querySelectorAll('tbody tr').forEach(tr=>{tr.classList.add('o-row');tr.onclick=()=>tr.querySelector('.o-open').click();});},

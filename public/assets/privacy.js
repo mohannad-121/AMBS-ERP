@@ -239,7 +239,8 @@
         if (table === 'sales') {                                         // deliveries, invoices and payments are not his to change
           if (r.invoices) row.invoices = r.invoices; else delete row.invoices;
           if (['Partially delivered', 'Delivered'].includes(r.status) || !['Draft', 'Confirmed', 'Cancelled'].includes(row.status)) row.status = r.status;
-          if (row.status === 'Cancelled' && row.invoices) { must(!row.invoices.some(i => i.status === 'Posted'), 'This order has a confirmed invoice.'); delete row.invoices; }
+          if (row.invoices && (row.status === 'Cancelled' || row.status === 'Draft' && r.status !== 'Draft')) { must(!row.invoices.some(i => i.status === 'Posted'), 'This order has a confirmed invoice.');
+            row.invoices = row.status === 'Draft' ? row.invoices.filter(i => i.status !== 'Draft') : []; if (!row.invoices.length) delete row.invoices; }
           if ((r.lines || []).some(l => l.delivered > 0)) row.lines = r.lines; else row.lines = (row.lines || []).map(l => ({ ...l, delivered: 0 }));
         }
         if (LOCKED[table] !== undefined && !same(r, row)) checkContact(cur, table, r, row, me, stamp);
@@ -274,6 +275,10 @@
       for (const l of n.lines || []) { const x = lines.find(y => y.sku === l.sku);
         if (!x) lines.push({ ...l, received: 0, price: price(r.supplierId, l.sku) }); else if (l.qty > x.qty) x.qty = l.qty; }
       return same(lines, r.lines) ? r : { ...r, lines }; });
+    // a won order that goes back to a quotation takes its untouched production and purchase drafts with it
+    const undone = new Set((cur.sales || []).filter(r => r.status === 'Confirmed' && out.sales.some(n => n.id === r.id && n.status === 'Draft')).map(r => r.id));
+    if (undone.size) { out.orders = (out.orders || []).filter(o => !(undone.has(o.salesId) && o.status === 'Draft' && !o.received));
+      out.purchases = (out.purchases || []).filter(x => !(undone.has(x.salesId) && !x.salesIds?.length && x.status === 'Draft' && (x.lines || []).every(l => !l.received))); }
     for (const table of ['trips', 'transfers']) { const n = byId(cand[table]);
       out[table] = (out[table] || []).map(r => !p.hidden(table, r) && r.status !== 'Cancelled' && n.get(r.id)?.status === 'Cancelled' && ['Next', 'On the way', 'Draft', 'Ready'].includes(r.status) ? { ...r, status: 'Cancelled' } : r); }
     if ((cand.variants || []).length) add('variants');                   // a configuration made for his order
