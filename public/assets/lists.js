@@ -67,7 +67,7 @@ const Lists={
   },
   pick(r){
     const z=this[r], words=z.q.trim().toLowerCase().split(/\s+/).filter(Boolean), all=this.rows(r).filter(x=>(!z.who||this.mine(x.owner)===z.who)&&(!z.cust||x.cust===z.cust));
-    const rows=all.filter(x=>(!z.tab||this.hit(x,z.tab))&&words.every(w=>x.text.includes(w)));
+    const some=all.filter(x=>!z.tab||this.hit(x,z.tab));let rows=some.filter(x=>words.every(w=>x.text.includes(w)));if(!rows.length&&searchKey(z.q))rows=some.filter(x=>contactNear(x.text,z.q));   // a typing mistake
     rows.sort((a,b)=>{const x=a.sort[z.sort],y=b.sort[z.sort];return (typeof x==='number'?x-y:String(x).localeCompare(String(y),undefined,{numeric:true,sensitivity:'base'}))*z.dir;});
     return {all,rows};
   },

@@ -3675,7 +3675,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'CRM Reporting',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1945';
+const AMBS_VERSION='2026.12.17-2001';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -4942,7 +4942,7 @@ function filterPackingParts(input){
     const chosen=Number.isFinite(quantity)&&quantity>0;
     const text=searchKey(row.dataset.search||row.textContent),words=text.split(' ');
     const match=query.length>0&&query.every(token=>text.includes(token)||words.some(word=>word.startsWith(token)||
-      (token.length>=4&&searchDistance(token,word)<=(token.length>=8?2:1))));
+      nearWord(token,word)));
     row.hidden=!chosen&&!match;
     row.classList.toggle('pp-chosen',chosen);
     const act=row.querySelector('.pp-act');
@@ -6120,6 +6120,17 @@ function searchDistance(a,b){
   }
   return previous[b.length];
 }
+/* written a little wrong but the same word: adres, addres, emial, fone, contarcting. Numbers must be right. */
+const squashed=new Map();
+function squashWord(w){let s=squashed.get(w);if(s===undefined){if(squashed.size>20000)squashed.clear();squashed.set(w,s=w.replace(/ph/g,'f').replace(/(.)\1+/g,'$1'));}return s;}
+function nearWord(t,w){
+  if(t.length<4||w.length<3||/\d/.test(t))return false;
+  const a=squashWord(t), b=squashWord(w), most=t.length>=8?2:1;
+  if(a===b||a.length>=4&&b.startsWith(a))return true;
+  if(Math.abs(a.length-b.length)<=most&&searchDistance(a,b)<=most)return true;
+  if(a.length===b.length){let i=0;while(a[i]===b[i])i++;if(a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2))return true;}
+  return a.length>=5&&b.length>a.length&&a[0]===b[0]&&searchDistance(a,b.slice(0,a.length))<=1;
+}
 function filterTable(el){
   const card=el.closest('.card');
   if(card.querySelector('.tbl tbody')&&!card.querySelector('.o-card')){listState(card).q=el.value;listState(card).page=0;applyList(card);return;}
@@ -6127,12 +6138,12 @@ function filterTable(el){
   let matches=0;
   card.querySelectorAll('.o-listview tbody tr').forEach(tr=>{
     const text=searchKey(tr.dataset.search||tr.textContent), words=text.split(' ');
-    tr.hidden=!query.every(token=>text.includes(token)||words.some(word=>word.startsWith(token)||(token.length>=4&&searchDistance(token,word)<=(token.length>=8?2:1))));
+    tr.hidden=!query.every(token=>text.includes(token)||words.some(word=>word.startsWith(token)||nearWord(token,word)));
   });
   card.querySelectorAll('.o-card').forEach(tr=>{
     const text=searchKey(tr.dataset.search||tr.textContent), words=text.split(' ');
     tr.hidden=!query.every(token=>text.includes(token)||words.some(word=>word.startsWith(token)||
-      (token.length>=4&&searchDistance(token,word)<=(token.length>=8?2:1))));
+      nearWord(token,word)));
     if(!tr.hidden)matches++;
   });
   card.querySelector('.pill-legend').textContent=query.length?`${matches} matches`:`${matches} ${card.dataset.noun||'records'}`;
@@ -15284,7 +15295,7 @@ const OSearch={
   tokens(v){return searchKey(v).split(' ').filter(Boolean);},
   match(value,text){
     const t=searchKey(text), words=t.split(' ');
-    return this.tokens(value).every(token=>t.includes(token)||words.some(w=>w.startsWith(token)||(token.length>=4&&searchDistance(token,w)<=(token.length>=8?2:1))));
+    return this.tokens(value).every(token=>t.includes(token)||words.some(w=>w.startsWith(token)||nearWord(token,w)));
   },
   suggest(card,q){
     // pages that filter their own lists (Live Tracking, Deliveries, Stock Movements…) suggest from everything on the page

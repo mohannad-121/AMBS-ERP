@@ -37,25 +37,42 @@ function contactRows({archived=false,only='',pick=false}={}){
 /* the company, then its people by name; companies by name */
 const contactOrder=(a,b)=>a.group.localeCompare(b.group,undefined,{sensitivity:'base',numeric:true})||(a.parent?contactLow(a.name.slice(a.group.length)):'').localeCompare(b.parent?contactLow(b.name.slice(b.group.length)):'')||a.depth-b.depth;
 const contactHas=(text,words)=>{const t=contactLow(text);return contactLow(words).split(/\s+/).every(w=>t.includes(w));};
+/* the same with typing mistakes forgiven; used only when nothing is written exactly like that */
+const contactNear=(text,words)=>{const t=searchKey(text), l=t.split(' ');return searchKey(words).split(' ').every(w=>t.includes(w)||l.some(x=>nearWord(w,x)));};
+const pickNear=(rows,words,text)=>{if(!String(words||'').trim())return rows;const hit=rows.filter(x=>contactHas(text(x),words));return hit.length||!searchKey(words)?hit:rows.filter(x=>contactNear(text(x),words));};
 /* what "Name" looks at in Odoo: the complete name, the email, the reference and the tax number */
-const contactNamed=(x,w)=>contactHas([x.name,x.email,x.ref].join(' '),w);
+const contactText=x=>[x.name,x.email,x.ref].join(' '), contactNamed=(x,w)=>contactHas(contactText(x),w);
 
 const CF={   /* what can be searched, in Odoo's order */
-  name:{l:'Name',hit:(x,v)=>contactNamed(x,v)},
-  company:{l:'Related Company',more:w=>[...new Map(contactRows({only:'company'}).filter(x=>contactHas(x.name,w)).sort(contactOrder).map(x=>[x.name,x.name])).keys()],hit:(x,v,exact)=>exact?contactLow(x.group)===contactLow(v):contactHas(x.group,v)},
-  email:{l:'Email',hit:(x,v)=>contactLow(x.email).includes(contactLow(v))},
+  name:{l:'Name',near:contactText,hit:(x,v)=>contactNamed(x,v)},
+  company:{l:'Related Company',near:x=>x.group,more:w=>[...new Map(pickNear(contactRows({only:'company'}),w,x=>x.name).sort(contactOrder).map(x=>[x.name,x.name])).keys()],hit:(x,v,exact)=>exact?contactLow(x.group)===contactLow(v):contactHas(x.group,v)},
+  email:{l:'Email',near:x=>x.email,hit:(x,v)=>contactLow(x.email).includes(contactLow(v))},
   phone:{l:'Phone',hit:(x,v)=>{const d=v.replace(/\D/g,'').replace(/^(00971|971|0)/,'');return [x.phone,x.mobile].some(p=>d?p.replace(/\D/g,'').includes(d):contactLow(p).includes(contactLow(v)));}},
-  tag:{l:'Tag',more:w=>[...new Set(contactRows().flatMap(x=>x.tags))].filter(t=>contactHas(t,w)).sort(),hit:(x,v,exact)=>x.tags.some(t=>exact?t===v:contactHas(t,v))},
-  owner:{l:'Salesperson',office:true,more:w=>[...new Set(contactRows().map(x=>ownerLabel(x.owner)).filter(Boolean))].filter(t=>contactHas(t,w)).sort(),hit:(x,v,exact)=>exact?ownerLabel(x.owner)===v:contactHas(ownerLabel(x.owner),v)}
+  tag:{l:'Tag',near:x=>x.tags.join(' '),more:w=>pickNear([...new Set(contactRows().flatMap(x=>x.tags))],w,t=>t).sort(),hit:(x,v,exact)=>x.tags.some(t=>exact?t===v:contactHas(t,v))},
+  owner:{l:'Salesperson',office:true,near:x=>ownerLabel(x.owner),more:w=>pickNear([...new Set(contactRows().map(x=>ownerLabel(x.owner)).filter(Boolean))],w,t=>t).sort(),hit:(x,v,exact)=>exact?ownerLabel(x.owner)===v:contactHas(ownerLabel(x.owner),v)}
 };
 /* what a customer still misses: [key, label, the words that ask for it, the test]. It counts customers, and people only together with "Persons" */
 const noTel=p=>String(p||'').replace(/\D/g,'').length<5;
-const CF_MISS=[['no-email','No email',/^e-?mails?$|^mails?$/,x=>!x.email.includes('@')],['no-phone','No phone number',/^(tele)?phones?$|^numbers?$|^tel$/,x=>noTel(x.phone)&&noTel(x.mobile)],['no-mobile','No personal number',/^personal$|^mobiles?$|^whats?app$/,x=>noTel(x.mobile)],
-  ['no-person','No contact person',/^persons?$|^people$|^contacts?$/,x=>x.main&&!contactPeople(x.c).length],['no-address','No address',/^address(es)?$|^location$/,x=>!(x.street||x.city).trim()],['no-trn','No TRN',/^trn$|^tax$|^vat$/,x=>!x.trn.trim()]];
-/* "no email", "customers without phone number", "dont have trn": which of them is meant; only "no" or "without" offers all */
-const missAsked=w=>{const l=contactLow(w).replace(/[’']/g,'').split(/\s+/);if(!l.some(x=>/^(no|not|without|missing|miss|empty|dont|doesnt|havent|none)$/.test(x)))return [];
-  const key=m=>l.some(x=>m[2].test(x)), hit=CF_MISS.filter(key), sure=hit.filter(m=>m[0]!=='no-person');
-  return (sure.some(m=>m[0]==='no-mobile')?sure.filter(m=>m[0]!=='no-phone'):sure.length?sure:hit).concat(l.length===1?CF_MISS:[]);};
+const CF_MISS=[['no-email','No email',['email','mail','emails','gmail'],x=>!x.email.includes('@')],['no-phone','No phone number',['phone','number','telephone','tel','phones','numbers'],x=>noTel(x.phone)&&noTel(x.mobile)],['no-mobile','No personal number',['personal','mobile','whatsapp','cell'],x=>noTel(x.mobile)],
+  ['no-person','No contact person',['person','people','contact','persons','contacts','name'],x=>x.main&&!contactPeople(x.c).length],['no-address','No address',['address','location','street','city','addresses'],x=>!(x.street||x.city).trim()],['no-trn','No TRN',['trn','tax','vat'],x=>!x.trn.trim()]];
+const missTitle=m=>'Customers with '+m[1].toLowerCase().replace('trn','TRN');
+const ASK_NO=/^(w[hit]{2,5}ou?t|no|not|without|missing|miss|empty|dont|doesnt|havent|none|lack|lacks|lacking|blank|need|needs)$/, ASK_SKIP=/^(a|an|all|and|any|are|companies|company|customer|customers|clients|client|do|does|find|for|has|have|having|in|is|it|me|my|of|on|or|show|that|the|their|them|there|they|to|which|who|with|list)$/;
+/* "no email", "customers without phone number", "dont have trn", and the same written a little wrong or half: "no addres", "witout emial", "noemail".
+   first: it is clearly the question, so it is the first answer; only "no", or only "address", offers it at the end */
+function missAsked(text,sure=false){
+  let no=false;const words=[];
+  for(const w of contactLow(text).replace(/[’'`]/g,'').replace(/\be[- ]mail/g,'email').split(/[^a-z0-9]+/).filter(Boolean)){
+    if(ASK_NO.test(w)||['without','missing','empty'].some(n=>nearWord(w,n))){no=true;continue;}
+    const m=w.match(/^(?:no|without)([a-z]{4,})$/);if(m&&missWord(m[1]).length){no=true;words.push(m[1]);continue;}
+    if(!ASK_SKIP.test(w)&&!['customer','customers'].some(n=>nearWord(w,n)))words.push(w);
+  }
+  let hit=no||words.length===1&&words[0].length>=4?[...new Set(words.flatMap(missWord))]:[];
+  if(hit.length>1)hit=hit.filter(m=>m[0]!=='no-person');if(hit.some(m=>m[0]==='no-mobile'))hit=hit.filter(m=>m[0]!=='no-phone');
+  if(sure&&!no)hit=[];
+  return {first:no&&hit.length>0,list:hit.length||!no||sure?hit:CF_MISS};
+}
+/* exactly that word, else the beginning of it, else nearly that word */
+function missWord(w){for(const is of [k=>k===w,k=>w.length>1&&k.startsWith(w),k=>nearWord(w,k)]){const l=CF_MISS.filter(m=>m[2].some(is));if(l.length)return l;}return [];}
 const CF_FILTERS=[['person','Persons'],['company','Companies'],null,...CF_MISS.map(m=>[m[0],m[1]]),null,['archived','Archived']], isMiss=f=>f.startsWith('no-');
 const CF_GROUPS=[['owner','Salesperson',x=>ownerLabel(x.owner)],['company','Company',x=>x.group],['country','Country',x=>x.country]];
 const CF_COLS=[['email','Email'],['phone','Phone'],['mobile','Personal number'],['activity','Activities'],['country','Country'],['trn','TRN'],['owner','Salesperson'],['job','Job position'],['street','Street'],['city','City'],['state','Emirate'],['tags','Tags']], CF_SHOWN=['email','phone','mobile','activity'];
@@ -84,7 +101,10 @@ class ContactList{
   /* ---- the rows ---- */
   rows(){
     const z=this.z, t=z.filters.filter(f=>f!=='archived'&&!isMiss(f)), miss=CF_MISS.filter(m=>z.filters.includes(m[0]));
-    const list=contactRows({archived:z.filters.includes('archived'),only:this.only,pick:!!this.pickOne}).filter(x=>(!this.who||Contacts.whose(x.owner)===this.who)&&(!t.length?!miss.length||x.main:t.includes(x.isCompany?'company':'person'))&&(!miss.length||!x.c.masked&&!x.c.partial&&miss.some(m=>m[3](x)))&&z.facets.every(f=>f.vals.some(v=>CF[f.k].hit(x,v.v,v.exact))));
+    let list=contactRows({archived:z.filters.includes('archived'),only:this.only,pick:!!this.pickOne}).filter(x=>(!this.who||Contacts.whose(x.owner)===this.who)&&(!t.length?!miss.length||x.main:t.includes(x.isCompany?'company':'person'))&&(!miss.length||!x.c.masked&&!x.c.partial&&miss.some(m=>m[3](x))));
+    // each word as it is written; when nothing has it, what is nearly the same
+    this.near=[];for(const f of z.facets){const h=CF[f.k], on=new Set();for(const v of f.vals){let n=0;for(const x of list)if(h.hit(x,v.v,v.exact)){on.add(x);n++;}
+      if(!n&&!v.exact&&h.near&&list.length){const l=list.filter(x=>contactNear(h.near(x),v.v));if(l.length&&searchKey(v.v)){this.near.push(v.v);l.forEach(x=>on.add(x));}}}list=list.filter(x=>on.has(x));}
     const val=x=>z.sort==='owner'?ownerLabel(x.owner):z.sort==='activity'?x.main&&x.c.next||'9999':z.sort==='tags'?x.tags.join():x[z.sort]||'';
     if(z.sort==='name'&&z.dir>0)list.sort(contactOrder);
     else if(z.sort==='name')list.sort((a,b)=>b.group.localeCompare(a.group,undefined,{sensitivity:'base',numeric:true})||contactOrder(a,b));
@@ -118,7 +138,7 @@ class ContactList{
     h.querySelector('.oc-fs').innerHTML=this.chips();this.inp.placeholder=h.querySelector('.oc-f')?'':this.pickOne?'Search…':'Search… or type: no email';
     h.querySelector('.oc-pg').innerHTML=!all.length?'':grouped?`<b>${all.length}</b>`:`<b>${from+1}-${from+rows.length}</b> / ${all.length}<button type="button" data-ok data-turn="-1" aria-label="Previous"${z.page>1?'':' disabled'}>‹</button><button type="button" data-ok data-turn="1" aria-label="Next"${z.page<last?'':' disabled'}>›</button>`;
     h.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===z.view));
-    h.querySelector('.oc-body').innerHTML=!all.length?`<p class="oc-none">${z.facets.length||z.filters.length?'No contact found. Take a search label away to see more.':'No contacts yet. Click New to add the first one.'}</p>`:z.view==='cards'?`<div class="oc-cards">${rows.map(x=>this.card(x)).join('')}</div>`:this.table(rows,this.cols());
+    h.querySelector('.oc-body').innerHTML=(this.near.length?`<p class="oc-near">Nothing is written exactly like “${esc(this.near.join(', '))}”. These are the closest.</p>`:'')+(!all.length?`<p class="oc-none">${z.filters.some(isMiss)&&!z.facets.length?'Nothing is missing: every customer here has it.':z.facets.length||z.filters.length?'No contact found. Take a search label away to see more.':'No contacts yet. Click New to add the first one.'}</p>`:z.view==='cards'?`<div class="oc-cards">${rows.map(x=>this.card(x)).join('')}</div>`:this.table(rows,this.cols()));
   }
 
   /* ---- the search box ---- */
@@ -130,7 +150,7 @@ class ContactList{
   off(i){const z=this.z;if(i==='t'||i==='m')z.filters=z.filters.filter(f=>isMiss(f)!==(i==='m'));else if(i==='g'){z.groups=[];z.open={};}else z.facets.splice(+i.slice(1),1);z.page=1;z.fav='';this.draw();}
   suggest(){
     const w=this.inp.value.trim();if(!w)return this.shut();this.list=[];
-    const miss=this.pickOne?[]:missAsked(w).map(m=>({k:'miss',v:m[0],html:`<i class="oc-x">${CF_IC.funnel}</i><span>Show customers with <b>${m[1].toLowerCase().replace('trn','TRN')}</b></span>`})), first=w.includes(' ');if(first)this.list.push(...miss);
+    const ask=this.pickOne?{list:[]}:missAsked(w), miss=ask.list.map(m=>({k:'miss',v:m[0],html:`<i class="oc-x">${CF_IC.funnel}</i><span>Show customers with <b>${m[1].toLowerCase().replace('trn','TRN')}</b></span>`})), first=ask.first;if(first)this.list.push(...miss);
     for(const [k,f] of Object.entries(CF)){if(f.office&&(isSalesman()||isOps())||this.only&&k==='company')continue;
       this.list.push({k,v:w,html:`${f.more?`<button type="button" data-ok tabindex="-1" class="oc-x" aria-label="Show the matches">${this.wide===k?'▾':'▸'}</button>`:'<i class="oc-x"></i>'}<span>Search <em>${f.l}</em> for: <b>${esc(w)}</b></span>`});
       if(f.more&&this.wide===k){const m=f.more(w);m.slice(0,8).forEach(v=>this.list.push({k,v,exact:true,sub:true,html:`<span>${esc(v)}</span>`}));if(!m.length)this.list.push({none:true,sub:true,html:'<span class="sub">(no result)</span>'});}}
