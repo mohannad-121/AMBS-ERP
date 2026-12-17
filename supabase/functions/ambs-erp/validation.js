@@ -180,6 +180,7 @@ function validateState(s){
   need(s.settings.roles==null||s.settings.roles&&typeof s.settings.roles==='object'&&!Array.isArray(s.settings.roles)&&Object.keys(s.settings.roles).length<=300&&
     Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Operations','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
   need(s.settings.poLimit==null||Number.isFinite(s.settings.poLimit)&&s.settings.poLimit>=0,'Invalid purchase approval limit.');
+  need(s.settings.goals==null||s.settings.goals&&typeof s.settings.goals==='object'&&!Array.isArray(s.settings.goals)&&Object.values(s.settings.goals).every(l=>Array.isArray(l)&&l.length<=60&&l.every(x=>x&&/^\d{4}-\d{2}$/.test(x.from)&&Number.isFinite(x.v)&&x.v>=0)),'Invalid sales targets.');
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
