@@ -194,23 +194,28 @@ function crmPipelinePage(){
     <div id="pk">${pipeHtml()}</div>`;
 }
 
-/* ---- a deal is won ---- our own little party: a crane lowers the good news. It goes away by itself or with a click; no sound. */
+/* ---- a deal is won ---- our own little party: a crane lowers the good news. It goes away by itself or with a click; no sound.
+   It shows at the moment of the drop or the click (early), while the deal is still being saved; when it cannot be saved it goes away again. */
 const Win={
   words(x){
-    const M=todayISO().slice(0,7), all=crmPipeRows().filter(y=>y.won&&y.owner===x.owner), n=all.length, days=x.r.at?crmDays(todayISO(),x.r.at):null;
-    if(n>1&&x.value&&all.every(y=>y.id===x.id||y.value<x.value))return 'The biggest deal of the month!';
+    const M=todayISO().slice(0,7), all=crmPipeRows().filter(y=>y.won&&y.owner===x.owner&&y.id!==x.id), n=all.length+1, days=x.r.at?crmDays(todayISO(),x.r.at):null;
+    if(n>1&&x.value&&all.every(y=>y.value<x.value))return 'The biggest deal of the month!';
     if(days===0)return 'Won on the same day. That was fast!';if(days>0&&days<=10)return 'Won in '+crmN(days,'day')+'. That was fast!';
     return n>1?'Deal number '+n+' this month. Keep going!':'The first deal of the month. Great start!';},
-  show(t,id){
-    const own=t==='sales'&&saleLead(crmRow(t,id));if(own?.stage==='Won'){t='leads';id=own.id;}const r=crmRow(t,id), x=r&&pipeRow(t,r);if(!x?.won)return false;this.off(true);const calm=matchMedia('(prefers-reduced-motion:reduce)').matches, b=document.createElement('div');b.className='wp';b.setAttribute('role','status');
+  /* shown first, then saved */
+  async first(t,id,save){
+    const on=this.show(t,id,true);let ok=false;
+    try{const r=await save();ok=r!==false;return r;}finally{if(on&&!ok)this.off(true);}},
+  show(t,id,early){
+    const own=t==='sales'&&saleLead(crmRow(t,id));if(own&&(early||own.stage==='Won')){t='leads';id=own.id;}const r=crmRow(t,id), x=r&&pipeRow(t,r);if(!x||!early&&!x.won)return false;this.off(true);const calm=matchMedia('(prefers-reduced-motion:reduce)').matches, b=document.createElement('div');b.className='wp';b.setAttribute('role','status');
     b.innerHTML=`${calm?'':Array.from({length:34},(_,i)=>{const a=i/34*6.283+(i%3)*.2, d=170+(i*67)%210;return `<i style="--f:${['#f2b632','#1f9d58','#c8322f','#2a6fd0','#8a3ab9'][i%5]};--x:${Math.round(Math.cos(a)*d*1.5)}px;--y:${Math.round(Math.sin(a)*d+90)}px;--r:${(i*97)%720}deg"></i>`;}).join('')}<div class="wp-swing"><span class="wp-rope"></span>
       <svg class="wp-hook" viewBox="0 0 54 64" aria-hidden="true"><rect x="15" y="2" width="24" height="24" rx="6" fill="#f2b632"/><circle cx="27" cy="14" r="5" fill="#fff"/><path d="M27 26v11M27 37a9 9 0 1 0 9 9" fill="none" stroke="#6b7280" stroke-width="5" stroke-linecap="round"/></svg>
       <div class="wp-card"><svg class="wp-star" viewBox="0 0 74 74" aria-hidden="true"><circle cx="37" cy="37" r="35" fill="#1f9d58"/><circle cx="37" cy="37" r="29" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2" stroke-dasharray="3 5"/><path d="M22 38l10.500 10.500L53 27" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <h2>Deal won!</h2><b>${esc(x.cust)}</b>${x.value?`<strong>${esc(pipeAed(x.value))}</strong>`:''}<p>${esc(this.words(x))}</p></div></div>`;
     document.body.append(b);// a click anywhere takes it away and still does its own work
     this.key=e=>{if(e.type!=='keydown'||e.key==='Escape')this.off();};for(const k of ['keydown','pointerdown'])document.addEventListener(k,this.key,true);
-    const s=b.querySelector('strong');if(s&&!calm){const t0=performance.now()+700, step=now=>{const p=Math.min(1,Math.max(0,(now-t0)/900));s.textContent=pipeAed(Math.round(x.value*(1-(1-p)**3)));if(p<1&&b.isConnected)requestAnimationFrame(step);};s.textContent=pipeAed(0);requestAnimationFrame(step);}
-    this.box=b;this.timer=setTimeout(()=>this.off(),4600);return true;},
+    const s=b.querySelector('strong');if(s&&!calm){const t0=performance.now()+200, step=now=>{const p=Math.min(1,Math.max(0,(now-t0)/500));s.textContent=pipeAed(Math.round(x.value*(1-(1-p)**3)));if(p<1&&b.isConnected)requestAnimationFrame(step);};s.textContent=pipeAed(0);requestAnimationFrame(step);}
+    this.box=b;this.timer=setTimeout(()=>this.off(),3600);return true;},
   off(now){const b=this.box;if(!b)return;this.box=null;clearTimeout(this.timer);for(const k of ['keydown','pointerdown'])document.removeEventListener(k,this.key,true);if(now)return b.remove();b.classList.add('is-off');setTimeout(()=>b.remove(),460);}
 };
 
@@ -248,7 +253,7 @@ const Win={
     if(moved)over();};
   /* let go: the card glides to its place, then it is saved */
   const end=ok=>{const d=Pipe.drag;if(!d||d.done)return;d.done=true;cancelAnimationFrame(frame);quiet=Date.now();const put=ok&&d.line.isConnected?d.line.getBoundingClientRect():d.home;d.lane?.classList.remove('is-over');document.body.classList.remove('pk-on');
-    if(matchMedia('(prefers-reduced-motion:reduce)').matches)return drop(d,ok);d.ghost.classList.add('is-home');d.ghost.style.transform=`translate(${put.left}px,${put.top}px)`;setTimeout(()=>drop(d,ok),210);};
+    if(matchMedia('(prefers-reduced-motion:reduce)').matches)return drop(d,ok);const ms=ok&&d.lane?.dataset.v==='Won'&&d.from!=='Won'?80:210;d.ghost.classList.add('is-home');d.ghost.style.transitionDuration=ms+'ms';d.ghost.style.transform=`translate(${put.left}px,${put.top}px)`;setTimeout(()=>drop(d,ok),ms);};
   const drop=(d,ok)=>{
     if(Pipe.drag!==d)return;const lane=d.lane?.dataset.v, list=lane&&lane!=='Won'?[...d.lane.querySelectorAll('.pk:not(.is-src)')]:[], at=d.before?list.indexOf(d.before):list.length, old=[...d.card.parentNode?.querySelectorAll('.pk')||[]].indexOf(d.card);
     d.ghost.remove();d.line.remove();d.card.classList.remove('is-src');Pipe.drag=null;
