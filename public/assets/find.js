@@ -1,10 +1,11 @@
 /* The search (Dec 2026): the box at the top of every page and the large box on Home are the same search.
-   Type, and the best answers are there at once: pages, things to do ("new customer") and every record. Enter opens the
-   first one. Nothing has to be filtered or added first. A person only finds the pages and records that are in his menu. */
+   Word after word: type a word, Enter keeps it as a tag, the next word narrows what is left; Enter on the empty box opens the marked
+   answer. Every answer shows its place, AMBS / CRM / Pipeline, and is found by it too. The marked line is always what Enter does.
+   A person only finds the pages and records that are in their menu. */
 
 /* pages: other words people use for them */
 const FIND_PAGES={home:'start apps main',dashboard:'overview start today summary',contacts:'contact people person phone number customer company companies client address book',
-  quotations:'quotation quote quotes offer price sales sale order orders so',sales:'quotation quote quotes offer price sale order so',pipeline:'crm deals deal opportunity opportunities leads lead kanban stages won lost',
+  quotations:'crm quotation quote quotes offer price sales sale order orders so',sales:'crm quotation quote quotes offer price sale order so',pipeline:'crm deals deal opportunity opportunities leads lead kanban stages won lost',
   customers:'customer client clients company companies crm',tree:'contact people company customer crm map',visits:'visit visits meeting crm log map',clock:'time attendance check in out hours shift late',marketing:'email campaign mail crm newsletter',
   control:'salesmen permissions requests crm sleeping floating',requests:'permission ask crm',invoices:'invoice payment payments paid money due customer bill',purchase:'purchase purchases buy buying order orders po vendor supplier request',
   planning:'buy shortage need what to buy purchase',sheets:'plan excel need purchase',suppliers:'vendor vendors supplier buy factory subcontractor processing',bills:'bill vendor supplier pay payment',lcs:'advance letter of credit bank payment',
@@ -18,7 +19,7 @@ const FIND_PAGES={home:'start apps main',dashboard:'overview start today summary
 
 /* things to do: [title, other words, picture, the page it belongs to, what happens] */
 const FIND_DO=[
-  ['New quotation','make a quotation quote offer price sales order','quotations',['quotations','sales'],()=>{App.go('sales');salesEdit();}],
+  ['New quotation','crm make a quotation quote offer price sales order','quotations',['quotations','sales'],()=>{App.go('sales');salesEdit();}],
   ['New opportunity','crm pipeline lead deal','pipeline',['pipeline'],()=>Pipe.add()],
   ['New customer','contact company client project','customers',['customers','contacts'],()=>{App.go('customers');masterEdit('customers');}],
   ['Log a visit','new visit meeting customer crm','visits',['visits'],()=>{App.go('visits');crmVisitEdit();}],
@@ -42,7 +43,7 @@ const FIND_KINDS=[
   ['customers','Customers',['customers','contacts'],'customer customers client clients contact'],
   ['projects','Projects',['customers','contacts'],'project projects site delivery address'],
   ['leads','Opportunities',['pipeline'],'opportunity opportunities lead leads deal deals crm pipeline'],
-  ['sales','Quotations & orders',['quotations','sales'],'sales sale order orders so quotation quotations quote'],
+  ['sales','Quotations & orders',['quotations','sales'],'crm sales sale order orders so quotation quotations quote'],
   ['invoices','Invoices',['invoices'],'invoice invoices payment'],
   ['suppliers','Vendors',['suppliers'],'vendor vendors supplier suppliers processing'],
   ['purchases','Purchases',['purchase'],'purchase purchases po buy'],
@@ -59,6 +60,9 @@ const FIND_KINDS=[
 ];
 
 const Find={
+  tags:{},at:'',   // the words that were kept, per box, until something is opened or the page changes
+  path:(...p)=>['AMBS',...p.filter(Boolean)].filter((x,i,a)=>x!==a[i-1]),
+  trail:(path,words)=>path.map((p,i)=>i===path.length-1?`<b class="hs-last">${markWords(p,words)}</b>`:markWords(p,words)).join('<i> / </i>'),
   routes(){return new Set(['home',...navGroups().flatMap(([,rows])=>rows.map(([r])=>r)),...(isAdmin()&&!isSalesman()?['users','places']:[]),...(navGroups().some(([,rows])=>rows.some(([r])=>r==='tools'))?['steel','market','prodcalc','nesting']:[])]);},
   /* how well a word is found: 4 a word starts with it, 3 it is inside, 1 only nearly the same (a typing mistake), 0 not there */
   hit(t,key){return !key.includes(t)?t.length>=4&&key.split(' ').some(w=>searchDistance(t,w)<=(t.length>=8?2:1))?1:0:key.startsWith(t)||key.includes(' '+t)?4:3;},
@@ -66,24 +70,25 @@ const Find={
   inside(t,key){return /^\d{1,3}$/.test(t)?(' '+key+' ').includes(' '+t+' ')?4:0:t.length<3?key.startsWith(t)||key.includes(' '+t)?4:0:this.hit(t,key);},
   /* 0 is the best answer; null is no answer at all; `some` counts the words that were found */
   rank(x,q,words){
-    if(x.key===q)return {n:0};if(x.key.startsWith(q))return {n:1};
+    if(x.key===q)return {n:0};const way=x.path&&searchKey(x.path.slice(1).join(' '));if(way&&x.path.length>2&&searchKey(x.path[1])===q)return {n:.5};if(x.key.startsWith(q))return {n:1};
     const a=words.map(t=>this.hit(t,x.key)), b=words.map((t,i)=>a[i]>=3?a[i]:Math.max(a[i],this.inside(t,x.text)));
     if(a.every(v=>v===4))return {n:2};if(a.every(v=>v>=3))return {n:3};
-    if(b.every(v=>v>=3))return {n:4};if(b.every(v=>v))return {n:6};
+    if(way&&words.every(t=>this.hit(t,way)===4))return {n:3.5};if(b.every(v=>v>=3))return {n:4};if(b.every(v=>v))return {n:6};
     const some=b.filter((v,i)=>v>=3&&!/^(new|add|make|create|a|the)$/.test(words[i])).length;return some?{n:null,some}:null;
   },
   menu(){
     const ok=this.routes(), own=new Map(navGroups().flatMap(([g,rows])=>rows.map(([r])=>[r,g]))), icon=new Map(navGroups().flatMap(([,rows])=>rows));
-    const K=(title,words)=>({key:searchKey(title),text:searchKey(title+' '+words)});
-    return {pages:[...ok].filter(r=>TITLES[r]).map(r=>({title:TITLES[r],sub:own.get(r)||(['users','places'].includes(r)?'Settings':r==='home'?'':'Tools'),pic:appArt(r,icon.get(r)||'calc'),go:()=>App.go(r),...K(TITLES[r],(own.get(r)||'')+' '+(FIND_PAGES[r]||''))})),
-      todo:FIND_DO.filter(d=>d[3].some(r=>ok.has(r)&&!(isSalesman()&&SALES_LOOK.includes(r)))).map(([title,words,art,,go])=>({title,sub:'',pic:appArt(art,'plus'),go,...K(title,words+' create add make new')}))};
+    const K=(path,words)=>({path,key:searchKey(path[path.length-1]),text:searchKey(path.join(' ')+' '+words)}), of=r=>own.get(r)||(['users','places'].includes(r)?'Settings':r==='home'?'':'Tools');
+    return {pages:[...ok].filter(r=>TITLES[r]).map(r=>({title:TITLES[r],sub:'',pic:appArt(r,icon.get(r)||'calc'),go:()=>App.go(r),...K(this.path(of(r),TITLES[r]),FIND_PAGES[r]||'')})),
+      todo:FIND_DO.filter(d=>d[3].some(r=>ok.has(r)&&!(isSalesman()&&SALES_LOOK.includes(r)))).map(([title,words,art,at,go])=>{const r=at.find(r=>ok.has(r));return {title,sub:'',pic:appArt(art,'plus'),go,...K(this.path(of(r),TITLES[r],title),words+' create add make new')};})};
   },
   kinds(){const ok=this.routes();return FIND_KINDS.filter(([,,at])=>at.some(r=>ok.has(r)));},
   /* every record a person may open: what it is called, the words it is found by, and how to open it */
   records(){
-    const kinds=new Map(this.kinds().map(k=>[k[0],k[3]])), out=[], nm=(t,id)=>id?get(state,t,id)?.name||'':'', vendor=id=>id?procOf(state,id)?.name||'':'', item=id=>id?labelOf(state,id)||'':'', day=d=>d?fmtDate(d):'';
+    const ok=this.routes(), own=new Map(navGroups().flatMap(([g,rows])=>rows.map(([r])=>[r,g]))), kinds=new Map(this.kinds().map(k=>[k[0],k[3]])), out=[],
+      where=new Map(this.kinds().map(k=>{const r=k[2].find(r=>ok.has(r));return [k[0],this.path(own.get(r),TITLES[r])];})), nm=(t,id)=>id?get(state,t,id)?.name||'':'', vendor=id=>id?procOf(state,id)?.name||'':'', item=id=>id?labelOf(state,id)||'':'', day=d=>d?fmtDate(d):'';
     const add=(type,r,title,sub,words,pic,go)=>{if(!r||r.masked||!kinds.has(type))return;title=String(title||'—');sub=(Array.isArray(sub)?sub.filter(Boolean).join(' · '):String(sub||''));
-      out.push({type,title,sub,key:searchKey(title),text:searchKey([title,sub,kinds.get(type),...words].filter(Boolean).join(' ')),pic,go});};
+      out.push({type,title,sub,key:searchKey(title),at:where.get(type),text:searchKey([title,sub,...where.get(type),kinds.get(type),...words].filter(Boolean).join(' ')),pic,go});};
     const lines=r=>(r.lines||[]).map(l=>item(l.sku)), newest=rows=>[...(rows||[])].sort((a,b)=>String(b.no||'').localeCompare(String(a.no||'')));
     for(const type of ['customers','suppliers','materials','parts','products'])for(const r of state[type]||[])
       add(type,r,r.name,r.code||'',[r.short,r.phone,r.email,r.position,r.category,r.size,r.color,r.address,r.work,...(r.tags||[]),...(type==='customers'?[r.phone,r.mobile,...contactPeople(r).flatMap(p=>[p.phone,p.mobile])].flatMap(telKeys).concat(contactPeople(r).flatMap(p=>[p.name,p.email])):[])],
@@ -122,33 +127,46 @@ const Find={
       if(near.length)out.push({label:total?'Also':'Closest',type:'',n:near.length,rows:near.map(p=>p.x)});}
     return out;
   },
-  /* one search box: the field, its list and its clear button */
+  /* one search box: the field with its words, its list and its clear button */
   wire({input,drop,clear,id,done}){
     if(!input||!drop)return;
+    if(this.at!==App.route){this.at=App.route;this.tags={};}
+    const tags=this.tags[id]||(this.tags[id]=[]), hint=input.placeholder, box=document.createElement('span');box.className='hs-tags';input.before(box);
     let list=[], active=0, wide='', data=null;
     const show=on=>{drop.hidden=!on;input.setAttribute('aria-expanded',String(on));if(!on)input.removeAttribute('aria-activedescendant');};
-    const mark=()=>drop.querySelectorAll('[data-k]').forEach(o=>{const on=+o.dataset.k===active;o.classList.toggle('on',on);o.setAttribute('aria-selected',on);if(on){input.setAttribute('aria-activedescendant',o.id);if(active)o.scrollIntoView({block:'nearest'});}});
+    const mark=()=>drop.querySelectorAll('[data-k]').forEach(o=>{const on=+o.dataset.k===active;o.classList.toggle('on',on);o.setAttribute('aria-selected',on);if(on){input.setAttribute('aria-activedescendant',o.id);if(active>1)o.scrollIntoView({block:'nearest'});}});
+    const paint=()=>{box.innerHTML=tags.map((t,i)=>`<span class="hs-tag">${esc(t)}<button type="button" data-x="${i}" tabindex="-1" aria-label="Remove ${esc(t)}">×</button></span>`).join('');box.hidden=!tags.length;box.scrollLeft=box.scrollWidth;
+      input.placeholder=tags.length?'Next word…':hint;if(clear)clear.hidden=!input.value&&!tags.length;};
     const draw=()=>{
-      const q=input.value.trim(), words=OSearch.tokens(q);if(clear)clear.hidden=!input.value;
+      const q=input.value.trim(), text=[...tags,q].join(' ').trim(), words=OSearch.tokens(text);paint();
       list=[];active=0;if(!words.length)return show(false);
       data||={menu:this.menu(),records:this.records()};
-      const groups=this.groups(q,{...data,wide});
-      drop.innerHTML=groups.map(g=>`<div class="hs-g">${esc(g.label)}</div>`+[...g.rows,...(g.type&&g.n>g.rows.length&&!wide?[{all:g.type,title:'Show all '+g.n}]:[])].map(r=>{const k=list.push(r)-1;
-        return `<div class="hs-o${r.all?' is-all':''}" id="${id}-${k}" data-k="${k}" role="option"><span class="hs-p">${r.all?'':typeof r.pic==='function'?r.pic():r.pic||''}</span><span class="hs-t"><b>${r.all?esc(r.title):markWords(r.title,words)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span></div>`;}).join('')).join('')||`<p class="hs-none">Nothing found for “${esc(q)}”.</p>`;
-      show(true);drop.scrollTop=0;mark();
+      const groups=this.groups(text,{...data,wide}), count=groups.reduce((n,g)=>n+g.n,0);let html='';
+      // the word itself comes first: Enter keeps it and waits for the next one; with one answer left Enter opens it
+      if(OSearch.tokens(q).length&&count>1&&!groups.some(g=>g.label==='Closest')){list.push({tag:q});
+        html=`<div class="hs-o is-word" id="${id}-0" data-k="0" role="option"><span class="hs-p">${APP_ART.search}</span><span class="hs-t">Search for <b>${esc(q)}</b><small>then type the next word</small></span><kbd>Enter</kbd></div>`;}
+      html+=groups.map(g=>`<div class="hs-g">${esc(g.label)}${g.type?` · ${g.n}`:''}</div>`+[...g.rows,...(g.type&&g.n>g.rows.length&&!wide?[{all:g.type,title:'Show all '+g.n}]:[])].map(r=>{const k=list.push(r)-1;
+        return `<div class="hs-o${r.all?' is-all':''}" id="${id}-${k}" data-k="${k}" role="option"><span class="hs-p">${r.all?'':typeof r.pic==='function'?r.pic():r.pic||''}</span><span class="hs-t">${r.all?`<b>${esc(r.title)}</b>`:r.path?`<span class="hs-path">${this.trail(r.path,words)}</span>`:
+          `<b>${markWords(r.title,words)}</b><small>${esc([r.at.join(' / '),r.sub].filter(Boolean).join(' · '))}</small>`}</span></div>`;}).join('')).join('')||`<p class="hs-none">Nothing found for “${esc(text)}”.</p>`;
+      drop.innerHTML=html;show(true);drop.scrollTop=0;mark();
     };
-    const open=k=>{const r=list[k];if(!r)return;if(r.all){wide=r.all;draw();return;}input.value='';if(clear)clear.hidden=true;show(false);input.blur();done?.();r.go();};
+    const keep=t=>{if(!tags.some(x=>searchKey(x)===searchKey(t)))tags.push(t);input.value='';wide='';draw();};
+    const open=k=>{const r=list[k];if(!r)return;if(r.tag)return keep(r.tag);if(r.all){wide=r.all;draw();return;}tags.length=0;input.value='';paint();show(false);input.blur();done?.();r.go();};
+    const drops=i=>{tags.splice(i,1);wide='';draw();};
     input.addEventListener('input',()=>{wide='';draw();});
     input.addEventListener('focus',()=>{data=null;wide='';draw();});
     input.addEventListener('keydown',e=>{
       if(e.key==='Enter'&&!e.isComposing){e.preventDefault();open(active);}
+      else if(e.key==='Backspace'&&!input.value&&tags.length){e.preventDefault();drops(tags.length-1);}
       else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&list.length){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+list.length)%list.length;mark();}
-      else if(e.key==='Escape'){e.stopPropagation();if(input.value){input.value='';draw();}else input.blur();}
+      else if(e.key==='Escape'){e.stopPropagation();if(input.value||tags.length){input.value='';tags.length=0;draw();}else input.blur();}
     });
-    drop.addEventListener('mousedown',e=>e.preventDefault());   // the field keeps the cursor
+    for(const el of [drop,box])el.addEventListener('mousedown',e=>e.preventDefault());   // the field keeps the cursor
     drop.addEventListener('click',e=>{const o=e.target.closest('[data-k]');if(o)open(+o.dataset.k);});
+    box.addEventListener('click',e=>{const x=e.target.closest('[data-x]');input.focus();if(x)drops(+x.dataset.x);});
     clear?.addEventListener('mousedown',e=>e.preventDefault());
-    clear?.addEventListener('click',()=>{input.value='';input.focus();draw();});
+    clear?.addEventListener('click',()=>{input.value='';tags.length=0;input.focus();draw();});
     input.addEventListener('blur',()=>show(false));
+    paint();
   }
 };

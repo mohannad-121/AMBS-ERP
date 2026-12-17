@@ -3674,7 +3674,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1551';
+const AMBS_VERSION='2026.12.17-1614';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -15083,11 +15083,8 @@ function dashboard(){
 
 /* the words of a search, shown in bold in its results (the search itself is in find.js) */
 function markWords(text,words){
-  let html=esc(text);
-  for(const w of words.filter(w=>w.length>0).sort((x,y)=>y.length-x.length)){
-    html=html.replace(new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig'),'<b>$1</b>');
-  }
-  return html;
+  const list=words.filter(Boolean).sort((x,y)=>y.length-x.length).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+  return list.length?String(text).split(new RegExp('('+list.join('|')+')','ig')).map((t,i)=>i%2?'<b>'+esc(t)+'</b>':esc(t)).join(''):esc(text);
 }
 /* the box at the top of every page */
 const wireGlobalSearch=()=>Find.wire({input:$('#o-gsearch-input'),drop:$('#o-gs-results'),clear:$('#o-gs-clear'),id:'gs',done:()=>document.body.classList.remove('m-searching')});

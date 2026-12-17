@@ -101,3 +101,11 @@ html:root:root body .o-gs-results{padding:6px;border-radius:16px;background:var(
 #view .db-hero-acts .btn-primary{background:#fff!important;color:#9b1c1c!important}
 @media(max-width:760px){html:root:root body.m-searching .m-search-x{color:var(--o-text)}}
 .ops-no{font-weight:650}
+/* word after word: the kept words, the place of an answer */
+.hs-tags{flex:0 1 auto;display:flex;gap:5px;max-width:62%;overflow-x:auto;scrollbar-width:none}.hs-tags[hidden]{display:none}.hs-tags::-webkit-scrollbar{display:none}
+.hs-tag{flex:none;display:inline-flex;align-items:center;height:22px;padding-left:9px;border-radius:7px;background:#9b1c1c;color:#fff;font-size:12px;font-weight:600;white-space:nowrap}
+.hs-tag button{height:22px;padding:0 8px 0 6px;border:0;background:none;color:#fff;font-size:15px;line-height:1;cursor:pointer}
+.hs-box .hs-tag{height:34px;padding-left:13px;border-radius:11px;font-size:15px}.hs-box .hs-tag button{height:34px;padding:0 11px 0 8px;font-size:18px}
+.hs-path{display:block;font-size:14px;line-height:1.35;color:var(--o-muted)}.hs-path i{font-style:normal;opacity:.6}.hs-path b{display:inline!important;font-size:inherit!important;font-weight:700;color:var(--o-accent,#9b1c1c)}.hs-path .hs-last{font-weight:600;color:var(--o-text)}
+.is-word .hs-t{flex:1;font-size:14px}.is-word .hs-t b{display:inline}.is-word .hs-t small{display:inline;margin-left:8px}.is-word kbd{position:static!important;display:block!important;flex:none;padding:2px 8px;border:0;border-radius:6px;background:var(--ez-line);color:var(--o-muted);font:inherit;font-size:12px}
+@media(max-width:760px){.hs-tags{max-width:56%}.hs-box .hs-tag{height:30px;font-size:14px}.hs-box .hs-tag button{height:30px}body.m-searching .hs-tag{height:28px;font-size:13.5px}body.m-searching .hs-tag button{height:28px}.is-word .hs-t small{display:block;margin:0}}
