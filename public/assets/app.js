@@ -765,10 +765,10 @@ const PDFR={
       doc.setFont('helvetica','bold'); doc.setTextColor(90); doc.text(p[0]+':',cx,cy);
       doc.setFont('helvetica','normal'); doc.setTextColor(20); doc.text(String(p[1]||'—'),cx+72,cy); });
     return 78+Math.ceil(pairs.length/2)*15+8; },
-  _sig(doc,startY,labels){ const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
+  _sig(doc,startY,labels,big=0){ const W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight();
     let y=startY+24; if(y>H-90)y=H-90; const cw=(W-80)/labels.length;
-    doc.setFontSize(9); labels.forEach((lab,i)=>{ const x=40+i*cw; doc.setDrawColor(140); doc.line(x,y+28,x+cw-24,y+28);
-      doc.setFont('helvetica','bold'); doc.setTextColor(60); doc.text(lab,x,y+40); doc.setFont('helvetica','normal'); doc.setTextColor(120); doc.setFontSize(7.5); doc.text('Name / Signature / Date',x,y+51); doc.setFontSize(9); }); },
+    doc.setFontSize(9+big); labels.forEach((lab,i)=>{ const x=40+i*cw; doc.setDrawColor(140); doc.line(x,y+28,x+cw-24,y+28);
+      doc.setFont('helvetica','bold'); doc.setTextColor(60); doc.text(lab,x,y+40); doc.setFont('helvetica','normal'); doc.setTextColor(120); doc.setFontSize(7.5+big*.75); doc.text('Name / Signature / Date',x,y+51+big); doc.setFontSize(9+big); }); },
   _statusColor(txt){ txt=(txt||'').toLowerCase();
     if(txt.includes('buy')||txt.includes('short')||txt.includes('below')||txt.includes('out'))return [253,236,236];
     if(txt.includes('watch'))return [253,243,224]; if(txt.includes('cover')||txt.includes('ok'))return [230,244,234]; return null; },
@@ -3672,7 +3672,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1240';
+const AMBS_VERSION='2026.12.17-1301';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -12065,7 +12065,8 @@ async function salesOrderPDF(id,live){
     ['Attention',o.contact||''],['Phone',personOf(customer,o.contact)?.phone||customer?.phone||''],[quote?'Date':'Order date',fmtDate(quote?todayISO():o.date)],
     ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||contactForText(customer,'delivery')],['Requested delivery',o.due?fmtDate(o.due):''],
     quote?['Your reference',reqOf(o)?.ref||'']:['Customer PO',o.reference||''],...(quote?[['Valid until',o.valid?fmtDate(o.valid):'']]:[]),['Payment terms',o.terms||''],...[['Prepayment',o.prepay&&salesTotal(o)?nfmt(o.prepay,2)+'% · '+fmt2(round2((salesTotal(o)+salesVat(o))*o.prepay/100))+' AED':''],['Payment method',o.payMethod||''],['Incoterm',[o.incoterm,o.incotermPlace].filter(Boolean).join(' · ')],['Shipping',o.shipPolicy||'']].filter(m=>m[1]),['Map',site?mapsLink(site):'']].filter(m=>!quote||m[1]&&m[0]!=='Status');   // a quotation shows only what is filled in
-  let y=106;doc.setFontSize(9);
+  const big=quote?2:0;   // a quotation has room: larger text for the customer and for the paper beside the form
+  let y=106+big;doc.setFontSize(9+big);
   const colW=(W-80)/2;
   for(let i=0;i<meta.length;i+=2){
     let h=0;
@@ -12073,8 +12074,8 @@ async function salesOrderPDF(id,live){
       doc.setFont('helvetica','bold');doc.setTextColor(100);doc.text(m[0],x,y);
       doc.setFont('helvetica','normal');
       if(m[0]==='Map'){if(m[1]){doc.setTextColor(26,115,232);doc.textWithLink('Open in Google Maps',x+92,y,{url:m[1]});}else{doc.setTextColor(20);doc.text('—',x+92,y);}h=Math.max(h,1);continue;}
-      doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]||'—'),colW-96);doc.text(t,x+92,y);h=Math.max(h,t.length);}
-    y+=Math.max(1,h)*11+5;
+      doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]||'—'),colW-96-big*6);doc.text(t,x+92,y);h=Math.max(h,t.length);}
+    y+=Math.max(1,h)*(11+big)+5;
   }
   y+=4;
   const money=n=>n?fmt2(n):'';
@@ -12092,7 +12093,7 @@ async function salesOrderPDF(id,live){
   const plain=quote&&!total, heads=o.heads||[];   // materials only: no prices; a quotation has no delivered or outstanding columns
   const cut=r=>plain?r.slice(0,4):quote?[...r.slice(0,4),...r.slice(6)]:r;
   doc.autoTable({head:[plain?['#','Code','Description','Quantity']:quote?['#','Code','Description','Quantity','Price each (AED)','Total (AED)']:['#','Code','Description','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)']],body:rows.flatMap((r,i)=>[...(i<=o.lines.length?heads.filter(h=>Math.min(h.at,o.lines.length)===i).map(h=>[{content:h.text,colSpan:8,styles:h.kind==='section'?{fontStyle:'bold',fillColor:[238,240,243],strong:true}:{fontStyle:'italic'}}]):[]),cut(r)]).concat(rows.length===o.lines.length?heads.filter(h=>h.at>=o.lines.length).map(h=>[{content:h.text,colSpan:8,styles:{fontStyle:h.kind==='section'?'bold':'italic'}}]):[]),startY:y,
-    widths:plain?[.05,.2,.55,.2]:quote?[.05,.16,.37,.12,.15,.15]:[.04,.12,.3,.1,.1,.1,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
+    widths:plain?[.05,.2,.55,.2]:quote?[.055,.16,.345,.13,.15,.16]:[.04,.12,.3,.1,.1,.1,.12,.12],margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:quote?10.8:8.8,cellPadding:5},headStyles:{fillColor:[31,35,43]},
     didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
   y=doc.lastAutoTable.finalY+18;
   if(deliveries.length){
@@ -12107,9 +12108,9 @@ async function salesOrderPDF(id,live){
       didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
     y=doc.lastAutoTable.finalY+14;
   }
-  if(o.notes){doc.setFont('helvetica','italic');doc.setFontSize(8.5);doc.setTextColor(90);
-    const t=doc.splitTextToSize('Notes: '+o.notes,W-80);doc.text(t,40,y+4);y+=t.length*11+4;}
-  PDFR._sig(doc,y,['Prepared by','Approved by','Customer']);
+  if(o.notes){doc.setFont('helvetica','italic');doc.setFontSize(8.5+big);doc.setTextColor(90);
+    const t=doc.splitTextToSize('Notes: '+o.notes,W-80);doc.text(t,40,y+4);y+=t.length*(11+big)+4;}
+  PDFR._sig(doc,y,['Prepared by','Approved by','Customer'],big);
   doc.save(docFile(quote?'Quotation':'Order',o.no));
 }
 /* the purchase page's "Transport" panel: how each receipt reached us */

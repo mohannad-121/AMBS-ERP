@@ -77,11 +77,13 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
         contact:d.contact||'',prepay:num(d.prepay),payMethod:d.payMethod||'',incoterm:d.incoterm||'',incotermPlace:d.incotermPlace||'',shipPolicy:d.shipPolicy||'',invoiceAddress:d.invoiceAddress||'',talks:[{kind:'request',ref:d.ref||''},...talks],
         heads:(d.heads||[]).filter(h=>h.text).map(h=>({...h,at:items.filter(l=>l.ln<h.at).length})),lines:items.map(l=>({sku:l.sku,qty:num(l.qty),price:d.noPrice?0:num(l.price),delivered:0,options:l.options,multi:l.multi,custom:l.custom}))}};},
   side(o,chat){const t=this.sideTab(o);return `<div class="qp-t" role="tablist" aria-label="Beside the quotation">${[['paper','Paper'],['msg','Messages']].map(([k,l])=>`<button type="button" data-ok role="tab" data-k="${k}" aria-selected="${k===t}" onclick="Quo.sideGo('${k}')">${l}</button>`).join('')}</div>
-    <div class="qp" data-side="paper"${t==='paper'?'':' hidden'}></div><div class="qp-m" data-side="msg"${t==='msg'?'':' hidden'}>${chat}</div>`;},
+    <div class="qp" data-side="paper" role="button" tabindex="0" title="Click to open it large" onclick="Quo.large()" onkeydown="if(event.key==='Enter'){event.preventDefault();Quo.large()}"${t==='paper'?'':' hidden'}></div><div class="qp-m" data-side="msg"${t==='msg'?'':' hidden'}>${chat}</div>`;},
   /* the paper for a quotation, the messages for an order, or what was opened last */
   sideTab:o=>o&&pipeAsks(o.id).some(m=>!m.answer&&m.to===meKey())?'msg':crmStore.get('qside-'+(!o||o.status==='Draft'?'q':'o'),'')||(!o||o.status==='Draft'?'paper':'msg'),
   sideGo(k){const o=this.id&&get(state,'sales',this.id);crmStore.set('qside-'+(!o||o.status==='Draft'?'q':'o'),k);const box=$('#view .od-chat');
     box.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===k));box.querySelectorAll('[data-side]').forEach(x=>x.hidden=x.dataset.side!==k);box.parentNode.classList.toggle('has-paper',k==='paper');this.paper();},
+  /* a click on the paper: the same page over the whole screen */
+  large(){if(this.shot?.file&&!PdfView.el)Paper.large(this.shot.file,'Quotation');},
   soon(){clearTimeout(this.pt);this.pt=setTimeout(()=>this.paper(),450);},
   async paper(){
     const box=$('#view .qp');if(!box||box.hidden||!window.jspdf)return;
@@ -89,8 +91,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const x=this.live();if(!x.o)return;const sig=JSON.stringify([x.o,x.customer,SET.doc,SET.address,SET.company,String(SET.logo||'').length]), top=box.scrollTop;
     if(this.shot?.sig===sig){if(!box.contains(this.shot.pages[0]))box.replaceChildren(...this.shot.pages);return;}
     if(this.shot?.key===this.key&&!box.firstChild)box.replaceChildren(...this.shot.pages);   // the page was drawn again: the last paper stays until the new one is ready
-    this.drawing=true;try{await PDFR._prepare();const pages=await Paper.pages(await DocLook.blob(()=>salesOrderPDF(this.id,x)),box.clientWidth);
-      this.shot={sig,key:this.key,pages};if(box.isConnected){box.replaceChildren(...pages);box.scrollTop=top;}else this.again=true;
+    this.drawing=true;try{await PDFR._prepare();const file=await DocLook.blob(()=>salesOrderPDF(this.id,x)), pages=await Paper.pages(file,box.clientWidth*1.12);
+      this.shot={sig,key:this.key,pages,file};if(box.isConnected){box.replaceChildren(...pages);box.scrollTop=top;}else this.again=true;
     }catch(e){console.warn(e);if(box.isConnected&&!box.firstChild)box.innerHTML='<p class="od-new">The paper could not be shown here. Click Preview.</p>';}finally{this.drawing=false;if(this.again){this.again=false;this.soon();}}
   },
 
