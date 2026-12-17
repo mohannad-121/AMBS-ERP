@@ -294,6 +294,16 @@ async function crm(request, path, user, email) {
     return ok ? answer({ ok: true }) :
       answer({ message: 'Only the owner can do this, and only for staff accounts.' }, 403);
   }
+  // Settings > Users & sign-ins: add a user or change one (the database checks who may do it)
+  if (path.endsWith('/member')) {
+    const b = body || {}, to = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to) || to.length > 200 || typeof b.name !== 'string' || !['admin', 'staff'].includes(b.role) || typeof b.on !== 'boolean') return answer({ message: 'Enter a valid email address.' }, 400);
+    let ok;
+    try { ok = await rpc('member_save', { p_actor: email, p_email: to, p_name: b.name.slice(0, 120), p_role: b.role, p_on: b.on }); }
+    catch { return answer({ message: 'Adding users is waiting for the database update. Nothing was changed.' }, 501); }
+    if (ok) later(shout('people'));
+    return ok ? answer({ ok: true }) : answer({ message: 'You cannot change this user. Only the super admin can change an administrator, and nobody can change his own sign-in.' }, 403);
+  }
   // the nightly copies of the workspace: list them, make one now, go back to one (the database checks owner / administrator)
   if (path.endsWith('/backups')) {
     const no = () => answer({ message: 'Only the super admin or an administrator can do this.' }, 403);
@@ -440,7 +450,7 @@ async function handle(request) {
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
   const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
-  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups)$/.test(new URL(request.url).pathname);
+  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups|member)$/.test(new URL(request.url).pathname);
   if (!['GET', 'PUT'].includes(request.method) && !crmCall && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);

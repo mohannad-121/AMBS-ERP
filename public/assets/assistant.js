@@ -259,8 +259,8 @@
       const c=custodyList();
       notes.push(c.length
         ?(ar?`📍 عندك ${c.length} موقع مخزون: ${c.slice(0,6).map(l=>'**'+l.name+'**').join('، ')}`:`📍 Your stock locations right now: ${c.slice(0,6).map(l=>'**'+l.name+'**').join(', ')}${c.length>6?' …':''}`)
-        :(ar?'⚠️ **حالياً عندك 0 مواقع مخزون** — لهذا السبب قائمة المواقع فاضية. أضف موقع من [Settings & Data](#/settings) ← **Add Custody Location**.'
-            :'⚠️ **Right now you have 0 custody locations** — that is why location lists are empty. Add one in [Settings & Data](#/settings) → **Add Custody Location**.'));
+        :(ar?'⚠️ **حالياً عندك 0 مواقع مخزون** — لهذا السبب قائمة المواقع فاضية. أضف موقع من [Settings › Locations](#/places) ← **Add Custody Location**.'
+            :'⚠️ **Right now you have 0 custody locations** — that is why location lists are empty. Add one in [Settings › Locations](#/places) → **Add Custody Location**.'));
     }
     if(has('purchase')&&!live('suppliers').length)notes.push(ar?'⚠️ ما عندك موردين بعد — أضف مورد أولاً من [Suppliers](#/suppliers).':'⚠️ You have no active suppliers yet — add one first in [Suppliers](#/suppliers).');
     if(has('purchase')&&!live('materials').length&&!live('parts').length)notes.push(ar?'⚠️ ما عندك مواد أو قطع لتشتريها — أضفها من [Raw Materials](#/materials) أو [Parts](#/parts).':'⚠️ There are no raw materials or parts to buy yet — add them in [Raw Materials](#/materials) or [Parts](#/parts).');

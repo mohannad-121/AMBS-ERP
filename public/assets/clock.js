@@ -145,7 +145,7 @@ function ckAskOff(){
 const ckWaiting=()=>(state.crmReqs||[]).filter(r=>r.status==='Waiting'&&['time','off'].includes(r.type));
 function ckTeam(){
   const tab=(k,l,n)=>`<button type="button" data-ok class="mv-tab${Clk.tab===k?' on':''}" onclick="Clk.set('tab','${k}')">${l}${n?` <b>${n}</b>`:''}</button>`, wait=ckWaiting();
-  if(!salesmen().length)return head('Sales',TITLES.clock)+note('No salesmen yet. Give a person the role Sales in Settings → Users & approvals.');
+  if(!salesmen().length)return head('Sales',TITLES.clock)+note('No salesmen yet. Give a person the role Sales in Settings → Users & sign-ins.');
   return head('Sales',TITLES.clock)+`<div class="mv-tabs ck-tabs">${tab('today','Today')}${tab('sheets','Timesheets')}${tab('requests','Requests',wait.length)}</div>`+
     (Clk.tab==='sheets'?ckSheets():Clk.tab==='requests'?panel('Waiting for your answer',crmReqCards(wait))+panel('Answered',crmReqTable((state.crmReqs||[]).filter(r=>r.status!=='Waiting'&&['time','off'].includes(r.type)))):ckToday());
 }
