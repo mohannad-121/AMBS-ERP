@@ -576,13 +576,14 @@ function crmControlPage(){
   const wait=crmReqsFor(), tab=(k,l,n)=>`<button type="button" data-ok class="mv-tab${Ctl.tab===k?' on':''}" onclick="Ctl.set('tab','${k}')">${l}${n?` <b>${n}</b>`:''}</button>`, t=crmT();
   let body='';
   if(Ctl.tab==='requests')body=crmReqCards(wait)+'<h4 class="erp-sub-head">Answered</h4>'+crmReqTable((state.crmReqs||[]).filter(r=>r.status!=='Waiting'));
+  else if(Ctl.tab==='goals')body=Goal.tab();
   else if(Ctl.tab==='contacts'){body=crmLeaver();setTimeout(()=>Ctl.load());}
   else if(Ctl.tab==='log'){const all=(state.crmLog||[]).slice().reverse(), rows=all.filter(x=>(!Ctl.kind||x.kind===Ctl.kind)&&(!Ctl.who||x.by===Ctl.who));
     body=`<div class="zl-by"><select class="sel" aria-label="Person" onchange="Ctl.set('who',this.value)"><option value="">Everyone</option>${[...new Set(all.map(x=>x.by))].map(k=>`<option value="${esc(k)}"${Ctl.who===k?' selected':''}>${crmWho(k)}</option>`).join('')}</select><select class="sel" aria-label="Kind" onchange="Ctl.set('kind',this.value)"><option value="">Everything important</option>${Object.entries(CTL_KIND).map(([k,l])=>`<option value="${k}"${Ctl.kind===k?' selected':''}>${esc(l)}</option>`).join('')}</select></div>`+
       table(['When','Who','What happened'],rows.slice(0,400).map(x=>[esc(stamp(x.at)),`<b>${crmWho(x.by)}</b>`,esc(x.text)]),'Nothing important yet.');}
   else body=`<form onsubmit="event.preventDefault();crmTimes(this)"><div class="form-grid">${input('Sleeping after (days without contact)','sleep',t.sleep,{type:'number',extra:'min="1"'})}${input('Floating after (days without contact)','float',t.float,{type:'number',extra:'min="2"'})}${input('Quotation warning after (days without update)','quote',t.quote,{type:'number',extra:'min="1"'})}${input('A salesman can edit a new contact for (hours)','edit',t.edit,{type:'number',extra:'min="1"'})}${input('Work starts at (a later check-in is late)','start',ckHours().start,{type:'time'})}${input('Work ends at','end',ckHours().end,{type:'time'})}</div>
       <button class="btn btn-primary" data-ok type="submit">Save</button></form>`+note('Sleeping: the salesman gets warnings. Floating: every salesman sees the customer, they all get a notification, and the first one who works on it owns it.');
-  return head('Super admin',TITLES.control)+`<section class="card"><div class="mv-tabs">${tab('requests','Requests',wait.length)}${tab('contacts','Contact list')}${tab('log','What changed')}${tab('times','Time limits')}</div><div class="ctl">${body}</div></section>`+(Ctl.tab==='contacts'?salesTeamPanel():'');
+  return head('Super admin',TITLES.control)+`<section class="card"><div class="mv-tabs">${tab('requests','Requests',wait.length)}${tab('goals','Targets')}${tab('contacts','Contact list')}${tab('log','What changed')}${tab('times','Time limits')}</div><div class="ctl">${body}</div></section>`+(Ctl.tab==='contacts'?salesTeamPanel():'');
 }
 async function crmTimes(f){const v=k=>Number(f.elements[k].value);await crmDo({op:'times',sleep:v('sleep'),float:v('float'),quote:v('quote'),edit:v('edit'),start:f.elements.start.value,end:f.elements.end.value},'Saved.');}
 function crmLeaver(){

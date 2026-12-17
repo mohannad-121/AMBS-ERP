@@ -1305,13 +1305,21 @@ A user with the business role **Sales** (set by an administrator in **Settings �
 - The office and the owner see a **Salesmen** table at the top of **CRM › Customers**: customers, open leads, requests & quotations, orders, sleeping and floating per salesman.
 - Administrators no longer have the **Owner view** menu; only the owner account (super admin) has it.
 
+## Sales targets (Dec 2026)
+Keywords: target, targets, sales target, goal, monthly target, how much did the salesman sell, reached, to go, commission, performance
+
+- The owner or an administrator opens **CRM › Sales Control › Targets**, types an amount in AED beside each salesman and clicks **Save**. It counts from that month on, every month, until it is changed. The arrows ‹ › show other months; a month that is over cannot be changed.
+- **Reached** = the orders confirmed in that month, without VAT. A cancelled order does not count.
+- The owner sees everybody's progress on the **Overview** page. A salesman sees only their own target, on the **Dashboard**. Click a line to see the orders and the months before.
+- To remove a target, empty the box and click **Save**.
+
 ## Locked contacts, Ask to edit and Sales Control (Dec 2026) 🛡️
 Keywords: locked, contact locked, edit contact, ask to edit, permission, one day, 24 hours, request, requests, approve, deny, sales control, super admin, moaath, owner, download contacts, contact list, export contacts, time limits, what changed, log, history, handover, salesman leaves, resign, switch off sign-in, deleted contact, delete customer, protected copy
 
 - A salesman can change a contact (name, phone, email, contact people) for **24 hours** after it was added. After that it is **locked**. He opens it, clicks **Ask to edit** and writes why. The owner or an administrator clicks **Approve** or **Deny** in **Sales Control › Requests**. An approved contact is open for 24 hours.
 - Always allowed: filling in an **empty** field, logging calls, the next action, priority and interests.
 - **Nobody except an administrator can delete a customer or a lead.** A salesman and the office staff cannot.
-- **Sales Control** (owner and administrators) has four tabs: **Requests**, **Contact list** (download all contacts, move them between salesmen, switch off the sign-in of somebody who leaves), **What changed** (only the important things: new and changed contacts, visits, reasons, quotations, approvals) and **Time limits** (sleeping, floating, quotation warning, hours to edit).
+- **Sales Control** (owner and administrators) has five tabs: **Requests**, **Targets** (a monthly sales target for each salesman), **Contact list** (download all contacts, move them between salesmen, switch off the sign-in of somebody who leaves), **What changed** (only the important things: new and changed contacts, visits, reasons, quotations, approvals) and **Time limits** (sleeping, floating, quotation warning, hours to edit).
 - **Move contacts**: on **Customers** choose the board view, columns **Salesman**, and drag the card; or **Move everything of one salesman**. His open orders move too.
 
 ## Contact lists: filters, sort, board, priority and interests (Dec 2026) 🗂️

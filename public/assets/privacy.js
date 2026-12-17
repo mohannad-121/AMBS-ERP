@@ -182,6 +182,7 @@
     const set = s.settings || {}, roles = {};
     for (const k in set.roles || {}) if (set.roles[k] === 'Sales') roles[k] = 'Sales';
     out.settings = { ...set, roles };
+    if (set.goals) out.settings.goals = set.goals[me] ? { [me]: set.goals[me] } : {};   // the target of another salesman is not his business
     out.crmLog = [];
     out.shifts = (s.shifts || []).filter(r => r.by === me);
     out.visits = (s.visits || []).filter(r => r.by === me);
@@ -218,6 +219,7 @@
     const used = JSON.stringify(['orders', 'purchases', 'plans', 'jobs', 'events', 'trips', 'transfers', 'pplans', 'waAsks'].map(t => s[t] || []));
     out.sales = (s.sales || []).filter(r => RUNNING.includes(r.status) || used.includes('"' + r.id + '"')).map(opsSale);
     if (Array.isArray(s.sendLog)) out.sendLog = s.sendLog.filter(r => r.partyType === 'suppliers');
+    if (s.settings?.goals) out.settings = without(s.settings, ['goals']);
     return out;
   }
   /* put the changes between `sent` and `got` on top of `cur` */
@@ -527,6 +529,17 @@
         s.settings = { ...s.settings, crm: t };
         log(s, me, stamp, 'owner', 'Time limits: sleeping ' + t.sleep + ' days, floating ' + t.float + ' days, quotation reminder ' + t.quote + ' days, edit window ' + t.edit + ' hours, work day ' + t.start + ' to ' + t.end);
         return { state: s, message: 'Saved.' }; }
+      /* sales targets: {person: AED a month}, from `month` on; the months before keep what they had */
+      case 'goals': { need(boss);
+        const month = String(op.month || ''), now = today.slice(0, 7), goals = { ...(s.settings.goals || {}) }, said = [];
+        must(/^\d{4}-(0[1-9]|1[0-2])$/.test(month), 'Choose the month.'); must(month >= now, 'The target of a month that is over cannot be changed.');
+        must(op.goals && typeof op.goals === 'object' && !Array.isArray(op.goals), 'Enter the targets.');
+        for (const [k, raw] of Object.entries(op.goals)) { const who = lc(k), v = Number(raw), was = (goals[who] || []).filter(x => x.from <= month).sort((a, b) => a.from.localeCompare(b.from)).pop()?.v || 0;
+          must(isSeller(who) || goals[who], 'This person is not a salesman.'); must(Number.isInteger(v) && v >= 0 && v <= 1e9, 'Enter the target as a whole number in AED.');
+          if (v === was) continue;
+          goals[who] = [...(goals[who] || []).filter(x => x.from < month), { from: month, v }].slice(-60); said.push(who.split('@')[0] + ' ' + v.toLocaleString('en-US') + ' AED'); }
+        if (said.length) { s.settings = { ...s.settings, goals }; log(s, me, stamp, 'owner', 'Sales targets from ' + month + ': ' + said.join(', ')); }
+        return { state: s, message: 'Targets saved.' }; }
       case 'ask': { must(seller, 'Only a salesman needs to ask.');
         must(['customers', 'leads', 'locations'].includes(op.table), 'Choose a contact.');
         const r = visible(op.table, op.id); must(!(p.part.has(r.id)), 'This contact belongs to another salesman.');

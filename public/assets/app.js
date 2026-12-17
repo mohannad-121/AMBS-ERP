@@ -3674,7 +3674,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1614';
+const AMBS_VERSION='2026.12.17-1633';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -3758,7 +3758,7 @@ function salesHome(){
     `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
       <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${todo.length?esc(todo.length+' thing'+(todo.length===1?'':'s')+' waiting for you.'):'Nothing is waiting. Visit a customer and add an opportunity.'}</p></div>
       <div class="db-hero-acts">${button('New quotation','salesEdit()','btn-primary','plus')}${button('New opportunity','Pipe.add()','','plus')}</div></section>`+
-    ckTwo(crmHomeTop()+(warn.length?note(warn.length+' of your customers '+(warn.length===1?'is':'are')+' about to become visible to every salesman: '+warn.map(x=>x.name+' (in '+x.a.left+' day'+(x.a.left===1?'':'s')+')').join(', ')+'. A call, a visit or a new request keeps them yours.','warn'):''),
+    Goal.mine()+ckTwo(crmHomeTop()+(warn.length?note(warn.length+' of your customers '+(warn.length===1?'is':'are')+' about to become visible to every salesman: '+warn.map(x=>x.name+' (in '+x.a.left+' day'+(x.a.left===1?'':'s')+')').join(', ')+'. A call, a visit or a new request keeps them yours.','warn'):''),
     `<section class="card db-todos no-sbox"><div class="card-head"><div class="card-title">What to do now${todo.length?` <span class="db-count">${todo.length}</span>`:''}</div></div>${todo.length?`<div class="db-todo-list">${todo.map(([n,t,r,act,a])=>
       `<button type="button" class="db-todo${r==='clock'?' is-red':''}" onclick="${act}">${APP_ART[r]?`<span class="db-todo-ic">${APP_ART[r]}</span>`:''}<b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(a)} →</span></button>`).join('')}</div>`:'<div class="ow-ok">All done. Nothing is waiting for you.</div>'}</section>`)+
     crmQuotePanel(me)+panel('Your sleeping customers',ageTable(quiet,false)+note('Sleeping: no call, visit, request or quotation for '+PRIV.times(state).sleep+' days. After '+PRIV.times(state).float+' days the customer is Floating: every salesman sees it, and the first one who works on it owns it.'));
@@ -12581,6 +12581,7 @@ function validateState(s){
   need(s.settings.roles==null||s.settings.roles&&typeof s.settings.roles==='object'&&!Array.isArray(s.settings.roles)&&Object.keys(s.settings.roles).length<=300&&
     Object.entries(s.settings.roles).every(([k,v])=>k&&k.length<=200&&k===k.trim().toLowerCase()&&['Manager','Operations','Purchase','Sales','Store','Driver','Accounts'].includes(v)),'Invalid user roles.');
   need(s.settings.poLimit==null||Number.isFinite(s.settings.poLimit)&&s.settings.poLimit>=0,'Invalid purchase approval limit.');
+  need(s.settings.goals==null||s.settings.goals&&typeof s.settings.goals==='object'&&!Array.isArray(s.settings.goals)&&Object.values(s.settings.goals).every(l=>Array.isArray(l)&&l.length<=60&&l.every(x=>x&&/^\d{4}-\d{2}$/.test(x.from)&&Number.isFinite(x.v)&&x.v>=0)),'Invalid sales targets.');
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
@@ -14369,7 +14370,7 @@ function ownerPage(){
       ${big(month.length,'Deliveries this month',month.length?nfmt(tripKm(month),0)+' km driven':'no deliveries yet this month','deliveries')}
       ${big(queue,'Waiting for a driver',queue?'orders ready to go out':'nothing waiting','deliveries')}
       ${big(held,'Items in stock','different items in the stores','items')}</div>`+
-    crmOwnerPanel()+`<div class="ow-grid"><section class="card"><div class="card-head"><div class="card-title">Needs your attention</div></div>
+    Goal.card()+crmOwnerPanel()+`<div class="ow-grid"><section class="card"><div class="card-head"><div class="card-title">Needs your attention</div></div>
       <div class="ow-list">${attention.length?attention.map(([text,go])=>`<button type="button" class="ow-line" onclick="App.go('${go}')"><span>${esc(text)}</span><em>Open →</em></button>`).join(''):
         '<div class="ow-ok">✅ Nothing needs your attention right now.</div>'}</div></section>
     <section class="card"><div class="card-head"><div class="card-title">Who worked today</div></div>
