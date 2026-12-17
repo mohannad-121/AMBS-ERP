@@ -3672,7 +3672,7 @@ const TITLES={home:'Home',owner:'Owner overview',team:'Team activity',items:'Ite
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',contacts:'Contact List',quotations:'Quotation List',export:'Export & import'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.17-1301';
+const AMBS_VERSION='2026.12.17-1306';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 const isAdmin=()=>typeof CLOUD!=='undefined'&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
 const canSeeOwner=()=>typeof CLOUD!=='undefined'&&['owner','admin'].includes(CLOUD.role);
@@ -15311,7 +15311,7 @@ function wireGlobalSearch(){
 window.addEventListener('keydown',e=>{
   const typing=e.target.closest?.('input,textarea,select,[contenteditable]');
   if(((e.key==='/'&&!typing)||((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'))&&!_modalStack){
-    const input=$('#o-gsearch-input');if(input){e.preventDefault();input.focus();input.select();}
+    const input=App.route==='home'&&$('#home-search')||$('#o-gsearch-input');if(input){e.preventDefault();input.focus();input.select();}
   }
 });
 
@@ -16076,47 +16076,53 @@ function homeJobs(){
     J('purchase','Buy something','Order from a vendor',"App.go('purchase');purchaseEdit()"),J('production','Make parts','Start a production order',"App.go('production');orderEdit()"),
     J('inventory','Check the stock','What we have and where',"App.go('inventory')"),J('invoices','Invoices','Make one or record a payment',"App.go('invoices')")];
 }
+/* Home (owner, 17 Dec 2026): one large search box for everything; the daily jobs are small buttons under it, the pages are folded */
+const homeAll=on=>{try{if(on===undefined)return localStorage.getItem('ambs-home-all')==='1';localStorage.setItem('ambs-home-all',on?'1':'0');}catch{}return false;};
 function homePage(){
-  let k=0;const jobs=homeJobs();
-  const tile=(r,i,g)=>`<a href="#/${r}" class="o-app" data-k="${k++}" data-search="${esc(TITLES[r]+' '+g)}"
-      onclick="event.preventDefault();App.go('${r}')"><span class="o-app-ic">${appArt(r,i)}${navBadge(r)}</span><span class="o-app-name">${esc(TITLES[r])}</span></a>`;
-  return `<div class="o-home">${typeof Guide!=='undefined'?Guide.banner():''}${jobs.length?`<h1 class="hm-q">What do you want to do?</h1>
-    <div class="hm-jobs">${jobs.map(([icon,t,s,act])=>`<button type="button" class="hm-job" onclick="${act}"><span class="hm-ic">${appArt(icon,'plus')}</span><span><b>${esc(t)}</b><small>${esc(s)}</small></span></button>`).join('')}</div>`:''}
-    <div class="o-home-search"><div class="search">${ic('search')}<input id="home-search" class="inp" autocomplete="off" spellcheck="false"
-      placeholder="Or type the name of a page…" aria-label="Search pages"><div class="o-sdrop o-home-drop" id="home-drop" role="listbox" hidden></div></div></div>
-    <div id="o-apps">${homeGroups().filter(([,rows])=>rows.length).map(([g,rows])=>`<section class="hm-grp"><h2>${esc(g)}</h2><div class="o-apps">${rows.map(([r,i])=>tile(r,i,g)).join('')}</div></section>`).join('')}</div>
+  const tile=(r,i,g)=>`<a href="#/${r}" class="o-app" data-r="${r}" data-g="${esc(g)}" onclick="event.preventDefault();App.go('${r}')"><span class="o-app-ic">${appArt(r,i)}${navBadge(r)}</span><span class="o-app-name">${esc(TITLES[r])}</span></a>`;
+  return `<div class="o-home"><div class="hm-top"><h1 class="hm-q">What do you want to do?</h1>
+    <div class="hs"><div class="hs-box">${APP_ART.search}<input id="home-search" type="text" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="home-drop" aria-autocomplete="list"
+      placeholder="${matchMedia('(max-width:760px)').matches?'Search anything…':'Search a customer, a quotation, a page…'}" aria-label="Search everything"><button type="button" class="hs-x" aria-label="Clear" hidden>${ic('x')}</button><kbd>/</kbd></div>
+      <div class="hs-drop" id="home-drop" role="listbox" aria-label="Results" hidden></div></div>
+    <div class="hm-jobs">${homeJobs().map(([icon,t,s,act])=>`<button type="button" class="hm-job" title="${esc(s)}" onclick="${act}">${appArt(icon,'plus')}<span>${esc(t)}</span></button>`).join('')}</div></div>
+    <details class="hm-all"${homeAll()?' open':''} ontoggle="homeAll(this.open)"><summary>All pages</summary>
+    <div id="o-apps">${homeGroups().filter(([,rows])=>rows.length).map(([g,rows])=>`<section class="hm-grp"><h2>${esc(g)}</h2><div class="o-apps">${rows.map(([r,i])=>tile(r,i,g)).join('')}</div></section>`).join('')}</div></details>
     <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
 }
 function wireHome(){
   const input=$('#home-search');if(!input)return;
-  const tiles=[...document.querySelectorAll('#o-apps .o-app')], drop=$('#home-drop');
-  let active=-1;
-  const mark=()=>{tiles.forEach((t,i)=>t.classList.toggle('on',i===active));
-    drop.querySelectorAll('.o-sopt').forEach(o=>o.classList.toggle('on',+o.dataset.k===active));};
-  const filter=()=>{
-    const q=input.value.trim();let first=-1;
-    tiles.forEach((t,i)=>{const ok=!q||OSearch.match(q,t.dataset.search);t.hidden=!ok;if(ok&&first<0)first=i;});
-    document.querySelectorAll('#o-apps .hm-grp').forEach(g=>{g.hidden=!g.querySelector('.o-app:not([hidden])');});
-    active=q?first:-1;
-    // suggestions under the box: every matching app with its menu group
-    const hits=tiles.filter(t=>!t.hidden);
-    drop.innerHTML=hits.length?hits.map(t=>`<div class="o-sopt o-ssug" data-k="${t.dataset.k}" role="option">
-        ${t.querySelector('.o-app-ic')?.innerHTML||ic('search')}<span>${markWords(t.querySelector('.o-app-name').textContent,OSearch.tokens(q))}</span><small>${esc(t.dataset.search.replace(t.querySelector('.o-app-name').textContent,'').trim())}</small></div>`).join(''):
-      '<div class="o-shead">No app matches “'+esc(q)+'”</div>';
-    drop.hidden=!q;mark();
+  const drop=$('#home-drop'), x=document.querySelector('.hs-x'), jobs=[...document.querySelectorAll('.hm-job')], pages=[...document.querySelectorAll('#o-apps .o-app')];
+  let list=[], active=0, records=null, wide='';   // wide: the kind that is shown in full
+  const show=on=>{drop.hidden=!on;input.setAttribute('aria-expanded',String(on));};
+  const mark=()=>drop.querySelectorAll('[data-k]').forEach(o=>{const on=+o.dataset.k===active;o.classList.toggle('on',on);o.setAttribute('aria-selected',on);if(on){input.setAttribute('aria-activedescendant',o.id);o.scrollIntoView({block:'nearest'});}});
+  const draw=()=>{
+    const q=input.value.trim(), words=OSearch.tokens(q);x.hidden=!input.value;
+    if(!q){list=[];show(false);return;}
+    records||=gsRecords();   // read once per visit to the box
+    const first=r=>searchKey(r.title).startsWith(searchKey(q))?0:OSearch.match(q,r.title)?1:2;
+    const kinds=gsTypes().map(([type,plural])=>[plural,records.filter(r=>r.type===type&&(!wide||wide===type)&&OSearch.match(q,r.text)).sort((a,b)=>first(a)-first(b)),type]).filter(k=>k[1].length), per=wide?200:kinds.length>2?3:6;
+    const groups=[['Do',jobs.filter(b=>!wide&&OSearch.match(q,b.textContent+' '+b.title)).map(b=>({pic:b.querySelector('svg')?.outerHTML||'',title:b.textContent.trim(),sub:b.title,go:()=>b.click()}))],
+      ['Pages',pages.filter(a=>!wide&&OSearch.match(q,TITLES[a.dataset.r]+' '+a.dataset.g)).slice(0,8).map(a=>({pic:a.querySelector('svg')?.outerHTML||'',title:TITLES[a.dataset.r],sub:a.dataset.g,go:()=>a.click()}))],
+      ...kinds.map(([plural,rows,type])=>[plural,rows.slice(0,per).map(r=>({pic:r.pic?.()||'',title:r.title,sub:r.sub,go:r.go})),rows.length>per&&{type,label:plural,n:rows.length}])].filter(g=>g[1].length);
+    list=[];active=0;
+    drop.innerHTML=groups.length?groups.map(([g,rows,all])=>`<div class="hs-g">${esc(g)}</div>`+[...rows,...(all?[{all,title:'Show all '+all.n,sub:'',pic:'',go:()=>{wide=all.type;draw();}}]:[])].map(r=>{const k=list.push(r)-1;
+        return `<div class="hs-o${r.all?' is-all':''}" id="hs-${k}" data-k="${k}" role="option"><span class="hs-p">${r.pic}</span><span class="hs-t"><b>${r.all?esc(r.title):markWords(r.title,words)}</b>${r.sub?`<small>${esc(r.sub)}</small>`:''}</span></div>`;}).join('')).join('')
+      :`<p class="hs-none">Nothing found for “${esc(q)}”.</p>`;
+    show(true);mark();
   };
-  input.addEventListener('input',filter);
+  const open=k=>{const r=list[k];if(!r)return;if(r.all){r.go();drop.scrollTop=0;return;}input.value='';input.blur();show(false);r.go();};
+  input.addEventListener('input',()=>{wide='';draw();});
+  input.addEventListener('focus',()=>{records=null;wide='';draw();});
   input.addEventListener('keydown',e=>{
-    const vis=tiles.filter(t=>!t.hidden);
-    if(e.key==='Enter'){e.preventDefault();(tiles[active]||vis[0])?.click();}
-    if(['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.key)&&vis.length){e.preventDefault();
-      let j=vis.indexOf(tiles[active]);j=(j+(e.key==='ArrowRight'||e.key==='ArrowDown'?1:-1)+vis.length)%vis.length;
-      active=tiles.indexOf(vis[j]);mark();}
-    if(e.key==='Escape'){input.value='';filter();}
+    if(e.key==='Enter'){e.preventDefault();open(active);}
+    else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&list.length){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+list.length)%list.length;mark();}
+    else if(e.key==='Escape'){input.value='';draw();}
   });
-  drop.addEventListener('mousedown',e=>{const o=e.target.closest('[data-k]');if(o){e.preventDefault();tiles[+o.dataset.k]?.click();}});
-  input.addEventListener('blur',()=>setTimeout(()=>{drop.hidden=true;},150));
-  input.addEventListener('focus',()=>{if(input.value.trim())filter();});
+  drop.addEventListener('mousedown',e=>e.preventDefault());
+  drop.addEventListener('click',e=>{const o=e.target.closest('[data-k]');if(o)open(+o.dataset.k);});
+  x.addEventListener('mousedown',e=>e.preventDefault());
+  x.addEventListener('click',()=>{input.value='';input.focus();draw();});
+  input.addEventListener('blur',()=>show(false));
 }
 
 /* ---------------- Type anywhere to search (like Odoo): when nothing is focused, typed letters go to the page's search box ---------------- */

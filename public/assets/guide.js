@@ -55,7 +55,7 @@ const CH=[
    why:['AMBS keeps the whole company in one place: what you buy, what you make, what you sell, who delivers it and what the customer pays. Every page reads from the same data, so a number typed once shows up everywhere.',
         'This lesson only shows you where things are. Nothing is changed.'],
    steps:[
-    {t:'The home button',at:'css:.o-apps-btn',say:'This button always brings you to <b>Home</b>: the jobs you do every day as big buttons, and every page under them. On Home just start typing a name (for example <i>deliv</i>) and press Enter to open it. The <b>Back</b> button next to it returns to where you came from.',tip:'Home · all apps'},
+    {t:'The home button',at:'css:.o-apps-btn',say:'This button always brings you to <b>Home</b>: one search box for everything. Type a customer, a quotation number or a page (for example <i>deliv</i>) and press Enter. The jobs of every day are small buttons under it, and <b>All pages</b> opens the full list. The <b>Back</b> button next to it returns to where you came from.',tip:'Home · all apps'},
     go('dashboard','Dashboard','Overview'),
     {t:'The menu, grouped by app',at:'css:.o-side-nav',say:'The left menu is grouped like Odoo apps, in the order of the work: <b>CRM</b>, <b>Sales</b>, <b>Purchase</b>, <b>Manufacturing</b>, <b>Inventory</b>, <b>Tracking</b>, <b>Transport</b>, <b>Products</b> and <b>System</b>. A <b>red number</b> on a menu means something is waiting for you there.',tip:'The menu'},
     {t:'Search anything',at:'css:#o-gsearch-input',say:'Type a page, a customer, a trip number, a driver or an item here. Press <b>/</b> or <b>Ctrl+K</b> to jump to it from anywhere.',tip:'Search'},
