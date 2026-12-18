@@ -1456,6 +1456,13 @@ Keywords: products quoted, how much quoted, quantity quoted, safety nets quoted,
 
 **CRM › Forecast & Reports › Products quoted** (owner). Choose the dates (From / To, or **This month** / **Last month**), the **Product group** (for example *Safety net*) and the **Colour** (Red, Yellow, Blue …). The table shows per salesman how many of it were on his quotations, split by colour, with the number of quotations, how many became an order (**Won**) and the value. **Per item** shows each net size. Click any number to see the quotations behind it. A quotation counts on its quotation date, won, lost or still open; a request without a price is not counted. The colour comes from the item's Color field or the colour word in its name.
 
+## Settings like Odoo, and the quotation beside its paper (Dec 2026) ⚙️
+Keywords: settings, odoo settings, general settings, company settings, settings search, save settings, discard, purchase approval, document layout, users, import, split screen, half half, quotation and pdf side by side, see the pdf, back and save, quotation paper
+
+**Settings** (`#/settings`) now looks like Odoo: **Save** and **Discard** and a **search box** on top, the apps on the left (**General Settings**, **CRM**, **Purchase**, **Data**; other users see only General Settings) and grey bands with the settings in two columns. Type in the search box to keep only the settings with that word. Company name, phone, email, address and TRN and the purchase approval limit are typed right on the page and kept with **Save** on top; **Discard** puts them back. Every other setting has a green **→ link** that opens its page (Manage Users, Configure Document Layout, Manage Locations, Import …).
+
+**A new quotation on a computer** opens in **two halves**: the form to fill on the left and the live quotation paper (PDF) on the right, without the menu. On top there are only two small buttons: **Back** (leave without saving) and **Save**. After Save the normal screen with the menu comes back. On a phone the quotation opens as before.
+
 ## Pipeline, quotation colours, shared projects (Dec 2026) 📊
 Keywords: pipeline, crm, kanban, pipeline of each salesman, employees pipeline, all teams, assign salesperson, board, drag, drag and drop, pull card, move card, stage, stages, new, qualified, proposition, won, clock, activity, activities, stars, priority, expected revenue, ask salesman, question to salesman, forecast, chance, probability, opportunity, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
 

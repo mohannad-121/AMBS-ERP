@@ -7,39 +7,67 @@
 const stRow=(icon,title,now,act,n=0)=>`<button type="button" class="st-row" onclick="${act}"><span class="st-ic" aria-hidden="true">${ic(icon)}</span><span class="st-t"><b>${esc(title)}</b><small>${esc(now)}</small></span>${n?`<i class="o-badge">${n}</i>`:''}</button>`;
 const stCard=(title,...rows)=>{rows=rows.filter(Boolean);return rows.length?`<section class="card st-card"><div class="card-head"><div class="card-title">${esc(title)}</div></div><div class="st-list">${rows.join('')}</div></section>`:'';};
 const stN=(n,one,many=one+'s')=>nfmt(n,0)+' '+(n===1?one:many);
-function settingsPage(){
-  const boss=isAdmin(), places=state.locations.filter(l=>l.active!==false), open=state.reviews.filter(r=>!r.resolved).length;
-  const t=crmT(), h=ckHours(), wait=boss?crmReqsFor().length:0, demo=Tree.full(), people=stPeople().length;
-  const company=stCard('Company',
-    stRow('home','Company profile',[SET.company,SET.phone,SET.email].filter(Boolean).join(' · '),'profileEdit()'),
-    stRow('pdf','Document layout','How quotations, orders and invoices look on paper','docLookEdit()'),
-    stRow('pin','Locations',stN(places.length,'place')+': your stores, customers’ projects, vendors’ sites',"App.go('places')"));
-  if(!boss)return head('System',TITLES.settings)+company+(open?reviewsSection():'');
-  return head('',TITLES.settings)+ckTwo(
-    stCard('People',
-      stRow('users','Users & sign-ins',stN(people,'person','people')+' · add a user, change a job, switch a sign-in off',"App.go('users')"),
-      stRow('users','Employees',stN((state.employees||[]).filter(e=>e.active!==false).length,'employee'),"App.go('employees')"),
-      stRow('check','Purchase approval',poLimit()>0?'From '+nfmt(poLimit(),2)+' AED a Manager must approve':'Switched off: nobody has to approve','poLimitEdit()'))+
-    company+
-    stCard('Change the screens',
-      stRow('edit','Add, rename or hide fields','Studio: customers, quotations, items, deliveries and more','studioPick()'),
-      stRow('list','Product options',stN(state.attributes.length,'attribute')+', for example colour and size',"App.go('attributes')")),
-    (isOwner()?stCard('CRM',
-      stRow('gear','CRM configuration','Teams, activity types and plans, stages, tags, lost reasons',"App.go('crmset')")):'')+
-    stCard('Sales',
-      stRow('ok','Requests of the salesmen',wait?stN(wait,'request')+' waiting for your answer':'Nothing is waiting',"stControl('requests')",wait),
-      stRow('clock','Time limits and work hours','Sleeping after '+t.sleep+' days, floating after '+t.float+' · work '+h.start+' to '+h.end,"stControl('times')"),
-      stRow('swap','Give contacts to another salesman','Move everything, or drag single customers',"stControl('contacts')"),
-      stRow('history','Who changed what','Everything important, with the person and the time',"stControl('log')"))+
-    stCard('Data',
-      stRow('sheet','Import from Excel','Bring in customers, contacts, vendors or items from a sheet',"App.go('import')"),
-      stRow('ok','Duplicates',Dup.count()?stN(Dup.count(),'possible copy','possible copies')+' to look at':'No copies. Every customer, vendor and item is there once',"App.go('dups')",Dup.count()),
-      stRow('download','Export and backup','All data for Odoo or Excel, and the automatic backup of every night',"App.go('export')"),
-      stRow('box',demo?'Remove the demo data':'Add demo data',demo?'The demo data is in. Names end in (Demo)':'Practice customers, quotations and orders; gone again with one click',`Tree.demo(${!demo})`),
-      CLOUD.demo&&!Sample.loaded()?stRow('download','Load the old sample week','Only in this local copy','Sample.load()'):'',
-      stRow('trash','Clear data','Delete everything except parts and raw materials','Sample.clear()')))+
-    (open?reviewsSection():'');
-}
+/* Settings like Odoo's (Dec 2026, the owner): a list of apps on the left, one long page on the right with a grey band per
+   section and the settings two by two. A setting is a title, one line about it and either boxes to fill (Save / Discard on top)
+   or a link "→ Open …". The search on top keeps only the settings that match. */
+const OSet={
+  /* app → its sections → its settings. A setting: [title, words for the search, text, link, open, fields html, tick] */
+  apps(){
+    const boss=isAdmin(), places=state.locations.filter(l=>l.active!==false), t=crmT(), h=ckHours(), wait=boss?crmReqsFor().length:0, demo=Tree.full(), dups=Dup.count();
+    const S=(title,words,text,link,open,extra={})=>({title,words,text,link,open,...extra});
+    const inp=(label,name,v,o='')=>`<label class="os-f"><span>${esc(label)}</span><input class="inp" name="${name}" value="${esc(v||'')}" aria-label="${esc(label)}" data-was="${esc(v||'')}" ${o}></label>`;
+    const company=S('Company','company name phone email address trn tax logo profile','The name, phone, email, address and tax number printed on every document.','Logo and operator name','profileEdit()',
+      {fields:inp('Company name','company',SET.company,'maxlength="120"')+inp('Phone','phone',SET.phone,'maxlength="40"')+inp('Email','email',SET.email,'maxlength="120" inputmode="email"')+inp('Address','address',SET.address,'maxlength="300"')+inp('Tax registration (TRN)','trn',SET.trn,'maxlength="30"')});
+    const general=['General Settings','gear',[
+      ...(boss?[['Users',[S('Users & sign-ins','users people sign in password role job access add user','Add a person, give a job, switch a sign-in off. '+stN(stPeople().length,'person','people')+' now.','Manage Users',"App.go('users')"),
+        S('Employees','employees staff team people','The people of AMBS, with their department. '+stN((state.employees||[]).filter(e=>e.active!==false).length,'employee')+'.','Manage Employees',"App.go('employees')")]]]:[]),
+      ['Companies',[company,S('Document layout','document layout pdf paper quotation invoice look logo colours footer','How quotations, orders and invoices look on paper.','Configure Document Layout','docLookEdit()'),
+        S('Locations','locations stores warehouse places projects sites',stN(places.length,'place')+': your stores, the customers’ projects and the vendors’ sites.','Manage Locations',"App.go('places')")]],
+      ...(boss?[['Studio',[S('Add, rename or hide fields','studio fields screens customize form','Change the screens yourself: customers, quotations, items, deliveries and more.','Open Studio','studioPick()'),
+        S('Product options','attributes options colour color size variants',stN(state.attributes.length,'attribute')+', for example colour and size.','Manage Attributes',"App.go('attributes')")]]]:[])]];
+    if(!boss)return [general];
+    return [general,
+      ['CRM','users',[['Sales team',[...(isOwner()?[S('CRM configuration','crm configuration teams activity types plans stages tags lost reasons','Sales teams, activity types and plans, stages, tags and lost reasons.','Open CRM Configuration',"App.go('crmset')")]:[]),
+          S('Requests of the salesmen','requests permissions ask edit day off hours',wait?stN(wait,'request')+' waiting for your answer.':'Nothing is waiting.','Answer requests',"stControl('requests')",{n:wait}),
+          S('Give contacts to another salesman','move give contacts customers salesman handover','Move everything of one salesman, or drag single customers.','Move contacts',"stControl('contacts')")]],
+        ['Rules',[S('Time limits and work hours','time limits sleeping floating work hours start end late','Sleeping after '+t.sleep+' days, floating after '+t.float+' days · work '+h.start+' to '+h.end+'.','Change the limits',"stControl('times')"),
+          S('Who changed what','log history changes audit who','Everything important, with the person and the time.','Open the log',"stControl('log')")]]]],
+      ['Purchase','cart',[['Approval',[S('Purchase approval','purchase approval limit approve manager amount','A purchase from this amount (AED, before VAT) waits until a Manager approves it.','','',
+          {tick:'poOn',on:poLimit()>0,fields:`<label class="os-f"><span>From (AED)</span><input class="inp" type="number" min="0" step="0.01" name="poLimit" value="${poLimit()>0?poLimit():''}" data-was="${poLimit()>0?poLimit():''}" aria-label="Approval amount"></label>`})]]]],
+      ['Data','sheet',[['Import and export',[S('Import from Excel','import excel csv upload sheet customers contacts vendors items','Bring in customers, contacts, vendors or items from a sheet.','Import',"App.go('import')"),
+          S('Export and backup','export backup odoo excel download zip','All data for Odoo or Excel, and the automatic backup of every night.','Export',"App.go('export')"),
+          S('Duplicates','duplicates copies merge double',dups?stN(dups,'possible copy','possible copies')+' to look at.':'No copies: every customer, vendor and item is there once.','Find duplicates',"App.go('dups')",{n:dups})]],
+        ['Practice',[S('Demo data','demo practice sample test data',demo?'The demo data is in: names end in (Demo).':'Practice customers, quotations and orders, gone again with one click.',demo?'Remove the demo data':'Add demo data',`Tree.demo(${!demo})`,{tick:'demo',on:demo,act:true}),
+          ...(CLOUD.demo&&!Sample.loaded()?[S('Old sample week','sample week local','Only in this local copy.','Load it','Sample.load()')]:[]),
+          S('Clear data','clear delete everything reset','Delete everything except parts and raw materials.','Clear data','Sample.clear()',{danger:true})]]]]];
+  },
+  set(x,i){const tick=x.tick?`<input type="checkbox" class="os-tick" ${x.on?'checked':''} aria-label="${esc(x.title)}" ${x.act?`onclick="event.preventDefault();${x.open}"`:`name="${x.tick}" data-was="${x.on?1:0}"`}>`:'';
+    return `<div class="os-set${x.danger?' is-danger':''}" data-q="${esc((x.title+' '+x.words+' '+x.text).toLowerCase())}"><div class="os-l">${tick}</div><div class="os-r"><b>${esc(x.title)}</b>${x.n?` <i class="o-badge">${x.n}</i>`:''}<p>${esc(x.text)}</p>${x.fields?`<div class="os-fs">${x.fields}</div>`:''}${x.link&&!x.act?`<button type="button" class="os-link" data-ok onclick="${x.open}">→ ${esc(x.link)}</button>`:''}</div></div>`;},
+  page(){
+    const apps=this.apps(), open=state.reviews.filter(r=>!r.resolved).length;
+    return `<div class="os"><div class="os-cp"><button type="button" class="btn btn-sm btn-primary" data-ok onclick="OSet.save()">Save</button><button type="button" class="btn btn-sm" data-ok onclick="OSet.discard()">Discard</button><h1>Settings</h1>
+        <label class="os-q">${ic('search')}<input type="search" placeholder="Search…" aria-label="Search the settings" oninput="OSet.find(this.value)"></label></div>
+      <div class="os-body"><nav class="os-apps" aria-label="Apps">${apps.map(([a,i],k)=>`<button type="button" data-ok class="${k?'':'on'}" data-a="${k}" onclick="OSet.go(${k})">${appArt({'General Settings':'settings',CRM:'pipeline',Purchase:'purchase',Data:'export'}[a]||'settings',i)}<span>${esc(a)}</span></button>`).join('')}</nav>
+      <form class="os-main" onsubmit="return false" autocomplete="off">${apps.map(([a,,secs],k)=>`<section class="os-app" data-a="${k}"><h2>${esc(a)}</h2>${secs.map(([t,list])=>`<div class="os-sec"><h3>${esc(t)}</h3><div class="os-grid">${list.map((x,i)=>this.set(x,i)).join('')}</div></div>`).join('')}</section>`).join('')}
+        <p class="os-none" hidden>No setting matches your search.</p>${open?reviewsSection():''}</form></div></div>`;
+  },
+  go(k){const s=document.querySelector(`.os-app[data-a="${k}"]`);if(!s)return;s.scrollIntoView({behavior:'smooth',block:'start'});document.querySelectorAll('.os-apps button').forEach(b=>b.classList.toggle('on',b.dataset.a===String(k)));},
+  find(q){q=q.trim().toLowerCase();const words=q.split(/\s+/).filter(Boolean);let any=false;
+    document.querySelectorAll('.os-set').forEach(x=>{x.hidden=!words.every(w=>x.dataset.q.includes(w));if(!x.hidden)any=true;});
+    document.querySelectorAll('.os-sec').forEach(s=>{s.hidden=!s.querySelector('.os-set:not([hidden])');});document.querySelectorAll('.os-app').forEach(s=>{s.hidden=!s.querySelector('.os-sec:not([hidden])');});
+    document.querySelector('.os-none').hidden=any;},
+  changed(f){return [...f.querySelectorAll('[data-was]')].some(e=>(e.type==='checkbox'?(e.checked?'1':'0'):e.value.trim())!==e.dataset.was);},
+  async save(){const f=document.querySelector('.os-main');if(!f)return;
+    if(!this.changed(f))return toast('Nothing changed.','ok');
+    try{const e=f.elements, next={};
+      if(e.company){for(const n of ['company','phone','email','address','trn'])next[n]=e[n].value.trim();need(next.company,'The company name is needed.');need(!next.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.email),'Enter a valid email address.');}
+      if(e.poLimit){const on=e.poOn.checked, v=e.poLimit.value.trim(), n=on?(v===''?PO_LIMIT_DEFAULT:round2(+v)):0;need(Number.isFinite(n)&&n>=0,'The approval amount must be 0 or more.');next.poLimit=n;}
+      await commit(s=>{s.settings={...s.settings,...next};});toast('Saved.','ok');App.render();}
+    catch(err){toast(err.message,'bad');}},
+  discard(){App.render();toast('Changes discarded.','ok');}
+};
+function settingsPage(){setTimeout(()=>{const f=document.querySelector('.os-main');if(!f)return;const on=f.elements.poOn, box=f.elements.poLimit;if(on&&box){const sync=()=>{box.disabled=!on.checked;};on.addEventListener('change',sync);sync();}});
+  return OSet.page();}
 function stControl(tab){Ctl.tab=tab;App.go('control');}
 function poLimitEdit(){
   formModal('Purchase approval',`<div class="form-grid">${input('From this amount a Manager must approve (AED, before VAT)','limit',String(poLimit()),{type:'number',extra:'min="0" step="0.01"'})}</div>`+note('0 = nobody has to approve.'),async f=>{

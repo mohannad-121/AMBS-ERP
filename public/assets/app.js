@@ -3677,7 +3677,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-1350';
+const AMBS_VERSION='2026.12.18-1407';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* the owner and the admins run the team: they do not check in or log visits themselves, they see everybody's day (Visits & check-ins) */
 const bossDay=()=>typeof crmBoss==='function'&&crmBoss()&&!isSalesman()&&!isOps();
@@ -4136,7 +4136,7 @@ function wirePicks(root){
     // a customer that is not in the list yet is added right here, and so is his project
     if(box.dataset.pick==='customer'&&!box._create)box._create=async n=>{try{const c=await coMake(n), o=new Option(c.name,c.id);choices.push(o);choose(o);toast(c.name+' added.','ok');}catch(e){toast(e.message,'bad');}};
     if(box.dataset.pick==='customer'){const f=box.closest('form');if(f)setTimeout(()=>['toLocation','destination','customerSite'].forEach(n=>{const e=f.elements[n];if(e?.tagName==='SELECT')subBox(e,{cust:()=>get(state,'customers',hidden.value),make:async()=>{if(!hidden.value&&text.value.trim())await box._create(text.value.trim());return get(state,'customers',hidden.value);}});}));}
-    function choose(o){hidden.value=o.value;text.value=o.textContent;menu.replaceChildren();hidden.dispatchEvent(new Event('change',{bubbles:true}));}
+    function choose(o){hidden.value=o.value;text.value=o.textContent;try{menu.replaceChildren();}catch{/* the list was already closed by the blur */}hidden.dispatchEvent(new Event('change',{bubbles:true}));}
     function show(){
       const query=hidden.value?'':text.value.toLowerCase().trim();
       const words=query.split(/\s+/).filter(Boolean);
