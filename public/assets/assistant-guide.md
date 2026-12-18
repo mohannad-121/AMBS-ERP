@@ -1451,6 +1451,11 @@ Keywords: visits and check-ins, team day, owner check in, owner visits, where is
 - **A customer stays with the salesman who added it.** He cannot give it to anybody; only the owner or the office can move it. He **can assign a project** to another salesman: **Assign to** in New project or on the project line of the customer form, or **Assign** on the project page. Both then see the project, its drawings and quotations.
 - **Sales orders for Operations**: when a salesman confirms a quotation it becomes a sales order. Utrkash sees it at once in **Overview › Sales orders** (and under Deliveries › Waiting for a driver): customer, project and address, the customer's **PO / LPO**, salesman, items without prices, drawings. **Assign driver** makes the trip, **Track** follows it on the map.
 
+## Products quoted: how much each salesman quoted (Dec 2026) 🧮
+Keywords: products quoted, how much quoted, quantity quoted, safety nets quoted, nets per salesman, quoted this month, colour report, color report, red yellow blue, sanoob noman quoted, product report, quantity per salesman
+
+**CRM › Forecast & Reports › Products quoted** (owner). Choose the dates (From / To, or **This month** / **Last month**), the **Product group** (for example *Safety net*) and the **Colour** (Red, Yellow, Blue …). The table shows per salesman how many of it were on his quotations, split by colour, with the number of quotations, how many became an order (**Won**) and the value. **Per item** shows each net size. Click any number to see the quotations behind it. A quotation counts on its quotation date, won, lost or still open; a request without a price is not counted. The colour comes from the item's Color field or the colour word in its name.
+
 ## Pipeline, quotation colours, shared projects (Dec 2026) 📊
 Keywords: pipeline, crm, kanban, pipeline of each salesman, employees pipeline, all teams, assign salesperson, board, drag, drag and drop, pull card, move card, stage, stages, new, qualified, proposition, won, clock, activity, activities, stars, priority, expected revenue, ask salesman, question to salesman, forecast, chance, probability, opportunity, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
 
