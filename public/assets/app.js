@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-2045';
+const AMBS_VERSION='2026.12.18-2104';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -5803,27 +5803,10 @@ function masterEdit(type,id){
   const old=get(state,type,id), company=COMPANIES.includes(type), title=ENTITY[type], row=old||{};
   const product=type==='products', previousRecipe=product?get(state,'recipes',id):null;
   const packing=product?productPacking(state,old,previousRecipe):null;
-  const core=type==='materials'?materialFields(row,old):
-    formSection(product?'stack':'nut',product?'Product':'Part',product?'Name, packing template and quantity':'What the part is and where it comes from',
-      nameCodeRow(input(product?'Product name':'Part name','name',row.name),codeField(type,old))+
-      (product?suggestedInput('Category','category',row.category,
-        [...new Set(state.products.map(p=>p.category).filter(Boolean))]):
-        input('Category','category',row.category,{extra:'list="erp-categories"'}))+
-      suggestedInput('Stock unit','unit',row.unit||'PCS',unitChoices(),true)+
-      (product?number('Quantity','orderQty',row.orderQty??1,0,1)+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`):
-        select('Part source','source',same(['Manufactured','Purchased','Stocked']),row.source||'Manufactured')+field('Tracking',`<select class="sel" name="tracking">${choiceOptions(TRACKING,row.tracking||'')}</select>`)+stockRuleFields(row)+reorderFields(row,true,row.id||'')+
-        input('Dimensions / specifications','dimensions',row.dimensions)+
-        input('Name on delivery papers (optional)','dlvName',row.dlvName||'',{extra:'maxlength="120" placeholder="e.g. Main body 3.0 m (untreated steel)"'}))+
-      number('Sales price (AED, optional)','salesPrice',row.salesPrice??'',0,'any',false)+
-      (product?'':number('Cost per unit (AED, optional)','cost',row.cost??'',0,'any',false)+
-        `<div class="field full material-help">Cost of a bought or stocked part. A part made here gets its cost from its BOM; this is used only when it has no approved BOM.</div>`)+
-      imageField(row.image,product?'Product photo':'Part photo'))+
-    (product?packingParts(packing.rows,packing.quantities,true,row.orderQty??1):'')+
-    (type==='parts'||product?partAttrFields(row,product):'')+
-    formSection('edit','Notes','',area('Notes','notes',row.notes));
+  const core=productOdooForm(type,row,old,{packing});
   const list=[...new Set([...(type==='materials'?['Tubes','Steel sections','Sheets','Accessories']:type==='parts'?
     ['Safety net','Aluminium','Steel / fabricated parts','Fasteners / accessories']:[]),...state[type].map(x=>x.category).filter(Boolean)])];
-  const form=formModal((old?'Edit ':'Add ')+title,`<div class="item-form ${type==='materials'?'material-form':''}">${core}${studioSlot(type,row,'more','grid')}</div>
+  const form=formModal((old?'Edit ':'Add ')+title,`<div class="item-form pf-form">${core}${studioSlot(type,row,'more','grid')}</div>
     ${!product&&!company?`<datalist id="erp-categories">${list.map(c=>`<option value="${esc(c)}"></option>`).join('')}</datalist>`:''}
     ${company?'<h4>Company locations</h4><div data-locations></div>':''}
 `,async f=>{
@@ -5853,6 +5836,7 @@ function masterEdit(type,id){
     const openingLocation=type==='materials'&&!old?valOf(f,'openingLocation'):'';
     if(opening&&!data.active)data.active=true;   // a new material with opening stock is active (an archived one cannot hold stock)
     need(!opening||openingLocation,'Choose a custody location for opening stock.');
+    if(!company)productOdooRead(f,data,type);
     if(STUDIO_SCOPES[type])data.x=studioRead(f,type,old);
     if(type==='parts'||type==='materials'){readReorder(f,data);readStockRules(f,data);}
     if(f.elements.tracking){const t=valOf(f,'tracking');if(t)data.tracking=t;else delete data.tracking;}
@@ -5921,6 +5905,7 @@ function masterEdit(type,id){
     });
     if(made)return 'Saved. '+made+' variant'+(made===1?'':'s')+' created from the ticked values.';
   },{text:old?'Save changes':type==='materials'?'Save material':type==='parts'?'Save part':'Save product',studio:STUDIO_SCOPES[type]?type:'',row});
+  if(!company)productOdooWire(form);
   if(type==='materials'&&!old){
     const opening=form.elements.namedItem('opening'),location=form.querySelector('[data-opening-location]');
     const update=()=>{const show=Number(opening.value)>0;location.hidden=!show;

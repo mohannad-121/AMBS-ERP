@@ -12,7 +12,11 @@ const TERMS=['Immediate payment','50% advance, 50% on delivery','Cash on deliver
 const PAY_WAYS=['Bank transfer','Cash','Cheque','Post-dated cheque'], INCOTERMS=['EXW','FCA','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'], SHIP_POLICY=['As soon as possible','When all products are ready'];
 const SALE_EXTRA=['contactPartnerId','prepay','payMethod','tags','incoterm','incotermPlace','shipPolicy','paper','specs'];
 /* the look of the quotation paper, copied from the owner's sample quotations (Quotations format folder) */
-const Q_PAPERS=[['grid','Boxed table'],['specs','Boxed table + system specs'],['open','Clean list'],['words','Clean list, total in words']];
+/* the six quotation papers, one per kind of the owner's sample quotations (Quotations format folder) */
+const Q_PAPERS=[['grid','Shaft Gate (Q904): boxed, photo inside the item'],['photo','Loading Platform (Q903, Q906): boxed, big photo row'],['specs','Safety Net (Q902, Q916): boxed + System Specs'],
+  ['open','Vertical Netting (Q905): clean list'],['words','ALBA Shaft Gate (Q918): clean list, photo, total in words'],['innovo','Innovo Safety Net (Q923): compact list, warranty line, total in words']];
+const Q_EXTRA={specs:['System specs on the paper','System specs for the paper, one line each as  label: text&#10;Adjustment: High adjustment up to 4.2m height&#10;Net Size: 6.5m x 3.1m / 4.3m x 3.1m&#10;Warranty: 3 years letter for the safety net'],
+  innovo:['Line above the total','e.g. AM Warranty (3 Years for Safety Net), (5 Years for Aluminum and Steel Parts)']};
 const qPaperLast=()=>{try{const v=localStorage.getItem('ambs-qpaper');return Q_PAPERS.some(p=>p[0]===v)?v:'grid';}catch{return 'grid';}};
 const lineFail=(msg,line,col)=>{const e=Error(msg);e.line=line;e.col=col;throw e;};
 /* what a confirmed order needs now */
@@ -28,7 +32,7 @@ function saleActs(o){
 /* One quotation line's paper extras (Dec 2026, owner's samples): a description that prints under the product (*word* prints red),
    a photo (the product's picture, or one uploaded for this line) and FOC (the price stays on the paper, the line counts 0). */
 const QL={
-  text(sku){const it=sku&&item(state,sku), p=it?.productId&&get(state,'products',it.productId);return [it?.dimensions||p?.dimensions,it?.notes||p?.notes].filter(Boolean).join('\n');},
+  text(sku){return salesDescOf(sku);},   // the product's Sales Description (product form › Sales tab)
   pic(sku){const it=sku&&item(state,sku);if(!it)return '';return [it.image,it.productId&&get(state,'products',it.productId)?.image,it.partId&&get(state,'parts',it.partId)?.image].find(validImage)||'';},
   html(n,l){const own=l.photo&&l.photo!=='item'?l.photo:'', has=!!l.photo;
     return `<div class="ql" data-ql${l.sku?'':' hidden'}><textarea class="inp ql-d" name="${n}_desc" rows="${Math.min(6,Math.max(1,String(l.desc||'').split('\n').length))}" maxlength="1500" aria-label="Description on the paper" placeholder="Description on the paper (*word* prints red)">${esc(l.desc||'')}</textarea>
@@ -56,7 +60,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     return {customer:c?.id||'',newCust:c||!l?'':l.company,newPhone:l?.phone||'',newEmail:l?.email||'',site:p.siteId||'',date:todayISO(),valid:crmPlus(SET.validDays||30),terms:c?.paymentTerms||'',due:'',expMonth:'',via:'Email',ref:'',
       invoicePartnerId:contactFor(c,'invoice')?.id||'',salesperson:p.salesperson||l?.salesperson||mySalesName(),reference:'',referenceDate:'',notes:'',noPrice:false,x:{},leadId:l?.id||'',contactPartnerId:personOf(c,l?.contactPartnerId)?.id||'',paper:qPaperLast(),specs:'',prepay:'',payMethod:'',tags:'',incoterm:'',incotermPlace:'',shipPolicy:'',heads:[],lines:[{}]};},
   form(){return $('#view form.od-so');},
-  paperPick(sel){const w=sel.form?.querySelector('[data-specs]');if(w){w.hidden=sel.value!=='specs';if(!w.hidden)sel.form.elements.specs.focus();}},
+  paperPick(sel){const w=sel.form?.querySelector('[data-specs]'), x=Q_EXTRA[sel.value];if(w){w.hidden=!x;if(x){w.querySelector('b').textContent=x[0];sel.form.elements.specs.placeholder=x[1].replace(/&#10;/g,'\n');sel.form.elements.specs.focus();}}},
   rows(f=this.form()){return [...f.querySelectorAll('tr[data-line]')];},
   read(f=this.form()){
     const d={...this.d}, at=n=>f.elements.namedItem(n);
@@ -274,7 +278,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   head(h){return `<tr data-head="${h.kind}" class="od-h is-${h.kind}"><td class="od-p" colspan="6"><i class="od-grip" title="Pull to move"></i><input class="inp" name="h${this.n++}" aria-label="${h.kind==='section'?'Section':'Note'}" maxlength="${h.kind==='section'?120:600}" placeholder="${h.kind==='section'?'e.g. Safety nets':'Type a note…'}" value="${esc(h.text||'')}"></td><td class="od-del"><button type="button" class="od-x" aria-label="Remove this line" title="Remove" onclick="Quo.remove(this)">${ic('trash')}</button></td></tr>`;},
   addHead(kind){const body=this.form().querySelector('.od-lines tbody'), last=this.rows().pop();if(last&&!fieldValue(last,'sku')&&this.rows().length>1)last.remove();body.insertAdjacentHTML('beforeend',this.head({kind}));body.lastElementChild.querySelector('input').focus();this.touch();},
   lines(o,edit){
-    const d=this.d, draft=!o||o.status==='Draft', specs=edit&&draft?`<div data-specs ${d.paper==='specs'?'':'hidden'}><b class="od-new">System specs on the paper</b><textarea class="inp od-area" name="specs" rows="6" maxlength="3000" aria-label="System specs" placeholder="System specs for the paper, one line each as  label: text&#10;Adjustment: High adjustment up to 4.2m height&#10;Net Size: 6.5m x 3.1m / 4.3m x 3.1m&#10;Warranty: 3 years letter for the safety net">${esc(d.specs||'')}</textarea></div>`:'', note=edit?`<textarea class="inp od-area" name="notes" rows="3" aria-label="Terms and conditions" placeholder="Terms and conditions, or a note for the customer…">${esc(d.notes)}</textarea>`:`<p class="od-terms">${esc(d.notes)}</p>`;
+    const d=this.d, draft=!o||o.status==='Draft', specs=edit&&draft?`<div data-specs ${Q_EXTRA[d.paper]?'':'hidden'}><b class="od-new">${(Q_EXTRA[d.paper]||Q_EXTRA.specs)[0]}</b><textarea class="inp od-area" name="specs" rows="6" maxlength="3000" aria-label="System specs" placeholder="${(Q_EXTRA[d.paper]||Q_EXTRA.specs)[1]}">${esc(d.specs||'')}</textarea></div>`:'', note=edit?`<textarea class="inp od-area" name="notes" rows="3" aria-label="Terms and conditions" placeholder="Terms and conditions, or a note for the customer…">${esc(d.notes)}</textarea>`:`<p class="od-terms">${esc(d.notes)}</p>`;
     const tax=`<div class="od-tax" role="group" aria-label="Amounts">${[['','Tax Excl.'],['1','Tax Incl.']].map(([v,l])=>`<button type="button" data-ok data-v="${v}" class="${(v==='1')===this.incl()?'on':''}" onclick="Quo.tax(${v==='1'})">${l}</button>`).join('')}</div>`, total=`<div class="od-foot"><div>${specs}${note}</div><dl class="od-total" data-total>${this.total(d.lines,d.noPrice,o)}</dl></div>`;
     if(edit)return `<table class="od-lines is-edit"><thead><tr><th>Product</th><th class="num">Quantity</th><th>Unit</th><th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th><th></th></tr></thead><tbody>${this.mix(d.lines.length?d.lines:[{}],d.heads,l=>this.row(l),h=>this.head(h))}</tbody></table>
       <div class="od-addl"><button type="button" class="link-btn" onclick="Quo.add()">Add Line</button><button type="button" class="link-btn" onclick="Quo.catalog()">Catalog</button><details class="od-more" onclick="if(event.target.closest('button'))this.open=false"><summary>More</summary><div><button type="button" class="link-btn" onclick="Quo.addHead('section')">Add Section</button><button type="button" class="link-btn" onclick="Quo.addHead('note')">Add Note</button></div></details>${tax}</div>${total}`;
@@ -282,12 +286,12 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       const more=[l.options||l.multi?optText(state,l):'',String(l.desc||'').replace(/\*/g,''),l.foc?'FOC (free of charge)':'',(l.changes||[]).map(x=>changeText(state,x)).join('; '),l.dropped?'No backorder: '+qfmt(l.dropped,u)+' not delivered':''].filter(Boolean).join(' · ');
       return `<tr><td class="od-p"><b>${esc(labelOf(state,l.sku))}</b>${more?`<small>${esc(more)}</small>`:''}</td><td class="num" data-h="Quantity">${esc(qfmt(l.qty,u))}</td>${draft?'':`<td class="num" data-h="Delivered">${esc(qfmt(l.delivered,u))}</td>`}<td class="num" data-h="Unit price">${l.price?fmt2(l.price):'—'}</td><td data-h="Taxes">${l.price?'5%':''}</td><td class="num" data-h="Amount">${l.price?this.amount(l.price*l.qty):'—'}</td></tr>`;},h=>`<tr class="od-h is-${h.kind}"><td colspan="${draft?5:6}">${esc(h.text)}</td></tr>`)||'<tr><td colspan="6" class="od-new">No products yet.</td></tr>'}</tbody></table><div class="od-addl">${tax}</div>${total}`;
   },
-  row(l={}){const n='l'+(this.n++), it=l.sku&&item(state,l.sku);this.items=this.items||pair(skus());
-    return `<tr data-line><td class="od-p"><i class="od-grip" title="Pull to move"></i>${searchable('Product',n+'_sku',this.items,l.sku||'')}<small data-stock>${esc(this.stock(l.sku))}</small><div data-sopts>${l.sku?salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom):''}</div>${QL.html(n,l)}</td>
+  row(l={}){const n='l'+(this.n++), it=l.sku&&item(state,l.sku);this.items=this.items||pair(skus().filter(sellOk));const items=l.sku&&!this.items.some(x=>x[0]===l.sku)?[...this.items,[l.sku,labelOf(state,l.sku)]]:this.items;
+    return `<tr data-line><td class="od-p"><i class="od-grip" title="Pull to move"></i>${searchable('Product',n+'_sku',items,l.sku||'')}<small data-stock>${esc(this.stock(l.sku))}</small><div data-sopts>${l.sku?salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom):''}</div>${QL.html(n,l)}</td>
       <td class="num" data-h="Quantity"><input class="inp" name="${n}_qty" aria-label="Quantity" type="number" min="0" step="any" inputmode="decimal" value="${esc(l.qty??'')}"></td><td data-h="Unit" data-unit>${esc(it?.unit||'')}</td>
       <td class="num" data-h="Unit price"><input class="inp" name="${n}_price" aria-label="Unit price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(l.price??'')}"${l.price?' data-auto="0"':''}></td><td data-h="Taxes" data-tax></td><td class="num" data-h="Amount"><output data-lt></output></td>
       <td class="od-del"><button type="button" class="od-x" aria-label="Remove this product" title="Remove" onclick="Quo.remove(this)">${ic('trash')}</button></td></tr>`;},
-  stock(sku){if(!sku)return '';if(isKit(state,sku))return '';const u=item(state,sku)?.unit, n=physical(state,sku);return n>EPS?qfmt(n,u)+' in stock':'Not in stock';},
+  stock(sku){if(!sku)return '';if(isKit(state,sku)||isService(sku))return '';const u=item(state,sku)?.unit, n=physical(state,sku);return n>EPS?qfmt(n,u)+' in stock':'Not in stock';},
   total(lines,off,o){
     const sum=off?0:round2(lines.reduce((n,l)=>n+(l.foc?0:(Number(l.qty)||0)*(Number(l.price)||0)),0)), vat=round2(sum*VAT_DEFAULT/100);
     let m='';if(sum&&!isSalesman()){const rows=lines.filter(l=>l.sku&&Number(l.qty)>0).map(l=>({...l,qty:Number(l.qty),price:l.foc?0:Number(l.price)||0}));try{const x=salesMargin(state,{lines:rows});if(!x.missing)m=`<div class="od-margin"><dt>Margin</dt><dd>${fmt2(x.margin)} (${nfmt(x.margin/sum*100,1)}%)</dd></div>`;}catch{}}
@@ -337,7 +341,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   remove(b){const tr=b.closest('tr'), body=tr.parentNode;tr.remove();if(!this.rows().length)this.add(undefined,true);this.touch();this.count();},
   /* the products as pictures: + puts one on the quotation */
   catalog(){
-    const ids=[...current(state,'products'),...current(state,'variants'),...current(state,'parts'),...current(state,'materials')].filter(r=>{try{stockItem(state,r.id);return true;}catch{return false;}});
+    const ids=[...current(state,'products'),...current(state,'variants'),...current(state,'parts'),...current(state,'materials')].filter(r=>{if(!sellOk(r))return false;try{stockItem(state,r.id);return true;}catch{return false;}});
     const b=openModal(`<div class="modal-head"><h3>Catalog</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body"><label class="od-find">${ic('search')}<input class="inp" type="search" aria-label="Search the catalog" placeholder="Search a product…"></label><div class="od-cat"></div></div>
       <div class="modal-foot"><button type="button" class="btn btn-primary" onclick="closeModal()">Back to the quotation</button></div>`,'lg'), grid=$('.od-cat',b), box=$('input',b);
     const of=sku=>this.rows().find(tr=>fieldValue(tr,'sku')===sku), have=sku=>this.rows().filter(tr=>fieldValue(tr,'sku')===sku).reduce((n,tr)=>n+(Number(fieldValue(tr,'qty'))||0),0);

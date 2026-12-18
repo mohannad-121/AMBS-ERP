@@ -100,14 +100,14 @@ async function quotationPaper(o,customer,site){
   const fit=(t,w)=>doc.splitTextToSize(String(t||''),w);
   const one=(t,w)=>{const l=fit(t,w);return l.length>1?l[0].replace(/\s*\S*$/,'')+'…':l[0]||'';};
   /* a description: lines of words, a word between * and * is red */
-  const rich=(t,w)=>{const out=[];let on=false;font('normal',8);const sp=doc.getTextWidth(' ');
+  const rich=(t,w,z=8)=>{const out=[];let on=false;font('normal',z);const sp=doc.getTextWidth(' ');
     for(const para of String(t||'').split('\n')){let line=[], lw=0;
       for(const raw of para.split(/ +/)){if(!raw){continue;}const bits=[];let cur='';for(const ch of raw){if(ch==='*'){if(cur)bits.push({t:cur,red:on});cur='';on=!on;}else cur+=ch;}if(cur)bits.push({t:cur,red:on});
         if(!bits.length)continue;const ww=bits.reduce((n,b)=>n+doc.getTextWidth(b.t),0);
         if(line.length&&lw+sp+ww>w){out.push(line);line=[];lw=0;}line.push(bits);lw+=(line.length>1?sp:0)+ww;}
       out.push(line);}
     while(out.length&&!out[out.length-1].length)out.pop();return out;};
-  const drawRich=(lines,x,y,lh,c=[60,60,60])=>{const sp=doc.getTextWidth(' ');lines.forEach((ws,i)=>{let cx=x;for(const bits of ws){for(const b of bits){font('normal',8,b.red?red:c);doc.text(b.t,cx,y+i*lh);cx+=doc.getTextWidth(b.t);}cx+=sp;}});};
+  const drawRich=(lines,x,y,lh,c=[60,60,60],z=8)=>{font('normal',z);const sp=doc.getTextWidth(' ');lines.forEach((ws,i)=>{let cx=x;for(const bits of ws){for(const b of bits){font('normal',z,b.red?red:c);doc.text(b.t,cx,y+i*lh);cx+=doc.getTextWidth(b.t);}cx+=sp;}});};
   const pic=(p,x,y,w,h)=>{if(!p)return;const k=Math.min(w/p.w,h/p.h);try{doc.addImage(p.data,'PNG',x,y+(h-p.h*k)/2,p.w*k,p.h*k);}catch{}};
   // who sells it, and the contact of the customer
   const who=crmOwnerOf(o)||PRIV.lc(o.createdBy||''), emp=(state.employees||[]).find(e=>PRIV.lc(e.email)===who||PRIV.lc(e.name)===who), seller=who?ownerLabel(who):'';
@@ -133,7 +133,8 @@ async function quotationPaper(o,customer,site){
     y+=16.5;}
   // ---- the table ----
   const X=[L,L+42,L+322,L+362,L+402,L+467,R], free=!salesTotal(o), money=n=>(+n).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:2}), whole=n=>(+n).toLocaleString('en-US',Number.isInteger(+n)?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});
-  const P=['specs','open','words'].includes(o.paper)?o.paper:'grid', open=P==='open'||P==='words';   // the format chosen on the quotation
+  const P=['photo','specs','open','words','innovo'].includes(o.paper)?o.paper:'grid', open=['open','words','innovo'].includes(P);   // the format chosen on the quotation (Q_PAPERS)
+  const big=P==='photo'||P==='words', DZ=P==='innovo'?7:8, LH=P==='innovo'?9:10, plain=P==='words'||P==='innovo';   // photo in its own row; small text; terms without colons
   const head=y0=>{doc.setDrawColor(...grid);if(open){doc.setLineWidth(.5);doc.line(L,y0,R,y0);doc.line(L,y0+20,R,y0+20);font('bold',8.5);['ITEM','DESCRIPTION','UOM','QTY.','UNIT PRICE','TOTAL PRICE'].forEach((t,i)=>doc.text(t,i<2?X[i]+(i?4:6):(X[i]+X[i+1])/2,y0+13.5,{align:i<2?'left':'center'}));return y0+24;}
     doc.setLineWidth(.7);doc.rect(L,y0,R-L,14);font('normal',8);['Item','Description','UOM','QTY.','UNIT PRICE','TOTAL PRICE'].forEach((t,i)=>doc.text(t,i===1?X[1]+3:(X[i]+X[i+1])/2,y0+10,{align:i===1?'left':'center'}));return y0+14;};
   const cols=(y0,y1)=>{doc.setDrawColor(...grid);doc.setLineWidth(.7);X.forEach(x=>doc.line(x,y0,x,y1));};
@@ -142,9 +143,10 @@ async function quotationPaper(o,customer,site){
   const photos=await Promise.all(o.lines.map(l=>l.photo?pdfPicture(l.photo==='item'?QL.pic(l.sku):l.photo,700):null));
   o.lines.forEach((l,i)=>{pushHeads(i);const it=item(state,l.sku), code=String(it?.code||'').trim(), name=(code?code+' ':'')+(it?.name||labelOf(state,l.sku));
     const opts=[comboText(state,{...(l.options||{}),...(l.multi||{})}),...Object.entries(l.custom||{}).filter(([,v])=>v).map(([a,v])=>((state.attributes||[]).find(x=>x.id===a)?.name||'')+(String(v)?': '+v:''))].filter(Boolean).join(', ');
-    const desc='desc' in l?l.desc:[it?.dimensions,it?.notes].filter(Boolean).join('\n'), spec=[opts,desc].filter(Boolean).join('\n');font('bold',8.3);const nl=fit(name,DW);const sl=spec?rich(spec,DW):[];
-    const ph=photos[i], pk=ph?Math.min(DW/ph.w,150/ph.h,1.6):0, list=l.foc?l.list:l.price;
-    rows.push({kind:'line',n:i+1,name:nl,spec:sl,ph,pw:ph?ph.w*pk:0,phh:ph?ph.h*pk:0,uom:String(it?.unit||'').replace(/^SET$/i,'Set'),qty:qfmt(l.qty),foc:!!l.foc,unit:list?money(list):'',total:l.foc?'FOC':l.price?whole(round2(l.price*l.qty)):(free?'':'FOC')});});
+    const desc='desc' in l?l.desc:QL.text(l.sku), spec=[opts,desc].filter(Boolean).join('\n');font('bold',8.3);const nl=fit(name,DW);const sl=spec?rich(spec,DW,DZ):[];
+    const ph0=photos[i], ph=big?null:ph0, pk=ph?Math.min(DW/ph.w,150/ph.h,1.6):0, list=l.foc?l.list:l.price;
+    rows.push({kind:'line',n:i+1,name:nl,spec:sl,ph,pw:ph?ph.w*pk:0,phh:ph?ph.h*pk:0,uom:String(it?.unit||'').replace(/^SET$/i,'Set'),qty:qfmt(l.qty),foc:!!l.foc,unit:list?money(list):'',total:l.foc?'FOC':l.price?whole(round2(l.price*l.qty)):(free?'':'FOC')});
+    if(big&&ph0){const k=Math.min(DW*(P==='words'?.6:1)/ph0.w,250/ph0.h,2.5);rows.push({kind:'pic',ph:ph0,pw:ph0.w*k,phh:ph0.h*k});}});
   pushHeads(o.lines.length);
   if(P==='specs'&&String(o.specs||'').trim()){const SW=X[2]-L-92, items=[];font('normal',8.3);
     for(const raw of String(o.specs).split('\n')){const m=raw.match(/^\s*([^:]{1,28}):\s*(.*)$/), k=m?m[1].trim():'', v=(m?m[2]:raw).trim();if(!k&&!v)continue;items.push({k,v:v?fit('- '+v,SW):['']});}
@@ -152,26 +154,29 @@ async function quotationPaper(o,customer,site){
     if(items.length)rows.splice(at,0,{kind:'specs',items});}
   const BOT=H-70;y=head(y+2);let top=y;
   for(const r of rows){
-    const h=r.kind==='specs'?24+r.items.reduce((n,x)=>n+x.v.length*10,0):r.kind==='head'?r.lines.length*10.5+10:open?r.name.length*10.5+r.spec.length*10+16+(r.ph?r.phh+8:0):Math.max(30,r.name.length*10.5+r.spec.length*10+12+(r.ph?r.phh+8:0));
+    const h=r.kind==='pic'?r.phh+16:r.kind==='specs'?24+r.items.reduce((n,x)=>n+x.v.length*10,0):r.kind==='head'?r.lines.length*10.5+10:open?r.name.length*10.5+r.spec.length*LH+16+(r.ph?r.phh+8:0):Math.max(30,r.name.length*10.5+r.spec.length*LH+12+(r.ph?r.phh+8:0));
     if(y+h>BOT-40){if(!open){cols(top,y);doc.line(L,y,R,y);}foot();doc.addPage();y=head(40);top=y;}
     if(r.kind==='specs'){if(!open){cols(top,y);}font('bold',8.3);doc.text('System Specs.',L+4,y+14);doc.text('System Accessories',L+90,y+14);let sy=y+26;
       for(const x of r.items){font('normal',8.3);if(x.k)doc.text(one(x.k,82),L+4,sy);doc.text(x.v,L+90,sy);sy+=x.v.length*10;}
       y+=h;if(!open){doc.setDrawColor(...grid);doc.setLineWidth(.7);X.filter((x,i)=>i!==1).forEach(x=>doc.line(x,y-h,x,y));doc.setLineWidth(.5);doc.line(L,y,R,y);top=y;}continue;}
+    if(r.kind==='pic'){try{doc.addImage(r.ph.data,'JPEG',(X[1]+X[2])/2-r.pw/2,y+8,r.pw,r.phh);}catch{}y+=h;if(!open){doc.setDrawColor(...grid);doc.setLineWidth(.5);doc.line(L,y,R,y);}continue;}
     if(open&&r.kind==='line'){font('bold',8.5);doc.text(String(r.n),X[0]+6,y+12);doc.text(r.name,X[1]+4,y+12);[[r.uom,2],[r.qty,3],[r.unit,4],[r.total,5]].forEach(([v,i])=>doc.text(v,(X[i]+X[i+1])/2,y+12,{align:'center'}));
-      if(r.spec.length)drawRich(r.spec,X[1]+4,y+14+r.name.length*10.5,10);if(r.ph)try{doc.addImage(r.ph.data,'JPEG',X[1]+4,y+8+r.name.length*10.5+r.spec.length*10+4,r.pw,r.phh);}catch{}
+      if(r.spec.length)drawRich(r.spec,X[1]+4,y+14+r.name.length*10.5,LH,undefined,DZ);if(r.ph)try{doc.addImage(r.ph.data,'JPEG',X[1]+4,y+8+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh);}catch{}
       y+=h;continue;}
     if(r.kind==='head'){font(r.bold?'bold':'normal',8.3);doc.text(r.lines,X[1]+4,y+12);}
-    else{font('bold',8.3);doc.text(r.name,X[1]+4,y+12);if(r.spec.length)drawRich(r.spec,X[1]+4,y+12+r.name.length*10.5,10);
-      if(r.ph)try{doc.addImage(r.ph.data,'JPEG',X[1]+4,y+6+r.name.length*10.5+r.spec.length*10+4,r.pw,r.phh);}catch{}
+    else{font('bold',8.3);doc.text(r.name,X[1]+4,y+12);if(r.spec.length)drawRich(r.spec,X[1]+4,y+12+r.name.length*10.5,LH,undefined,DZ);
+      if(r.ph)try{doc.addImage(r.ph.data,'JPEG',X[1]+4,y+6+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh);}catch{}
       const cy=y+h/2+3;font('normal',8.3);doc.text(String(r.n),(X[0]+X[1])/2,cy,{align:'center'});doc.text(r.uom,(X[2]+X[3])/2,cy,{align:'center'});doc.text(r.qty,(X[3]+X[4])/2,cy,{align:'center'});
       doc.text(r.unit,(X[4]+X[5])/2,cy,{align:'center'});doc.text(r.total,(X[5]+X[6])/2,cy,{align:'center'});}
     y+=h;doc.setDrawColor(...grid);doc.setLineWidth(.5);if(r.kind==='line')doc.line(L,y,R,y);}
   if(!open){cols(top,y);doc.setLineWidth(.7);doc.line(L,y,R,y);}
   // ---- Sub Total, VAT, Total ----
+  const above=P==='innovo'?String(o.specs||'').trim():'';
+  if(above){font('bold',8.5);const al=fit(above,R-X[1]-8);y+=14;if(y+al.length*11+70>BOT-40){foot();doc.addPage();y=40;}doc.text(al,X[1]+4,y);y+=(al.length-1)*11-4;}
   if(!free&&open){const sub=salesTotal(o), vat=salesVat(o), all=round2(sub+vat);y+=10;if(y+64>BOT-40){foot();doc.addPage();y=40;}
     doc.setDrawColor(...grid);doc.setLineWidth(.5);doc.line(L,y,R,y);
     [['Sub Total',fmt2(sub)],['VAT 5%',fmt2(vat)],['Total Price AED',fmt2(all),1]].forEach(([k,v,b],i)=>{const ty=y+13+i*15;font(b?'bold':'normal',9);doc.text(k,(X[3]+X[5])/2,ty,{align:'center'});doc.text(v,R-4,ty,{align:'right'});
-      if(b&&P==='words'){font('bold',8.5);doc.text(one(AED_WORDS(all),X[3]-L-20),(L+X[3])/2,ty,{align:'center'});}});
+      if(b&&plain){font('bold',8.5);doc.text(one(AED_WORDS(all),X[3]-L-20),(L+X[3])/2,ty,{align:'center'});}});
     y+=50;doc.line(L,y,R,y);}
   if(!free&&!open){const sub=salesTotal(o), vat=salesVat(o), all=round2(sub+vat), lines=[['Sub Total',fmt2(sub)],['VAT 5%',fmt2(vat)],['Total (AED)',fmt2(all),1]];
     if(y+lines.length*16>BOT-40){foot();doc.addPage();y=40;}
@@ -185,8 +190,8 @@ async function quotationPaper(o,customer,site){
   font('normal',8.3);const tl=terms.map(([k,v])=>[k,fit(v,R-L-100-150)]), need=16+tl.reduce((n,t)=>n+t[1].length*12,0);
   if(y+Math.max(need,110)>BOT){foot();doc.addPage();y=50;}
   font('bold',8.5);doc.text('TERMS, AND CONDITIONS',L,y);let ty=y+15;
-  for(const [k,v] of tl){font('normal',8.3);doc.text(k,L,ty);doc.text(':',L+95,ty);doc.text(v,L+100,ty);ty+=v.length*12;}
-  if(P!=='words'){pic(stamp,R-150,y-14,105,105);pic(sign,R-95,y+20,95,62);}   // the Innovo samples (Q918, Q923) have no stamp
+  for(const [k,v] of tl){font('normal',8.3);doc.text(k,L,ty);if(!plain)doc.text(':',L+95,ty);doc.text(v,L+100,ty);ty+=v.length*12;}
+  if(!plain){pic(stamp,R-150,y-14,105,105);pic(sign,R-95,y+20,95,62);}   // the Innovo samples (Q918, Q923) have no stamp
   foot();
   doc.save(docFile('Quotation',o.no));
 }
