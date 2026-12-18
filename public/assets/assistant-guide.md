@@ -1458,6 +1458,11 @@ Keywords: products quoted, how much quoted, quantity quoted, safety nets quoted,
 
 **CRM › Forecast & Reports › Products quoted** (owner). Choose the dates (From / To, or **This month** / **Last month**), the **Product group** (for example *Safety net*) and the **Colour** (Red, Yellow, Blue …). The table shows per salesman how many of it were on his quotations, split by colour, with the number of quotations, how many became an order (**Won**) and the value. **Per item** shows each net size. Click any number to see the quotations behind it. A quotation counts on its quotation date, won, lost or still open; a request without a price is not counted. The colour comes from the item's Color field or the colour word in its name.
 
+## Choose an existing customer from Create Customer (Dec 2026) ✅
+Keywords: create customer, customer already exists, already in ambs, choose customer, choose existing, existing customer, duplicate customer, create and edit
+
+On a quotation, **Customer › Create and edit…** opens the Create Customer window. While you type the name, **Already in AMBS** lists the customers that exist. Each has **Choose** and **Open**: **Choose** puts that customer on the quotation and closes the window (nothing new is made); **Open** shows the customer's page. In the normal *New customer* form there is only **Open**.
+
 ## The delivery note in the company format (Dec 2026) 🚚
 Keywords: delivery note, delivery note pdf, delivery note format, dn, received date, store keeper signature, customer signature, contact number, shipping date, customer reference
 

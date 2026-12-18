@@ -6,6 +6,7 @@
 const Places={
   off:'',                                       // why Google search does not answer ('' = it works)
   ask(body){return CLOUD.raw('POST',body,'/places');},
+  /* pop.done (a window opened from a quotation): the customers already in AMBS also get "Choose", which gives the customer back */
   /* customers this person may see whose name, phone or address contains the words */
   own(q,skip){
     const words=searchKey(q).split(' ').filter(Boolean), digits=q.replace(/\D/g,'').replace(/^(00)?971|^0/,'');
@@ -15,7 +16,7 @@ const Places={
       return words.every(w=>all.includes(w))||digits.length>6&&String(c.phone||'').replace(/\D/g,'').endsWith(digits)?{c,n:first?0:name.includes(words[0])?1:2}:null;}).filter(Boolean)
       .sort((a,b)=>a.n-b.n||a.c.name.localeCompare(b.c.name)).slice(0,5).map(x=>x.c);
   },
-  wire(form,old){
+  wire(form,old,pop){
     const name=form.querySelector('.cf-name');if(!name)return;
     const id=old?.id||'', el=k=>form.elements.namedItem(k), box=document.createElement('div');
     box.className='pl-box';box.id='pl-box';box.hidden=true;box.setAttribute('role','listbox');box.setAttribute('aria-label','Companies');
@@ -28,7 +29,7 @@ const Places={
     const show=()=>{
       const q=name.value.trim(), own=this.own(q,id);rows=[...own.map(c=>({c})),...google.map(g=>({g}))];if(on>=rows.length)on=-1;
       const li=(i,ic2,t,s,e='')=>`<button type="button" tabindex="-1" role="option" id="pl-${i}" aria-selected="${i===on}" class="pl-r${i===on?' on':''}" data-i="${i}"><span class="pl-i">${ic(ic2)}</span><span class="pl-t"><b>${esc(t)}</b>${s?`<small>${esc(s)}</small>`:''}</span>${e}</button>`;
-      box.innerHTML=(own.length?`<h6>Already in AMBS</h6>${own.map((c,i)=>li(i,'users',c.name,[c.address,c.phone].filter(Boolean).join(' · '),'<em>Open</em>')).join('')}`:'')+
+      box.innerHTML=(own.length?`<h6>Already in AMBS</h6>${own.map((c,i)=>li(i,'users',c.name,[c.address,c.phone].filter(Boolean).join(' · '),(pop?.done?'<em class="pl-pick" data-pick>Choose</em>':'')+'<em>Open</em>')).join('')}`:'')+
         (google.length?`<h6>Companies on <span class="pl-g" translate="no">Google Maps</span></h6>${google.map((g,i)=>{const have=state.customers.find(c=>!c.masked&&c.placeId&&c.placeId===g.id&&c.id!==id);return li(own.length+i,'pin',g.name,g.address,have?'<em>Already a customer</em>':'');}).join('')}`:'')+
         (busy?'<p class="pl-n">Searching companies…</p>':note?`<p class="pl-n">${esc(note)}</p>`:'')+'<p class="pl-n pl-m">Not in the list? Type the details yourself.</p>';
       box.hidden=q.length<2||!rows.length&&!busy&&!note;name.setAttribute('aria-expanded',String(!box.hidden));
@@ -70,7 +71,10 @@ const Places={
       else if(e.key==='Enter'&&on>=0){e.preventDefault();pick(on);}else if(e.key==='Enter')shut();});
     name.addEventListener('blur',()=>setTimeout(()=>{if(!box.contains(document.activeElement))shut();},120));
     box.addEventListener('pointerdown',e=>e.preventDefault());   // the cursor stays in the name while a row is clicked
-    box.addEventListener('click',e=>{const b=e.target.closest('.pl-r');if(b)pick(+b.dataset.i);});
+    box.addEventListener('click',e=>{const b=e.target.closest('.pl-r');if(!b)return;const r=rows[+b.dataset.i];
+      // Choose: the quotation (or the box that opened this window) takes the existing customer, nothing new is made
+      if(e.target.closest('[data-pick]')&&r?.c&&pop?.done){shut();closeModal(form.closest('.modal-back'));setTimeout(()=>pop.done(r.c));return toast(r.c.name+' chosen.','ok');}
+      pick(+b.dataset.i);});
     mark();setTimeout(mark,0);   // again after an unsaved draft was put back
   },
   /* before saving: is this company already there? The server also knows the customers of the other salesmen, and only says yes or no. */
