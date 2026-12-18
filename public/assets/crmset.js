@@ -1,5 +1,5 @@
 /* The menus of Odoo CRM for the super admin (Dec 2026): Sales, Reporting and Configuration, on top of every CRM page.
-   Sales: My Pipeline, My Activities, My Quotations, Teams, Customers. Reporting: Forecast, Pipeline, Leads, Activities.
+   Sales: My Pipeline, My Activities, My Quotations, Teams, Customers. Reporting: Forecast, Products quoted, Pipeline, Leads, Activities.
    Configuration: Settings, Sales Teams, Teams Members, Activity Types, Activity Plans, Stages, Tags, Lost Reasons.
    Everything set here is kept in state.settings (web, validDays, teams, actTypes, actPlans, stages, tags, lostWhy) and counts for everybody.
    Loaded before app.js; uses its helpers only when a screen is drawn. */
@@ -7,7 +7,7 @@
 /* ================= The menu bar ================= */
 const CRM_MENU=[
   ['Sales',[['My Pipeline',"App.go('pipeline')"],['My Activities',"App.go('acts')"],['My Quotations',"App.go('quotations')"],['Teams',"App.go('teams')"],['Customers',"App.go('customers')"]]],
-  ['Reporting',[['Forecast',"Rep.open('forecast')"],['Pipeline',"Rep.open('pipeline')"],['Leads',"Rep.open('leads')"],['Activities',"Rep.open('acts')"]]],
+  ['Reporting',[['Forecast',"Rep.open('forecast')"],['Products quoted',"Rep.open('items')"],['Pipeline',"Rep.open('pipeline')"],['Leads',"Rep.open('leads')"],['Activities',"Rep.open('acts')"]]],
   ['Configuration',[['Settings',"Cfg.open('settings')"],['Sales Teams',"Cfg.open('teams')"],['Teams Members',"Cfg.open('members')"],['-','Activities'],['Activity Types',"Cfg.open('types')"],['Activity Plans',"Cfg.open('plans')"],['-','Pipeline'],['Stages',"Cfg.open('stages')"],['Tags',"Cfg.open('tags')"],['Lost Reasons',"Cfg.open('lost')"]]]];
 const CRM_PAGES={pipeline:'Sales',leads:'Sales',acts:'Sales',quotations:'Sales',teams:'Sales',customers:'Sales',crmrep:'Reporting',crmset:'Configuration'};
 function crmBar(){
