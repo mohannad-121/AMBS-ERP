@@ -50,7 +50,7 @@
     dispatch:['Create a dispatch job','Packing list (print for the truck)','Fulfilment: Pack from parts vs Finished stock'],
     deliveries:['Assign a driver to an order (create the trip)','Start a trip and mark it delivered','Packing list (print for the truck)'],
     reports:['Reports page and exports','Delivery and driver reports (PDF / Excel)','Reverse-charge VAT and the VAT return (Dec 2026)'],
-    settings:['User roles and purchase approval (Dec 2026)','Add an AMBS custody location (warehouse / store)','Export a backup (JSON)','Company profile settings (name, logo, operator)'],
+    settings:['Settings like Odoo, and the quotation beside its paper (Dec 2026)','User roles and purchase approval (Dec 2026)','Add an AMBS custody location (warehouse / store)','Export a backup (JSON)','Company profile settings (name, logo, operator)'],
     tools:['Steel Weight Calculator','Product Calculator (take-offs and costing)'],
     inventory:['Inventory page: stock on hand, Movements, Transfers and Scrap','Physical stock check (stock count)','Transfer stock between locations'],
     invoices:['Sales prices and customer invoices (Dec 2026)','Customer returns and credit notes (Dec 2026)','Contacts and documents (Dec 2026)'],

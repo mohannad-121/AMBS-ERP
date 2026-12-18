@@ -57,6 +57,9 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   mark(){const b=$('#od-dirty');if(b){b.hidden=!this.dirty&&!!this.id;b.classList.toggle('is-on',this.dirty);}},
   /* before every screen drawing: the same page is drawn again with what was typed, another page saves this one */
   before(){
+    // the two halves are only for the quotation being filled: every other screen has the menu back
+    document.body.classList.remove('q-split');
+    if(this.splitOff&&this.splitOff!=='pending'&&!(App.record?.fn==='salesView'&&App.record.args?.[0]===this.splitOff))this.splitOff='';
     if(!this.form()){this.dirty=false;return;}if(!this.dirty)return;
     clearTimeout(this.t);this.keep();const r=App.record, here=r&&(r.fn==='salesView'&&r.args[0]===this.key||r.fn==='salesNew'&&this.newKey(r.args[0])===this.key);
     if(here)return;
@@ -123,6 +126,12 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const full=['send','confirm'].includes(what);let id;try{id=await this.save(true,full);}catch(e){if(!e.shown)toast(e.message,'bad');return;}
     ({send:()=>sendDoc('sales',id),confirm:()=>salesStatus(id,'Confirmed'),preview:()=>{PdfMode.view();recordPDF('sales',id);},file:()=>{PdfMode.dl();recordPDF('sales',id);},draw:()=>drawingsAdd(id),copy:()=>salesDuplicate(id),lost:()=>salesLost(id)})[what]();
   },
+  /* Two halves (Dec 2026, the owner): while a quotation is filled, the form is the left half and the paper the right half, with
+     only a small Back and a small Save on top. After Save the page is the usual one again, with the menu. */
+  splitOff:'',
+  async splitSave(){this.splitOff='pending';let id;
+    try{id=await this.save(true);}catch(e){this.splitOff='';if(!e.shown)toast(e.message,'bad');return;}
+    this.splitOff=id||this.id||'';toast('Saved.','ok');crmDraw();scrollTo(0,0);},
   discard(){const back=!this.id, go=()=>{clearTimeout(this.t);this.dirty=false;App.editing=false;this.drop(this.key);this.files=[];back?App.back():crmDraw();};
     if(!this.dirty||!this.full(this.read()))return go();
     confirmModal({title:'Discard changes?',message:back?'This quotation is not saved. What you typed will be deleted.':'What you changed will be undone.',confirmText:'Discard',danger:true,onConfirm:go});},
@@ -216,6 +225,9 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       ${o&&!draft?dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+linkedDocsPanel(o.id):''}`;
     const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,(!o?'':'<button type="button" class="btn btn-sm" onclick="salesEdit()">New</button>')+gear,this.side(o,Chat.html('sales',o)));
     view.querySelector('.od-wrap').classList.toggle('has-paper',this.sideTab(o)==='paper');setTimeout(()=>this.paper());
+    if(this.splitOff&&this.splitOff!=='pending'&&this.splitOff!==k)this.splitOff='';
+    if(edit&&this.sideTab(o)==='paper'&&!this.splitOff){document.body.classList.add('q-split');
+      view.querySelector('.o-cp')?.insertAdjacentHTML('afterbegin',`<div class="qs-bar"><button type="button" class="btn btn-sm" data-ok onclick="App.back()">${ic('back')}Back</button><button type="button" class="btn btn-sm btn-primary" data-ok onclick="Quo.splitSave()">Save</button><b class="qs-no">${esc(o?.no||'New quotation')}</b></div>`);}
     if(edit){view.querySelector('.o-bc').insertAdjacentHTML('afterend',`<span id="od-dirty" class="od-dirty"><button type="button" class="btn btn-sm btn-primary" onclick="Quo.save().catch(()=>{})">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.discard()">Discard</button></span>`);this.wire(view.querySelector('form.od-so'));}
     if(use)App.editing=true;this.mark();studioApply(view.querySelector('form.od-so'));
     return view;
