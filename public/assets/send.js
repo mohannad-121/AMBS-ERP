@@ -50,21 +50,22 @@ const DocLook={
   },
   /* ---- the window that sets it ---- */
   ask(make,then){
-    const d={...(SET.doc||{})}, s=SET, hexOf=(v,x)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:x, big=matchMedia('(min-width:900px)').matches;
+    const d={...(SET.doc||{})}, s=SET, pics={stamp:d.stamp||'',sign:d.sign||''}, hexOf=(v,x)=>/^#[0-9a-f]{6}$/i.test(v||'')?v:x, big=matchMedia('(min-width:900px)').matches;
     const row=(l,h)=>`<div class="dl-row"><span>${l}</span><div>${h}</div></div>`, box=(n,v,ph)=>`<input class="inp" name="${n}" aria-label="${ph}" value="${esc(v||'')}" maxlength="160" placeholder="${esc(ph)}">`;
     const form=formModal('Configure your document layout',`<div class="dl"><div>${row('Text',`<select class="sel" name="font" aria-label="Text">${DOC_FONTS.map(([v,t])=>`<option value="${v}"${v===d.font?' selected':''}>${t}</option>`).join('')}</select>`)}
       ${row('Logo',`<label class="dl-logo">${validImage(s.logo)?`<img src="${s.logo}" alt="Logo">`:'<b>Your logo</b>'}<input type="file" name="photo" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="Logo"></label>`)}
       ${row('Colors',`<input type="color" name="c1" aria-label="First colour" value="${hexOf(d.c1,'#cc0605')}"> <input type="color" name="c2" aria-label="Second colour" value="${hexOf(d.c2,'#ffad00')}">`)}
-      ${row('Address',box('address',s.address,'Address'))}${row('Tagline',box('tagline',d.tagline,'e.g. Scaffolding and safety nets'))}${row('Footer',box('footer',d.footer,'e.g. phone, email or bank details'))}</div>
+      ${['stamp','sign'].map(k=>row(k==='stamp'?'Stamp':'Signature',`<label class="dl-logo">${validImage(pics[k])?`<img src="${pics[k]}" alt="${k==='stamp'?'Stamp':'Signature'}">`:`<b>${k==='stamp'?'Company stamp':'Signature'}</b>`}<input type="file" name="${k}" accept="image/png,image/jpeg,image/webp,image/gif" aria-label="${k==='stamp'?'Stamp':'Signature'}"></label>`)).join('')}${row('Address',box('address',s.address,'Address'))}${row('Tagline',box('tagline',d.tagline,'e.g. Scaffolding and safety nets'))}${row('Footer',box('footer',d.footer,'e.g. phone, email or bank details'))}</div>
       ${big?'<div class="dl-fit"><div class="dl-view"></div></div>':''}</div>`,async f=>{
         const doc=read(f), logo=await imageValue(f,SET.logo), address=valOf(f,'address');
         await commit(x=>{x.settings={...x.settings,doc,address,...(logo!==SET.logo?{logo}:{})};});
         setTimeout(()=>then?.());return 'Layout saved for all documents.';
       },{page:false,quiet:true,size:'xl dl-modal',text:'Continue',cancel:'Discard'});
-    const read=f=>{const o={layout:'AMBS',table:'AMBS',font:valOf(f,'font'),c1:valOf(f,'c1'),c2:valOf(f,'c2'),tagline:valOf(f,'tagline'),footer:valOf(f,'footer')};for(const k of ['tagline','footer'])if(!o[k])delete o[k];return o;};
+    const read=f=>{const o={layout:'AMBS',table:'AMBS',font:valOf(f,'font'),c1:valOf(f,'c1'),c2:valOf(f,'c2'),tagline:valOf(f,'tagline'),footer:valOf(f,'footer')};for(const k of ['tagline','footer'])if(!o[k])delete o[k];for(const k of ['stamp','sign'])if(pics[k])o[k]=pics[k];return o;};
     const back=form.closest('.modal-back'), view=$('.dl-view',back);let t=0,turn=0;
     const draw=async()=>{if(!view||!make)return;try{this.trial={...read(form),address:valOf(form,'address')};const me=++turn, file=await this.blob(make);this.trial=null;const pages=await Paper.pages(file,view.clientWidth);if(me===turn&&view.isConnected)view.replaceChildren(...pages);}catch(e){console.warn(e);}finally{this.trial=null;}};
     form.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(draw,220);});
+    for(const k of ['stamp','sign'])form.elements[k].addEventListener('change',async()=>{try{const v=await imageValue(form,pics[k],k,'-');if(v){pics[k]=v;form.elements[k].closest('.dl-logo').querySelector('img,b').outerHTML=`<img src="${v}" alt="">`;draw();}}catch(e){toast(e.message,'bad');}});
     form.elements.photo.addEventListener('change',async()=>{try{const v=await imageValue(form,SET.logo);this.logoTrial=v;$('.dl-logo',form).querySelector('img,b').outerHTML=`<img src="${v}" alt="Logo">`;draw();}catch(e){toast(e.message,'bad');}});
     $('.modal-foot .btn-ghost',back).onclick=()=>closeModal(back);
     new MutationObserver((_,o)=>{if(!back.isConnected){o.disconnect();this.logoTrial=undefined;clearTimeout(t);}}).observe(document.body,{childList:true});
@@ -75,6 +76,91 @@ const DocLook={
 function docLookEdit(){if(App.record&&Quo.form()){const x=Quo.live();return DocLook.ask(()=>salesOrderPDF(Quo.id,x),()=>Quo.paper());}
   const o=state.sales.filter(x=>x.lines.length).sort(dateSort)[0];DocLook.ask(o?()=>salesOrderPDF(o.id):null,()=>App.render());}
 
+/* ================= The quotation paper in the AM format (owner's samples, 18 Dec 2026) =================
+   Logo top left and the product group top right; COMPANY ADDRESS and QUOTATION ADDRESSED TO; one boxed table
+   (Item, Description, UOM, QTY., UNIT PRICE, TOTAL PRICE); Sub Total, VAT and Total with the amount in words; the terms;
+   the stamp and the signature (Document layout, kept in the database, never in the code); the thank-you footer.
+   Sales orders keep their own paper (salesOrderPDF). */
+const AED_WORDS=n=>{const one=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],
+  ten=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  const h=x=>[x>=100?one[Math.floor(x/100)]+' Hundred':'',x%100<20?one[x%100]:ten[Math.floor(x%100/10)]+(x%10?' '+one[x%10]:'')].filter(Boolean).join(' ');
+  const say=x=>{if(!x)return 'Zero';const out=[];for(const [v,w] of [[1e9,'Billion'],[1e6,'Million'],[1e3,'Thousand'],[1,'']]){const k=Math.floor(x/v)%1000;if(k)out.push(h(k)+(w?' '+w:''));}return out.join(' ');};
+  const whole=Math.floor(n+1e-9), fils=Math.round((n-whole)*100);return 'UAE Dirhams '+say(whole)+(fils?' and '+say(fils)+' Fils':'')+' Only';};
+/* a picture for jsPDF that keeps its transparent parts (the signature lies on the stamp) */
+const pdfPng=(src,px=420)=>!validImage(src)?Promise.resolve(null):new Promise(ok=>{const img=new Image();img.onload=()=>{const k=Math.min(1,px/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(img.naturalWidth*k));c.height=Math.max(1,Math.round(img.naturalHeight*k));c.getContext('2d').drawImage(img,0,0,c.width,c.height);try{ok({data:c.toDataURL('image/png'),w:c.width,h:c.height});}catch{ok(null);}};img.onerror=()=>ok(null);img.src=src;});
+/* the product group of a quotation, for the corner: the category most of its lines are in */
+function quoteGroup(o){const n=new Map();for(const l of o.lines){const it=item(state,l.sku), p=it?.productId?get(state,'products',it.productId):null, c=String(it?.category||p?.category||'').trim();if(c)n.set(c,(n.get(c)||0)+1);}
+  return [...n].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';}
+async function quotationPaper(o,customer,site){
+  const doc=PDFR._doc(), W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), L=30, R=W-30, look=DocLook.get(), lay=DocLook.trial||SET.doc||{};
+  const [logo,stamp,sign]=await Promise.all([pdfPng(DocLook.logo(),360),pdfPng(lay.stamp,360),pdfPng(lay.sign,360)]);
+  const ink=[20,20,20], mut=[110,110,110], grid=[70,70,70], red=[204,6,5];
+  const font=(st,z,c=ink)=>{doc.setFont('helvetica',st);doc.setFontSize(z);doc.setTextColor(...c);};
+  const fit=(t,w)=>doc.splitTextToSize(String(t||''),w);
+  const one=(t,w)=>{const l=fit(t,w);return l.length>1?l[0].replace(/\s*\S*$/,'')+'…':l[0]||'';};
+  const pic=(p,x,y,w,h)=>{if(!p)return;const k=Math.min(w/p.w,h/p.h);try{doc.addImage(p.data,'PNG',x,y+(h-p.h*k)/2,p.w*k,p.h*k);}catch{}};
+  // who sells it, and the contact of the customer
+  const who=crmOwnerOf(o)||PRIV.lc(o.createdBy||''), emp=(state.employees||[]).find(e=>PRIV.lc(e.email)===who||PRIV.lc(e.name)===who), seller=who?ownerLabel(who):'';
+  const sellerName=seller?seller.charAt(0).toUpperCase()+seller.slice(1):'', person=personOf(customer,o.contact)||{};
+  const rev=qStage(o)==='Sent'?qRev(o)-1:qRev(o), group=quoteGroup(o);
+  const foot=()=>{const lines=['Thank you for your enquiry!',look.footer||(sellerName?'Should you have any enquiries concerning this quotation, please contact '+sellerName+(emp?.phone?' on '+emp.phone:'')+'.':''),[SET.company,look.address].filter(Boolean).join(', ')].filter(Boolean);
+    font('normal',8.5,mut);lines.forEach((t,i)=>doc.text(one(t,R-L),W/2,H-44+i*11,{align:'center'}));
+    const n=doc.internal.getCurrentPageInfo().pageNumber;font('normal',7.5,mut);doc.text('Page '+n+' of {total_pages}',R,H-14,{align:'right'});};
+  // ---- top: logo, product group, the two address blocks ----
+  pic(logo,L,18,120,66);
+  font('normal',11,mut);doc.text((group||'Quotation').toUpperCase(),R,34,{align:'right'});
+  let y=94;const mid=W/2+20;
+  doc.setDrawColor(...grid);doc.setLineWidth(.7);doc.rect(L,y,mid-40-L,15);doc.rect(mid,y,R-mid,15);
+  font('normal',8.5);doc.text('COMPANY ADDRESS',(L+mid-40)/2,y+10.5,{align:'center'});doc.text('QUOTATION ADDRESSED TO',(mid+R)/2,y+10.5,{align:'center'});
+  y+=27;
+  const left=[['M/S.',String(SET.company||'').toUpperCase(),'bold'],['',look.address||''],['TEL.',[SET.phone,sellerName?'DIRECT '+sellerName+(emp?.phone?', '+emp.phone:''):''].filter(Boolean).join(' / ')],
+    ['QUOTE :',(o.no||'New quotation')+(rev>0?'REV'+rev:''),'red'],['',todayISO().split('-').reverse().join('-')]];
+  const right=[['M/S.',customer?.name||'','bold'],[site?'LOCATION.':'',site?.name||''],['TO',o.contact||''],['Tel.',person.phone||customer?.phone||''],['E-MAIL',person.email||customer?.email||'','mail']];
+  for(let i=0;i<5;i++){
+    const a=left[i], b=right[i];font('normal',8.5);if(a[0])doc.text(a[0],L,y);font(a[2]==='bold'?'bold':'normal',8.5,a[2]==='red'?red:ink);doc.text(one(a[1],mid-40-L-62),L+62,y);
+    font('normal',8.5);if(b[0])doc.text(b[0],mid,y);font(b[2]==='bold'?'bold':'normal',8.5,b[2]==='mail'?[26,92,170]:ink);const t=one(b[1],R-mid-62);
+    if(b[2]==='mail'&&t){doc.textWithLink(t,mid+62,y,{url:'mailto:'+t});doc.setDrawColor(26,92,170);doc.setLineWidth(.4);doc.line(mid+62,y+1.5,mid+62+doc.getTextWidth(t),y+1.5);}else doc.text(t,mid+62,y);
+    y+=16.5;}
+  // ---- the table ----
+  const X=[L,L+42,L+322,L+362,L+402,L+467,R], free=!salesTotal(o), money=n=>(+n).toLocaleString('en-US',{minimumFractionDigits:1,maximumFractionDigits:2}), whole=n=>(+n).toLocaleString('en-US',Number.isInteger(+n)?{maximumFractionDigits:0}:{minimumFractionDigits:2,maximumFractionDigits:2});
+  const head=y0=>{doc.setDrawColor(...grid);doc.setLineWidth(.7);doc.rect(L,y0,R-L,14);font('normal',8);['Item','Description','UOM','QTY.','UNIT PRICE','TOTAL PRICE'].forEach((t,i)=>doc.text(t,i===1?X[1]+3:(X[i]+X[i+1])/2,y0+10,{align:i===1?'left':'center'}));return y0+14;};
+  const cols=(y0,y1)=>{doc.setDrawColor(...grid);doc.setLineWidth(.7);X.forEach(x=>doc.line(x,y0,x,y1));};
+  const rows=[], heads=o.heads||[], DW=X[2]-X[1]-8;
+  const pushHeads=i=>{for(const h of heads.filter(h=>Math.min(h.at,o.lines.length)===i)){font(h.kind==='section'?'bold':'normal',8.3);rows.push({kind:'head',bold:h.kind==='section',lines:fit(h.text,DW)});}};
+  o.lines.forEach((l,i)=>{pushHeads(i);const it=item(state,l.sku), name=it?.name||labelOf(state,l.sku);
+    const opts=[comboText(state,{...(l.options||{}),...(l.multi||{})}),...Object.entries(l.custom||{}).filter(([,v])=>v).map(([a,v])=>((state.attributes||[]).find(x=>x.id===a)?.name||'')+(String(v)?': '+v:''))].filter(Boolean).join(', ');
+    const spec=[opts,it?.dimensions,it?.notes].filter(Boolean).join('\n');font('bold',8.3);const nl=fit(name,DW);font('normal',8);const sl=spec?fit(spec,DW):[];
+    rows.push({kind:'line',n:i+1,name:nl,spec:sl,uom:String(it?.unit||'').replace(/^SET$/i,'Set'),qty:qfmt(l.qty),unit:l.price?money(l.price):'',total:l.price?whole(round2(l.price*l.qty)):(free?'':'FOC')});});
+  pushHeads(o.lines.length);
+  const BOT=H-70;y=head(y+2);let top=y;
+  for(const r of rows){
+    const h=r.kind==='head'?r.lines.length*10.5+10:Math.max(30,r.name.length*10.5+r.spec.length*10+12);
+    if(y+h>BOT-40){cols(top,y);doc.line(L,y,R,y);foot();doc.addPage();y=head(40);top=y;}
+    if(r.kind==='head'){font(r.bold?'bold':'normal',8.3);doc.text(r.lines,X[1]+4,y+12);}
+    else{font('bold',8.3);doc.text(r.name,X[1]+4,y+12);if(r.spec.length){font('normal',8,[60,60,60]);doc.text(r.spec,X[1]+4,y+12+r.name.length*10.5);}
+      const cy=y+h/2+3;font('normal',8.3);doc.text(String(r.n),(X[0]+X[1])/2,cy,{align:'center'});doc.text(r.uom,(X[2]+X[3])/2,cy,{align:'center'});doc.text(r.qty,(X[3]+X[4])/2,cy,{align:'center'});
+      doc.text(r.unit,(X[4]+X[5])/2,cy,{align:'center'});doc.text(r.total,(X[5]+X[6])/2,cy,{align:'center'});}
+    y+=h;doc.setDrawColor(...grid);doc.setLineWidth(.5);if(r.kind==='line')doc.line(L,y,R,y);}
+  cols(top,y);doc.setLineWidth(.7);doc.line(L,y,R,y);
+  // ---- Sub Total, VAT, Total ----
+  if(!free){const sub=salesTotal(o), vat=salesVat(o), all=round2(sub+vat), lines=[['Sub Total',fmt2(sub)],['VAT 5%',fmt2(vat)],['Total (AED)',fmt2(all),1]];
+    if(y+lines.length*16>BOT-40){foot();doc.addPage();y=40;}
+    const y0=y;lines.forEach(([t,v,b])=>{doc.setDrawColor(...grid);doc.rect(X[2],y,X[5]-X[2],16);doc.rect(X[5],y,X[6]-X[5],16);font(b?'bold':'normal',8.5);doc.text(t,(X[2]+X[5])/2,y+11,{align:'center'});doc.text(v,X[6]-4,y+11,{align:'right'});y+=16;});
+    doc.rect(L,y0,X[2]-L,y-y0);font('bold',8,ink);doc.text(fit(AED_WORDS(all),X[2]-L-12),L+6,y0+12);}
+  y+=26;
+  // ---- terms, the stamp and the signature ----
+  const loc=[site?.city,site?.address].find(Boolean), terms=[['Payments',o.terms||'To be discussed'],['Delivery',o.due?fmtDate(o.due):'To be discussed'],o.valid?['Validity','Until '+fmtDate(o.valid)]:null,loc?['Location',loc]:null,
+    ['Pricing','This price will be considered only for this job mentioned quantity'],['3rd Party','Any additional certificate required rather than mentioned to be charged on contractor'],
+    ['Scope','Supply of '+(group?group.toLowerCase():'the items')+' to customer as mentioned above'],o.notes?['Notes',o.notes]:null].filter(Boolean);
+  font('normal',8.3);const tl=terms.map(([k,v])=>[k,fit(v,R-L-100-150)]), need=16+tl.reduce((n,t)=>n+t[1].length*12,0);
+  if(y+Math.max(need,110)>BOT){foot();doc.addPage();y=50;}
+  font('bold',8.5);doc.text('TERMS, AND CONDITIONS',L,y);let ty=y+15;
+  for(const [k,v] of tl){font('normal',8.3);doc.text(k,L,ty);doc.text(':',L+95,ty);doc.text(v,L+100,ty);ty+=v.length*12;}
+  pic(stamp,R-150,y-14,105,105);pic(sign,R-95,y+20,95,62);
+  foot();
+  doc.save(docFile('Quotation',o.no));
+}
 /* ================= Send ================= */
 const isMail=v=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v||'');
 /* what was typed is an email address or a phone number */

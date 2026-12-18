@@ -1458,6 +1458,14 @@ Keywords: products quoted, how much quoted, quantity quoted, safety nets quoted,
 
 **CRM › Forecast & Reports › Products quoted** (owner). Choose the dates (From / To, or **This month** / **Last month**), the **Product group** (for example *Safety net*) and the **Colour** (Red, Yellow, Blue …). The table shows per salesman how many of it were on his quotations, split by colour, with the number of quotations, how many became an order (**Won**) and the value. **Per item** shows each net size. Click any number to see the quotations behind it. A quotation counts on its quotation date, won, lost or still open; a request without a price is not counted. The colour comes from the item's Color field or the colour word in its name.
 
+## The quotation paper in the AM format (Dec 2026) 🧾
+Keywords: quotation pdf, quotation format, quotation paper, am format, stamp, signature, company stamp, logo, print quotation, quotation layout, rev, revision, foc, amount in words, terms and conditions
+
+Every **quotation** (PDF, Preview, the paper beside the form, Send) is printed like the company's own quotations: the AM logo top left and the product group top right (for example SAFETY NET), **COMPANY ADDRESS** (company, address, TEL. with the salesman's DIRECT phone, QUOTE number with REV1, REV2 … after it was sent, the date) and **QUOTATION ADDRESSED TO** (M/S. customer, LOCATION. project, TO contact, Tel., E-MAIL). Then one boxed table **Item / Description / UOM / QTY. / UNIT PRICE / TOTAL PRICE**; a line with price 0 shows **FOC**. Sections and notes added with *More › Add Section / Add Note* print inside the table (for example the System Specs.). Under it **Sub Total, VAT 5%, Total (AED)** with the amount in words, then **TERMS, AND CONDITIONS** (payment terms, delivery date, validity, location, pricing, 3rd party, scope, notes) with the **stamp and signature**, and the thank-you footer.
+- The logo, **Stamp** and **Signature** are uploaded once by an administrator in **Settings › General Settings › Configure Document Layout**. Without them the paper is printed without them.
+- The footer line "Should you have any enquiries…" uses the **Footer** text of Document layout; when it is empty it names the salesman and his phone (Employees).
+- **Sales orders** keep their own paper (with deliveries and signatures).
+
 ## The Dashboard: one clear order (Dec 2026) 🧭
 Keywords: dashboard, home page, overview, cards, sorted, layout, sold this month, quotations waiting, needs your attention, deliveries, trucks, sales targets, sales today, who worked today, what happened last
 
