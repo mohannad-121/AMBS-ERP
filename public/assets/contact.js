@@ -339,7 +339,7 @@ function customerEdit(id,pop){
   if(sheet&&isOps())sheet.classList.add('od-sheet');
   else if(sheet){sheet.classList.add('od-sheet');sheet.before(wrap);wrap.append(sheet);const side=document.createElement('aside');side.className='od-chat';side.innerHTML=old?`<div class="od-log">${Chat.list('customers',old)}</div>`:'<p class="od-new">Messages, notes and activities show here after you save.</p>';wrap.append(side);}
   chips();count();
-  Places.wire(form,old);
+  Places.wire(form,old,pop);
   const free=['priority','notes','interests','owner'];
   crmLock(form,'customers',old,[...form.querySelectorAll('.cf input[name]:not([type=hidden]):not([type=file]):not([type=checkbox]),.cf select[name]')].map(e=>e.name).filter(n=>!free.includes(n)&&!/_p[a-z]+$/.test(n)));
   setTimeout(()=>{if(!old)form.querySelector('.cf-name')?.focus();},0);
