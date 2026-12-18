@@ -222,7 +222,7 @@ html:root:root body .o-side-flat{margin-top:4px}html:root:root body .o-side-flat
 /* the paper beside the quotation: the real PDF, drawn while you type */
 @media(min-width:1181px){#view .od-wrap.has-paper{grid-template-columns:minmax(0,1fr) max(380px,min(50%,100% - 620px));gap:18px}.has-paper .od-sheet{padding:20px 20px 26px!important}.has-paper .od-cols:not(.od-info){grid-template-columns:1.35fr 1fr;gap:4px 24px}.has-paper .od-f{grid-template-columns:104px minmax(0,1fr);gap:8px}.has-paper .od-cols:not(.od-info)>div:first-child .od-f{grid-template-columns:74px minmax(0,1fr)}.has-paper .od-info{grid-template-columns:1fr 1fr;gap:4px 24px}.has-paper .od-lines.is-edit :is(th,tr[data-line]>td):nth-child(5){display:none}.has-paper .od-lines.is-edit th:nth-child(2){width:66px}.has-paper .od-lines.is-edit th:nth-child(3){width:46px}.has-paper .od-lines.is-edit th:nth-child(4){width:84px}.has-paper .od-lines.is-edit th:nth-child(6){width:88px}.has-paper .od-lines.is-edit th:nth-child(7){width:36px}.has-paper>.od-chat{position:sticky;top:66px}}
 .qp-t{display:inline-flex;gap:2px;margin-bottom:10px;padding:3px;border-radius:10px;background:var(--g-hover)}.qp-t button{border:0;border-radius:8px;padding:5px 14px;background:none;color:var(--od-mut);font:inherit;font-size:13px;font-weight:600;cursor:pointer}.qp-t button[aria-selected=true]{background:var(--g-solid);color:var(--o-text);box-shadow:0 1px 3px rgba(20,24,50,.14)}
-.qp{width:100%;min-height:200px;max-height:calc(100vh - 130px);overflow:auto;border:1px solid var(--od-line);border-radius:10px;background:#fff}.qp[hidden]{display:none}.dl-view canvas{display:block;width:100%;height:auto}.qp{overflow-x:hidden;cursor:zoom-in}.qp canvas{display:block;width:111%;max-width:none;height:auto;margin-left:-5.5%}/* most of the empty side margins are outside the box: larger text */
+.qp{width:100%;min-height:200px;max-height:calc(100vh - 130px);overflow:auto;border:1px solid var(--od-line);border-radius:10px;background:#fff}.qp[hidden]{display:none}.dl-view canvas{display:block;width:100%;height:auto}.qp{overflow-x:hidden;cursor:zoom-in}.qp canvas{display:block;width:108%;max-width:none;height:auto;margin-left:-4%}/* most of the empty side margins are outside the box: larger text */
 .qp-big{flex:1;overflow:auto;background:#d9dbe0}.qp-big>div{min-width:760px;min-height:100%}.qp-big canvas{display:block;width:100%;height:auto}.qp-big canvas+canvas{margin-top:8px}.qp canvas+canvas{border-top:8px solid #d9dbe0}.qp .od-new{padding:16px}
 @media(max-width:1180px){.qp{max-height:none}}
 
@@ -275,15 +275,25 @@ html:root:root body .o-side-flat{margin-top:4px}html:root:root body .o-side-flat
   body.q-split #sidebar,body.q-split #topbar,body.q-split #m-tabbar{display:none!important}
   body.q-split #app,body.q-split #main{margin-left:0!important;padding-left:0!important}
   html:root body.q-split #view{max-width:none!important;padding:0 18px 18px!important}
-  body.q-split #view .o-cp{position:sticky;top:0;z-index:25;margin:0 -18px 12px!important;padding:8px 18px!important}
+  body.q-split #view .o-cp{position:sticky;top:0;z-index:25;display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;min-height:0!important;margin:0 -18px 10px!important;padding:7px 18px!important}
+  body.q-split #view .o-cp>.o-cp-actions{justify-self:end;margin:0!important}
+  /* the action buttons and the steps, small, in the middle of the top bar */
+  html:root body.q-split #view .o-cp>.o-form-header{justify-self:center;display:flex;align-items:center;gap:10px;margin:0!important;padding:3px 4px!important;min-height:0!important;border:1px solid var(--od-line)!important;border-radius:10px!important;background:var(--card,#fff)!important;box-shadow:none!important;width:auto!important}
+  html:root body.q-split #view .o-cp .o-fh-actions{display:flex;gap:4px;margin:0!important;padding:0!important}
+  html:root body.q-split #view .o-cp .o-fh-actions .btn{height:28px!important;min-height:0!important;padding:0 12px!important;font-size:12.5px!important;border-radius:7px!important}
+  html:root body.q-split #view .o-cp .o-statusbar{margin:0!important;padding:0 0 0 10px!important;border-left:1px solid var(--od-line);gap:2px}
+  html:root body.q-split #view .o-cp .o-statusbar>span{height:24px!important;padding:0 10px!important;font-size:12px!important;display:inline-flex;align-items:center}
+  html[data-theme=dark] body.q-split #view .o-cp>.o-form-header{background:rgba(255,255,255,.04)!important}
   body.q-split #view .o-cp>.o-bc,body.q-split #od-dirty{display:none!important}
   body.q-split .qs-bar{display:flex;align-items:center;gap:8px;min-width:0}
   body.q-split .qs-bar .btn svg{width:15px;height:15px;margin-right:4px}
   .qs-no{margin-left:6px;font-size:15px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   html:root body.q-split #view :is(.o-form-wrap,.o-form-header,.od-wrap){max-width:none!important;margin-left:0!important;margin-right:0!important;width:auto!important}
-  html:root body.q-split #view .od-wrap.has-paper{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:18px;align-items:start}
-  body.q-split #view .od-wrap.has-paper>.od-chat{position:sticky;top:64px;max-width:none}
-  html:root body.q-split .qp{max-height:calc(100vh - 128px)!important}
+  /* the form and the paper: side by side, the same size, as tall as the screen; each scrolls by itself */
+  html:root body.q-split #view .od-wrap.has-paper{--qs-h:calc(100vh - 70px);grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:16px;align-items:stretch;margin-top:0!important}
+  html:root body.q-split #view .od-wrap.has-paper>.od-sheet{height:var(--qs-h);overflow:auto;margin:0!important}
+  html:root body.q-split #view .od-wrap.has-paper>.od-chat{position:sticky;top:52px;height:var(--qs-h);max-width:none;display:flex;flex-direction:column;margin:0!important}
+  html:root body.q-split #view .od-wrap.has-paper>.od-chat>:is(.qp,.qp-m){flex:1;min-height:0;max-height:none!important;overflow:auto}
 }
 
 /* ===== Settings like Odoo (settings.js OSet): Save / Discard and the search on top, the apps on the left, grey bands, two columns ===== */
