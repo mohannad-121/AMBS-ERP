@@ -41,7 +41,8 @@ const more=k=>(m,w)=>m[k]>w[k];
 
 /* ---------- step helpers ---------- */
 /* salesmen and the owner have the quotations on one page, the Quotation List */
-const go=(route,name,where)=>route==='sales'?{get t(){return 'Open '+(oneList()?'Quotation List':name);},get go(){return oneList()?'quotations':route;},get at(){return 'nav:'+this.go;},
+const go=(route,name,where)=>['clock','visits'].includes(route)?{get boss(){return bossDay();},get t(){return 'Open '+(this.boss?TITLES.teamday:name);},get go(){return this.boss?'teamday':route;},get at(){return 'nav:'+this.go;},
+  get say(){return `Open <b>${esc(this.boss?TITLES.teamday:name)}</b> — it is in the left menu under <b>CRM</b>.`;},tip:'Click here'}:route==='sales'?{get t(){return 'Open '+(oneList()?'Quotation List':name);},get go(){return oneList()?'quotations':route;},get at(){return 'nav:'+this.go;},
   get say(){return oneList()?'Open <b>Quotation List</b> from the left menu.':`Open <b>${esc(name)}</b> — it is in the left menu under <b>${esc(where)}</b>.`;},tip:'Click here'}:({t:'Open '+name,go:route,at:'nav:'+route,
   say:`Open <b>${esc(name)}</b>${where?' — it is in the left menu under <b>'+esc(where)+'</b>':' from the left menu'}.`,tip:'Click here'});
 const tapNew=(what,k,label='New')=>({t:'Click '+label,at:'new',say:`Click <b>${esc(label)}</b> to start a new ${esc(what)}.`,tip:'Click '+label,
@@ -239,16 +240,16 @@ const CH=[
   {id:'timeclock',min:3,t:'Time Clock: check in, day log, end shift, live route',
    why:['A salesman presses <b>Check in</b>. AMBS saves where he is and the timer starts from zero. After 08:45 (UAE time) the check-in is <b>late</b>: AMBS warns him and asks for the reason.',
         'During the day he writes his <b>Day log</b> with photos and files, and takes a break when needed. <b>End shift</b> stops the timer and the route.',
-        'The owner sees on the same page who is at work, who is late, where they checked in, the route on the map, the day log with its files, and the weekly <b>Timesheets</b>. He can send a message (the paper plane) and tap the names to choose who gets it.',
+        'Time Clock and Daily Visits are in the <b>CRM</b> menu of the salesman. The owner does not check in: he opens <b>Visits &amp; check-ins</b> (CRM menu) and sees who is at work, who is late, where they checked in and out, the route on the map, the day log with its files, the weekly <b>Timesheets</b> and the requests. He can send a message (the paper plane) and tap the names to choose who gets it.',
         'Forgot to check in or out? <b>Correct my hours</b> asks the owner. <b>Ask for a day off</b> too: an approved day off is never late.',
         'The <b>AMBS Sales</b> app for Android is the same system. It also follows the route while the phone is locked and shows notifications.'],
-   steps:[go('clock','Time Clock','Overview')],
+   steps:[go('clock','Time Clock','CRM')],
    recap:'Check in before 08:45, write the day log, end the shift. The route is only saved in between.'},
   {id:'visits',min:3,t:'Daily visits, check in and check out',
    why:['A salesman starts the day with <b>Check in</b> and ends it with <b>End shift</b> (see Time Clock). He writes his visits with <b>Log a visit</b>: the customer, the contact, the project and the <b>result</b>: one tap (<b>Wants a quotation</b>, <b>Interested</b>, <b>Follow up later</b>, <b>Nobody there</b>, <b>Not interested</b>). A new customer? Type the name and save: the customer, the contact and the project are added by themselves. One form and the visit is done. <b>Wants a quotation</b> opens the quotation after you save. No result yet? Leave it empty and add it after the visit.',
         'A visit on a <b>later day</b> is planned: on that day he clicks <b>I am here</b>, then <b>Visit done</b> and writes the result. To postpone or cancel a visit, a customer or a project he must write the <b>reason</b>.',
         'The place is saved at check in, at every visit and at the end of the shift, and the route in between. Nothing is saved before check in or after End shift.',
-        'The owner opens <b>Daily Visits</b> to see the day of each salesman: the times, the places on a map, the results and the reasons.'],
+        'The owner does not log visits. He opens <b>Visits &amp; check-ins</b> to see the day of each salesman: when he checked in, his visits with the times, the places on a map, the results and the reasons.'],
    steps:[go('visits','Daily Visits')],
    recap:'Every visit has a result or a reason, and the owner sees the day at a glance.'},
   {id:'pipeline',min:3,t:'Pipeline: from first contact to order',

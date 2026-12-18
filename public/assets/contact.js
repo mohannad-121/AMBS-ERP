@@ -27,7 +27,7 @@ function personPut(s,custId,p,typed=false){
   const c=get(s,'customers',custId), name=manName(p.name).slice(0,80);if(!c||c.masked||c.partial||!name)return false;
   const list=contactPeople(c).map(x=>({...x})), x=list.find(y=>contactLow(manName(y.name))===contactLow(name)), old=JSON.stringify(list), his=k=>p[k]&&p[k]!==c[k]&&!list.some(y=>y!==x&&y[k]===p[k])?p[k]:'', work=his('phone'), mail=his('email');
   if(!x){if(list.length>=50)return false;list.push({name,job:p.job||'',email:mail,phone:work,...(p.mobile?{mobile:p.mobile}:{})});}
-  else{if(work&&!x.phone)x.phone=work;if(mail&&!x.email)x.email=mail;
+  else{if(work&&!x.phone)x.phone=work;if(mail&&!x.email)x.email=mail;if(p.job&&!x.job)x.job=String(p.job).slice(0,80);
     if(p.mobile&&!x.mobile)x.mobile=p.mobile;
     else if(typed&&(p.mobile||'')!==(x.mobile||'')){need(crmMay('customers',c),'The personal number of '+name+' is locked. Open the customer and click “Ask to edit”.');if(p.mobile)x.mobile=p.mobile;else delete x.mobile;}}
   if(JSON.stringify(list)!==old){ctStore(c,list);c.at=now();}
@@ -69,7 +69,7 @@ const Cust={
     if(what==='sales'){const l=this.sales(id).slice().sort(dateSort);if(!l.length)return salesEdit('','',{customerId:id});
       return list('Quotations and orders',l.map(o=>[`<b>${esc(o.no)}</b>`+go(`pipeOpen('sales',${escapeArg(o.id)})`),esc(fmtDate(o.date)),fmt2(round2(salesTotal(o)+salesVat(o))),saleChip(o)]),['Number','Date','Total (AED)','Status'],button('New Quotation',`closeModal();salesEdit('','',{customerId:${A}})`,'btn-primary'));}
     if(what==='visits'){const l=(crmIndex().visits.get(id)||[]);if(!l.length)return crmVisitEdit({customerId:id});
-      return list('Visits',l.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(v=>[esc(fmtDate(v.date)),crmWho(v.by),crmVisitChip(v),esc(v.result||v.reason||v.purpose||'')]),['Date','Salesperson','Status','Result'],button('Log a visit',`closeModal();crmVisitEdit({customerId:${A}})`,'btn-primary'));}
+      return list('Visits',l.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(v=>[esc(fmtDate(v.date)),crmWho(v.by),crmVisitChip(v),esc(v.result||v.reason||v.purpose||'')]),['Date','Salesperson','Status','Result'],isSalesman()?button('Log a visit',`closeModal();crmVisitEdit({customerId:${A}})`,'btn-primary'):'');}
     const s=document.getElementById(what==='invoices'?'co-invoices':'co-projects');if(what==='invoices'&&s)return $(`#view .co-smart[data-target="co-invoices"]`)?.click();
     if(what==='invoices')return toast('Nothing invoiced yet.','warn');s?.scrollIntoView({behavior:'smooth'});
   },
@@ -158,6 +158,7 @@ function contactsPanel(id){
 function customerEdit(id,pop){
   const old=get(state,'customers',id), row=old||{country:HOME_LAND,name:pop?.name||''}, ad={country:'',...addressParts(row)}, may=!old||crmMay('customers',old), office=!isSalesman();
   const people=contactPeople(row), sites=id?customerProjects(state,id).filter(l=>!l.masked):[], ph=x=>`placeholder="${esc(x)}" autocomplete="off"`;
+  const give=(isSalesman()?!old||mineRow(old):crmBoss())?salesmen().filter(k=>k!==meKey()):[];
   const box=(label,name,value,o='')=>`<input name="${name}" aria-label="${esc(label)}" value="${esc(value??'')}" maxlength="120" ${o}>`;
   const line=(icon,title,inner)=>`<label class="cf-line" title="${esc(title)}">${icon}${inner}</label>`;
   const cell=(label,name,value,o='')=>`<div class="field"><label>${esc(label)}<input class="inp" name="${name}" aria-label="${esc(label)}" value="${esc(value??'')}" ${o}></label></div>`;
@@ -235,8 +236,9 @@ function customerEdit(id,pop){
     const projects=[], names=new Set();
     for(const l of projectLines()){
       const v=k=>String(fieldValue(l,k)||'').trim(), prior=sites.find(x=>x.id===l.dataset.site), files=[...(l.querySelector('[type=file]')?.files||[])], fail=(k,t)=>{const e=Error(t);e.at=l.querySelector(`[name$="_${k}"]`);throw e;};
-      const pmob=v('pmobile'), p={name:v('pname').slice(0,90),address:v('paddr').slice(0,300),url:v('purl'),contactName:v('pperson').slice(0,120),contactPhone:'',consultant:v('pcons').slice(0,120),notes:v('pnotes').slice(0,4000)};
-      if(!prior&&!files.length&&!['name','address','url','contactName','consultant','notes'].some(k=>p[k])&&!v('pphone')&&!pmob)continue;
+      const pmob=v('pmobile'), p={name:v('pname').slice(0,90),address:v('paddr').slice(0,300),url:v('purl'),contactName:manName(v('pperson')).slice(0,80),contactJob:v('pjob').slice(0,80),contactPhone:'',consultant:v('pcons').slice(0,120),notes:v('pnotes').slice(0,4000)};
+      if(!prior&&!files.length&&!['name','address','url','contactName','contactJob','consultant','notes'].some(k=>p[k])&&!v('pphone')&&!pmob)continue;
+      if(prior&&p.contactName===siteName(prior)&&p.contactJob===siteJob(prior)){p.contactName=prior.contactName||'';p.contactJob=prior.contactJob||'';}   // an older "Ahmed · Store Keeper" stays as it was
       if(!p.name)fail('pname','Type the project name.');
       if(names.has(p.name.toLowerCase()))fail('pname','This customer already has a project with this name.');names.add(p.name.toLowerCase());
       if(!p.address)p.address=data.address;if(!p.address)fail('paddr','Type where the project is.');
@@ -244,7 +246,7 @@ function customerEdit(id,pop){
       try{p.contactPhone=phoneText(v('pphone'));}catch(e){fail('pphone',e.message);}
       let mobile='';try{mobile=phoneText(pmob);}catch(e){fail('pmobile',e.message);}if(mobile&&!p.contactName)fail('pperson','Type who has this number.');
       const drawings=[];for(const x of files)drawings.push(await drawingRead(x));
-      projects.push({id:prior?.id||(l._id||=key()),prior,p,drawings,mobile,typed:uaeLocal(mobile)!==(l.dataset.own||'')});
+      projects.push({id:prior?.id||(l._id||=key()),prior,p,drawings,mobile,typed:uaeLocal(mobile)!==(l.dataset.own||''),assign:v('passign')});
     }
     const gone=sites.filter(s=>!projects.some(x=>x.id===s.id));
     const busy=gone.find(s=>projectBusy(s.id));need(!busy,'“'+busy?.name+'” has orders, deliveries or files, so it cannot be removed.');
@@ -262,16 +264,19 @@ function customerEdit(id,pop){
       const saved=get(s,'customers',data.id);if(!owner){delete saved.owner;delete saved.ownedAt;}
       if(old)personSpread(s,saved,people);
       for(const {id:pid,prior,p,drawings,mobile,typed} of projects){
-        if(p.contactName&&(typed||p.contactName!==prior?.contactName||p.contactPhone!==(prior?.contactPhone||'')))personPut(s,data.id,{name:p.contactName,job:p.contactName.split(' · ')[1]||'',phone:p.contactPhone,mobile},typed);
+        if(p.contactName&&(typed||p.contactName!==prior?.contactName||p.contactJob!==(prior?.contactJob||'')||p.contactPhone!==(prior?.contactPhone||'')))personPut(s,data.id,{name:p.contactName,job:siteJob(p),phone:p.contactPhone,mobile},typed);
         const cur=get(s,'locations',pid);need(!prior||cur&&cur.ownerId===data.id,'A project was removed in the meantime. Open the customer again.');
         if(prior&&!drawings.length&&Object.keys(p).every(k=>(prior[k]||'')===p[k]))continue;   // nothing typed in this project
         need(!prior||sameCloudRecord(prior,cur),'The project “'+p.name+'” changed. Reopen the customer before saving.');
         add(s.locations,{city:'',lat:null,lng:null,stock:false,...cur,id:pid,...p,...(drawings.length?{drawings:[...(cur?.drawings||[]),...drawings]}:{}),project:true,active:true,delivery:true,ownerType:'customers',ownerId:data.id,at:now()});
+        if(!p.contactJob)delete get(s,'locations',pid).contactJob;
       }
       for(const g of gone){const l=get(s,'locations',g.id);if(l)l.active=false;}
       // the office moved the customer to another salesman: his leads and sales go with him
       if(old&&moved)for(const t of ['sales','leads'])for(const r of s[t]||[])if(r.customerId===data.id){if(owner){r.owner=owner;if(t==='leads')r.ownedAt=now();}else{delete r.owner;delete r.ownedAt;}}
     });
+    // projects given to another salesman: both see the project, the customer stays with its salesman
+    for(const {id:pid,assign} of projects)if(assign&&assign!==owner)try{await crmAct({op:'share',siteId:pid,to:assign,on:true});}catch(e){toast(e.message,'bad');}
     const next=f._next;f._next='';
     if(pop){const c=get(state,'customers',data.id);setTimeout(()=>pop.done?.(c));return old?'Saved.':c.name+' added.';}
     setTimeout(()=>{if(App.editing)return;if(!(App.record&&App.record.args?.[1]===data.id)){if(App.route!=='customers')App.go('customers');masterView('customers',data.id);}if(next)Cust.open(next,data.id);},0);
@@ -289,10 +294,10 @@ function customerEdit(id,pop){
     contactWindow({p,home,co:old?.name||'',lock:!may&&i<people.length&&!!p,save:x=>{const l=ctList();if(p)l[i]=x;else l.push(x);ctPut(l);},remove:()=>ctPut(ctList().filter((y,n)=>n!==i))});};
   ctClick(cbox,ctOpen);cbox.addEventListener('click',e=>{if(e.target.closest('.ct-add'))ctOpen(-1);});ctDraw();
   const projectLines=repeat(form,'[data-projects]',(x,n)=>`<div class="form-grid ct-proj">${cell('Project name',n+'_pname',x.name,'maxlength="90" '+ph('e.g. Dubai Hills Tower B'))}${cell('Location',n+'_paddr',x.address,'maxlength="300" '+ph('empty = the address of the customer'))}
-    ${cell('Contact person',n+'_pperson',x.contactName,'maxlength="120" list="ct-people" '+ph('e.g. Ahmed · Store Keeper'))}${cell('Phone',n+'_pphone',uaeLocal(x.contactPhone),'type="tel" inputmode="tel" '+ph('50 123 4567'))}
+    ${cell('Contact person',n+'_pperson',siteName(x),'maxlength="80" list="ct-people" '+ph('e.g. Ahmed Hassan'))}${cell('Job position',n+'_pjob',siteJob(x),'maxlength="80" '+ph('e.g. Store Keeper'))}${cell('Phone',n+'_pphone',uaeLocal(x.contactPhone),'type="tel" inputmode="tel" '+ph('50 123 4567'))}
     ${cell('Personal number',n+'_pmobile',uaeLocal(siteMobile(x)),'type="tel" inputmode="tel" '+ph('50 123 4567'))}
     ${cell('Google Maps link',n+'_purl',x.url,ph('https://maps.app.goo.gl/…'))}${cell('Consultant',n+'_pcons',x.consultant,'maxlength="120" '+ph('company or engineer'))}
-    ${cell('Notes',n+'_pnotes',x.notes,'maxlength="4000" '+ph('optional'))}<div class="field"><label>Drawings<input class="inp" type="file" name="${n}_pfiles" multiple accept="${DRAW_ACCEPT}" aria-label="Drawings"></label>${x.drawings?.length?`<div class="sub">${x.drawings.length} on this project already</div>`:''}</div></div>`,sites,'+ Add Project');
+    ${cell('Notes',n+'_pnotes',x.notes,'maxlength="4000" '+ph('optional'))}${give.filter(k=>!(x.sharedWith||[]).includes(k)).length?`<div class="field"><label>Assign to<select class="sel" name="${n}_passign" aria-label="Assign to"><option value="">Nobody, only me</option>${give.filter(k=>!(x.sharedWith||[]).includes(k)).map(k=>`<option value="${esc(k)}">${esc(ownerLabel(k))}</option>`).join('')}</select></label></div>`:''}<div class="field"><label>Drawings<input class="inp" type="file" name="${n}_pfiles" multiple accept="${DRAW_ACCEPT}" aria-label="Drawings"></label>${x.drawings?.length?`<div class="sub">${x.drawings.length} on this project already</div>`:''}</div></div>`,sites,'+ Add Project');
   const pbox=form.querySelector('[data-projects]');
   pbox._lines().forEach((l,i)=>{l.dataset.site=sites[i].id;l.dataset.own=uaeLocal(siteMobile(sites[i]));if(!may)lockedLine(l,true,['pmobile']);if(projectBusy(sites[i].id))l.querySelector('.erp-remove').hidden=true;lockedLine(l,!crmMay('locations',sites[i]),['pperson','pphone']);});
   for(const b of [pbox])b.querySelectorAll(':scope > .btn,:scope > .po-add').forEach(x=>{x.className='btn btn-sm ct-add';x.addEventListener('click',()=>b._lines().pop()?.querySelector('input')?.focus());});
@@ -304,10 +309,10 @@ function customerEdit(id,pop){
   const typed=(l,k)=>String(fieldValue(l,k)||'').trim();
   const count=()=>{const set=(k,n)=>{const t=form.querySelector(`.od-tab[data-p="${k}"]`);t.innerHTML=t.textContent.replace(/ \d+$/,'').replace('&','&amp;')+(n?` <b>${n}</b>`:'');};
     const c=ctList();set('people',c.length);set('projects',pbox._lines().filter(l=>typed(l,'pname')).length);
-    dl.innerHTML=c.filter(ctNamed).map(p=>`<option value="${esc(p.name+(p.job?' · '+p.job:''))}">`).join('');};
+    dl.innerHTML=c.filter(ctNamed).map(p=>`<option value="${esc(manName(p.name))}">${esc(p.job||'')}</option>`).join('');};
   form.addEventListener('input',count);form.addEventListener('input',()=>{const e=form.elements;form.querySelector('[data-own]').hidden=!e.employer.value.trim()&&!e.mobile.value;});
   form.addEventListener('change',e=>{if(e.target===cfield)ctDraw();count();const n=e.target.name||'', l=e.target.closest('.erp-line');
-    if(n.endsWith('_pperson')){const c=ctList().find(x=>e.target.value&&contactLow(manName(x.name))===contactLow(manName(e.target.value))), m=l.querySelector('[name$="_pmobile"]');if(c&&!typed(l,'pphone'))l.querySelector('[name$="_pphone"]').value=uaeLocal(c.phone);
+    if(n.endsWith('_pperson')){const c=ctList().find(x=>e.target.value&&contactLow(manName(x.name))===contactLow(manName(e.target.value))), m=l.querySelector('[name$="_pmobile"]');if(c&&!typed(l,'pphone'))l.querySelector('[name$="_pphone"]').value=uaeLocal(c.phone);if(c?.job&&!typed(l,'pjob'))l.querySelector('[name$="_pjob"]').value=c.job;
       if(c||m.value===l.dataset.own){m.value=uaeLocal(c?.mobile);l.dataset.own=m.value;m.readOnly=false;}}
     if(n==='address'&&!form.elements.state.value){const hit=EMIRATES.find(x=>e.target.value.toLowerCase().includes(x.toLowerCase()));if(hit)form.elements.state.value=hit;}
     if(n==='interests')chips();});

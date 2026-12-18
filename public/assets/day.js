@@ -55,7 +55,7 @@ const dayRow=v=>{const go=v.leadId?crmOpen('leads',v.leadId):v.customerId?"App.g
 function crmMyVisits(){
   const T=todayISO(), D=Vis.day||T, all=(state.visits||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)), order=v=>v.status==='There'?0:v.status==='Planned'?1:2, ideas=D===T?Day.ideas():[];
   const day=all.filter(v=>v.date===D).sort((a,b)=>order(a)-order(b)||String(a.doneAt||'').localeCompare(String(b.doneAt||''))), late=all.filter(v=>v.date<T&&v.date!==D&&Day.open(v)), next=all.filter(v=>v.date>T&&v.date!==D&&Day.open(v)), past=all.filter(v=>v.date<T&&!Day.open(v)).reverse(), show=past.slice(0,Day.all?200:6);
-  return head('Overview',TITLES.visits,button('Log a visit','crmVisitEdit()','btn-primary','plus'))+`<div class="dy">${crmClockCard()}${Day.strip(D,'Vis.go',Day.mark(all))}
+  return head('CRM',TITLES.visits,button('Log a visit','crmVisitEdit()','btn-primary','plus'))+`<div class="dy">${crmClockCard()}${Day.strip(D,'Vis.go',Day.mark(all))}
     <div class="dy-g"><div>
       ${late.length?`<section class="card dy-box is-late"><div class="dy-h"><h3>Not closed yet <em>${late.length}</em></h3><span>Add the result</span></div>${dayLine(late)}</section>`:''}
       <section class="card dy-box">${Day.sum(day,D===T?'Today':Day.long(D))}${day.length?dayLine(day):Day.nothing('visits',D===T?'No visits today yet':D>T?'Nothing planned':'No visits on this day',ideas.length?'Plan one from the list, or log where you are now.':'',D<T?'':button('Log a visit',D===T?'crmVisitEdit()':`crmVisitEdit({date:'${D}'})`,'btn-sm'))}</section>
@@ -65,12 +65,12 @@ function crmMyVisits(){
     </div></div></div>`;
 }
 /* the owner's view of one day: every salesman with his visits, the last 7 days, and where they were */
-function crmTeamDay(){
+function crmTeamDay(inner){
   const T=todayISO(), D=Vis.day||T, people=salesmen(), all=state.visits||[], sh=(state.shifts||[]).filter(x=>x.day===D), vs=all.filter(v=>v.date===D), hours=x=>x?.out?(Date.parse(x.out)-Date.parse(x.in))/36e5:0, from=crmPlus(-6);
-  if(!people.length)return head('Sales',TITLES.visits)+note('No salesmen yet. Give a person the role Sales in Settings → Users & sign-ins.');
+  if(!people.length)return (inner?'':head('Sales',TITLES.visits))+note('No salesmen yet. Give a person the role Sales in Settings → Users & sign-ins.');
   const pts=[...sh.flatMap(x=>[x.inAt&&[x.inAt,ownerLabel(x.by)+' checked in '+crmTime(x.in)],x.outAt&&[x.outAt,ownerLabel(x.by)+' checked out '+crmTime(x.out)]]),...vs.map(v=>(v.startPoint||v.donePoint)&&[v.startPoint||v.donePoint,ownerLabel(v.by)+' at '+v.company+' '+crmTime(v.startAt||v.doneAt)])].filter(Boolean);
   if(pts.length)setTimeout(()=>crmMap(pts));
-  return head('Sales',TITLES.visits)+`<div class="dy">${Day.strip(D,'Vis.go',Day.mark(all))}
+  return (inner?'':head('Sales',TITLES.visits))+`<div class="dy">${Day.strip(D,'Vis.go',Day.mark(all))}
     <section class="card dy-box dy-fit">${Day.sum(vs,D===T?'Today':Day.long(D))}</section>
     <div class="dy-people">${people.map(k=>{const l=vs.filter(v=>v.by===k), done=l.filter(v=>v.status==='Done').length, s=sh.filter(x=>x.by===k), late=D===T&&!s.length?ckMissing(k):0;
       return `<section class="card dy-box">${Day.who(k,s.length?'Checked in at '+esc(ckUae(s[0].in)):late?`<em class="dy-red">${esc(PRIV.span(late))} late</em>`:'Not checked in',`<strong>${l.length?done+'/'+l.length:'—'}</strong>`)}${l.length?dayLine(l,true):'<p class="dy-q">No visits on this day.</p>'}</section>`;}).join('')}</div>
@@ -102,7 +102,7 @@ function dayBars(){
 function ckMine(){
   const T=todayISO(), me=meKey(), msgs=(state.crmMsgs||[]).filter(m=>m.to===me&&!m.ref).slice(-5).reverse(), ask=(state.crmReqs||[]).filter(r=>r.by===me&&['time','off'].includes(r.type)).slice(-8).reverse();
   if(msgs.length)crmStore.set('msg-seen',msgs[0].at);
-  return head('Overview',TITLES.clock)+`<div class="dy">${Track.hint()}${msgs.length?panel('Messages from the office',`<div class="ck-msgs" role="status">${msgs.map(m=>`<div${ckDay(m.at)===T?'':' class="old"'}><p>${esc(m.text)}</p><small>${crmWho(m.by)} · ${esc(stamp(m.at))}</small></div>`).join('')}</div>`):''}
+  return head('CRM',TITLES.clock)+`<div class="dy">${Track.hint()}${msgs.length?panel('Messages from the office',`<div class="ck-msgs" role="status">${msgs.map(m=>`<div${ckDay(m.at)===T?'':' class="old"'}><p>${esc(m.text)}</p><small>${crmWho(m.by)} · ${esc(stamp(m.at))}</small></div>`).join('')}</div>`):''}
     <div class="dy-g is-clock"><div>${dayDial()}</div><div>${dayBars()}</div></div>
     ${ckDayShifts(me,T).length?`<section class="card dy-box"><div class="dy-h"><h3>Day log</h3></div>${CkBox.html()}${ckLog(me,T,'')}</section>`:''}
     ${ask.length?Day.box('My requests',`<div class="dy-rows">${ask.map(r=>`<div class="dy-row"><div><span><b>${crmReqText(r).replace(/<\/?b>/g,'').replace(/^./,c=>c.toUpperCase())}</b><small>${esc([r.reason,r.note].filter(Boolean).join(' · '))}</small></span></div>${statusChip({Approved:'ok',Denied:'bad',Waiting:'warn'}[r.status],r.status)}</div>`).join('')}</div>`):''}</div>`;

@@ -6,7 +6,8 @@ The AMBS Production System is the production planning and stock control web app 
 Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigation, القائمة
 - The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
   - **Overview**: Dashboard
-  - **CRM**: Pipeline, Customers, Contact Tree, Daily Visits, Time Clock, Marketing, Sales Control
+  - **CRM**: Pipeline, Customers, Contact Tree, Visits & check-ins (owner), Marketing, Sales Control. A salesman's CRM folder holds Pipeline, Customers, **Daily Visits**, **Time Clock**, Marketing and Permissions.
+  - **Operations** (Utrkash): **Overview › Sales orders** lists every confirmed order (SO, with the customer's PO / LPO) to give it a driver.
   - **Sales**: Quotations & Orders, Invoices
   - **Purchase**: Purchasing, Vendors
   - **Manufacturing**: Production, Bills of Materials, Work Centers
@@ -1435,11 +1436,20 @@ Keywords: time clock, check in, check out, clock in, clock out, timer, late, lat
 ## Daily visits, check in and check out (Dec 2026) 📍
 Keywords: visit, visits, daily visit, log a visit, plan a visit, daily potential, potential, check in, check-in, check out, check-out, checkin, checkout, attendance, location, gps, map, arrived, postpone visit, cancel visit, reason, where is the salesman, hours worked
 
-**Overview › Daily Visits**. The week is on top: tap a day to see its visits (the number under a day is how many). Below: visits not closed yet, the visits of the day, the next visits, *Good to visit* (customers without contact for a long time) and past visits.
+**CRM › Daily Visits** (salesman). The week is on top: tap a day to see its visits (the number under a day is how many). Below: visits not closed yet, the visits of the day, the next visits, *Good to visit* (customers without contact for a long time) and past visits.
 - **Check in** at the start of the day and **End shift** at the end (see *Time Clock*). **Log a visit** (also on the customer, the project and the opportunity): one form. Choose the customer (or an opportunity), the **contact** you met and the **project**, tap the **result** (*Wants a quotation, Interested, Follow up later, Nobody there, Not interested*) and save: the visit is done. The note is optional. *Wants a quotation* opens the quotation after you save; *Follow up later* and *Nobody there* fill the next activity. **Not there yet?** Leave the result empty: the visit is saved for today, and after it you click **Visit done** in Daily Visits and tap the result. Choose a **later day** to plan a visit instead. The potential (HIGH, MED, LOW), the value and the next activity are optional. *Potential today* adds the values up.
 - A planned visit: **I am here** at the customer, then **Visit done** with the result. **Postpone** or **Cancel** always needs a written reason.
 - The place is saved at check in (location is required), at a visit and at the end of the shift, and the route in between. Nothing is saved before check in or after End shift. A visit without location still works and shows *no location*.
-- The owner and administrators see each salesman's day: in, out, hours, visits done, places on a map, results and reasons.
+- The owner and administrators do not check in or log visits: **CRM › Visits & check-ins** shows each salesman's day: in, out, hours, visits done, places on a map, results and reasons (tabs Visits, Check in & out, Timesheets, Requests).
+
+## Visits & check-ins, project contact, assign a project, Sales orders for Operations (Dec 2026) 🔗
+Keywords: visits and check-ins, team day, owner check in, owner visits, where is time clock, where are daily visits, job position, project contact person, contact person of the project, assign project, give project, share project, give customer, move customer, sales orders, so, lpo, po, utrkash, operations orders, confirmed orders
+
+- **The owner does not check in or log visits.** His menu has **CRM › Visits & check-ins**: tabs **Visits** (every salesman's day, with his check-in time), **Check in & out** (who is at work, late, the places and the route), **Timesheets** and **Requests**. On the phone it is the **Team day** tab.
+- **Salesmen** find **Daily Visits** and **Time Clock** inside the **CRM** folder. Check in is also on their Dashboard.
+- **Project contact person**: **Contact person name** and **Job position** are two boxes (like a contact of the customer), then the phone and the personal number. A known name fills the job and numbers; a new one is added to the customer's contacts.
+- **A customer stays with the salesman who added it.** He cannot give it to anybody; only the owner or the office can move it. He **can assign a project** to another salesman: **Assign to** in New project or on the project line of the customer form, or **Assign** on the project page. Both then see the project, its drawings and quotations.
+- **Sales orders for Operations**: when a salesman confirms a quotation it becomes a sales order. Utrkash sees it at once in **Overview › Sales orders** (and under Deliveries › Waiting for a driver): customer, project and address, the customer's **PO / LPO**, salesman, items without prices, drawings. **Assign driver** makes the trip, **Track** follows it on the map.
 
 ## Pipeline, quotation colours, shared projects (Dec 2026) 📊
 Keywords: pipeline, crm, kanban, pipeline of each salesman, employees pipeline, all teams, assign salesperson, board, drag, drag and drop, pull card, move card, stage, stages, new, qualified, proposition, won, clock, activity, activities, stars, priority, expected revenue, ask salesman, question to salesman, forecast, chance, probability, opportunity, old quotation, quotation warning, one week, 7 days, turn off quotation, assign, share project, shared project, ask for a project, quote project of other salesman, postpone, cancel project
