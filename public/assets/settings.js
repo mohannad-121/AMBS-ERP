@@ -35,7 +35,7 @@ const OSet={
       ['Purchase','cart',[['Approval',[S('Purchase approval','purchase approval limit approve manager amount','A purchase from this amount (AED, before VAT) waits until a Manager approves it.','','',
           {tick:'poOn',on:poLimit()>0,fields:`<label class="os-f"><span>From (AED)</span><input class="inp" type="number" min="0" step="0.01" name="poLimit" value="${poLimit()>0?poLimit():''}" data-was="${poLimit()>0?poLimit():''}" aria-label="Approval amount"></label>`})]]]],
       ['Data','sheet',[['Import and export',[S('Import from Excel','import excel csv upload sheet customers contacts vendors items','Bring in customers, contacts, vendors or items from a sheet.','Import',"App.go('import')"),
-          S('Export and backup','export backup odoo excel download zip','All data for Odoo or Excel, and the automatic backup of every night.','Export',"App.go('export')"),
+          ...(canExport()?[S('Export and backup','export backup odoo excel download zip','All data for Odoo or Excel, and the automatic backup of every night.','Export',"App.go('export')")]:[]),
           S('Duplicates','duplicates copies merge double',dups?stN(dups,'possible copy','possible copies')+' to look at.':'No copies: every customer, vendor and item is there once.','Find duplicates',"App.go('dups')",{n:dups})]],
         ['Practice',[S('Demo data','demo practice sample test data',demo?'The demo data is in: names end in (Demo).':'Practice customers, quotations and orders, gone again with one click.',demo?'Remove the demo data':'Add demo data',`Tree.demo(${!demo})`,{tick:'demo',on:demo,act:true}),
           ...(CLOUD.demo&&!Sample.loaded()?[S('Old sample week','sample week local','Only in this local copy.','Load it','Sample.load()')]:[]),

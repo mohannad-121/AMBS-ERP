@@ -15,7 +15,7 @@ const Exp={busy:'',demo:false,
 
 /* ---------------- the page ---------------- */
 page(){
-  if(!isAdmin())return '';
+  if(!canExport())return '';
   const n=t=>this.rows(t).length, has=[...LIVE,'leads'].some(t=>(state[t]||[]).some(r=>!this.real(r)));
   const rows=[['Customers',n('customers')],['Contacts and projects',this.people().filter(p=>['Contact','Project'].includes(p.kind)).length],['Vendors',n('suppliers')],['Opportunities',n('leads')],['Quotations and orders',n('sales')],['Items',n('materials')+n('parts')+n('products')+n('variants')],['Purchases',n('purchases')],['Deliveries',n('trips')]];
   const step=(t,s)=>`<li><b>${t}</b><span>${s}</span></li>`;
@@ -107,7 +107,7 @@ contactSheet(){
     rows.push(['Lead',l.company,l.contact||'',f,n,'',l.email||'',l.phone||'',leadMobile(l),l.address||'',l.city||'','','','','',['Lead',...(l.interests||[])].join(', '),ownerLabel(l.owner),l.owner||'',leadOpen(l)?'Yes':'No',this.day(l.addedAt||l.at),[l.notes,l.interest].filter(Boolean).join('\n')]);}
   return {name:'Contact list',columns:['Type','Company','Full name','First name','Last name','Job position','Email','Phone','Mobile (personal)','Address','City','State','Country','Website','TRN','Tags','Salesperson','Salesperson email','Active','Added','Notes'],rows};
 },
-contacts(){const s=this.contactSheet();XLSX.save('AMBS_Contact_list_'+todayISO(),[s]);this.log('the contact list ('+s.rows.length+' rows)');},
+contacts(){if(!canExport())return;const s=this.contactSheet();XLSX.save('AMBS_Contact_list_'+todayISO(),[s]);this.log('the contact list ('+s.rows.length+' rows)');},
 
 /* ---------------- items: a product with options is one item for every combination, a flat list any system can read ---------------- */
 goods(){
@@ -309,7 +309,7 @@ readme(odoo,info){
     ...(this.demo?['','THIS FILE INCLUDES THE DEMO DATA.']:[]),...(info.missed?['','The delivery photos of '+info.missed+' trips could not be downloaded. Export again to get them.']:[])].join('\r\n');
 },
 async all(){
-  if(!isAdmin()||this.on)return;this.on=true;const pause=()=>new Promise(r=>setTimeout(r,30));
+  if(!canExport()||this.on)return;this.on=true;const pause=()=>new Promise(r=>setTimeout(r,30));
   try{
     const files=[], book=async sheets=>new Uint8Array(await XLSX.build(sheets).arrayBuffer());
     this.say('Preparing the Odoo files…');await pause();

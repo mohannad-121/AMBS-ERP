@@ -3677,8 +3677,10 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-1407';
+const AMBS_VERSION='2026.12.18-1409';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
+/* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
+const canExport=()=>isOwner();
 /* the owner and the admins run the team: they do not check in or log visits themselves, they see everybody's day (Visits & check-ins) */
 const bossDay=()=>typeof crmBoss==='function'&&crmBoss()&&!isSalesman()&&!isOps();
 const isAdmin=()=>typeof CLOUD!=='undefined'&&!isOps()&&(CLOUD.demo||['owner','admin'].includes(CLOUD.role));   // company settings, users, backups, clear data
@@ -3714,7 +3716,7 @@ const SALES_GROUPS=[['Overview',[['dashboard','dashboard']]],['Lists',[['contact
 const oneList=()=>isOwner()||isSalesman();
 const SALES_ROUTES=new Set(['home','leads','sales',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:isOps()?opsGroups():crmBoss()?GROUPS:GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','teamday','tree','export','import','dups'].includes(x))]);
+const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:isOps()?opsGroups():crmBoss()?GROUPS.map(([g,rows,...r])=>[g,rows.filter(([x])=>x!=='export'),...r]):GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','teamday','tree','export','import','dups'].includes(x))]);
 /* Operations (business role): products, purchasing, production, stock, customers, vendors, drivers and deliveries. The server sends no
    quotations, prices of sales, leads or accounting (opsView in privacy.js); here their pages and buttons are left out as well. */
 const isOps=(s=state)=>typeof CLOUD!=='undefined'&&(CLOUD.demo?CLOUD.role!=='owner':CLOUD.role==='staff')&&!!s&&PRIV.isOps(s.settings,meKey());
@@ -13097,7 +13099,7 @@ const Sample={
       input('Type DELETE to confirm','confirm','',{full:true,extra:'autocomplete="off"'}),async f=>{
       need(valOf(f,'confirm')==='DELETE','Type DELETE in capital letters to confirm.');
       need(this.allowed(),'Only an administrator can clear the data.');
-      await exportBackup();
+      if(canExport())await exportBackup();
       let sample=new Set();try{const file=await this.file();sample=new Set(LIVE.flatMap(n=>(file.state[n]||[]).map(r=>r.id)));}catch(e){}
       await this.put(cur=>{
         const next={...emptyStateData(cur.settings),deletedWorkbookParts:cur.deletedWorkbookParts||[]};
@@ -13123,6 +13125,7 @@ function backupFile(){
     state:r.erpV3[0].data,legacy:Object.fromEntries(LEGACY.map(n=>[n,r[n]]))}),abort));
 }
 async function exportBackup(){
+  if(!canExport())return toast('Only the owner can export data.','warn');
   try{
     const file=await backupFile();
     download('AMBS_Backup_'+todayISO()+'.json',JSON.stringify(file,null,2));
@@ -16044,7 +16047,7 @@ const App={
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
     if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
-    if(['export','import','dups','users'].includes(this.route)&&!isAdmin()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
+    if(['import','dups','users'].includes(this.route)&&!isAdmin()||this.route==='export'&&!canExport()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOps()){
       if(!opsMay(this.route)){this.route='dashboard';this.record=null;history.replaceState(history.state,'','#/dashboard');}
