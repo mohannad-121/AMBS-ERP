@@ -353,3 +353,8 @@ html[data-theme=dark] .os-link{color:#5ed3b8}html[data-theme=dark] .os-tick{acce
 .pj .pj-tel .cf-cc{flex:0 0 auto;font-size:14px;color:var(--od-mut)}
 .pj .cf-line .ct-txt{font-size:14px;color:var(--od-mut)}
 .pj .od-pane .sub{margin-top:6px;font-size:12.5px;color:var(--od-mut)}
+/* project window in the customer form (cards + centered window, new or existing project) */
+[data-projects] .ct-cards{padding:0 0 10px}[data-projects] .ct-cards:empty{display:none}
+#view [data-pj-new] .erp-line,.modal [data-pj-new] .erp-line,[data-pj-new] .erp-line{border:0!important;margin:0;padding:0!important;background:none!important;box-shadow:none!important}[data-pj-new] .erp-line>legend,[data-pj-new] .erp-remove{display:none!important}
+.pj-list{display:grid;gap:6px;max-height:340px;overflow:auto;margin:10px 0}.pj-opt{display:grid;gap:2px;text-align:left;padding:9px 12px;border:1px solid var(--od-line);border-radius:8px;background:transparent;color:var(--o-text);cursor:pointer;font:inherit}
+.pj-opt small{color:var(--od-mut);font-size:12.5px}.pj-opt:hover,.pj-opt:focus-visible{border-color:var(--od-acc);outline:0}.pj-opt.on{border-color:var(--od-acc);background:color-mix(in srgb,var(--od-acc) 12%,transparent)}

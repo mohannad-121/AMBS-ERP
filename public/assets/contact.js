@@ -309,6 +309,54 @@ function customerEdit(id,pop){
   const bin=l=>{const x=l.querySelector('.erp-remove');x.innerHTML=ic('trash');x.className='od-x erp-remove';x.title='Remove this project';x.setAttribute('aria-label','Remove this project');};
   pbox._lines().forEach(bin);new MutationObserver(m=>m.forEach(x=>x.addedNodes.forEach(n=>n.matches?.('.erp-line')&&bin(n)))).observe(pbox.firstElementChild,{childList:true});
 
+  /* projects show as cards; one opens in a window in the middle of the screen, where a new project is typed or an
+     existing one (of another customer) is chosen and copied here with Confirm. The lines stay in the form, hidden. */
+  const plist=pbox.firstElementChild, pcards=document.createElement('div');plist.hidden=true;pcards.className='ct-cards';pbox.prepend(pcards);
+  pbox.querySelectorAll(':scope > .ct-add').forEach(x=>{x.style.display='none';});
+  const padd=document.createElement('button');padd.type='button';padd.className='btn btn-sm ct-add pj-add';padd.textContent='+ Add Project';pbox.append(padd);
+  const pv=(l,k)=>String(fieldValue(l,k)||'').trim();
+  const pdraw=()=>{pcards.innerHTML=pbox._lines().map((l,i)=>{const man=ctList().find(x=>x.id===pv(l,'pperson')), files=l.querySelector('[type=file]')?.files?.length||0;
+    return `<div class="ct-card" role="button" tabindex="0" data-pj="${i}" aria-label="Open ${esc(pv(l,'pname')||'project')}"><span class="pk-av is-ic">${ic('pin')}</span><div><b>${esc(pv(l,'pname')||'New project')}</b><small>${esc(pv(l,'paddr')||'Address of the customer')}</small>${man?`<small>${esc(man.name)}</small>`:''}${pv(l,'pcons')?`<small>Consultant: ${esc(pv(l,'pcons'))}</small>`:''}${files?`<small>${files} new drawing${files>1?'s':''}</small>`:''}</div></div>`;}).join('');};
+  const others=()=>{const mine=new Set(pbox._lines().map(l=>pv(l,'pname').toLowerCase()));
+    return (state.locations||[]).filter(l=>l.ownerType==='customers'&&l.active!==false&&!l.masked&&l.partnerId!==old?.id&&l.name&&!mine.has(l.name.toLowerCase()))
+      .map(l=>({l,c:get(state,'partners',l.partnerId)})).filter(x=>x.c&&!x.c.masked).sort((a,b)=>a.l.name.localeCompare(b.l.name));};
+  const pOpen=(line,fresh)=>{
+    const keep=[...line.querySelectorAll('input:not([type=file]),select,textarea')].map(e=>[e,e.value]);let done=false, chosen=null;
+    const back=openModal(`<div class="modal-head"><h3>${fresh?'Add a project':'Project'}</h3><button type="button" class="x" aria-label="Close" data-pj-x>${ic('x')}</button></div>
+      <div class="modal-body erp-modal-body"><div class="erp-error" role="alert"></div>
+      ${fresh?`<div class="cw-types" role="radiogroup" aria-label="New or existing"><label><input type="radio" name="pjmode" value="new" checked><span>${ic('plus')}Create a new project</span></label><label><input type="radio" name="pjmode" value="old"><span>${ic('pin')}Choose an existing project</span></label></div>`:''}
+      <div data-pj-new></div>
+      ${fresh?`<div data-pj-old hidden><input class="inp" data-pj-q type="search" placeholder="Type to find a project, its customer or its address…" aria-label="Find a project" autocomplete="off"><div class="pj-list" data-pj-list role="listbox" aria-label="Projects"></div><p class="sub">The project is added to this customer with its name, address, map link and consultant. The other customer keeps his own.</p></div>`:''}</div>
+      <div class="modal-foot"><button type="button" class="btn btn-primary" data-pj-ok>${fresh?'Confirm':'Save &amp; Close'}</button><button type="button" class="btn btn-ghost" data-pj-x>Discard</button>${!fresh&&!line.querySelector('.erp-remove')?.hidden?'<button type="button" class="btn btn-ghost" data-pj-rm>Remove</button>':''}</div>`,'lg');
+    const body=back.querySelector('[data-pj-new]'), err=back.querySelector('.erp-error'), spot=document.createComment('pj');line.before(spot);body.append(line);line.querySelector('input')?.focus();
+    const finish=ok=>{if(done)return;done=true;
+      if(ok){if(line.isConnected)spot.replaceWith(line);}
+      else if(fresh)line.remove();
+      else{keep.forEach(([e,v])=>{e.value=v;});const f=line.querySelector('[type=file]');if(f)f.value='';spot.replaceWith(line);}
+      spot.remove();
+      if(back.isConnected)closeModal(back);pdraw();count();pbox.dispatchEvent(new Event('change',{bubbles:true}));};
+    new MutationObserver((m,o)=>{if(!back.isConnected){o.disconnect();finish(false);}}).observe(document.body,{childList:true});
+    back.querySelectorAll('[data-pj-x]').forEach(b=>b.onclick=()=>finish(false));
+    const rm=back.querySelector('[data-pj-rm]');if(rm)rm.onclick=()=>line.querySelector('.erp-remove')?.click();
+    line.querySelector('.erp-remove')?.addEventListener('click',()=>{done=true;spot.remove();closeModal(back);pdraw();count();});
+    back.addEventListener('change',e=>{const s=e.target;if(s.matches?.('[data-pick-person]')&&s.value==='+'){s.value='';ctOpen('').then(x=>{s.innerHTML=manOptions(ctList(),x?.id||'');});}
+      if(s.name==='pjmode'){const old=s.value==='old';body.hidden=old;back.querySelector('[data-pj-old]').hidden=!old;if(old)back.querySelector('[data-pj-q]').focus();else line.querySelector('input')?.focus();}});
+    const list=back.querySelector('[data-pj-list]'), q=back.querySelector('[data-pj-q]');
+    const show=()=>{const w=String(q.value||'').toLowerCase().trim(), rows=others().filter(x=>!w||[x.l.name,x.c.name,x.l.address].join(' ').toLowerCase().includes(w)).slice(0,40);
+      list.innerHTML=rows.length?rows.map(x=>`<button type="button" role="option" class="pj-opt${chosen===x.l.id?' on':''}" data-id="${esc(x.l.id)}" aria-selected="${chosen===x.l.id}"><b>${esc(x.l.name)}</b><small>${esc([x.c.name,x.l.address].filter(Boolean).join(' · '))}</small></button>`).join(''):'<p class="sub">No project found.</p>';};
+    if(list){show();q.addEventListener('input',show);list.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b)return;chosen=b.dataset.id;show();});}
+    back.querySelector('[data-pj-ok]').onclick=()=>{err.textContent='';
+      if(back.querySelector('[name=pjmode]:checked')?.value==='old'){const l=(state.locations||[]).find(x=>x.id===chosen);if(!l){err.textContent='Choose a project in the list.';return;}
+        const put=(k,v)=>{const e=line.querySelector(`[name$="_${k}"]`);if(e)e.value=v||'';};put('pname',l.name);put('paddr',l.address);put('purl',l.url);put('pcons',l.consultant);finish(true);return;}
+      if(!pv(line,'pname')){err.textContent='Type the project name.';line.querySelector('[name$="_pname"]').focus();return;}
+      const twin=pbox._lines().find(x=>x!==line&&pv(x,'pname').toLowerCase()===pv(line,'pname').toLowerCase());if(twin){err.textContent='This customer already has a project with this name.';return;}
+      finish(true);};
+  };
+  padd.onclick=()=>{const l=pbox._add();bin(l);pOpen(l,true);};
+  pcards.addEventListener('click',e=>{const c=e.target.closest('[data-pj]');if(c)pOpen(pbox._lines()[+c.dataset.pj],false);});
+  pcards.addEventListener('keydown',e=>{const c=e.target.closest('[data-pj]');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pOpen(pbox._lines()[+c.dataset.pj],false);}});
+  pdraw();
+
   // the number on each tab, the names for the projects, and the contact's phone beside his name
   const typed=(l,k)=>String(fieldValue(l,k)||'').trim();
   const count=()=>{const set=(k,n)=>{const t=form.querySelector(`.od-tab[data-p="${k}"]`);t.innerHTML=t.textContent.replace(/ \d+$/,'').replace('&','&amp;')+(n?` <b>${n}</b>`:'');};
