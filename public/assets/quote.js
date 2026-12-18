@@ -227,7 +227,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     view.querySelector('.od-wrap').classList.toggle('has-paper',this.sideTab(o)==='paper');setTimeout(()=>this.paper());
     if(this.splitOff&&this.splitOff!=='pending'&&this.splitOff!==k)this.splitOff='';
     if(edit&&this.sideTab(o)==='paper'&&!this.splitOff){document.body.classList.add('q-split');
-      view.querySelector('.o-cp')?.insertAdjacentHTML('afterbegin',`<div class="qs-bar"><button type="button" class="btn btn-sm" data-ok onclick="App.back()">${ic('back')}Back</button><button type="button" class="btn btn-sm btn-primary" data-ok onclick="Quo.splitSave()">Save</button><b class="qs-no">${esc(o?.no||'New quotation')}</b></div>`);}
+      view.querySelector('.o-cp')?.insertAdjacentHTML('afterbegin',`<div class="qs-bar"><button type="button" class="btn btn-sm" data-ok onclick="App.back()">${ic('back')}Back</button><button type="button" class="btn btn-sm btn-primary" data-ok onclick="Quo.splitSave()">Save</button><b class="qs-no">${esc(o?.no||'New quotation')}</b></div>`);
+      {const cp=view.querySelector('.o-cp'), fh=view.querySelector('.o-form-header');if(cp&&fh)cp.querySelector('.o-cp-actions')?cp.insertBefore(fh,cp.querySelector('.o-cp-actions')):cp.append(fh);}}   // Send, Confirm, Preview and the steps sit small in the middle of the top bar
     if(edit){view.querySelector('.o-bc').insertAdjacentHTML('afterend',`<span id="od-dirty" class="od-dirty"><button type="button" class="btn btn-sm btn-primary" onclick="Quo.save().catch(()=>{})">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.discard()">Discard</button></span>`);this.wire(view.querySelector('form.od-so'));}
     if(use)App.editing=true;this.mark();studioApply(view.querySelector('form.od-so'));
     return view;
