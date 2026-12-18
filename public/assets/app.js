@@ -3677,7 +3677,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-1558';
+const AMBS_VERSION='2026.12.18-1605';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -3716,7 +3716,7 @@ const SALES_GROUPS=[['Overview',[['dashboard','dashboard']]],['Lists',[['contact
 const oneList=()=>isOwner()||isSalesman();
 const SALES_ROUTES=new Set(['home','leads','sales',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
 const SALES_LOOK=['inventory'];
-const navGroups=()=>isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:isOps()?opsGroups():crmBoss()?GROUPS.map(([g,rows,...r])=>[g,rows.filter(([x])=>x!=='export'),...r]):GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','teamday','tree','export','import','dups'].includes(x))]);
+const navGroups=()=>{const g=isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:isOps()?opsGroups():crmBoss()?GROUPS.map(([g,rows,...r])=>[g,rows.filter(([x])=>x!=='export'),...r]):GROUPS.filter(x=>!x[2]).map(([g,rows])=>[g,rows.filter(([x])=>!['control','teamday','tree','export','import','dups'].includes(x))]);return canExport()?g:g.map(([n,rows,...r])=>[n,rows.filter(([x])=>x!=='marketing'),...r]);};   // only the owner may take contact details out (Marketing = bulk emails)
 /* Operations (business role): products, purchasing, production, stock, customers, vendors, drivers and deliveries. The server sends no
    quotations, prices of sales, leads or accounting (opsView in privacy.js); here their pages and buttons are left out as well. */
 const isOps=(s=state)=>typeof CLOUD!=='undefined'&&(CLOUD.demo?CLOUD.role!=='owner':CLOUD.role==='staff')&&!!s&&PRIV.isOps(s.settings,meKey());
@@ -16058,7 +16058,7 @@ const App={
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
     if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
-    if(['import','dups','users'].includes(this.route)&&!isAdmin()||this.route==='export'&&!canExport()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
+    if(['import','dups','users'].includes(this.route)&&!isAdmin()||['export','marketing'].includes(this.route)&&!canExport()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}
     if(isOps()){
       if(!opsMay(this.route)){this.route='dashboard';this.record=null;history.replaceState(history.state,'','#/dashboard');}
