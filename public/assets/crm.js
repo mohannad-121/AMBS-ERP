@@ -293,11 +293,11 @@ function crmClass(table,id){
 function crmHoldAsk(table,id){
   const r=crmRow(table,id);if(!r)return;const name=crmName(table,r);
   formModal('Postpone or cancel · '+name,`<div class="form-grid">${select('What happens','state',[['Postponed','Postponed: we continue later'],['Cancelled','Cancelled: it will not happen']],'Postponed',true)}
-    ${input('Continue on (for postponed)','until',crmPlus(30),{type:'date'})}${area('Reason (the owner reads it)','reason','')}</div>`,async f=>{
+    ${input('Continue on (for postponed)','until',crmPlus(30),{type:'date'})}${area(crmBoss()?'Reason (optional)':'Reason (the owner reads it)','reason','')}</div>`,async f=>{
     const st=valOf(f,'state');await crmAct({op:'hold',table,id,state:st,reason:valOf(f,'reason'),until:st==='Postponed'?valOf(f,'until'):''});if(table==='locations')projectReload(id);return st+'.';},{text:'Save',page:false});
 }
 async function crmHoldOff(table,id){if(await crmDo({op:'hold',table,id,state:''},'Active again.')&&table==='locations')projectReload(id);}
-const crmHoldNote=(table,r)=>r?.hold?`<div class="note warn crm-hold"><span><b>${esc(r.hold.state)}${r.hold.until?' until '+esc(fmtDate(r.hold.until)):''}</b> · ${esc(r.hold.reason)} <small>(${crmWho(r.hold.by)}, ${esc(stamp(r.hold.at))})</small></span>${okBtn('Make active again',`crmHoldOff('${table}',${escapeArg(r.id)})`)}</div>`:'';
+const crmHoldNote=(table,r)=>r?.hold?`<div class="note warn crm-hold"><span><b>${esc(r.hold.state)}${r.hold.until?' until '+esc(fmtDate(r.hold.until)):''}</b>${r.hold.reason?' · '+esc(r.hold.reason):''} <small>(${crmWho(r.hold.by)}, ${esc(stamp(r.hold.at))})</small></span>${okBtn('Make active again',`crmHoldOff('${table}',${escapeArg(r.id)})`)}</div>`:'';
 /* write to one contact in Gmail, Outlook or the email program; noted on the contact */
 const crmMailUrl=(via,{to='',cc='',bcc='',subject='',body=''})=>{const e=encodeURIComponent;
   return via==='Gmail'?`https://mail.google.com/mail/?view=cm&fs=1&to=${e(to)}${cc?'&cc='+e(cc):''}${bcc?'&bcc='+e(bcc):''}&su=${e(subject)}&body=${e(body)}`:
@@ -481,7 +481,7 @@ function crmVisitDone(id){
 }
 function crmVisitSkip(id){
   const v=(state.visits||[]).find(x=>x.id===id);if(!v)return;
-  formModal('Postpone or cancel the visit · '+v.company,`<div class="form-grid">${select('What happens','kind',[['Postponed','Postpone to another day'],['Cancelled','Cancel the visit']],'Postponed',true)}${input('New day (for postpone)','date',crmPlus(1),{type:'date'})}${area('Reason (the owner reads it)','reason','')}</div>`,
+  formModal('Postpone or cancel the visit · '+v.company,`<div class="form-grid">${select('What happens','kind',[['Postponed','Postpone to another day'],['Cancelled','Cancel the visit']],'Postponed',true)}${input('New day (for postpone)','date',crmPlus(1),{type:'date'})}${area(crmBoss()?'Reason (optional)':'Reason (the owner reads it)','reason','')}</div>`,
     async f=>{await crmAct({op:'visitSkip',id,kind:valOf(f,'kind'),date:valOf(f,'date'),reason:valOf(f,'reason')});return 'Saved.';},{text:'Save',page:false});
 }
 const crmVisitChip=v=>statusChip({Planned:'info',There:'warn',Done:'ok',Postponed:'warn',Cancelled:'bad'}[v.status],v.status==='There'?'There now':v.status);
