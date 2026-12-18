@@ -3677,7 +3677,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-1453';
+const AMBS_VERSION='2026.12.18-1536';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -11947,43 +11947,50 @@ async function deliveryNotePDF(kind,id){
   const remarks=ev?(ev.changes||[]):sale.lines.flatMap(l=>(l.changes||[]).map(c=>({...c,line:l.sku})));
   const customer=get(state,'customers',sale.customerId), site=get(state,'locations',sale.siteId), driver=trip&&get(state,'drivers',trip.driverId);
   const no=row.no;
-  const doc=PDFR._doc(), header=PDFR._hf(doc,'Delivery note');header();
-  const W=doc.internal.pageSize.getWidth();
-  doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('DELIVERY NOTE',40,84);
-  doc.setFontSize(12);doc.text(String(no||''),W-40,84,{align:'right'});
-  const meta=[['Customer',customer?.name||'—'],[ev?'Delivered on':'Scheduled date',ev||trip?.date||row.date?fmtDate(ev?.at||trip?.date||row.date):'As soon as possible'],
-    ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'—'],['Sales order',sale.no],
-    ['Customer PO',sale.reference||'—'],['Driver',driver?driver.name+(trip?.vehicle?' · '+trip.vehicle:'')+' · '+trip.no:'—']];
-  let y=106;const colW=(W-80)/2;doc.setFontSize(9);
-  for(let i=0;i<meta.length;i+=2){let h=1;
-    for(const j of [0,1]){const m=meta[i+j];if(!m)continue;const x=40+j*colW;
-      doc.setFont('helvetica','bold');doc.setTextColor(100);doc.text(m[0],x,y);
-      doc.setFont('helvetica','normal');doc.setTextColor(20);const t=doc.splitTextToSize(String(m[1]),colW-96);doc.text(t,x+84,y);h=Math.max(h,t.length);}
-    y+=h*11+5;}
-  const rows=lines.map((x,i)=>{const it=item(state,x.l.sku);
-    return [String(i+1),{content:it?.code||'',styles:{fontStyle:'bold'}},(it?.name||labelOf(state,x.l.sku))+(x.l.options||x.l.multi?'\n'+optText(state,x.l):''),
-      {content:qfmt(x.qty).replace(/\s+\S+$/,''),styles:{halign:'right',fontStyle:'bold'}},it?.unit||''];});
-  doc.autoTable({head:[['#','Code','Description','Qty','Unit']],body:rows.length?rows:[['','','Nothing to deliver','','']],startY:y+4,widths:[.05,.15,.6,.1,.1],
-    margin:{top:70,bottom:44,left:40,right:40},styles:{fontSize:9.5,cellPadding:6},headStyles:{fillColor:[31,35,43]},
-    didDrawPage(){if(doc.internal.getCurrentPageInfo().pageNumber>1)header();}});
-  let end=doc.lastAutoTable.finalY+16;
-  if(remarks.length){
-    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(155,28,28);doc.text('Remarks',40,end);end+=13;
-    doc.setFont('helvetica','normal');doc.setTextColor(20);
-    for(const c of remarks){const t=doc.splitTextToSize('• '+labelOf(state,c.line)+': '+changePaper(state,c),W-80);doc.text(t,40,end);end+=t.length*11+2;}
-  }
+  /* the company's own delivery note (owner's sample, 18 Dec 2026): logo and our address on top, the customer and the delivery
+     address, "Delivery Note No" in red, order / shipping date / customer reference, PRODUCT · DELIVERED between two thick lines,
+     and the customer's store keeper writes the received date, name, signature and contact number at the bottom */
+  const doc=PDFR._doc(), W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), L=40, R=W-40, look=DocLook.get();
+  const logo=await pdfPicture(DocLook.logo(),360), ink=[25,25,25], red=[204,40,40];
+  const font=(st,z,c=ink)=>{doc.setFont('helvetica',st);doc.setFontSize(z);doc.setTextColor(...c);};
+  const lines2=(t,w)=>doc.splitTextToSize(String(t||''),w);
+  // top: the logo on the left, our name and address on the right
+  if(logo){const k=Math.min(120/logo.w,62/logo.h);try{doc.addImage(logo.data,'JPEG',L+20,52,logo.w*k,logo.h*k);}catch{}}
+  const cx=W/2+50;let y=58;font('bold',9.5);doc.text(String(SET.company||'').toUpperCase(),cx,y);y+=15;
+  font('normal',7.8,[70,70,70]);for(const t of [look.address,look.tagline,[SET.phone&&'Tel : '+SET.phone,SET.email].filter(Boolean).join('   '),SET.trn&&'TRN: '+SET.trn].filter(Boolean)){const l=lines2(t,R-cx);doc.text(l,cx,y);y+=l.length*12;}
+  // the customer and where it goes
+  y=Math.max(y,130)+28;const ad=[customer?.name,customer?.address,customer?.phone&&'Tel: '+customer.phone,customer?.trn&&'VAT: '+customer.trn].filter(Boolean);
+  const to=[customer?.name,[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'',site?.contactName&&'Site contact: '+site.contactName+(site.contactPhone?', '+site.contactPhone:'')].filter(Boolean);
+  font('normal',8.5);doc.text('Customer Address',L,y);doc.text('Delivery Address:',cx,y);
+  let ly=y+14, ry=y+14;font('normal',8,[55,55,55]);
+  for(const t of ad){const l=lines2(t,cx-L-30);doc.text(l,L,ly);ly+=l.length*12;}
+  font('normal',8,ink);for(const t of to){const l=lines2(t,R-cx);doc.text(l,cx,ry);ry+=l.length*12;}
+  y=Math.max(ly,ry)+26;
+  font('normal',19,red);doc.text('Delivery Note No : '+String(no||''),L,y);y+=30;
+  // order, shipping date, customer reference (and the driver)
+  const when=ev?.at||trip?.date||row.date, info=[['Order',sale.no],['Shipping Date',when?String(when).slice(0,10).split('-').reverse().join('/'):'As soon as possible'],['Customer Reference',sale.reference?'# '+sale.reference:'—'],
+    ...(driver?[['Driver',driver.name+(trip?.vehicle?' · '+trip.vehicle:'')]]:[])];
+  info.forEach(([k,v],i)=>{const x=L+i*(R-L)/info.length;font('normal',8.5);doc.text(k,x,y);font('normal',8,[55,55,55]);doc.text(lines2(v,(R-L)/info.length-10)[0]||'',x,y+14);});
+  y+=50;
+  // PRODUCT · DELIVERED
+  const thick=yy=>{doc.setDrawColor(20);doc.setLineWidth(1.6);doc.line(L-8,yy,R+8,yy);};
+  thick(y);font('normal',8.5);doc.text('PRODUCT',L,y+18);doc.text('DELIVERED',R,y+18,{align:'right'});y+=34;
+  doc.setDrawColor(200);doc.setLineWidth(.5);doc.line(L-8,y-6,R+8,y-6);
+  const out=lines.length?lines:[{l:null,qty:0}];
+  for(const x of out){const it=x.l&&item(state,x.l.sku), name=x.l?(it?.name||labelOf(state,x.l.sku))+(x.l.options||x.l.multi?' · '+optText(state,x.l):''):'Nothing to deliver';
+    font('normal',8.5);const l=lines2(name,R-L-110);if(y+l.length*12>H-170){thick(y);doc.addPage();y=60;thick(y);y+=20;}
+    doc.text(l,L,y+8);if(x.l){font('bold',8.5);doc.text(fmt2(x.qty)+' '+(it?.unit?String(it.unit).toLowerCase()==='set'?'Sets':it.unit:'Units'),R,y+8,{align:'right'});}y+=l.length*12+14;}
+  thick(y);y+=24;
+  const small=(title,list)=>{if(!list.length)return;font('bold',8.5,[30,35,43]);doc.text(title,L,y);y+=13;font('normal',8,[40,40,40]);for(const t of list){const l=lines2('• '+t,R-L);doc.text(l,L,y);y+=l.length*11+2;}y+=6;};
+  small('Remarks',remarks.map(c=>labelOf(state,c.line)+': '+changePaper(state,c)));
   const lotSkus=ev?[...new Set(ev.lines.filter(l=>l.delta<0&&l.lot).map(l=>l.sku))]:[];
-  if(lotSkus.length){
-    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(30,35,43);doc.text('Lots / serial numbers',40,end);end+=13;
-    doc.setFont('helvetica','normal');doc.setTextColor(20);
-    for(const sku of lotSkus){const t=doc.splitTextToSize('• '+(item(state,sku)?.code||'')+' '+paperName(state,sku)+': '+lotsOut(ev,sku),W-80);doc.text(t,40,end);end+=t.length*11+2;}
-  }
-  if(rest.length){
-    doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.setTextColor(30,35,43);doc.text('Still to deliver later',40,end);end+=13;
-    doc.setFont('helvetica','normal');doc.setTextColor(20);
-    for(const x of rest){const t=doc.splitTextToSize('• '+labelOf(state,x.l.sku)+' × '+qfmt(x.qty,item(state,x.l.sku)?.unit),W-80);doc.text(t,40,end);end+=t.length*11+2;}
-  }
-  PDFR._sig(doc,end+4,['Driver','Received by (customer) · name, signature, stamp']);
+  small('Lots / serial numbers',lotSkus.map(sku=>(item(state,sku)?.code||'')+' '+paperName(state,sku)+': '+lotsOut(ev,sku)));
+  small('Still to deliver later',rest.map(x=>labelOf(state,x.l.sku)+' × '+qfmt(x.qty,item(state,x.l.sku)?.unit)));
+  // the customer's store keeper fills this by hand
+  if(y>H-130){doc.addPage();y=80;}
+  y+=14;const cols=['Received Date','Name','Signature','Contact Number'], cw=(R-L)/4;
+  cols.forEach((t,i)=>{const x=L+i*cw;font('normal',8.5,[60,60,60]);doc.text(t,x+(i===0?0:10),y);doc.setDrawColor(170);doc.setLineWidth(.5);doc.setLineDashPattern([1.5,2],0);doc.line(x+(i===0?0:10),y+42,x+cw-12,y+42);doc.setLineDashPattern([],0);});
+  font('normal',7,[140,140,140]);doc.text('To be filled and signed by the customer on receipt of the goods.',L,y+58);
   doc.save('AMBS_Delivery_Note_'+String(no||'').replace(/[^a-z0-9_-]+/gi,'_')+'.pdf');
 }
 async function packingListPDF(kind,id){

@@ -1458,6 +1458,11 @@ Keywords: products quoted, how much quoted, quantity quoted, safety nets quoted,
 
 **CRM › Forecast & Reports › Products quoted** (owner). Choose the dates (From / To, or **This month** / **Last month**), the **Product group** (for example *Safety net*) and the **Colour** (Red, Yellow, Blue …). The table shows per salesman how many of it were on his quotations, split by colour, with the number of quotations, how many became an order (**Won**) and the value. **Per item** shows each net size. Click any number to see the quotations behind it. A quotation counts on its quotation date, won, lost or still open; a request without a price is not counted. The colour comes from the item's Color field or the colour word in its name.
 
+## The delivery note in the company format (Dec 2026) 🚚
+Keywords: delivery note, delivery note pdf, delivery note format, dn, received date, store keeper signature, customer signature, contact number, shipping date, customer reference
+
+The **delivery note** (Delivery page, trip, Print) is printed like the company's own: the logo and our name, address, Tel and TRN on top; **Customer Address** (name, address, phone, VAT/TRN) and **Delivery Address** (the project and its site contact); **Delivery Note No** in red; **Order**, **Shipping Date**, **Customer Reference** (the customer's PO) and the driver; **PRODUCT · DELIVERED** between two thick lines; remarks, lots and what is still to come; then **Received Date, Name, Signature, Contact Number**, left empty for the customer's store keeper to fill by hand. The address, phone and TRN come from Settings › Companies; the tagline of Document layout prints as an extra address line (for example the Operation office).
+
 ## The quotation paper in the AM format (Dec 2026) 🧾
 Keywords: quotation pdf, quotation format, quotation paper, am format, stamp, signature, company stamp, logo, print quotation, quotation layout, rev, revision, foc, amount in words, terms and conditions
 
