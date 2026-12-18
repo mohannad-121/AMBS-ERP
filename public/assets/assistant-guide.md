@@ -2211,7 +2211,18 @@ Keywords: contacts and addresses, contact person, related contacts, invoice addr
 Keywords: format, paper format, quotation format, layout, boxed table, clean list, system specs, amount in words, no stamp, Q902, Q905, Q918, Q923
 
 Every quotation has a **Paper format** box (under Project). It changes only how the PDF looks; the live paper next to the form changes at once. The next new quotation starts with the format you used last.
-- **Boxed table** (like Q903, Q904, Q906): lines in boxes, Sub Total, VAT and Total with the amount in words, stamp and signature.
-- **Boxed table + system specs** (like Q902, Q916): adds a **System Specs** block after the priced lines (FOC lines such as Training or Transportation stay under it). Type the specs in the box that appears under the lines, one per line as `Label: text`, e.g. `Adjustment: High adjustment up to 4.2m height`. A line without a label continues the one above.
-- **Clean list** (like Q905): no grid lines, bold item names with the description under them, Total Price AED, stamp and signature.
-- **Clean list, total in words** (like Q918, Q923): the same, with the amount in words beside the total and no stamp.
+There are six formats, one per kind of sample quotation:
+- **Shaft Gate (Q904)**: boxed table, the photo inside the item's box, Sub Total, VAT and Total with the amount in words, stamp and signature.
+- **Loading Platform (Q903, Q906)**: boxed table, each line's photo in its own big row under that line.
+- **Safety Net (Q902, Q916)**: boxed table plus a **System Specs** block after the priced lines (FOC lines such as Training or Transportation stay under it). Type the specs in the box that appears under the lines, one per line as `Label: text`, e.g. `Adjustment: High adjustment up to 4.2m height`. A line without a label continues the one above.
+- **Vertical Netting (Q905)**: clean list, no grid lines, bold item names with the description under them, Total Price AED, stamp and signature.
+- **ALBA Shaft Gate (Q918)**: clean list, the photo centred under its line, the amount in words beside the total, terms without colons, no stamp.
+- **Innovo Safety Net (Q923)**: compact clean list with small description text, a bold **line above the total** (type it in the box under the lines, e.g. the warranty), the amount in words, no stamp.
+
+## Product form like Odoo (Dec 2026) 📦
+Keywords: product form, sales description, description on quotation, barcode, tags, product type, service, combo, sales purchase tick, track inventory
+
+Products, parts and raw materials open like Odoo's product form: the big name with **Sales** and **Purchase** ticks under it and the photo on the right; tabs **General Information** (Product Type Goods / Service / Combo, Track Inventory by quantity / lots / serial number, Quantity On Hand, Unit of measure, Sales Price with the price incl. 5% VAT, Cost, Category, Reference, Barcode, Tags, Internal Notes), **Sales** (shown while Sales is ticked: **Sales Description** and the name on delivery papers), **Purchase** (while Purchase is ticked: the reordering rule; materials also bundle and section rates), **Attributes & Variants** (parts) or **Options** (products) and **Inventory** (route, dimensions, putaway, removal, opening stock; products: quantity and the product parts).
+- The **Sales Description** fills the description of every new quotation line for that item, so it is typed once. It can still be changed on each quotation. A word between *stars* prints red. Internal Notes never print.
+- Untick **Sales** and the item is no longer offered on new quotation lines or in the Catalog.
+- A **Service** (e.g. Training, Transportation) shows no "in stock" text on the quotation.
