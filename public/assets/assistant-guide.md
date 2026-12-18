@@ -2193,3 +2193,15 @@ Keywords: duplicate, duplicates, double, twice, same customer, copy, merge, data
 - An item with stock movements cannot be merged away: let that one stay. Items with different units cannot be merged.
 
 **While typing** a new customer, vendor, raw material or part, AMBS warns when it is already there. Really a different one? Press Save again.
+
+## Contacts & Addresses: one list of companies and people, like Odoo (Dec 2026) 👥
+Keywords: contacts and addresses, contact person, related contacts, invoice address, delivery address, same name, rename contact, archive contact, delete contact, customer and vendor, also a vendor, also a customer, individual, company, works at, contact of a company, partner
+
+- **One list**: customers, vendors and processing companies are one list of companies. The **Customers**, **Vendors** and **Processing Companies** pages show the companies with that role. A company can have more than one role: tick **Also a vendor** (customer form, tab Sales & Purchase) or **Also a customer** (vendor form). It keeps one record, with a customer code and a vendor code. A role cannot be taken away while the company has documents of that role (quotations or projects for customers, purchase orders for vendors).
+- **Contacts & Addresses**: on a company, each person and each **Invoice**, **Delivery** or **Other** address is its own record. Click a card to open it, change it and **Save & Close**.
+- **Linked, not typed**: a quotation (Contact and Invoice Address), a project (Contact person), an opportunity and a visit remember **which** person they name. Two people with the same name at two companies stay apart, and renaming a person changes every document that names that person, and nothing else.
+- **Pickers**: the Contact box shows only the people of the chosen customer, plus **Create "name"** and **Create and edit…**. Typing in the Customer box also finds people, shown as "Company, Person": choosing one fills both.
+- **Individual or company**: a new contact can be an **Individual** or a **Company**. An individual that works at a company is saved as that company's contact.
+- **Remove**: a person nobody uses is removed. A person on a quotation, project, opportunity or visit is **archived** instead (the button says **Archive**), so the documents still show the right name.
+- **Salesmen**: the people of a customer follow the customer: a salesman sees and adds people only on his own (or floating) customers. A person's personal number stays locked after 24 hours, like before.
+- **Older backups** and the browser demo are converted automatically when opened: names on quotations and projects are matched to the people of the same company (exact name); a name that is not found is added as a new contact.

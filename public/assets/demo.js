@@ -35,9 +35,12 @@
     [['Sky Garden Developers', 'High', 'Ongoing', 150000, 'Referral'], ['Delta Bridge Works', 'Med', 'Initial', 32000, 'Visit'], ['Maple Court Builders', 'Low', 'Lost', 12000, 'Phone call'], ['Rock Point Contracting', 'High', 'Won', 64000, 'Visit'], ['Quartz Hill Interiors', 'Med', 'Ongoing', 41000, 'Website']],
     [['Gold Line Contracting', 'High', 'Ongoing', 98000, 'Exhibition'], ['East Wind Projects', 'Med', 'Initial', 27000, 'Phone call'], ['Copper Gate Builders', 'Low', 'Lost', 9000, 'Website'], ['Sand Bridge Engineering', 'High', 'Won', 72000, 'Referral'], ['Olive Tree Construction', 'Med', 'Ongoing', 36000, 'Visit']]];
 
+  /* the people of a demo customer (fictional). The same names come back at other companies on purpose: two people with one name
+     are two records, and each quotation keeps its own one. */
+  const MEN = [['Omar Haddad', 'Procurement Manager'], ['Rahul Mehta', 'Site Engineer'], ['Sara Nasser', 'Purchasing Officer'], ['Daniel Brooks', 'Project Manager'], ['Aisha Karim', 'QS Engineer'], ['Peter Novak', 'Store Keeper']];
   /* people = the salesmen (emails); stamp = now (ISO); today = the UAE date */
   function fill(s, people, stamp, today) {
-    for (const t of ['customers', 'suppliers', 'locations', 'materials', 'parts', 'products', 'recipes', 'workcenters', 'orders', 'purchases', 'jobs', 'events', 'sales', 'drivers', 'trips', 'transfers', 'employees', 'journals', 'leads', 'visits']) s[t] = [...(s[t] || [])];
+    for (const t of ['partners', 'locations', 'materials', 'parts', 'products', 'recipes', 'workcenters', 'orders', 'purchases', 'jobs', 'events', 'sales', 'drivers', 'trips', 'transfers', 'employees', 'journals', 'leads', 'visits']) s[t] = [...(s[t] || [])];
     let seed = 20261215; const rnd = () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }, pick = a => a[Math.floor(rnd() * a.length)], whole = (a, b) => a + Math.floor(rnd() * (b - a + 1));
     const t0 = Date.parse(today + 'T00:00:00Z'), last = Date.parse(stamp), on = n => new Date(t0 + n * DAY).toISOString().slice(0, 10);
     const at = (n, h = 8, m = 0) => new Date(Math.min(t0 + n * DAY + h * 3600000 + m * 60000, last)).toISOString();
@@ -50,8 +53,10 @@
 
     /* the store, the vendors, the items and their BOMs */
     const store = place('DEMO Main Store', 'Dubai Investment Park 2, Dubai', 24.9857, 55.1740, { stock: true }), yard = place('DEMO Yard', 'Jebel Ali, Dubai', 24.9900, 55.1000, { stock: true });
-    const vendors = VENDORS.map(([name, address, more], i) => { const v = { ...TAG, id: newId(), code: 'DEMO-V' + String(i + 1).padStart(2, '0'), name: name + ' (Demo)', phone: phone(), email: 'sales@' + name.split(' ')[0].toLowerCase() + '-demo.example', address, mapUrl: '', active: true, supplies: [], at: at(-125), ...more }; s.suppliers.push(v); return v; });
-    const coat = place('Bright Coat workshop', 'Al Quoz, Dubai', 25.1300, 55.2280, { stock: true, ownerType: 'suppliers', ownerId: vendors[3].id });
+    const vendors = VENDORS.map(([name, address, more], i) => { const v = { ...TAG, id: newId(), isCompany: true, isSupplier: true, supplierCode: 'DEMO-V' + String(i + 1).padStart(2, '0'), name: name + ' (Demo)', phone: phone(), email: 'sales@' + name.split(' ')[0].toLowerCase() + '-demo.example', address, mapUrl: '', active: true, supplies: [], at: at(-125), ...more }; s.partners.push(v); return v; });
+    // a vendor has its own people too
+    s.partners.push({ ...TAG, id: newId(), parentId: vendors[0].id, type: 'contact', name: 'Faisal Rahman', job: 'Sales Executive', phone: phone(), email: 'faisal@gulf-demo.example', active: true, at: at(-125) });
+    const coat = place('Bright Coat workshop', 'Al Quoz, Dubai', 25.1300, 55.2280, { stock: true, ownerType: 'suppliers', partnerId: vendors[3].id });
     const by = new Map(), info = new Map();   // code → item, id → {cost, vendor, BOM lines or set contents}
     const supply = (v, sku, price) => vendors[v].supplies.push({ sku, price });
     for (const [code, name, category, unit, price, v] of MATERIALS) { const m = { ...TAG, id: newId(), code: 'DEMO-' + code, name, category, unit, dimensions: '', rateKg: unit === 'KG' ? price : 0, ratePc: unit === 'KG' ? 0 : price, bundle: 0, stockLen: 0, active: true, notes: '', reorderMin: 50, reorderMax: 200, at: at(-124) };
@@ -74,12 +79,18 @@
     const drivers = DRIVERS.map(([name, plateNo, vehicleCat, hired], i) => { const d = { ...TAG, id: newId(), code: 'DEMO-D' + (i + 1), name: name + ' (Demo)', phone: phone(), whatsapp: '', docs: {}, notes: '', active: true, hasPapers: true, plateNo, vehicleCat, ...(hired ? { transporterId: vendors[6].id } : {}), at: at(-122) }; s.drivers.push(d); return d; });
     EMPLOYEES.forEach(([name, department, job], i) => s.employees.push({ ...TAG, id: newId(), name: name + ' (Demo)', department, job, phone: phone(), joined: on(-900 + 70 * i), active: true, at: at(-122), by: BY }));
     let nc = 0;
-    const customer = ([name, area, lat, lng], owner, i) => { const w = name.toLowerCase().split(' '), c = { ...TAG, id: newId(), name: name + ' (Demo)', code: 'DEMO-N' + String(++nc).padStart(2, '0'), phone: phone(), email: 'info@' + w[0] + '-' + w[1] + '.example', active: true, address: area + ', Dubai', mapUrl: mapUrl(lat, lng), positions: [{ position: ['Project Manager', 'Procurement Manager', 'Site Engineer'][i % 3], phone: phone() }], priority: ['High', 'Med', 'High', 'Low'][i % 4], interests: [['Safety nets'], ['Edge protection', 'Safety nets'], ['Scaffolding']][i % 3],
+    const customer = ([name, area, lat, lng], owner, i) => { const w = name.toLowerCase().split(' '), c = { ...TAG, id: newId(), name: name + ' (Demo)', isCompany: true, isCustomer: true, customerCode: 'DEMO-N' + String(++nc).padStart(2, '0'), phone: phone(), email: 'info@' + w[0] + '-' + w[1] + '.example', active: true, address: area + ', Dubai', mapUrl: mapUrl(lat, lng), priority: ['High', 'Med', 'High', 'Low'][i % 4], interests: [['Safety nets'], ['Edge protection', 'Safety nets'], ['Scaffolding']][i % 3],
       ...(owner ? { owner, ownedAt: at(-118), addedAt: at(-118), log: [{ at: at(-70 + 3 * i, 9), by: owner, text: 'Visited the site. They need edge protection for two more floors.' }, { at: at(-3 - i, 10), by: owner, text: 'Called about the next delivery. Happy with the last one.' }], next: on(i - 1), nextWhat: ['Call about the new tower', 'Send the new price', 'Visit the site'][i % 3] } : {}), at: at(-118) };
-      s.customers.push(c);
-      const sites = [['Tower A', 0], ['Phase 2', 0.012]].map(([n, shift], k) => place(name.split(' ').slice(0, 2).join(' ') + ' ' + n, area + ', Dubai', r4(lat + shift), r4(lng - shift), { ownerType: 'customers', ownerId: c.id, project: true, delivery: true, contactName: 'Site store keeper', contactPhone: phone(), ...(k ? {} : { consultant: 'Arc Studio' }), addedAt: at(-117), at: at(-117) }));
-      return { c, sites, owner }; };
+      // two or three people, and every second company an invoice address and a delivery address
+      const man = k => { const [n, job] = MEN[(2 * nc + k) % MEN.length]; return { ...TAG, id: newId(), parentId: c.id, type: 'contact', name: n, job, phone: phone(), email: n.split(' ')[0].toLowerCase() + '@' + w[0] + '-' + w[1] + '.example', active: true, addedAt: at(-118), at: at(-118) }; };
+      const men = [man(0), man(1), ...(i % 3 ? [] : [man(2)])], adr = nc % 2 ? [{ ...TAG, id: newId(), parentId: c.id, type: 'invoice', name: 'Accounts', street: 'PO Box ' + (4100 + nc), city: 'Dubai', state: 'Dubai', country: 'United Arab Emirates', email: 'accounts@' + w[0] + '-' + w[1] + '.example', active: true, at: at(-118) },
+        { ...TAG, id: newId(), parentId: c.id, type: 'delivery', name: 'Site store', street: area + ', gate 3', city: 'Dubai', state: 'Dubai', country: 'United Arab Emirates', active: true, at: at(-118) }] : [];
+      s.partners.push(c, ...men, ...adr);
+      const sites = [['Tower A', 0], ['Phase 2', 0.012]].map(([n, shift], k) => place(name.split(' ').slice(0, 2).join(' ') + ' ' + n, area + ', Dubai', r4(lat + shift), r4(lng - shift), { ownerType: 'customers', partnerId: c.id, project: true, delivery: true, contactPartnerId: men[k ? 0 : 1].id, ...(k ? {} : { consultant: 'Arc Studio' }), addedAt: at(-117), at: at(-117) }));
+      return { c, sites, owner, men, adr }; };
     const buyers = OFFICE.map((x, i) => customer(x, '', i));
+    // one company that we sell to and also buy from
+    Object.assign(buyers[0].c, { isSupplier: true, supplierCode: 'DEMO-V' + String(VENDORS.length + 1).padStart(2, '0') });
     people.forEach((who, k) => buyers.push(...MORE[k % MORE.length].map((x, i) => customer(k < MORE.length ? x : [x[0] + ' ' + (k + 1), ...x.slice(1)], who, i))));
 
     /* every sales order and dispatch job takes its goods in one of six periods of 20 days; purchasing and production run before it */
@@ -91,14 +102,14 @@
     const sale = (b, d, status, w, more = {}) => {
       const lines = orderLines(), po = 'LPO-' + whole(1200, 9800), who = b.owner || BY, won = !['Draft', 'Cancelled'].includes(status);
       const sent = { kind: 'sent', rev: 0, channel: 'email', to: b.c.email, total: withVat(total(lines)), lines: lines.map(({ sku, qty, price }) => ({ sku, qty, price })), at: at(d - 3, 12), by: who };
-      const o = { ...TAG, id: newId(), no: no('SO'), customerId: b.c.id, siteId: pick(b.sites).id, reference: won ? po : '', ...(won ? { referenceDate: on(d) } : {}), date: on(d), due: on(d + 10), notes: '', location: store.id, lines, status,
+      const o = { ...TAG, id: newId(), no: no('SO'), partnerId: b.c.id, contactPartnerId: pick(b.men).id, ...(b.adr[0] ? { invoicePartnerId: b.adr[0].id } : {}), siteId: pick(b.sites).id, reference: won ? po : '', ...(won ? { referenceDate: on(d) } : {}), date: on(d), due: on(d + 10), notes: '', location: store.id, lines, status,
         talks: [{ kind: 'request', via: pick(['Email', 'Phone', 'WhatsApp']), at: at(d - 5, 9), by: who }, sent, ...(won ? [{ kind: 'accepted', po, at: at(d, 9), by: who }] : [])], ...(b.owner ? { owner: b.owner } : {}), expMonth: on(d + 12).slice(0, 7), at: at(d, 9), touchedAt: at(d, 9), ...more };
       if (w >= 0) for (const l of lines) for (const g of goods(l.sku, l.qty)) bump(need[w], g.sku, g.qty);
       s.sales.push(o); return o; };
     const jobs = [], runs = [];
     for (let w = 0; w < 6; w++) for (let i = 0, n = 8 + w; i < n; i++) { const b = buyers[(i + 3 * w) % buyers.length], d = start(w) + 4 + Math.floor(i * 13 / n); runs.push({ b, w, d, o: sale(b, d, 'Confirmed', w), part: w === 5 && i % 6 === 2 }); }
     for (let i = 0; i < 4; i++) { const b = buyers[(i + 1) % buyers.length], kit = KITS[i % 3], qty = 3 + i, d = [-52, -31, -2, -1][i], w = [3, 4, 5, 5][i], site = b.sites[0];
-      const j = { ...TAG, id: newId(), no: no('DSP'), productId: by.get(kit[0]).id, qty, parts: kit[4].map(([c, n]) => ({ partId: by.get(c).id, sku: by.get(c).id, variantId: '', standard: n * qty, qty: n * qty })), name: 'DEMO dispatch ' + (i + 1), customerId: b.c.id, destination: site.id, location: store.id, finished: false, trackAtDestination: false, destinationSnapshot: { name: site.name, address: site.address, city: site.city, lat: site.lat, lng: site.lng, url: site.url }, delivered: 0, status: 'Open', at: at(d, 9) };
+      const j = { ...TAG, id: newId(), no: no('DSP'), productId: by.get(kit[0]).id, qty, parts: kit[4].map(([c, n]) => ({ partId: by.get(c).id, sku: by.get(c).id, variantId: '', standard: n * qty, qty: n * qty })), name: 'DEMO dispatch ' + (i + 1), partnerId: b.c.id, destination: site.id, location: store.id, finished: false, trackAtDestination: false, destinationSnapshot: { name: site.name, address: site.address, city: site.city, lat: site.lat, lng: site.lng, url: site.url }, delivered: 0, status: 'Open', at: at(d, 9) };
       for (const p of j.parts) bump(need[w], p.sku, p.qty); s.jobs.push(j); jobs.push([j, d, i < 2]); }
 
     /* purchasing and production of each period, for exactly what it needs and a little more */
@@ -108,7 +119,7 @@
       for (const p of makes) { const q = Math.ceil((want.get(p.id) || 0) * 1.1 / 5) * 5; if (!q) continue; const x = info.get(p.id), id = newId();
         for (const l of x.lines) bump(want, l.sku, r4(l.gross * q));
         const source = x.lines.map(l => ({ ...l, partId: p.id, partSku: p.id, qty: r4(l.gross * q) })), materials = source.map(l => ({ sku: l.sku, qty: l.qty }));
-        const o = { ...TAG, id, no: no('MO'), location: store.id, partId: p.id, sku: p.id, qty: q, source, materials, notes: 'For stock', customerId: '', customerSiteId: '', status: 'Completed', at: at(d0, 8), startedAt: at(d0 + 1, 7), completedAt: at(d0 + (x.sub ? 3 : 2), 14),
+        const o = { ...TAG, id, no: no('MO'), location: store.id, partId: p.id, sku: p.id, qty: q, source, materials, notes: 'For stock', partnerId: '', customerSiteId: '', status: 'Completed', at: at(d0, 8), startedAt: at(d0 + 1, 7), completedAt: at(d0 + (x.sub ? 3 : 2), 14),
           ...(x.sub ? { subcontract: true, processorId: vendors[x.sub].id, processorSiteId: coat.id, received: q } : { steps: x.ops.map(op => ({ id: op.id, name: op.name, workcenterId: op.workcenterId, minutes: op.minutes * q, done: true, startedAt: at(d0 + 1, 7), doneAt: at(d0 + 1, 13), doneBy: BY, actual: Math.round(op.minutes * q * (0.9 + rnd() * 0.25)) })) }) };
         s.orders.push(o);
         if (x.sub) { move('Sent to subcontractor', at(d0 + 2, 9), materials.flatMap(l => [{ sku: l.sku, location: store.id, delta: -l.qty }, { sku: l.sku, location: coat.id, delta: l.qty }]), o.no + ' · to ' + vendors[x.sub].name, { id: 'production:' + id + ':send1', orderId: id });
@@ -119,8 +130,8 @@
       for (const [sku, q] of want) { const x = info.get(sku); if (x.lines) continue; if (!buy.has(x.v)) buy.set(x.v, []); buy.get(x.v).push({ sku, qty: Math.ceil(q * 1.12 / 10) * 10, price: r2(x.cost * (1 + w * 0.004)), received: 0 }); }
       for (const [v, lines] of buy) { const imp = !!vendors[v].import, d = d0 - (imp ? 30 : 6), amount = total(lines), paid = w < 4 || w === 4 && v % 2 === 0, pd = Math.min(-1, d0 + 28);
         for (const l of lines) l.received = l.qty;
-        const p = { ...TAG, id: newId(), no: no('PO'), supplierId: vendors[v].id, supplierSiteId: '', location: store.id, notes: '', lines, status: 'Received', at: at(d, 10), approvedBy: BY, approvedAt: at(d, 11) };
-        const e = move('Supplier receipt', at(d0, 6), lines.map(l => ({ sku: l.sku, location: store.id, delta: l.qty })), p.no + ' · GRN-' + p.no.slice(-3), { purchaseId: p.id, reference: 'GRN-' + p.no.slice(-3), partyType: 'suppliers', partyId: p.supplierId, siteId: '', transport: 'vendor' });
+        const p = { ...TAG, id: newId(), no: no('PO'), partnerId: vendors[v].id, supplierSiteId: '', location: store.id, notes: '', lines, status: 'Received', at: at(d, 10), approvedBy: BY, approvedAt: at(d, 11) };
+        const e = move('Supplier receipt', at(d0, 6), lines.map(l => ({ sku: l.sku, location: store.id, delta: l.qty })), p.no + ' · GRN-' + p.no.slice(-3), { purchaseId: p.id, reference: 'GRN-' + p.no.slice(-3), partnerId: p.partnerId, siteId: '', transport: 'vendor' });
         p.bills = [{ id: newId(), no: series('BILL', on(d0 + 1)), ref: 'SI-' + whole(1000, 9999), status: 'Posted', date: on(d0 + 1), due: on(d0 + 31), vat: imp ? 0 : 5, ...(imp ? { rc: true, rcBase: r2(amount * 1.1) } : {}), lines: lines.map((l, ln) => ({ ln, sku: l.sku, qty: l.qty, price: l.price })), at: at(d0 + 1), by: BY, postedAt: at(d0 + 1), postedBy: BY,
           payments: paid ? [{ id: newId(), date: on(pd), amount: imp ? amount : withVat(amount), method: 'Bank', ref: 'TT-' + whole(10000, 99999), at: at(pd), by: BY }] : [] }];
         if (imp) p.landed = [['Freight', 3400], ['Customs duty', r2(amount * 0.05)], ['Clearing & port', 950]].map(([kind, a]) => ({ id: newId(), kind, amount: a, date: on(d0), vendor: 'Port agent (Demo)', ref: e.reference, split: 'value', at: at(d0), by: BY }));
@@ -129,12 +140,12 @@
 
     /* deliveries with their trips, then the invoice and its payment */
     const trip = (o, b, d, status, i) => { const dr = drivers[i % drivers.length], site = s.locations.find(l => l.id === o.siteId), km = whole(14, 62), done = status === 'Delivered', signed = done && d < -4;
-      const t = { ...TAG, id: newId(), no: no('TR'), date: on(d), driverId: dr.id, vehicleCat: dr.vehicleCat, transporterId: dr.transporterId || '', vehicle: dr.plateNo, km, price: dr.transporterId ? 650 : 120 + 4 * km, fromLocation: store.id, toLocation: site.id, from: store.name, priority: i % 7 === 3 ? 'Urgent' : 'Normal', salesId: o.id, customerId: b.c.id, customerName: b.c.name, project: site.name, location: site.name + ', ' + site.address, mapUrl: site.url, system: '', description: o.lines.map(l => nameOf(l.sku) + ' × ' + l.qty).join(', ').slice(0, 280), status,
+      const t = { ...TAG, id: newId(), no: no('TR'), date: on(d), driverId: dr.id, vehicleCat: dr.vehicleCat, transporterId: dr.transporterId || '', vehicle: dr.plateNo, km, price: dr.transporterId ? 650 : 120 + 4 * km, fromLocation: store.id, toLocation: site.id, from: store.name, priority: i % 7 === 3 ? 'Urgent' : 'Normal', salesId: o.id, partnerId: b.c.id, customerName: b.c.name, project: site.name, location: site.name + ', ' + site.address, mapUrl: site.url, system: '', description: o.lines.map(l => nameOf(l.sku) + ' × ' + l.qty).join(', ').slice(0, 280), status,
         ...(status === 'Next' ? {} : { departedAt: at(d, 5, 30) }), ...(done ? { deliveredAt: on(d), deliveredTime: at(d, 7, 10) } : {}), paperStatus: signed ? 'Signed & returned' : 'Pending', ...(signed ? { papersAt: at(d + 1), papersBy: BY } : {}), by: BY, at: at(d - 1, 10), updated: at(d, 8) };
       s.trips.push(t); return t; };
     const deliver = (o, b, d, i, share = 1) => { const t = trip(o, b, d, 'Delivered', i), lines = [], kitSets = {}, lineQty = o.lines.map(l => share === 1 ? l.qty : Math.max(1, Math.floor(l.qty * share)));
       o.lines.forEach((l, k) => { for (const g of goods(l.sku, lineQty[k])) lines.push({ sku: g.sku, location: store.id, delta: -g.qty, ...(g.kit ? { kit: g.kit } : {}) }); if (info.get(l.sku).kit) kitSets[l.sku] = lineQty[k]; l.delivered = lineQty[k]; });
-      move('Sales delivery', at(d, 7, 10), lines, o.no + ' · ' + t.no, { salesId: o.id, reference: t.no, partyType: 'customers', partyId: o.customerId, siteId: o.siteId, ...(Object.keys(kitSets).length ? { kitSets } : {}), lineQty });
+      move('Sales delivery', at(d, 7, 10), lines, o.no + ' · ' + t.no, { salesId: o.id, reference: t.no, partnerId: o.partnerId, siteId: o.siteId, ...(Object.keys(kitSets).length ? { kitSets } : {}), lineQty });
       o.status = share === 1 ? 'Delivered' : 'Partially delivered'; o.touchedAt = at(d, 8); };
     const invoice = (o, d, i) => { const inv = { id: newId(), no: series('INV', on(d)), status: 'Posted', date: on(d), due: on(d + 30), vat: 5, lines: o.lines.map((l, ln) => ({ sku: l.sku, ln, qty: l.delivered, price: l.price })), payments: [], at: at(d), by: BY, postedAt: at(d), postedBy: BY }, sum = withVat(total(inv.lines)), pd = Math.min(-1, d + whole(12, 34));
       const pay = amount => inv.payments.push({ id: newId(), date: on(pd), amount: r2(amount), method: pick(['Bank', 'Bank', 'Cheque', 'Cash']), ref: 'RCPT-' + whole(1000, 9999), at: at(pd), by: BY });
@@ -144,26 +155,26 @@
       if (x.part) { deliver(x.o, x.b, Math.min(-1, d), i, 0.5); invoice(x.o, Math.min(-1, d), i); }
       else if (x.w === 5 && i % 5 === 0) trip(x.o, x.b, i % 2 ? 0 : 1, i % 2 ? 'On the way' : 'Next', i);   // on the road today, or planned for tomorrow
       else if (d < -1) { deliver(x.o, x.b, d, i); invoice(x.o, d, i); } });                                 // the others wait to be delivered
-    for (const [j, d, done] of jobs) if (done) { const dn = 'DN-' + j.no.slice(-3); move('Customer delivery', at(d + 1, 8), j.parts.map(p => ({ sku: p.sku, location: store.id, delta: -p.qty })), j.no + ' · ' + dn, { jobId: j.id, deliveredQty: j.qty, reference: dn, destination: j.destination, partyType: 'customers', partyId: j.customerId, siteId: j.destination }); j.delivered = j.qty; j.status = 'Delivered'; }
+    for (const [j, d, done] of jobs) if (done) { const dn = 'DN-' + j.no.slice(-3); move('Customer delivery', at(d + 1, 8), j.parts.map(p => ({ sku: p.sku, location: store.id, delta: -p.qty })), j.no + ' · ' + dn, { jobId: j.id, deliveredQty: j.qty, reference: dn, destination: j.destination, partnerId: j.partnerId, siteId: j.destination }); j.delivered = j.qty; j.status = 'Delivered'; }
 
     /* a return with its credit note, transfers, a scrap and a stock count */
     const back = runs.find(x => x.w === 3 && x.o.status === 'Delivered' && !info.get(x.o.lines[0].sku).kit);
-    if (back) { const o = back.o, l = o.lines[0], q = 4, d = -30, rno = no('RET'), id = newId(), e = move('Customer return', at(d, 9), [{ sku: l.sku, location: store.id, delta: q }], o.no + ' · ' + rno + ' · Ordered too many', { returnOf: o.id, reference: rno, partyType: 'customers', partyId: o.customerId, siteId: o.siteId });
+    if (back) { const o = back.o, l = o.lines[0], q = 4, d = -30, rno = no('RET'), id = newId(), e = move('Customer return', at(d, 9), [{ sku: l.sku, location: store.id, delta: q }], o.no + ' · ' + rno + ' · Ordered too many', { returnOf: o.id, reference: rno, partnerId: o.partnerId, siteId: o.siteId });
       o.returns = [{ id, no: rno, date: on(d), reason: 'Ordered too many', location: store.id, lines: [{ ln: 0, sku: l.sku, qty: q, condition: 'Good' }], eventId: e.id, at: at(d, 9), by: BY }];
       o.credits = [{ id: newId(), no: series('RINV', on(d + 1)), date: on(d + 1), returnId: id, vat: 5, lines: [{ ln: 0, sku: l.sku, qty: q, price: l.price }], status: 'Posted', at: at(d + 1), by: BY, postedAt: at(d + 1), postedBy: BY }]; }
-    for (const [code, qty, d, done] of [['P-07', 5, -16, true], ['P-05', 10, -12, true], ['P-04', 10, 1, false]]) { const sku = by.get(code).id, t = { ...TAG, id: newId(), no: no('INT'), kind: 'Internal', location: store.id, to: yard.id, partyType: '', partyId: '', date: on(d), reference: 'Yard stock', notes: '', lines: [{ sku, qty }], status: 'Draft', at: at(d, 9), by: BY };
+    for (const [code, qty, d, done] of [['P-07', 5, -16, true], ['P-05', 10, -12, true], ['P-04', 10, 1, false]]) { const sku = by.get(code).id, t = { ...TAG, id: newId(), no: no('INT'), kind: 'Internal', location: store.id, to: yard.id, partnerId: '', date: on(d), reference: 'Yard stock', notes: '', lines: [{ sku, qty }], status: 'Draft', at: at(d, 9), by: BY };
       if (done) { t.eventId = move('Transfer Stock', at(d, 9), [{ sku, location: store.id, delta: -qty }, { sku, location: yard.id, delta: qty }], t.no + ' · Yard stock', { reference: t.no }).id; t.status = 'Done'; } s.transfers.push(t); }
     move('Scrap', at(-11, 11), [{ sku: by.get('P-05').id, location: store.id, delta: -3 }], 'DEMO-SP-001 · Damaged', { no: 'DEMO-SP-001', reason: 'Damaged', reference: 'Store check' });
     move('Physical Stock Check', at(-10, 12), [{ sku: by.get('P-04').id, location: store.id, delta: 6 }], 'Monthly count');
 
     /* work in progress today: purchases to approve, on the way and half received; production started and waiting */
-    const openPo = (v, code, qty, status, d, got = 0, more = {}) => { const sku = by.get(code).id, p = { ...TAG, id: newId(), no: no('PO'), supplierId: vendors[v].id, supplierSiteId: '', location: store.id, notes: '', lines: [{ sku, qty, price: info.get(sku).cost, received: got }], status, at: at(d, 10), ...more }; s.purchases.push(p);
-      if (got) move('Supplier receipt', at(-1, 9), [{ sku, location: store.id, delta: got }], p.no + ' · GRN-' + p.no.slice(-3), { purchaseId: p.id, reference: 'GRN-' + p.no.slice(-3), partyType: 'suppliers', partyId: p.supplierId, siteId: '', transport: 'vendor' }); return p; };
+    const openPo = (v, code, qty, status, d, got = 0, more = {}) => { const sku = by.get(code).id, p = { ...TAG, id: newId(), no: no('PO'), partnerId: vendors[v].id, supplierSiteId: '', location: store.id, notes: '', lines: [{ sku, qty, price: info.get(sku).cost, received: got }], status, at: at(d, 10), ...more }; s.purchases.push(p);
+      if (got) move('Supplier receipt', at(-1, 9), [{ sku, location: store.id, delta: got }], p.no + ' · GRN-' + p.no.slice(-3), { purchaseId: p.id, reference: 'GRN-' + p.no.slice(-3), partnerId: p.partnerId, siteId: '', transport: 'vendor' }); return p; };
     const sea = openPo(1, 'P-01', 400, 'Ordered', -24, 0, { approvedBy: BY, approvedAt: at(-24, 11) });
     sea.shipments = [{ id: newId(), status: 'On the way', container: 'DEMU0000001', bl: 'DEMO-BL-01', booking: '', vessel: 'Demo Star', etd: on(-9), eta: on(11), lines: [{ ln: 0, qty: 400 }] }]; sea.advances = [{ id: newId(), type: 'Advance', date: on(-23), amount: 11040, method: 'Bank', ref: 'TT-ADV-1', at: at(-23), by: BY }];
     openPo(0, 'RM-01', 600, 'Ordered', -4, 250, { approvedBy: BY, approvedAt: at(-4, 11) }); openPo(2, 'P-06', 500, 'To approve', -1, 0, { requestedBy: BY, requestedAt: at(-1, 11) }); openPo(4, 'P-07', 80, 'Draft', -1); openPo(5, 'RM-05', 60, 'Cancelled', -15);
     const openMo = (code, q, status, d, begun) => { const p = by.get(code), x = info.get(p.id), source = x.lines.map(l => ({ ...l, partId: p.id, partSku: p.id, qty: r4(l.gross * q) }));
-      s.orders.push({ ...TAG, id: newId(), no: no('MO'), location: store.id, partId: p.id, sku: p.id, qty: q, source, materials: source.map(l => ({ sku: l.sku, qty: l.qty })), notes: 'For stock', customerId: '', customerSiteId: '', status, at: at(d, 8), ...(begun ? { startedAt: at(d, 9) } : {}), steps: x.ops.map((op, k) => ({ id: op.id, name: op.name, workcenterId: op.workcenterId, minutes: op.minutes * q, done: !!begun && !k, ...(begun && !k ? { startedAt: at(d, 9), doneAt: at(d, 12), doneBy: BY } : {}) })) }); };
+      s.orders.push({ ...TAG, id: newId(), no: no('MO'), location: store.id, partId: p.id, sku: p.id, qty: q, source, materials: source.map(l => ({ sku: l.sku, qty: l.qty })), notes: 'For stock', partnerId: '', customerSiteId: '', status, at: at(d, 8), ...(begun ? { startedAt: at(d, 9) } : {}), steps: x.ops.map((op, k) => ({ id: op.id, name: op.name, workcenterId: op.workcenterId, minutes: op.minutes * q, done: !!begun && !k, ...(begun && !k ? { startedAt: at(d, 9), doneAt: at(d, 12), doneBy: BY } : {}) })) }); };
     openMo('P-08', 40, 'Released', -1, true); openMo('P-09', 60, 'Released', -1, false); openMo('P-10', 50, 'Draft', 0, false);
 
     /* the sales pipeline: quotations in every stage, lost ones, leads and visits for every salesman */
@@ -171,10 +182,11 @@
       if (stage !== 'Sent') o.talks = o.talks.slice(0, 1); else o.talks[1].at = at(d, 12); if (stage === 'Request') o.lines.forEach(l => { l.price = 0; }); });
     for (let i = 0; i < 6; i++) { const b = buyers[(2 * i + 1) % buyers.length], d = -15 * (i + 1) + 4, reason = ['Price too high', 'Bought from somebody else', 'The project stopped'][i % 3], o = sale(b, d, 'Cancelled', -1), who = b.owner || BY; o.lost = { reason, at: at(d, 15), by: who }; o.talks.push({ kind: 'lost', reason, at: at(d, 15), by: who }); }
     people.forEach((who, k) => {
-      LEADS[k % LEADS.length].forEach(([company, priority, stage, value, source], i) => { const d = -4 - 3 * i, shut = ['Won', 'Lost'].includes(stage);
-        s.leads.push({ ...TAG, id: newId(), no: no('LD'), company: company + ' (Demo)', contact: ['Site manager', 'Purchasing office', 'Project engineer'][i % 3], phone: phone(), email: '', source, stage, value, priority, interests: [['Safety nets'], ['Edge protection']][i % 2], ...(shut ? {} : { next: on(i), nextWhat: 'Call back' }), expMonth: on(20 + 15 * i).slice(0, 7), notes: '', log: [{ at: at(d, 10), by: who, text: shut ? (stage === 'Won' ? 'They confirmed the first order.' : 'They bought from another supplier.') : 'First meeting on site. They asked for a price list.', stage }], owner: who, ownedAt: at(d - 20), addedAt: at(d - 20), at: at(d) }); });
       const mine = buyers.filter(b => b.owner === who);
-      for (let i = 0; i < 12; i++) { const b = mine[i % mine.length], site = b.sites[i % 2], d = i < 9 ? -3 * (i + 1) : i - 8, p = { lat: site.lat, lng: site.lng, acc: 15 }, v = { ...TAG, id: newId(), by: who, company: b.c.name, customerId: b.c.id, siteId: site.id, level: b.c.priority, at: at(d - 2), date: on(d), purpose: ['Show the samples', 'Follow up the quotation', 'Check the delivery', 'Measure the slab edges'][i % 4], value: 5000 * whole(2, 14), status: 'Planned' };
+      // the first opportunity is for one of his customers and its person; the others are companies that are not customers yet
+      LEADS[k % LEADS.length].forEach(([company, priority, stage, value, source], i) => { const d = -4 - 3 * i, shut = ['Won', 'Lost'].includes(stage), known = i === 0 && mine[0];
+        s.leads.push({ ...TAG, id: newId(), no: no('LD'), company: known ? known.c.name : company + ' (Demo)', ...(known ? { partnerId: known.c.id, contactPartnerId: known.men[0].id, contact: known.men[0].name } : { contact: ['Site manager', 'Purchasing office', 'Project engineer'][i % 3] }), phone: phone(), email: '', source, stage, value, priority, interests: [['Safety nets'], ['Edge protection']][i % 2], ...(shut ? {} : { next: on(i), nextWhat: 'Call back' }), expMonth: on(20 + 15 * i).slice(0, 7), notes: '', log: [{ at: at(d, 10), by: who, text: shut ? (stage === 'Won' ? 'They confirmed the first order.' : 'They bought from another supplier.') : 'First meeting on site. They asked for a price list.', stage }], owner: who, ownedAt: at(d - 20), addedAt: at(d - 20), at: at(d) }); });
+      for (let i = 0; i < 12; i++) { const b = mine[i % mine.length], site = b.sites[i % 2], d = i < 9 ? -3 * (i + 1) : i - 8, p = { lat: site.lat, lng: site.lng, acc: 15 }, v = { ...TAG, id: newId(), by: who, company: b.c.name, partnerId: b.c.id, contactPartnerId: b.men[1].id, contact: b.men[1].name, siteId: site.id, level: b.c.priority, at: at(d - 2), date: on(d), purpose: ['Show the samples', 'Follow up the quotation', 'Check the delivery', 'Measure the slab edges'][i % 4], value: 5000 * whole(2, 14), status: 'Planned' };
         if (d < 0) Object.assign(v, i === 5 ? { status: 'Cancelled', doneAt: at(d, 8), reason: 'The manager was not on site.' } : { status: 'Done', startAt: at(d, 6), startPoint: p, doneAt: at(d, 7), donePoint: p, result: ['They liked the samples and want a price.', 'They will answer this week.', 'Delivery was complete and on time.', 'Measured 420 m of slab edge.'][i % 4] });
         s.visits.push(v); } });
 
@@ -189,8 +201,8 @@
   /* Everything marked demo goes, with what was made on top of it for a demo company, order or item. Real work is never touched
      by surprise: when a real order uses something of the demo, nothing is removed until a person agreed to that order by
      name (`also`, its ids; uses() lists them for the question). A real item, company or store that uses it always stops. */
-  const LINKS = ['customerId', 'supplierId', 'salesId', 'purchaseId', 'orderId', 'jobId', 'ownerId', 'id2', 'leadId', 'partyId', 'returnOf', 'transferId', 'partId', 'productId', 'docId'];
-  const FOLLOW = ['locations', 'variants', 'recipes', 'sales', 'purchases', 'orders', 'jobs', 'plans', 'pplans', 'trips', 'events', 'transfers', 'visits', 'leads', 'crmReqs', 'waAsks'];
+  const LINKS = ['partnerId', 'parentId', 'salesId', 'purchaseId', 'orderId', 'jobId', 'partnerId', 'id2', 'leadId', 'partnerId', 'returnOf', 'transferId', 'partId', 'productId', 'docId'];
+  const FOLLOW = ['partners', 'locations', 'variants', 'recipes', 'sales', 'purchases', 'orders', 'jobs', 'plans', 'pplans', 'trips', 'events', 'transfers', 'visits', 'leads', 'crmReqs', 'waAsks'];
   const LOGS = ['crmLog', 'crmMsgs', 'sendLog', 'planSnaps', 'shifts', 'crmMail', 'crmReqs'];
   const CAN = ['sales', 'purchases', 'orders', 'jobs', 'plans', 'pplans', 'trips', 'events', 'transfers', 'visits', 'leads', 'waAsks', 'certs'];
   function scan(s, also) {

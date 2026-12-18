@@ -1,7 +1,7 @@
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -16,11 +16,18 @@ const UNITS=['PCS','TUBE','SHEET','SET','M','M²','M³','MM','KG','G','T','L','R
 const validUnit=value=>typeof value==='string'&&/^[A-Z][A-Z0-9²³ _/-]{0,23}$/.test(value);
 
 const EPS=1e-9;
-const COMPANIES=LIVE.slice(0,3);
+/* Contacts are one list, like res.partner of Odoo: companies and persons with role flags, and the people and addresses of a company
+   (parentId, one level). customers / suppliers / processors are the role views of it. */
+const COMPANIES=['customers','suppliers','processors'];
+const ROLE={customers:'isCustomer',suppliers:'isSupplier',processors:'isProcessor'}, CODE_OF={customers:'customerCode',suppliers:'supplierCode',processors:'supplierCode'};
+const PTYPES=['contact','invoice','delivery','other'];
+const tableOf=t=>ROLE[t]?'partners':t;
+const roleRows=(s,t)=>(s.partners||[]).filter(p=>p[ROLE[t]]);
+const kidOf=(s,companyId,id)=>{const p=s.partners.find(r=>r.id===id);return !!p&&p.parentId===companyId;};
 // processing companies were folded into vendors with the same ids; old movements still name "processors"
 const asVendor=t=>t==='processors'?'suppliers':t;
 const need=(condition,message)=>{if(!condition)throw Error(message);};
-const get=(s,table,id)=>s[table].find(row=>row.id===id);
+const get=(s,table,id)=>(s[tableOf(table)]||[]).find(row=>row.id===id);
 
 const MEASURED_UNITS=new Set(['M','M²','M³','MM','KG','G','T','L']);
 const measured=unit=>MEASURED_UNITS.has(unit);
@@ -74,9 +81,11 @@ function evalFormula(input){
 function validImage(value){return typeof value==='string' && (/^ambs-pic:[0-9a-f]{64}$/.test(value)||/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/]+=*$/.test(value));}
 
 function codeCheck(s,table,row){
+  if(ROLE[table]){   // customers have a customer code, vendors and processing companies share the vendor codes
+    const k=CODE_OF[table], code=row[k];need(typeof code==='string'&&code.trim()&&row.name?.trim(),'Code and name are required.');
+    need(!(s.partners||[]).some(r=>r.id!==row.id&&!r.parentId&&String(r[k]||'').toLowerCase()===code.toLowerCase()),'This code is already in use.');return;}
   need(row.code?.trim()&&row.name?.trim(),'Code and name are required.');
-  const groups=COMPANIES.includes(table)?[table]:['materials','parts','products','variants'];
-  need(!groups.some(k=>s[k].some(r=>r.id!==row.id&&r.code.toLowerCase()===row.code.toLowerCase())),
+  need(!['materials','parts','products','variants'].some(k=>s[k].some(r=>r.id!==row.id&&r.code.toLowerCase()===row.code.toLowerCase())),
     'This code or SKU is already in use.');
 }
 
@@ -96,28 +105,45 @@ function validateState(s){
   ensureTables(s);
   for(const name of LIVE)validRows(s[name],name);
   const ids=new Set();
-  for(const t of [...COMPANIES,'materials','parts','products','variants']){
+  for(const t of ['materials','parts','products','variants']){
     for(const r of s[t]){
-      need(typeof r.code==='string'&&typeof r.name==='string'&&!ids.has(r.id),'Invalid SKU or company in '+t+'.');
+      need(typeof r.code==='string'&&typeof r.name==='string'&&!ids.has(r.id),'Invalid SKU in '+t+'.');
       ids.add(r.id);codeCheck(s,t,r);
-      if(!COMPANIES.includes(t)){
-        need(validUnit(r.unit)||(r.active===false&&r.legacy&&typeof r.unit==='string'),'Unknown unit on '+r.code+'.');
-        if(r.image)need(validImage(r.image),'Invalid image on '+r.code+'.');
-      }else{
-        if(r.image)need(validImage(r.image),'Invalid logo on '+r.code+'.');
-        need(r.contacts==null||Array.isArray(r.contacts)&&r.contacts.length<=50&&
-          r.contacts.every(c=>c&&typeof c==='object'&&typeof c.name==='string'&&c.name.trim()),'Invalid contact people on '+r.code+'.');
-        need(r.tags==null||Array.isArray(r.tags)&&r.tags.every(x=>typeof x==='string'),'Invalid tags on '+r.code+'.');
-        need(r.creditLimit==null||Number.isFinite(r.creditLimit)&&r.creditLimit>=0,'Invalid credit limit on '+r.code+'.');
-        need(r.leadTime==null||Number.isSafeInteger(r.leadTime)&&r.leadTime>=0,'Invalid lead time on '+r.code+'.');
-        need(r.import==null||typeof r.import==='boolean','Invalid import flag on '+r.code+'.');
-        need(r.supplies==null||Array.isArray(r.supplies)&&r.supplies.every(x=>x&&(x.price==null||Number.isFinite(x.price)&&x.price>=0)),'Invalid vendor price on '+r.code+'.');
-      }
+      need(validUnit(r.unit)||(r.active===false&&r.legacy&&typeof r.unit==='string'),'Unknown unit on '+r.code+'.');
+      if(r.image)need(validImage(r.image),'Invalid image on '+r.code+'.');
     }
   }
+  const kids=new Map();
+  for(const r of s.partners){
+    need(typeof r.name==='string'&&r.name.trim()&&!ids.has(r.id),'Invalid contact or company.');
+    ids.add(r.id);const tag=r.name;
+    need(r.type==null||PTYPES.includes(r.type),'Invalid address type on '+tag+'.');
+    for(const k of ['isCompany','isCustomer','isSupplier','isProcessor'])need(r[k]==null||typeof r[k]==='boolean','Invalid flag on '+tag+'.');
+    if(r.parentId){   // one level: the company of a person is never a person itself
+      const up=get(s,'partners',r.parentId);
+      need(up&&up.id!==r.id&&!up.parentId,'A contact must belong to a company that is not itself a contact ('+tag+').');
+      need(!r.isCustomer&&!r.isSupplier&&!r.isProcessor&&!r.isCompany,'A contact person cannot be a company or have its own role ('+tag+').');
+      kids.set(r.parentId,(kids.get(r.parentId)||0)+1);
+    }
+    for(const k of ['customerCode','supplierCode'])need(r[k]==null||typeof r[k]==='string','Invalid code on '+tag+'.');
+    for(const role of COMPANIES)if(r[ROLE[role]])codeCheck(s,role,r);
+    if(r.image)need(validImage(r.image),'Invalid logo on '+tag+'.');
+    need(r.tags==null||Array.isArray(r.tags)&&r.tags.every(x=>typeof x==='string'),'Invalid tags on '+tag+'.');
+    need(r.creditLimit==null||Number.isFinite(r.creditLimit)&&r.creditLimit>=0,'Invalid credit limit on '+tag+'.');
+    need(r.leadTime==null||Number.isSafeInteger(r.leadTime)&&r.leadTime>=0,'Invalid lead time on '+tag+'.');
+    need(r.import==null||typeof r.import==='boolean','Invalid import flag on '+tag+'.');
+    need(r.supplies==null||Array.isArray(r.supplies)&&r.supplies.every(x=>x&&(x.price==null||Number.isFinite(x.price)&&x.price>=0)),'Invalid vendor price on '+tag+'.');
+  }
+  need([...kids.values()].every(n=>n<=50),'A company can have 50 contacts at most.');
+  /* a person named on a record must belong to the company of that record */
+  const ofCo=(co,id)=>id==null||id===''||!!co&&kidOf(s,co,id);
+  for(const o of s.sales)need(ofCo(o.partnerId,o.contactPartnerId)&&ofCo(o.partnerId,o.invoicePartnerId),'A quotation names a person of another company.');
+  for(const l of s.leads||[])need(ofCo(l.partnerId,l.contactPartnerId),'An opportunity names a person of another company.');
+  for(const v of s.visits||[])need(v.contactPartnerId==null||!v.partnerId||kidOf(s,v.partnerId,v.contactPartnerId),'A visit names a person of another company.');
   for(const l of s.locations){
     need(typeof l.name==='string'&&typeof l.stock==='boolean','Invalid location.');
-    if(l.ownerId)need(COMPANIES.includes(l.ownerType)&&get(s,l.ownerType,l.ownerId),'Location has an invalid company.');
+    if(l.partnerId)need(COMPANIES.includes(l.ownerType)&&!get(s,'partners',l.partnerId)?.parentId&&!!get(s,'partners',l.partnerId),'Location has an invalid company.');
+    need(l.contactPartnerId==null||l.contactPartnerId===''||!!l.partnerId&&kidOf(s,l.partnerId,l.contactPartnerId),'A project names a person of another company.');
   }
   for(const v of s.variants)need(get(s,'parts',v.partId)?.unit===v.unit,'Variant has an invalid parent or unit.');
   for(const a of s.attributes)need(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.values)&&
@@ -174,7 +200,7 @@ function validateState(s){
   for(const r of [...s.parts,...s.variants])need(r.cost==null||Number.isFinite(r.cost)&&r.cost>=0,'Invalid cost on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
     (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0)&&
-    (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
+    (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'partners',r.reorderVendor))&&
     (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
   need(s.settings.roles==null||s.settings.roles&&typeof s.settings.roles==='object'&&!Array.isArray(s.settings.roles)&&Object.keys(s.settings.roles).length<=300&&
@@ -188,13 +214,13 @@ function validateState(s){
   need(list(st.actPlans,40,x=>x&&name(x.id,60)&&name(x.name,60)&&Array.isArray(x.steps)&&x.steps.length>0&&x.steps.length<=20&&x.steps.every(y=>y&&name(y.type,30)&&typeof y.text==='string'&&y.text.length<=80&&Number.isInteger(y.days)&&y.days>=0&&y.days<=365)),'Invalid activity plans.');
   need(list(st.teams,40,x=>x&&name(x.id,60)&&name(x.name,60)&&typeof x.lead==='string'&&Array.isArray(x.people)&&x.people.length<=300&&x.people.every(y=>name(y,200))),'Invalid sales teams.');
   need((st.web==null||typeof st.web==='boolean')&&(st.validDays==null||Number.isInteger(st.validDays)&&st.validDays>=1&&st.validDays<=365),'Invalid quotation settings.');
-  for(const t of ['customers','leads'])need((s[t]||[]).every(r=>list(r.acts,20,x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&name(x.w,120))),'Invalid planned activities.');
+  for(const t of ['partners','leads'])need((s[t]||[]).every(r=>list(r.acts,20,x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&name(x.w,120))),'Invalid planned activities.');
   need(s.sales.every(o=>o.web==null||typeof o.web.at==='string'&&Array.isArray(o.web.lines)&&o.web.lines.length<=400&&o.web.lines.every(l=>Array.isArray(l)&&l.length===5&&typeof l[0]==='string'&&l[0].length<=400)),'Invalid online quotation.');}
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
-    (!siteId||site(siteId)?.ownerType===type&&site(siteId)?.ownerId===companyId);
+    (!siteId||site(siteId)?.ownerType===type&&site(siteId)?.partnerId===companyId);
   const positive=n=>Number.isFinite(n)&&n>=0; // zero or more
   const integral=n=>Number.isSafeInteger(n)&&n>=0;
   const component=(n,unit)=>measured(unit)?positive(n):integral(n);
@@ -210,7 +236,7 @@ function validateState(s){
       need((get(s,'parts',r.id)&&r.partId==null&&r.alt==null||get(s,'variants',r.id)&&get(s,'variants',r.id).partId===r.partId&&r.alt==null||
         r.alt===true&&get(s,'parts',r.partId)&&!item(s,r.id))&&
         r.lines.every(l=>sku(l.sku)&&!get(s,'products',l.sku)&&l.sku!==r.id&&(get(s,'variants',l.sku)?.partId||l.sku)!==(r.partId||r.id)&&typeof l.formula==='string')&&
-        (r.subcontractorId==null||!!get(s,'suppliers',r.subcontractorId))&&(r.subPrice==null||positive(r.subPrice)),'Part BOM has invalid references.');
+        (r.subcontractorId==null||!!get(s,'partners',r.subcontractorId))&&(r.subPrice==null||positive(r.subPrice)),'Part BOM has invalid references.');
       if(r.approved)for(const l of r.lines){
         const m=sku(l.sku), f=evalFormula(l.formula);
         need(m.unit===l.unit&&f.ok&&positive(f.value)&&Number.isFinite(l.wastage)&&l.wastage>=0&&l.wastage<=100,'Invalid approved part recipe.');
@@ -219,45 +245,45 @@ function validateState(s){
       (!l.variantId||get(s,'variants',l.variantId)?.partId===l.partId)),'Invalid product recipe.');
   }
   const trace=lines=>Array.isArray(lines)&&lines.every(l=>sku(l.sku)&&sku(l.partSku)&&positive(l.qty)&&typeof l.formula==='string');
-  for(const p of s.plans)need(site(p.location)&&linkedSite('customers',p.customerId,p.customerSiteId)&&parts(p.parts)&&stockLines(p.materials)&&trace(p.source)&&
+  for(const p of s.plans)need(site(p.location)&&linkedSite('customers',p.partnerId,p.customerSiteId)&&parts(p.parts)&&stockLines(p.materials)&&trace(p.source)&&
     ['Draft','Reserved','Closed'].includes(p.status)&&Array.isArray(p.products)&&p.products.length&&p.products.every(l=>get(s,'products',l.productId)&&integral(l.qty)&&parts(l.parts)),
     'Invalid production plan.');
-  for(const o of s.orders)need(site(o.location)&&linkedSite('customers',o.customerId,o.customerSiteId)&&
+  for(const o of s.orders)need(site(o.location)&&linkedSite('customers',o.partnerId,o.customerSiteId)&&
     (linkedSite('suppliers',o.processorId,o.processorSiteId)||linkedSite('processors',o.processorId,o.processorSiteId))&&get(s,'parts',o.partId)&&
     (o.sku===o.partId||get(s,'variants',o.sku)?.partId===o.partId)&&integral(o.qty)&&stockLines(o.materials)&&trace(o.source)&&
-    ['Draft','Released','Completed','Cancelled'].includes(o.status)&&(o.subcontract==null||o.subcontract===true&&!!get(s,'suppliers',o.processorId)&&site(o.processorSiteId)?.stock===true),'Invalid production order.');
-  for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.supplierId,p.supplierSiteId)&&get(s,'suppliers',p.supplierId)&&stockLines(p.lines)&&p.lines.length&&
+    ['Draft','Released','Completed','Cancelled'].includes(o.status)&&(o.subcontract==null||o.subcontract===true&&!!get(s,'partners',o.processorId)&&site(o.processorSiteId)?.stock===true),'Invalid production order.');
+  for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.partnerId,p.supplierSiteId)&&get(s,'partners',p.partnerId)&&stockLines(p.lines)&&p.lines.length&&
      p.lines.every(l=>Number.isFinite(l.received)&&l.received>=0&&l.received<=l.qty+EPS&&(l.price==null||Number.isFinite(l.price)&&l.price>=0))&&
      [p.advance,p.lc].every(x=>x==null||typeof x==='string'&&x.length<=120)&&
      ['Draft','To approve','Ordered','Received','Cancelled'].includes(p.status)&&
      ['approvedBy','approvedAt','requestedBy','requestedAt','rejectedNote'].every(k=>p[k]==null||typeof p[k]==='string'&&p[k].length<=300),'Invalid purchase request.');
-  for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.ownerId===j.customerId&&
-    site(j.destination)?.ownerType==='customers'&&get(s,'customers',j.customerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
+  for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.partnerId===j.partnerId&&
+    site(j.destination)?.ownerType==='customers'&&get(s,'partners',j.partnerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
     parts(j.parts,j.qty===0)&&(j.finished||j.parts.length)&&Number.isSafeInteger(j.qty)&&j.qty>=0&&Number.isSafeInteger(j.delivered)&&j.delivered>=0&&j.delivered<=j.qty&&
     typeof j.destinationSnapshot?.name==='string'&&(j.trackAtDestination==null||typeof j.trackAtDestination==='boolean')&&
     (!j.trackAtDestination||j.location!==j.destination)&&
     ['Open','Partially delivered','Delivered','Cancelled'].includes(j.status),'Invalid dispatch job.');
   for(const d of s.drivers)need(typeof d.name==='string'&&d.name.trim()&&typeof d.hasPapers==='boolean'&&(!d.image||validImage(d.image))&&
     (!d.whatsapp||/^https:\/\/wa\.me\/\d{8,15}$/.test(d.whatsapp)),'Invalid driver.');
-  for(const t of s.trips)need(typeof t.no==='string'&&get(s,'drivers',t.driverId)&&(!t.customerId||get(s,'customers',t.customerId))&&
+  for(const t of s.trips)need(typeof t.no==='string'&&get(s,'drivers',t.driverId)&&(!t.partnerId||get(s,'partners',t.partnerId))&&
     (!t.jobId||get(s,'jobs',t.jobId))&&(!t.salesId||get(s,'sales',t.salesId))&&Number.isFinite(t.km)&&t.km>=0&&
     ['Next','On the way','Delivered','Cancelled'].includes(t.status),'Invalid delivery trip.');
-  for(const o of s.sales)need(typeof o.no==='string'&&get(s,'customers',o.customerId)&&linkedSite('customers',o.customerId,o.siteId)&&
+  for(const o of s.sales)need(typeof o.no==='string'&&get(s,'partners',o.partnerId)&&linkedSite('customers',o.partnerId,o.siteId)&&
     Array.isArray(o.lines)&&(o.lines.length||['Draft','Cancelled'].includes(o.status)&&o.drawings?.length)&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{},l.custom||{}]))).size===o.lines.length&&
-    (o.invoiceAddress==null||typeof o.invoiceAddress==='string'&&o.invoiceAddress.length<=400)&&
+
     o.lines.every(l=>sku(l.sku)&&(component(l.qty,sku(l.sku).unit)||l.qty===0&&l.dropped>0)&&(l.dropped==null||Number.isFinite(l.dropped)&&l.dropped>0)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
   // transfers typed by hand: Draft → Ready → Done (Done has its stock event)
   for(const t of s.transfers)need(typeof t.no==='string'&&['Receipt','Delivery','Internal'].includes(t.kind)&&['Draft','Ready','Done','Cancelled'].includes(t.status)&&
     site(t.location)&&(t.kind!=='Internal'||site(t.to)&&t.to!==t.location)&&Array.isArray(t.lines)&&t.lines.length&&t.lines.every(l=>sku(l?.sku)&&positive(l.qty)&&l.qty>0)&&
-    (!t.partyId||COMPANIES.includes(t.partyType)&&get(s,t.partyType,t.partyId))&&(t.status!=='Done'||get(s,'events',t.eventId)),'Invalid transfer '+(t.no||'')+'.');
+    (!t.partnerId||get(s,'partners',t.partnerId))&&(t.status!=='Done'||get(s,'events',t.eventId)),'Invalid transfer '+(t.no||'')+'.');
   // warehouses: sub-locations, store steps, putaway, removal, expiry, flow links, per-store rules
-  const ourLoc=id=>{const l=get(s,'locations',id);return !!l&&!l.ownerId;};
+  const ourLoc=id=>{const l=get(s,'locations',id);return !!l&&!l.partnerId;};
   const topOf=l=>{let x=l,n=0;while(x?.parentId&&n++<20)x=get(s,'locations',x.parentId);return x&&!x.parentId?x:null;};
-  for(const l of s.locations)need((l.parentId==null||!l.ownerId&&ourLoc(l.parentId)&&l.parentId!==l.id&&!!topOf(l))&&
+  for(const l of s.locations)need((l.parentId==null||!l.partnerId&&ourLoc(l.parentId)&&l.parentId!==l.id&&!!topOf(l))&&
     (l.role==null||['input','qc','output','preprod','postprod'].includes(l.role)&&!!l.parentId)&&
-    [['inSteps',3],['outSteps',2],['mfgSteps',3]].every(([k,m])=>l[k]==null||!l.parentId&&!l.ownerId&&Number.isSafeInteger(l[k])&&l[k]>=1&&l[k]<=m),'Invalid location '+(l.name||'')+'.');
+    [['inSteps',3],['outSteps',2],['mfgSteps',3]].every(([k,m])=>l[k]==null||!l.parentId&&!l.partnerId&&Number.isSafeInteger(l[k])&&l[k]>=1&&l[k]<=m),'Invalid location '+(l.name||'')+'.');
   for(const r of [...s.materials,...s.parts,...s.products])need((r.putaway==null||ourLoc(r.putaway)&&!!get(s,'locations',r.putaway).parentId)&&(r.removal==null||['lifo','fefo'].includes(r.removal)),
     'Invalid putaway or removal strategy on '+r.code+'.');
   for(const e of s.events)need(e.lines.every(l=>l.exp==null||typeof l.exp==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.exp)),'A stock line has an invalid expiry date.');
@@ -289,8 +315,8 @@ function validateState(s){
   need((s.employees||[]).every(e=>e&&typeof e.id==='string'&&typeof e.name==='string'&&e.name&&e.name.length<=120&&
     ['department','job','phone','email','joined'].every(k=>e[k]==null||typeof e[k]==='string'&&e[k].length<=200)),'Invalid employee.');
   need((s.sendLog||[]).length<=5000&&(s.sendLog||[]).every(x=>x&&typeof x.id==='string'&&['whatsapp','email'].includes(x.channel)&&typeof x.ref==='string'&&typeof x.to==='string'&&x.to.length<=120),'Invalid send log.');
-  for(const r of s.customers)need(r.short==null||typeof r.short==='string'&&r.short.length<=30,'Invalid short name on '+r.code+'.');
-  for(const r of s.customers)need(r.placeId==null||typeof r.placeId==='string'&&/^[\w-]{10,400}$/.test(r.placeId),'Invalid Google Maps link on '+r.code+'.');
+  for(const r of s.partners)need(r.short==null||typeof r.short==='string'&&r.short.length<=30,'Invalid short name on '+r.name+'.');
+  for(const r of s.partners)need(r.placeId==null||typeof r.placeId==='string'&&/^[\w-]{10,400}$/.test(r.placeId),'Invalid Google Maps link on '+r.name+'.');
   for(const o of s.sales)need(o.plan==null||Array.isArray(o.plan)&&o.plan.every(d=>d&&typeof d.id==='string'&&typeof d.date==='string'&&(d.note==null||typeof d.note==='string'&&d.note.length<=120)&&
     Array.isArray(d.lines)&&d.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid delivery plan on '+o.no+'.');
   for(const o of s.sales){
@@ -302,7 +328,7 @@ function validateState(s){
       need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
   }
   need((s.planSnaps||[]).length<=50&&(s.planSnaps||[]).every(x=>x&&typeof x.id==='string'&&x.grid&&Array.isArray(x.grid.rows)),'Invalid planning snapshot.');
-  need((s.pplans||[]).every(p=>typeof p.no==='string'&&!!get(s,'suppliers',p.supplierId)&&['Draft','Confirmed','Ordered'].includes(p.status)&&Number.isSafeInteger(p.months)&&p.months>=1&&p.months<=24&&
+  need((s.pplans||[]).every(p=>typeof p.no==='string'&&!!get(s,'partners',p.partnerId)&&['Draft','Confirmed','Ordered'].includes(p.status)&&Number.isSafeInteger(p.months)&&p.months>=1&&p.months<=24&&
     Array.isArray(p.cols)&&p.cols.every(c=>c&&typeof c.key==='string'&&typeof c.name==='string'&&c.name.length<=80)&&Array.isArray(p.rows)&&
     p.rows.every(r=>r&&typeof r.sku==='string'&&r.exp&&typeof r.exp==='object'&&Object.values(r.exp).every(q=>Number.isFinite(q)&&q>=0)&&[r.perMonth,r.min,r.ordered??0].every(q=>Number.isFinite(q)&&q>=0))),'Invalid supplier plan.');
   {const base=new Set(ACC_BASE.map(a=>a[0])), codes=new Set([...base,...(s.accounts||[]).map(a=>a.code)]);
@@ -331,13 +357,13 @@ function validateState(s){
   need([...(s.leads||[]),...(s.sales||[])].every(({pipe:p})=>{const at=['Initial','Ongoing','Request','Quotation','Sent'];return p==null||typeof p==='object'&&!Array.isArray(p)&&(p.st===undefined||at.includes(p.st)||/^c_[a-z0-9]{3,16}$/.test(p.st))&&at.includes(p.from)&&(p.n===undefined||Number.isFinite(p.n))&&JSON.stringify(p).length<400;}),'Invalid place on the pipeline board.');
   need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
   need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
-  for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
+  for(const t of ['partners','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
     (r.hold==null||['Postponed','Cancelled'].includes(r.hold.state)&&typeof r.hold.reason==='string'&&r.hold.reason.length>0&&r.hold.reason.length<=400)&&
     (r.sharedWith==null||Array.isArray(r.sharedWith)&&r.sharedWith.length<=20&&r.sharedWith.every(x=>typeof x==='string'))),'Invalid priority, sharing or reason.');
-  need((s.customers||[]).every(r=>(r.log==null||Array.isArray(r.log)&&r.log.length<=500&&r.log.every(x=>typeof x.at==='string'&&str(x.text,600)))&&(r.next==null||/^\d{4}-\d{2}-\d{2}$/.test(r.next))&&str(r.nextWhat,120)),'Invalid follow-up on a customer.');
+  need((s.partners||[]).every(r=>(r.log==null||Array.isArray(r.log)&&r.log.length<=500&&r.log.every(x=>typeof x.at==='string'&&str(x.text,600)))&&(r.next==null||/^\d{4}-\d{2}-\d{2}$/.test(r.next))&&str(r.nextWhat,120)),'Invalid follow-up on a customer.');
   need((s.crmMail||[]).every(r=>typeof r.by==='string'&&typeof r.subject==='string'&&r.subject.length<=200&&Array.isArray(r.to)&&r.to.length<=3000)&&(s.crmMail||[]).length<=500,'Invalid email campaign.');}
-  for(const t of ['customers','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
-  for(const t of ['customers','sales','leads','locations'])need(!(s[t]||[]).some(r=>r&&r.masked),'A private record cannot be saved.');
+  for(const t of ['partners','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
+  for(const t of ['partners','sales','leads','locations'])need(!(s[t]||[]).some(r=>r&&r.masked),'A private record cannot be saved.');
   need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&
     ['Initial','Ongoing','New','Contacted','Interested','Won','Lost'].includes(l.stage)&&(l.value==null||Number.isFinite(l.value)&&l.value>=0)&&(l.next==null||/^\d{4}-\d{2}-\d{2}$/.test(l.next))&&
     (l.log==null||Array.isArray(l.log)&&l.log.length<=500)&&JSON.stringify(l).length<=60000),'Invalid lead.');
@@ -382,24 +408,24 @@ function validateState(s){
   }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   /* a company that was merged into another one: its old stock events count for the one that stayed */
-  const into=new Map(COMPANIES.flatMap(t=>s[t]).filter(r=>r.mergedInto&&r.active===false).map(r=>[r.id,r.mergedInto])), partyNow=e=>{let id=e.partyId, n=0;while(into.has(id)&&n++<50)id=into.get(id);return id;};
+  const into=new Map((s.partners||[]).filter(r=>r.mergedInto&&r.active===false).map(r=>[r.id,r.mergedInto])), partyNow=e=>{let id=e.partnerId, n=0;while(into.has(id)&&n++<50)id=into.get(id);return id;};
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
-    if(e.partyType||e.partyId||e.siteId){
-      need(COMPANIES.includes(e.partyType)&&(get(s,e.partyType,e.partyId)||e.partyType==='processors'&&get(s,'suppliers',e.partyId)),'Stock event has an invalid related company.');
+    if(e.partnerId||e.siteId){
+      need(get(s,'partners',e.partnerId),'Stock event has an invalid related company.');
       if(e.siteId){const linked=get(s,'locations',e.siteId);
-        need(asVendor(linked?.ownerType)===asVendor(e.partyType)&&[e.partyId,partyNow(e)].includes(linked.ownerId),'Stock event site must belong to its related company.');}
+        need(!!linked&&[e.partnerId,partyNow(e)].includes(linked.partnerId),'Stock event site must belong to its related company.');}
     }
     if(e.orderId){
       const order=get(s,'orders',e.orderId);
       need(order&&(e.id==='production:'+e.orderId||e.id.startsWith('production:'+e.orderId+':')),'Invalid production event link.');
-      if(e.partyId)need(e.partyType==='customers'&&partyNow(e)===order.customerId&&
+      if(e.partnerId)need(partyNow(e)===order.partnerId&&
         e.siteId===(order.customerSiteId||''),'Production event has an invalid customer or site link.');
     }
     if(e.jobId){
       const job=get(s,'jobs',e.jobId);
       need(job&&integral(e.deliveredQty)&&typeof e.reference==='string','Invalid delivery event.');
-      if(e.partyId)need(e.partyType==='customers'&&partyNow(e)===get(s,'jobs',e.jobId).customerId&&
+      if(e.partnerId)need(partyNow(e)===get(s,'jobs',e.jobId).partnerId&&
         e.siteId===get(s,'jobs',e.jobId).destination,'Delivery event has an invalid customer or site link.');
       if(job.trackAtDestination){
         const totals=new Map();
@@ -412,12 +438,12 @@ function validateState(s){
       delivered.set(e.jobId,(delivered.get(e.jobId)||0)+e.deliveredQty);
     }
     if(e.purchaseId)need(get(s,'purchases',e.purchaseId)&&typeof e.reference==='string','Invalid receipt event.');
-    if(e.purchaseId&&e.partyId)need(e.partyType==='suppliers'&&partyNow(e)===get(s,'purchases',e.purchaseId).supplierId&&
+    if(e.purchaseId&&e.partnerId)need(partyNow(e)===get(s,'purchases',e.purchaseId).partnerId&&
       e.siteId===(get(s,'purchases',e.purchaseId).supplierSiteId||''),
       'Receipt event has an invalid supplier link.');
     if(e.salesId){
       const sale=get(s,'sales',e.salesId);
-      need(sale&&typeof e.reference==='string'&&e.partyType==='customers'&&partyNow(e)===sale.customerId&&
+      need(sale&&typeof e.reference==='string'&&partyNow(e)===sale.partnerId&&
         (e.siteId||'')===(sale.siteId||'')&&e.lines.every(line=>line.delta<0),'Invalid sales delivery event.');
     }
     if(e.salesId&&e.kitSets!=null){   // a set delivered as its parts counts as the set

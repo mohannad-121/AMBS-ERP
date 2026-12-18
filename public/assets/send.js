@@ -111,7 +111,7 @@ async function quotationPaper(o,customer,site){
   const pic=(p,x,y,w,h)=>{if(!p)return;const k=Math.min(w/p.w,h/p.h);try{doc.addImage(p.data,'PNG',x,y+(h-p.h*k)/2,p.w*k,p.h*k);}catch{}};
   // who sells it, and the contact of the customer
   const who=crmOwnerOf(o)||PRIV.lc(o.createdBy||''), emp=(state.employees||[]).find(e=>PRIV.lc(e.email)===who||PRIV.lc(e.name)===who), seller=who?ownerLabel(who):'';
-  const sellerName=seller?seller.charAt(0).toUpperCase()+seller.slice(1):'', person=personOf(customer,o.contact)||{};
+  const sellerName=seller?seller.charAt(0).toUpperCase()+seller.slice(1):'', person=saleContact(o)||{};
   const rev=qStage(o)==='Sent'?qRev(o)-1:qRev(o), group=quoteGroup(o);
   const foot=()=>{const lines=['Thank you for your enquiry!',look.footer||(sellerName?'Should you have any enquiries concerning this quotation, please contact '+sellerName+(emp?.phone?' on '+emp.phone:'')+'.':''),[SET.company,look.address].filter(Boolean).join(', ')].filter(Boolean);
     font('normal',8.5,mut);lines.forEach((t,i)=>doc.text(one(t,R-L),W/2,H-44+i*11,{align:'center'}));
@@ -125,7 +125,7 @@ async function quotationPaper(o,customer,site){
   y+=27;
   const left=[['M/S.',String(SET.company||'').toUpperCase(),'bold'],['',look.address||''],['TEL.',[SET.phone,sellerName?'DIRECT '+sellerName+(emp?.phone?', '+emp.phone:''):''].filter(Boolean).join(' / ')],
     ['QUOTE :',(o.no||'New quotation')+(rev>0?'REV'+rev:''),'red'],['',todayISO().split('-').reverse().join('-')]];
-  const right=[['M/S.',customer?.name||'','bold'],[site?'LOCATION.':'',site?.name||''],['TO',o.contact||''],['Tel.',person.phone||customer?.phone||''],['E-MAIL',person.email||customer?.email||'','mail']];
+  const right=[['M/S.',customer?.name||'','bold'],[site?'LOCATION.':'',site?.name||''],['TO',person.name||''],['Tel.',person.phone||customer?.phone||''],['E-MAIL',person.email||customer?.email||'','mail']];
   for(let i=0;i<5;i++){
     const a=left[i], b=right[i];font('normal',8.5);if(a[0])doc.text(a[0],L,y);font(a[2]==='bold'?'bold':'normal',8.5,a[2]==='red'?red:ink);doc.text(one(a[1],mid-40-L-62),L+62,y);
     font('normal',8.5);if(b[0])doc.text(b[0],mid,y);font(b[2]==='bold'?'bold':'normal',8.5,b[2]==='mail'?[26,92,170]:ink);const t=one(b[1],R-mid-62);
@@ -180,17 +180,17 @@ function sendTyped(w){w=String(w||'').trim();return isMail(w)?{name:w,email:w.to
 /* everybody a document can go to: the customer (or vendor) and his people first, then the others */
 function sendPeople(party){
   const [t,id]=party||[], out=[], put=(r,t2)=>{const list=companyContacts(r), p=t2==='customers'?crmPerson(r):{phone:r.phone||'',email:r.email||''};out.push({name:r.name,email:p.email,phone:p.phone||p.mobile||'',id:r.id});for(const c of list)if(c.name&&(c.email||c.phone||c.mobile))out.push({name:r.name+', '+c.name,email:c.email||'',phone:c.phone||'',mobile:c.mobile||''});};
-  const r=t&&get(state,t,id);if(r)put(r,t);for(const x of t==='customers'?coRows():seen(state[t]||[]).filter(y=>y.active!==false))if(x.id!==id)put(x,t);return out;
+  const r=t&&get(state,t,id);if(r)put(r,t);for(const x of t==='customers'?coRows():seen(roleRows(state,t)).filter(y=>y.active!==false))if(x.id!==id)put(x,t);return out;
 }
 function sendInfo(kind,a,b){
-  if(kind==='sales'){const o=get(state,'sales',a), c=get(state,'customers',o?.customerId);if(!o)return null;
+  if(kind==='sales'){const o=get(state,'sales',a), c=get(state,'partners',o?.partnerId);if(!o)return null;
     const draft=o.status==='Draft', r=reqOf(o), ref=draft?r?.ref:o.reference, w=draft?'Quotation':'Order', sum=salesTotal(o)?round2(salesTotal(o)+salesVat(o)):0;
-    return {ref:o.no,party:['customers',o.customerId],c,who:personOf(c,o.contact),word:w,file:docFile(w,o.no),pdf:()=>salesOrderPDF(a),
+    return {ref:o.no,party:['customers',o.partnerId],c,who:saleContact(o),word:w,file:docFile(w,o.no),pdf:()=>salesOrderPDF(a),
       text:'Your '+(draft?'quotation ':'order ')+o.no+(ref?' (with reference: '+ref+')':'')+(sum?' amounting in '+fmt2(sum)+' AED':'')+(draft?' is ready for review.':' has been confirmed.\nThank you for your trust!')};}
-  if(kind==='purchases'){const p=get(state,'purchases',a), c=get(state,'suppliers',p?.supplierId);
-    return p&&{ref:p.no,party:['suppliers',p.supplierId],c,word:'Purchase Order',file:docFile('Purchase Order',p.no),pdf:()=>recordPDF('purchases',a),text:'Here is our purchase order '+p.no+'. Please confirm that you received it.'};}
-  if(kind==='invoice'){const o=get(state,'sales',a), inv=o?.invoices?.find(i=>i.id===b), c=get(state,'customers',o?.customerId);
-    return inv&&{ref:inv.no,party:['customers',o.customerId],c,who:contactFor(c,'invoice'),word:'Invoice',file:docFile('Invoice',inv.no),pdf:()=>invoicePDF(a,b),
+  if(kind==='purchases'){const p=get(state,'purchases',a), c=get(state,'partners',p?.partnerId);
+    return p&&{ref:p.no,party:['suppliers',p.partnerId],c,word:'Purchase Order',file:docFile('Purchase Order',p.no),pdf:()=>recordPDF('purchases',a),text:'Here is our purchase order '+p.no+'. Please confirm that you received it.'};}
+  if(kind==='invoice'){const o=get(state,'sales',a), inv=o?.invoices?.find(i=>i.id===b), c=get(state,'partners',o?.partnerId);
+    return inv&&{ref:inv.no,party:['customers',o.partnerId],c,who:contactFor(c,'invoice'),word:'Invoice',file:docFile('Invoice',inv.no),pdf:()=>invoicePDF(a,b),
       text:'Here is your invoice '+inv.no+' (with reference: '+(o.reference||o.no)+') amounting in '+aed(invTotal(inv))+' AED.'+(invDue(inv)<=0.005?' This invoice is already paid.':inv.due?' Please pay it before '+fmtDate(inv.due)+'.':'')};}
   if(kind==='statement'){const c=get(state,a,b), [from,to]=STMT_RANGE;
     return c&&{ref:'Statement '+(c.short||c.name),party:[a,b],c,who:a==='customers'?contactFor(c,'invoice'):null,word:'Statement of Account',file:docFile('Statement',c.short||c.name),pdf:()=>statementPDF(a,b,from,to),text:'Here is your statement of account '+(from?'from '+fmtDate(from)+' ':'')+'up to '+fmtDate(to)+'.'};}
@@ -219,7 +219,7 @@ function sendDoc(kind,a,b){
       const v=f.elements.via.value;crmStore.set('via',v);const url=crmMailUrl(v,{to:to.map(p=>p.email).join(','),cc:cc.join(','),subject,body:msg});url.startsWith('mailto:')?location.href=url:window.open(url,'_blank','noopener');}
     const ch=wa?'whatsapp':'email';PdfMode.dl();if(pdf)try{await x.pdf();}catch(e){console.warn(e);}
     let web=null;if(online){if(link&&msg.includes(link)){web={at:now(),...Web.sheet(get(state,'sales',a))};if(pdf)try{const id=await Web.file(x.pdf);if(id)web.file=id;}catch(e){console.warn(e);}}}
-    await commit(s=>{s.sendLog=s.sendLog||[];s.sendLog.push({id:key(),doc:kind,ref:x.ref,partyType:x.party[0],partyId:x.party[1],channel:ch,to:names.slice(0,120),at:now(),by:whoami()});
+    await commit(s=>{s.sendLog=s.sendLog||[];s.sendLog.push({id:key(),doc:kind,ref:x.ref,partnerId:x.party[1],channel:ch,to:names.slice(0,120),at:now(),by:whoami()});
       if(s.sendLog.length>3000)s.sendLog=s.sendLog.slice(-3000);
       const o=kind==='sales'&&get(s,'sales',a);if(!o||o.status!=='Draft')return;
       const note={channel:ch,to:names.slice(0,120),...(cc.length&&!wa?{cc:cc.join(', ').slice(0,200)}:{}),subject:wa?'':subject,text:msg.slice(0,1500),...(pdf?{file:x.file}:{})};
@@ -319,13 +319,13 @@ function invoiceView(salesId,invId){
   const o=get(state,'sales',salesId), inv=o?.invoices?.find(i=>i.id===invId);
   if(!inv){if(App.recordRendering)throw Error('gone');return toast('This invoice no longer exists.','warn');}
   if(!App.recordRendering){document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));Mobile.closeMore();_odTab='';App.editing=false;App.show(App.route==='invoices'?'invoices':'sales','invoiceView',salesId,invId);App.render();scrollTo(0,0);return;}
-  const a=escapeArg(salesId)+','+escapeArg(invId), st=invState(inv), draft=inv.status==='Draft', edit=draft&&!isSalesman(), free=edit&&!inv.down&&!inv.deduct, c=get(state,'customers',o.customerId), posted=inv.status==='Posted', due=invDue(inv);
+  const a=escapeArg(salesId)+','+escapeArg(invId), st=invState(inv), draft=inv.status==='Draft', edit=draft&&!isSalesman(), free=edit&&!inv.down&&!inv.deduct, c=get(state,'partners',o.partnerId), posted=inv.status==='Posted', due=invDue(inv);
   const ok=(t,act)=>okBtn(t,act).replace('btn-sm',''), pv=ok('Preview',`PdfMode.view();invoicePDF(${a})`);
   const acts=isSalesman()?[pv]:draft?[button('Confirm',`invoicePost(${a})`,'btn-primary'),pv,button('Cancel',`invoiceCancel(${a})`).replace('<button ','<button data-keep ')]:
     posted?[due>0.005?button('Register payment',`invoicePay(${a})`,'btn-primary'):'',invPending(inv)?button('Reconcile',`invoiceReconcile(${a})`,due>0.005?'':'btn-primary'):'',button('Send',`sendDoc('invoice',${a})`),ok('Download',`PdfMode.dl();invoicePDF(${a})`),pv,(inv.payments||[]).length?'':button('Cancel invoice',`invoiceCancel(${a})`).replace('<button ','<button data-keep ')]:[pv];
   const gear=odGear([free?['Invoice what was delivered',`InvPage.delivered(${a})`]:0,free?['Edit all lines',`invoiceEdit(${a})`]:0]);
   const date=(l,n,v)=>odF(l,edit?odIn(l,n,v,{type:'date'}):`<span>${esc(v?fmtDate(v):'')}</span>`), rows=invPrint(o,inv), u=r=>r.unit?' '+esc(r.unit):'';
-  const site=get(state,'locations',o.siteId), addr=o.invoiceAddress||contactForText(c,'invoice')||c?.address||[site?.name,site?.address].filter(Boolean).join(', ');
+  const site=get(state,'locations',o.siteId), addr=invoiceTo(o,c)||c?.address||[site?.name,site?.address].filter(Boolean).join(', ');
   const lines=`<table class="od-lines iv-lines"><thead><tr><th>Product</th><th class="num">Quantity</th><th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th></tr></thead><tbody>${rows.map(r=>`<tr><td class="od-p"><b>${esc([r.code,r.name].filter(Boolean).join(' · '))}</b>${r.more?`<small>${esc(r.more)}</small>`:''}</td>
       <td class="num" data-h="Quantity">${free?`<input class="inp" name="q${r.i}" aria-label="Quantity" type="number" min="0" step="any" value="${esc(r.qty)}">`:esc(qfmt(r.qty))+u(r)}</td><td class="num" data-h="Unit price">${free?`<input class="inp" name="p${r.i}" aria-label="Unit price" type="number" min="0" step="0.01" value="${esc(r.price)}">`:aed(r.price)}</td><td data-h="Taxes">${inv.vat?nfmt(inv.vat,2)+'%':''}</td><td class="num" data-h="Amount">${aed(r.amount)}</td></tr>`).join('')}</tbody></table>
     <div class="od-foot"><div></div><dl class="od-total"><div><dt>Untaxed amount</dt><dd>${aed(invSub(inv))} AED</dd></div><div><dt>VAT ${nfmt(inv.vat,2)}%</dt><dd>${aed(invVat(inv))} AED</dd></div><div class="sum"><dt>Total</dt><dd>${aed(invTotal(inv))} AED</dd></div>

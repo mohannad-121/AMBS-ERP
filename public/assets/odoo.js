@@ -9,10 +9,10 @@ const starCount=l=>({Low:1,Med:2,High:3})[l]||0;
 const oppStars=(level,act='')=>`<span class="od-stars" role="${act?'group':'img'}" aria-label="Priority: ${starCount(level)} of 3">${OPP_STARS.map(([k,t],i)=>{const on=i<starCount(level)?' on':'';
   return act?`<button type="button" class="od-star${on}" data-l="${k}" title="${t}" aria-label="${t}" onclick="${act}">★</button>`:`<i class="od-star${on}">★</i>`;}).join('')}</span>`;
 const oppName=l=>l.title||l.company+'\'s opportunity';
-const oppCustomer=name=>{const n=String(name||'').trim().toLowerCase();return n?seen(state.customers).find(c=>c.active!==false&&!c.partial&&c.name.trim().toLowerCase()===n)||null:null;};
+const oppCustomer=name=>{const n=String(name||'').trim().toLowerCase();return n?seen(roleRows(state,'customers')).find(c=>c.active!==false&&!c.partial&&c.name.trim().toLowerCase()===n)||null:null;};
 /* the chance to win: the one typed on the page counts while the opportunity stays in that column, else the one of the column */
 const oppPct=(l,col)=>l.prob&&l.prob.col===col&&Number.isFinite(l.prob.v)?l.prob.v:pipePct(col);
-const oppCustList=()=>`<datalist id="od-cust">${seen(state.customers).filter(c=>c.active!==false&&!c.partial).map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>`;
+const oppCustList=()=>`<datalist id="od-cust">${seen(roleRows(state,'customers')).filter(c=>c.active!==false&&!c.partial).map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>`;
 const oppSales=l=>seen(state.sales).filter(o=>o.leadId===l.id||l.salesId===o.id).sort(dateSort);
 const saleLead=o=>{const l=o&&(o.leadId&&crmRow('leads',o.leadId)||(state.leads||[]).find(x=>x.salesId===o.id));return l&&!l.masked?l:null;};
 const mySalesName=()=>(state.employees||[]).find(e=>e.active!==false&&e.department==='Sales'&&(e.email===meKey()||e.name.toLowerCase()===meKey()))?.name||'';
@@ -60,7 +60,7 @@ function actNext(r){delete r.next;delete r.nextWhat;const x=r.acts?.[0];if(!x)re
 const actLine2=x=>{const w=Act.split(x.w);return `<li><b>${esc(w.type)}</b>${w.text?' · '+esc(w.text):''} · ${esc(fmtDate(x.d))}</li>`;};
 const Act={
   /* where the activity of this record is kept: the opportunity itself, else the customer */
-  home(t,id){const r=crmRow(t,id);if(!r)return null;if(t!=='sales')return {t,r};const l=saleLead(r);if(l&&leadOpen(l))return {t:'leads',r:l};const c=crmRow('customers',r.customerId);return c&&!c.masked&&!c.partial?{t:'customers',r:c}:null;},
+  home(t,id){const r=crmRow(t,id);if(!r)return null;if(t!=='sales')return {t,r};const l=saleLead(r);if(l&&leadOpen(l))return {t:'leads',r:l};const c=crmRow('customers',r.partnerId);return c&&!c.masked&&!c.partial?{t:'customers',r:c}:null;},
   split(what){what=what||'';const t=[...actTypes(),...ACT_BASE].find(t=>what===t.name||what.startsWith(t.name+': '));return t?{type:t.name,text:what.slice(t.name.length+2)}:{type:what?'To do':actTypes()[0].name,text:what};},
   plan(t,id,fresh){
     const h=this.home(t,id);if(!h)return toast('This contact belongs to another salesman.','warn');
@@ -108,10 +108,10 @@ function saleStory(o){
   const sent=(o.talks||[]).filter(t=>t.kind==='sent'), first=t=>t.kind==='request'&&near(t.at,o.at,6e4);
   if(!(o.talks||[]).some(first))push(o.at,o.by||ownerLabel(o.owner),'Quotation created');
   for(const t of o.talks||[]){push(t.at,t.by,first(t)?'Quotation created · asked by '+(t.via||'email').toLowerCase()+(t.ref?' · their ref. '+t.ref:''):talkText(t),t.kind==='sent'?'mail':'log');if(t.text)out[out.length-1].mail={...t,sale:o.id};}
-  if(o.web?.seen)push(o.web.seen,crmRow('customers',o.customerId)?.name||'Customer','Quotation viewed by the customer');
+  if(o.web?.seen)push(o.web.seen,crmRow('customers',o.partnerId)?.name||'Customer','Quotation viewed by the customer');
   for(const c of o.changeLog||[])push(c.at,c.by,c.text,c.note?'note':'log');
   for(const m of state.sendLog||[])if(m.ref===o.no&&!sent.some(t=>near(t.at,m.at,15000)))push(m.at,m.by,'Sent by '+(m.channel==='whatsapp'?'WhatsApp':'email')+' to '+m.to,'mail');
-  for(const l of crmRow('customers',o.customerId)?.log||[])if(l.text.startsWith('('+o.no+') '))push(l.at,l.by,l.text.slice(o.no.length+3),'note');
+  for(const l of crmRow('customers',o.partnerId)?.log||[])if(l.text.startsWith('('+o.no+') '))push(l.at,l.by,l.text.slice(o.no.length+3),'note');
   return out;
 }
 function oppStory(l){
@@ -145,7 +145,7 @@ const Chat={
   paint(t,id){const box=$('#view .od-chat .qp-m')||$('#view .od-chat');if(box)box.innerHTML=this.html(t,crmRow(t,id));},
   note(b){const f=b.closest('.od-chat').querySelector('.od-note');f.hidden=!f.hidden;if(!f.hidden)f.elements.text.focus();},
   async log(t,id,f){const text=valOf(f,'text');if(!text)return f.elements.text.focus();const b=$('button',f);if(b.disabled)return;b.disabled=true;
-    try{await Quo.settle();await commit(s=>{const r=(s[t]||[]).find(x=>x.id===id);need(r,'This record no longer exists.');
+    try{await Quo.settle();await commit(s=>{const r=(s[tableOf(t)]||[]).find(x=>x.id===id);need(r,'This record no longer exists.');
         if(t==='sales')r.changeLog=[...(r.changeLog||[]),{at:now(),by:whoami(),text:text.slice(0,500),note:true}];
         else{takeRow(r);r.log=[...(r.log||[]),{at:now(),by:whoami(),text:text.slice(0,600)}].slice(-500);}});
       f.reset();crmDraw();}catch(e){b.disabled=false;toast(e.message,'bad');}},
@@ -155,7 +155,7 @@ const Chat={
     try{await crmAct({op:'pipeAnswer',id,text});box.value='';crmDraw();toast('Answer sent.','ok');}catch(e){btn.disabled=false;toast(e.message,'bad');}},
   /* a free message to the customer, in WhatsApp or the email program; noted here */
   send(t,id){
-    const r=crmRow(t,id), c=t==='sales'?crmRow('customers',r.customerId):t==='customers'?r:null, who=t==='sales'&&personOf(c,r.contact), p=t==='leads'?{name:r.contact||'',phone:r.phone||'',email:r.email||'',mobile:leadMobile(r)}:c&&!c.partial?who?{...who,phone:who.phone||c.phone,email:who.email||c.email}:crmPerson(c):{name:'',phone:'',email:''}, tel=waBest(p)||p.phone;
+    const r=crmRow(t,id), c=t==='sales'?crmRow('customers',r.partnerId):t==='customers'?r:null, who=t==='sales'&&saleContact(r), p=t==='leads'?{name:r.contact||'',phone:r.phone||'',email:r.email||'',mobile:leadMobile(r)}:c&&!c.partial?who?{...who,phone:who.phone||c.phone,email:who.email||c.email}:crmPerson(c):{name:'',phone:'',email:''}, tel=waBest(p)||p.phone;
     const first=tel||!p.email?'whatsapp':'email', way=(v,icon,l,sub)=>`<label class="sd-way"><input type="radio" name="channel" value="${v}"${v===first?' checked':''}><span class="sd-ic">${APP_ART[icon]||ic('send')}</span><span><b>${l}</b><small>${esc(sub)}</small></span></label>`;
     formModal('Send message · '+(t==='leads'?r.company:c?.name||r.no),`<div class="sd-ways" role="radiogroup" aria-label="Send by">${way('whatsapp','whatsapp','WhatsApp',tel?tel+(tel===p.mobile?' · personal number':''):'No phone saved')}${way('email','invoices','Email',p.email||'No email saved')}</div>
       <div class="form-grid">${area('Message','msg','Dear '+(p.name||'Sir / Madam')+',\n\n')}</div>`,async f=>{
@@ -164,7 +164,7 @@ const Chat={
       else{need(waNumber(tel).length>=8,'This contact has no phone number yet. Add it first.');window.open('https://wa.me/'+waNumber(tel)+'?text='+encodeURIComponent(text),'_blank','noopener');}
       const line=((mail?'Email':'WhatsApp')+': '+text).slice(0,500);
       await Quo.settle();
-      await commit(s=>{const x=(s[t]||[]).find(y=>y.id===id);need(x,'This record no longer exists.');
+      await commit(s=>{const x=(s[tableOf(t)]||[]).find(y=>y.id===id);need(x,'This record no longer exists.');
         if(t==='sales')x.changeLog=[...(x.changeLog||[]),{at:now(),by:whoami(),text:line,note:true}];else{takeRow(x);x.log=[...(x.log||[]),{at:now(),by:whoami(),text:line}].slice(-500);}});
       return 'Opened in '+(mail?'your email':'WhatsApp')+'. Press send there.';},{text:'Open',page:false});
   }
@@ -179,9 +179,9 @@ const Opp={q:Promise.resolve(),
     const month=col.startsWith('m:')?col.slice(2):'';if(col.startsWith('m:'))col='New';
     const first=Pipe.lane(col,crmPipeRows())[0], st=pipeStage('leads',col), stage=st==='Initial'?'Initial':'Ongoing';
     await commit(s=>{s.leads=s.leads||[];const owner=isSalesman()?meKey():d.owner||PRIV.lc(c?.owner);
-      const row={id,no:operationNo('LD'),company:c?.name||d.company.slice(0,120),customerId:c?.id,title:d.title.slice(0,120),contact:(d.contact||'').slice(0,80),phone,email:d.email,source:'Other',stage,value,priority:d.priority,
+      const row={id,no:operationNo('LD'),company:c?.name||d.company.slice(0,120),partnerId:c?.id,title:d.title.slice(0,120),contact:(d.contact||'').slice(0,80),contactPartnerId:c&&personOf(c,d.contactPartnerId)?.id||'',phone,email:d.email,source:'Other',stage,value,priority:d.priority,
         salesperson:owner?ownerLabel(owner):mySalesName(),at:now(),by:whoami(),pipe:{from:stage,...(st!==stage?{st}:{}),n:first?first.n-1:0,at:now(),by:meKey()},...(owner?{owner,ownedAt:now()}:{}),...(month?{expMonth:month}:{})};
-      for(const k of ['customerId','title','contact','phone','email','value','priority','salesperson'])if(row[k]===''||row[k]==null)delete row[k];
+      for(const k of ['partnerId','title','contact','contactPartnerId','phone','email','value','priority','salesperson'])if(row[k]===''||row[k]==null)delete row[k];
       leadMove(row,st);s.leads.push(row);});
     return id;
   },
@@ -194,16 +194,16 @@ const Opp={q:Promise.resolve(),
     const put=(l,k,v)=>{if(v===''||v==null)delete l[k];else l[k]=v;};let v=el.value.trim();
     try{
       clearFieldErrors(f);let fn, more=null;
-      if(n==='company'){need(v,'Choose the customer.');const c=oppCustomer(v);fn=l=>{l.company=(c?.name||v).slice(0,120);put(l,'customerId',c?.id);};
-        const who=el.closest('[data-cb]')?._person;if(who){more={contact:who.name};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}
-        else if(c){const p=crmPerson(c);more={};for(const [k,x] of [['phone',p.phone],['email',p.email],['contact',p.name]])if(!f.elements[k].value&&x)more[k]=x;}}
-      else if(n==='contact'){const who=el.closest('[data-cb]')?._person;if(who&&who.name===v){more={};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}
+      if(n==='company'){need(v,'Choose the customer.');const c=oppCustomer(v);fn=l=>{l.company=(c?.name||v).slice(0,120);put(l,'partnerId',c?.id);};
+        const who=el.closest('[data-cb]')?._person;if(who){more={contact:who.name,contactPartnerId:who.id};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}
+        else if(c){const p=crmPerson(c);more={contactPartnerId:''};for(const [k,x] of [['phone',p.phone],['email',p.email],['contact',p.name]])if(!f.elements[k].value&&x)more[k]=x;}}
+      else if(n==='contact'){const who=el.closest('[data-cb]')?._person;if(who&&who.name===v){more={contactPartnerId:who.id};if(who.phone)more.phone=who.phone;if(who.email)more.email=who.email;}
         // somebody else now: the phone and the email of the person before do not stay
-        else if(v){const l=leadOf(id), c=get(state,'customers',l.customerId), o=personOf(c,l.contact);if(o&&contactLow(o.name)!==contactLow(v)){const p=personOf(c,v);more={};for(const k of ['phone','email'])if(l[k]&&l[k]===o[k])more[k]=p?.[k]||c[k]||'';}}}
+        else{const l=leadOf(id), c=get(state,'partners',l.partnerId), o=personOf(c,l.contactPartnerId);more={contactPartnerId:''};if(o&&contactLow(o.name)!==contactLow(v))for(const k of ['phone','email'])if(l[k]&&l[k]===o[k])more[k]=c?.[k]||'';}}
       else if(n==='email'){v=v.toLowerCase();need(!v||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v),'Enter a valid email address.');await crmCheckEmail(v,leadOf(id)?.email);}
       else if(n==='phone')v=phoneText(v);
       // the personal number belongs to the person: it is kept on the contact of the customer
-      else if(n==='mobile'){v=phoneText(v);fn=(l,s)=>{if(l.customerId&&l.contact&&personPut(s,l.customerId,{name:l.contact,phone:l.phone,email:l.email,mobile:v},true))delete l.mobile;else put(l,'mobile',v);};}
+      else if(n==='mobile'){v=phoneText(v);fn=(l,s)=>{const p=personOf(null,l.contactPartnerId,s);if(!p)return put(l,'mobile',v);if(p.mobile&&p.mobile!==v)need(crmMay('customers',get(s,'partners',p.parentId)),'The personal number of '+p.name+' is locked. Open the customer and click “Ask to edit”.');if(v)p.mobile=v;else delete p.mobile;p.at=now();delete l.mobile;};}
       else if(n==='value')v=v===''?null:qty(v,'Expected revenue',true);
       else if(n==='prob'){const col=pipeRow('leads',leadOf(id)).col, p=v===''?null:qty(v,'Probability',true);need(p==null||p<=100,'The probability is between 0 and 100%.');fn=l=>put(l,'prob',p==null||p===pipePct(col)?'':{v:p,col});if(p==null)v=String(pipePct(col));}
       else if(n==='expMonth')need(!v||/^\d{4}-\d{2}$/.test(v),'Choose the month.');
@@ -211,7 +211,7 @@ const Opp={q:Promise.resolve(),
       const max={title:120,contact:80,salesperson:80,notes:1000,interest:600}[n];if(max)v=String(v).slice(0,max);
       await this.change(id,(l,s)=>{if(fn)fn(l,s);else put(l,n,v);for(const [k,x] of Object.entries(more||{}))put(l,k,x);leadLink(s,l);});
       const keep=(e,x)=>{e.value=x??'';if(e.tagName==='SELECT')[...e.options].forEach(o=>{o.defaultSelected=o.selected;});else e.defaultValue=e.value;};
-      const l=leadOf(id);keep(el,n==='company'?l.company:v);for(const [k,x] of Object.entries(more||{}))keep(f.elements[k],x);if(['company','contact'].includes(n))keep(f.elements.mobile,leadMobile(l));
+      const l=leadOf(id);keep(el,n==='company'?l.company:v);for(const [k,x] of Object.entries(more||{}))if(f.elements[k])keep(f.elements[k],x);if(['company','contact'].includes(n))keep(f.elements.mobile,leadMobile(l));
       this.saved();const cur=$('#view .o-bc-cur');if(cur)cur.textContent=App.recordTitle=oppName(l);
       Chat.paint('leads',id);App.sig='';
     }catch(e){if(f.isConnected)showFieldError(el,e.message);else toast(e.message,'bad');}
@@ -233,7 +233,7 @@ const Opp={q:Promise.resolve(),
     const b=openModal(`<div class="modal-head"><h3>${esc('Quotations · '+oppName(l))}</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Number','Date','Total (AED)','Status'],list.map(o=>[`<b>${esc(o.no)}</b><button type="button" class="o-open" onclick="pipeOpen('sales',${escapeArg(o.id)})">View</button>`,esc(fmtDate(o.date)),fmt2(round2(salesTotal(o)+salesVat(o))),saleChip(o)]))}</div>`,'lg');
     b.querySelectorAll('tbody tr').forEach(tr=>{tr.classList.add('o-row');tr.onclick=()=>tr.querySelector('.o-open').click();});},
   /* other opportunities of the same customer, email or phone */
-  alike(l){const ph=waNumber(l.phone||'').slice(-9), own=waNumber(leadMobile(l)).slice(-9), em=(l.email||'').toLowerCase();return seen(state.leads).filter(x=>x.id!==l.id&&(l.customerId&&x.customerId===l.customerId||x.company.trim().toLowerCase()===l.company.trim().toLowerCase()||em&&(x.email||'').toLowerCase()===em||ph.length===9&&waNumber(x.phone||'').slice(-9)===ph||own.length===9&&waNumber(leadMobile(x)).slice(-9)===own));},
+  alike(l){const ph=waNumber(l.phone||'').slice(-9), own=waNumber(leadMobile(l)).slice(-9), em=(l.email||'').toLowerCase();return seen(state.leads).filter(x=>x.id!==l.id&&(l.partnerId&&x.partnerId===l.partnerId||x.company.trim().toLowerCase()===l.company.trim().toLowerCase()||em&&(x.email||'').toLowerCase()===em||ph.length===9&&waNumber(x.phone||'').slice(-9)===ph||own.length===9&&waNumber(leadMobile(x)).slice(-9)===own));},
   similar(id){const l=leadOf(id), list=this.alike(l);if(!list.length)return toast('No similar leads.','ok');
     const b=openModal(`<div class="modal-head"><h3>Similar Leads</h3><button class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div><div class="modal-body erp-modal-body">${table(['Opportunity','Customer','Expected revenue (AED)','Stage'],list.map(x=>[`<b>${esc(oppName(x))}</b><button type="button" class="o-open" onclick="pipeOpen('leads',${escapeArg(x.id)})">View</button>`,esc(x.company),x.value?esc(nfmt(x.value,0)):'—',esc(leadOpen(x)?pipeName(pipeRow('leads',x).col):x.stage)]))}</div>`,'lg');
     b.querySelectorAll('tbody tr').forEach(tr=>{tr.classList.add('o-row');tr.onclick=()=>tr.querySelector('.o-open').click();});},
@@ -263,20 +263,20 @@ function leadView(id){
       ['extra','Extra information',`<fieldset class="od-cols"><div>${odF('Source',odSel('Source','source',LEAD_SOURCES.map(v=>[v,v]),l.source||'Other'))}${odF('Reference',`<span>${esc(l.no)}</span>`)}</div><div>${odF('Created',`<span>${esc(stamp(l.at)+(l.by?' · '+l.by:''))}</span>`)}${l.lost?odF('Lost because',`<span>${esc(l.lost.reason+(l.lost.note?' — '+l.lost.note:''))}</span>`):''}</div></fieldset>`]])}</form>`;
   const view=odPage(oppName(l),[head,odSteps(pipeCols().map(p=>[p[0],p[2],ages[p[0]]?ageText(ages[p[0]]):'']),col,k=>`Opp.stage(${A},'${k}')`)],body,`<button type="button" class="btn btn-sm" onclick="Pipe.add('New')">New</button>`+gear+(at>=0&&ids.length>1?`<span class="cr-pn"><button type="button" data-ok class="btn btn-sm" aria-label="Previous" ${at?'':'disabled'} onclick="leadView(${escapeArg(ids[at-1]||id)})">‹</button><button type="button" data-ok class="btn btn-sm" aria-label="Next" ${at<ids.length-1?'':'disabled'} onclick="leadView(${escapeArg(ids[at+1]||id)})">›</button></span>`:''),Chat.html('leads',l));
   view.querySelector('.o-bc').insertAdjacentHTML('afterend','<span id="od-saved" class="od-saved" role="status" hidden>✓ Saved</span>');
-  const form=view.querySelector('.od-opp'), coNowOf=()=>{const x=leadOf(id);return x&&(get(state,'customers',x.customerId)||oppCustomer(x.company))||null;};subBox(form.elements.contact,{cust:coNowOf});form.addEventListener('change',e=>Opp.field(e.target));
+  const form=view.querySelector('.od-opp'), coNowOf=()=>{const x=leadOf(id);return x&&(get(state,'partners',x.partnerId)||oppCustomer(x.company))||null;};subBox(form.elements.contact,{cust:coNowOf});form.addEventListener('change',e=>Opp.field(e.target));
   form.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input')){e.preventDefault();e.target.blur();}});
-  crmLock(form,'leads',l,['company','contact','phone','email']);if(leadMobile(l)&&!crmMay('customers',get(state,'customers',l.customerId))){form.elements.mobile.readOnly=true;form.elements.mobile.classList.add('crm-locked');}
+  crmLock(form,'leads',l,['company','contact','phone','email']);if(leadMobile(l)&&!crmMay('customers',get(state,'partners',l.partnerId))){form.elements.mobile.readOnly=true;form.elements.mobile.classList.add('crm-locked');}
   return view;
 }
 /* a quotation is written for this opportunity: it moves to Proposition, and an empty expected revenue takes the total (was = the total before) */
 function leadQuoted(s,lid,o,was=null){
   const L=(s.leads||[]).find(x=>x.id===lid);if(!L||!leadOpen(L))return;
-  L.customerId=L.customerId||o.customerId;leadLink(s,L,true);const total=round2(salesTotal(o));if(total&&(!L.value||was!=null&&L.value===was))L.value=total;
+  L.partnerId=L.partnerId||o.partnerId;leadLink(s,L,true);const total=round2(salesTotal(o));if(total&&(!L.value||was!=null&&L.value===was))L.value=total;
   if(was==null&&pipeAt(pipeRow('leads',L).col)<pipeAt('Proposition')){L.stage='Ongoing';leadMove(L,'Quotation');L.pipe={from:'Ongoing',st:'Quotation',n:(Pipe.lane('Proposition',crmPipeRows())[0]?.n??1)-1,at:now(),by:meKey()};}
 }
 /* the order is confirmed: the opportunity is won */
 function leadWon(s,lid,sid){
   const L=(s.leads||[]).find(x=>x.id===lid), o=get(s,'sales',sid);if(!L||!o||!leadOpen(L))return;
-  L.stage='Won';leadMove(L,'Won');L.salesId=sid;L.customerId=o.customerId;L.closedAt=now();L.value=round2(salesTotal(o))||L.value;if(!L.value)delete L.value;delete L.next;delete L.nextWhat;delete L.acts;delete L.lost;
+  L.stage='Won';leadMove(L,'Won');L.salesId=sid;L.partnerId=o.partnerId;L.closedAt=now();L.value=round2(salesTotal(o))||L.value;if(!L.value)delete L.value;delete L.next;delete L.nextWhat;delete L.acts;delete L.lost;
   L.log=[...(L.log||[]),{at:now(),by:whoami(),text:'Won with '+o.no,stage:'Won'}];
 }

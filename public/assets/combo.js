@@ -5,9 +5,9 @@
      data-cb="to"    the people a document is sent to; cb._add(person) puts one there
    Loaded before app.js; uses its helpers only when something is clicked. */
 'use strict';
-const coRows=()=>seen(state.customers).filter(c=>c.active!==false&&!c.partial);
+const coRows=()=>seen(roleRows(state,'customers')).filter(c=>c.active!==false&&!c.partial&&!c.parentId);
 function coBox(name,label,{id,value='',what='customer',placeholder='',extra=''}={}){
-  const byId=id!==undefined, c=byId?get(state,'customers',id):oppCustomer(value);
+  const byId=id!==undefined, c=byId?get(state,'partners',id):oppCustomer(value);
   return `<span class="cb" data-cb="${byId?'id':'name'}"${byId?` data-pick="${name}"`:''} data-what="${what}"><input class="inp" name="${byId?name+'Search':name}" aria-label="${esc(label)}" role="combobox" aria-expanded="false" aria-autocomplete="list" autocomplete="off" maxlength="120"
     value="${esc(byId?c?.name||value:value)}" placeholder="${esc(placeholder)}" ${extra}>${byId?`<input type="hidden" name="${name}" value="${esc(id||'')}">`:''}<button type="button" data-ok class="od-ext cb-go" title="Open the ${what}" aria-label="Open the ${what}"${c?'':' hidden'}>→</button></span>`;
 }
@@ -17,7 +17,7 @@ const Combo={
   text:cb=>cb.querySelector('input:not([type=hidden])'),
   /* the box may have been drawn again while a window was open */
   live(cb){if(cb.isConnected)return cb;const n=this.text(cb).name;return [...document.querySelectorAll('[data-cb]')].find(x=>this.text(x).name===n)||cb;},
-  chosen(cb){const h=cb.querySelector('input[type=hidden]');return h?get(state,'customers',h.value):cb.dataset.cb==='name'?oppCustomer(this.text(cb).value):null;},
+  chosen(cb){const h=cb.querySelector('input[type=hidden]');return h?get(state,'partners',h.value):cb.dataset.cb==='name'?oppCustomer(this.text(cb).value):null;},
   arrow(cb){const b=cb.querySelector('.cb-go');if(b)b.hidden=!this.chosen(cb);},
   mark(t,w){const i=w?t.toLowerCase().indexOf(w.toLowerCase()):-1;return i<0?esc(t):esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+w.length))+'</mark>'+esc(t.slice(i+w.length));},
   find(words,rows=coRows()){const w=words.trim().toLowerCase();
@@ -35,7 +35,7 @@ const Combo={
     else if(!other){
       // "Company, Person" typed for a company we know: the person is new, not the company
       const cut=w.indexOf(','), co=cut>0&&!to&&cb.dataset.what!=='company'?oppCustomer(w.slice(0,cut).trim()):null, man=co&&w.slice(cut+1).trim();
-      if(man)list.push({cls:'is-new',html:`Create contact “${esc(man)}” in ${esc(co.name)}`,go:async()=>{try{const p=await contactMake(co.id,{name:man});this.pick(this.live(cb),get(state,'customers',co.id),p);toast(man+' added.','ok');}catch(e){toast(e.message,'bad');}}});
+      if(man)list.push({cls:'is-new',html:`Create contact “${esc(man)}” in ${esc(co.name)}`,go:async()=>{try{const p=await contactMake(co.id,{name:man});this.pick(this.live(cb),get(state,'partners',co.id),p);toast(p.name+' added.','ok');}catch(e){toast(e.message,'bad');}}});
       else if(w&&!same&&!to)list.push({cls:'is-new',html:`Create “${esc(w)}”`,go:()=>this.create(cb,w)});
       list.push({cls:'is-new',html:'Create and edit…',go:()=>coEdit('',w&&!same?w:'',c=>this.pick(this.live(cb),c),cb.dataset.what)});
       list.push({cls:'is-new',html:'Search more…',go:()=>coSearch(w,(c,p)=>this.pick(this.live(cb),c,p),cb.dataset.what)});
@@ -84,19 +84,19 @@ addEventListener('scroll',e=>{if(Combo.open&&!e.target.closest?.('.cb-menu'))Com
 /* The project and the contact boxes work the same way: search, Create "x", Create and edit…
      subBox(select or input, {cust, make}): cust() = the customer chosen now, make() = the same, and a typed new customer is added first */
 function subBox(el,{cust,make=async()=>cust()}){
-  if(!el||el.closest('.cb'))return null;const site=el.tagName==='SELECT', cb=document.createElement('span');cb.className='cb';cb.dataset.cb=site?'site':'contact';el.before(cb);
+  if(!el||el.closest('.cb'))return null;const site=el.tagName==='SELECT', man=site&&el.dataset.kind==='person', cb=document.createElement('span');cb.className='cb';cb.dataset.cb=man?'man':site?'site':'contact';el.before(cb);
   let t=el;if(site){t=document.createElement('input');t.className='inp';t.name=el.name+'Search';t.maxLength=90;t.setAttribute('aria-label',el.getAttribute('aria-label')||el.closest('label')?.firstChild?.textContent?.trim()||'Project');cb._sel=el;el.hidden=true;el.style.display='none';cb.append(t,el);}else cb.append(el);
   t.setAttribute('role','combobox');t.setAttribute('aria-expanded','false');t.setAttribute('aria-autocomplete','list');t.autocomplete='off';
   const opts=()=>site?[...el.options].filter(o=>o.value):[], now=()=>opts().find(o=>o.value===el.value)?.textContent||'', sync=()=>{if(document.activeElement!==t||!t.dataset.typing)t.value=t.defaultValue=now();t.disabled=el.disabled;t.placeholder=el.options[0]?.textContent||'';};
   const has=async fn=>{try{const c=await make();need(c,'Choose the customer first.');await fn(c);}catch(e){toast(e.message,'bad');}};
   const setSite=l=>{cb._hold=false;delete t.dataset.typing;if(!opts().some(o=>o.value===l.id))el.add(new Option(l.name,l.id));el.value=l.id;t.value=now();el.dispatchEvent(new Event('change',{bubbles:true}));Combo.close();};
-  const setMan=p=>{cb._hold=false;t.value=p.name;cb._person=p;t.dispatchEvent(new Event('input',{bubbles:true}));t.dispatchEvent(new Event('change',{bubbles:true}));Combo.close();};
+  const setMan=p=>{cb._hold=false;t.value=p.name;cb._person=p;if(el.dataset.id&&el.form?.elements[el.dataset.id])el.form.elements[el.dataset.id].value=p.id;t.dispatchEvent(new Event('input',{bubbles:true}));t.dispatchEvent(new Event('change',{bubbles:true}));Combo.close();};
   cb._sub=typed=>{const c=cust(), w=site&&typed===now()?'':typed, hit=x=>!w||contactHas(x,w), list=[];
     if(site)for(const o of opts().filter(o=>hit(o.textContent)).slice(0,8))list.push({html:`<span>${Combo.mark(o.textContent,w)}</span>`,on:o.value===el.value,go:()=>setSite({id:o.value,name:o.textContent})});
     else for(const p of personList(c).filter(p=>!w||w===p.name||hit(p.name+' '+(p.email||''))).slice(0,8))list.push({html:`<span>${Combo.mark(p.name,w)}</span><small>${esc(p.job||p.mobile||p.phone||'')}</small>`,on:p.name===typed,go:()=>setMan(p)});
     const same=site?opts().some(o=>contactLow(o.textContent)===contactLow(w)):personList(c).some(p=>contactLow(p.name)===contactLow(w));
-    if(w&&!same)list.push({cls:'is-new',html:`Create “${esc(w)}”`,go:()=>has(async c=>{site?setSite(await siteMake(c.id,w)):setMan(await contactMake(c.id,{name:w}));toast(w+' added.','ok');})});
-    list.push({cls:'is-new',html:'Create and edit…',go:()=>has(c=>site?projectEdit(c.id,'',{name:same?'':w,done:l=>setSite(l)}):contactWindow({name:same?'':w,home:c.address||'',save:async p=>setMan(await contactMake(c.id,p))}))});
+    if(w&&!same)list.push({cls:'is-new',html:`Create “${esc(w)}”`,go:()=>has(async c=>{man?setSite(await contactMake(c.id,{name:w,type:el.dataset.type||'contact'})):site?setSite(await siteMake(c.id,w)):setMan(await contactMake(c.id,{name:w}));toast(w+' added.','ok');})});
+    list.push({cls:'is-new',html:'Create and edit…',go:()=>has(c=>site&&!man?projectEdit(c.id,'',{name:same?'':w,done:l=>setSite(l)}):contactWindow({name:same?'':w,type:el.dataset.type||'contact',home:c.address||'',co:c.name,save:async p=>(man?setSite:setMan)(await contactMake(c.id,p))}))});
     return list;};
   if(site){t.addEventListener('input',()=>{t.dataset.typing='1';});
     t.addEventListener('focusout',()=>setTimeout(()=>{if(cb._hold||!t.isConnected||document.activeElement===t||!t.dataset.typing)return;const w=t.value.trim();
@@ -106,29 +106,29 @@ function subBox(el,{cust,make=async()=>cust()}){
   cb._clear=()=>{delete t.dataset.typing;cb._person=null;t.value='';};
   return cb;
 }
-/* the people of a customer: his contacts and the persons on his projects */
-const personList=c=>{const out=[], had=new Set();if(c)for(const p of [...contactPeople(c).filter(ctNamed),...(crmIndex().sites.get(c.id)||[]).filter(l=>!l.masked&&l.active!==false&&l.contactName).map(l=>({name:l.contactName,phone:l.contactPhone||'',email:'',job:l.name}))]){const n=contactLow(p.name);if(n&&!had.has(n)){had.add(n);out.push(p);}}return out;};
-/* a contact with only a name (or everything from the window) is added to the customer */
+/* the people of a customer */
+const personList=c=>c?contactPeople(c).filter(p=>ctNamed(p)&&(p.type||'contact')==='contact'):[];
+/* a contact with only a name (or everything from the window) is added to the customer as a record of its own */
 async function contactMake(custId,p){
-  p={name:'',job:'',email:'',phone:'',...p};p.name=String(p.name).trim().slice(0,80);need(p.name,'Type the name.');const is=personOf(get(state,'customers',custId),p.name);if(is)return is;
-  await commit(s=>{const c=get(s,'customers',custId);need(c,'This customer no longer exists.');const list=contactPeople(c);need(list.length<50,'A customer can have 50 contacts at most.');ctStore(c,[...list,p]);c.at=now();});return p;
+  const x=kidClean({...p,name:String(p?.name||'').trim().slice(0,80)});need(p?.name||x.type!=='contact','Type the name.');let id='';
+  await commit(s=>{id=kidAdd(s,custId,x).id;});return get(state,'partners',id);
 }
 /* a project with only a name: it starts with the address of the customer */
 async function siteMake(custId,name){
   name=String(name).trim().slice(0,90);need(name,'Type the project name.');const is=customerProjects(state,custId).find(l=>contactLow(l.name)===contactLow(name));if(is)return is;
-  const id=key(), c=get(state,'customers',custId);await commit(s=>{add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,id,name,address:c.address||'',url:c.mapUrl||'',contactName:'',contactPhone:'',consultant:'',project:true,active:true,delivery:true,ownerType:'customers',ownerId:custId,at:now()});});
+  const id=key(), c=get(state,'partners',custId);await commit(s=>{add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,id,name,address:c.address||'',url:c.mapUrl||'',consultant:'',project:true,active:true,delivery:true,ownerType:'customers',partnerId:custId,at:now()});});
   return get(state,'locations',id);
 }
 /* the customer box of a form: what is chosen, and (make) the typed name added as a new customer */
-const coOf=cb=>{const h=cb.querySelector('input[type=hidden]'), t=Combo.text(cb).value.trim();return h&&h.value?get(state,'customers',h.value):t?oppCustomer(t):null;};
+const coOf=cb=>{const h=cb.querySelector('input[type=hidden]'), t=Combo.text(cb).value.trim();return h&&h.value?get(state,'partners',h.value):t?oppCustomer(t):null;};
 async function coNow(cb){const c=coOf(cb), t=Combo.text(cb).value.trim();if(c){if(!cb.querySelector('input[type=hidden]')?.value)Combo.pick(cb,c);return c;}if(!t)return null;const n=await coMake(t);Combo.pick(cb,n);return n;}
 
 /* a customer with only a name; everything else can be added later */
 async function coMake(name){
   name=String(name||'').trim().slice(0,120);need(name,'Type the name.');const old=oppCustomer(name);if(old)return old;
   need(!current(state,'customers').some(c=>c.name.trim().toLowerCase()===name.toLowerCase()),name+' is already in the list.');
-  const id=key();await commit(s=>{add(s.customers,{id,name,code:nextCode(s,'customers'),phone:'',email:'',active:true,address:'',mapUrl:'',at:now(),...(isSalesman()?{owner:meKey(),ownedAt:now()}:{})});});
-  return get(state,'customers',id);
+  const id=key();await commit(s=>{add(s.partners,{id,name,isCompany:true,isCustomer:true,customerCode:nextCode(s,'customers'),phone:'',email:'',active:true,address:'',mapUrl:'',at:now(),...(isSalesman()?{owner:meKey(),ownedAt:now()}:{})});});
+  return get(state,'partners',id);
 }
 /* the full customer form in a window; done(customer) after Save */
 function coEdit(id,name,done,what='customer'){return customerEdit(id,{name,done,what});}
@@ -141,5 +141,3 @@ function coSearch(words,done,what='customer'){
   $('[data-new]',b).onclick=()=>{const w=l.inp.value.trim()||l.z.facets.find(f=>f.k==='name')?.vals[0].v||'';coEdit('',coRows().some(c=>c.name.toLowerCase().includes(w.toLowerCase()))?'':w,c=>take(c),what);};
   if(!matchMedia('(hover:none)').matches)l.inp.focus();
 }
-/* one of the people of a customer, by name */
-const personOf=(c,name)=>{const n=contactLow(name), m=contactLow(manName(name)), l=c&&n?contactPeople(c):[];return !c||!n?null:l.find(p=>contactLow(p.name)===n)||l.find(p=>contactLow(manName(p.name))===m)||(crmIndex().sites.get(c.id)||[]).filter(l=>contactLow(l.contactName)===n).map(l=>({name:l.contactName,phone:l.contactPhone||'',email:''}))[0]||null;};

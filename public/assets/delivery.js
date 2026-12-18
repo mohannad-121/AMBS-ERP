@@ -75,7 +75,7 @@ const Dlv={
   page(o,k){
     if(k==='all'||!k&&this.rows(o).length>1)return infoModal('Deliveries · '+o.no,this.table(o),this.back(o));
     const r=this.find(o,k);if(!r)throw Error('gone');
-    const A=`${escapeArg(o.id)},${escapeArg(r.k)}`, st=this.state(o,r), done=st==='Done', draft=st==='Draft', open=r.st==='Open', me=isSalesman(), c=get(state,'customers',o.customerId), short=this.short(o,r), q=this.qty(o,r),
+    const A=`${escapeArg(o.id)},${escapeArg(r.k)}`, st=this.state(o,r), done=st==='Done', draft=st==='Draft', open=r.st==='Open', me=isSalesman(), c=get(state,'partners',o.partnerId), short=this.short(o,r), q=this.qty(o,r),
       from=this.source(o,r), type=open&&!r.trip&&!me, sources=custody(), prev=this.rows(o).filter(x=>x.st==='Done'&&x.out<r.out).pop(), driver=get(state,'drivers',r.trip?.driverId), txt=v=>v?`<span>${esc(v)}</span>`:'';
     const trip=r.trip&&!me?button('Trip '+r.trip.no+' · '+r.trip.status,`tripView(${escapeArg(r.trip.id)})`,open?'btn-primary':''):'';
     const acts=[trip,type?button('Validate',`Dlv.validate(${A})`,st==='Ready'?'btn-primary':'','ok'):'',type&&truckRows(o).some(x=>x.key===r.k)?button('Assign driver',`assignDelivery('sale',${escapeArg(o.id)},'',${escapeArg(r.k)})`):'',
@@ -92,7 +92,7 @@ const Dlv={
       return `<tr><td class="od-p"><b>${esc(labelOf(state,l.sku))}</b>${more?`<small>${esc(more)}</small>`:''}${type&&can<r.amt[i]-EPS?`<small class="sales-late">${can>EPS?'Only '+esc(qfmt(can,u))+' can leave now':'Not in stock at this location'}</small>`:''}</td>
         <td class="num" data-h="Demand">${esc(qfmt(r.amt[i]))}</td>${draft?'':`<td class="num" data-h="Quantity">${type?`<input class="inp" type="number" min="0" step="any" inputmode="decimal" aria-label="Quantity of ${esc(labelOf(state,l.sku))}" value="${esc(q[i])}" oninput="Dlv.type(this,${A},${i})">`:`<b>${esc(qfmt(q[i]))}</b>`}</td>`}<td data-h="Unit">${esc(u||'')}</td></tr>`;}).join('');
     const ops=`<table class="od-lines dn-lines"><thead><tr><th>Product</th><th class="num">Demand</th>${draft?'':'<th class="num">Quantity</th>'}<th>Unit</th></tr></thead><tbody>${lines}</tbody></table>${short.length?`<p class="od-terms sales-late">Short: ${esc(shortText(state,short))}</p>`:''}`;
-    const extra=`<div class="od-cols od-info"><div class="od-grp"><h4>Other Information</h4>${odF('Shipping Policy',txt(o.shipPolicy||'As soon as possible'))}${isOps()?'':odF('Salesperson',txt(o.salesperson))}${odF('Customer PO',txt(o.reference))}${odF('Contact',txt(o.contact))}${odF('Note',txt(r.note))}${done&&!me?odF('Validated by',txt(r.ev.by)):''}</div></div>`;
+    const extra=`<div class="od-cols od-info"><div class="od-grp"><h4>Other Information</h4>${odF('Shipping Policy',txt(o.shipPolicy||'As soon as possible'))}${isOps()?'':odF('Salesperson',txt(o.salesperson))}${odF('Customer PO',txt(o.reference))}${odF('Contact',txt(saleContact(o)?.name))}${odF('Note',txt(r.note))}${done&&!me?odF('Validated by',txt(r.ev.by)):''}</div></div>`;
     const ask=draft?`<p class="dn-say">This delivery is prepared. It can leave after the quotation is confirmed.</p>`:'';
     const gear=me||draft?'':odGear([['Packing list',r.trip?`packingListPDF('trip',${escapeArg(r.trip.id)})`:`packingListPDF('sale',${escapeArg(o.id)})`],open?['Change plan',`dplanEdit(${escapeArg(o.id)})`]:0,open&&o.lines.some(l=>l.qty-l.delivered>EPS&&isKit(state,l.sku))&&!isOps()?['Remove / replace parts',`salesChanges(${escapeArg(o.id)})`]:0]);
     const view=odPage(r.no,[acts.join(''),odSteps(DLV_ST,st)],`<div class="co-smart-row">${done&&!me?`<button type="button" class="co-smart" onclick="eventView(${escapeArg(r.ev.id)})">${ic('layers')}<span><b>${r.ev.lines.length}</b><small>Moves</small></span></button>`:''}</div>
@@ -160,7 +160,7 @@ const Sos={tab:'open',q:'',
   /* where the order stands for the store: [colour, words] */
   step(o){const live=this.trips(o).find(tripOpen), wait=truckRows(o).length;
     return o.status==='Delivered'?['ok','Delivered']:live?.status==='On the way'?['info','On the way']:live?['info','Driver assigned']:wait?['warn',o.status==='Partially delivered'?'Rest waits for a driver':'Waiting for a driver']:['info','Partly delivered'];},
-  who(o){const k=o.owner||get(state,'customers',o.customerId)?.owner;return k?ownerLabel(k):'';},
+  who(o){const k=o.owner||get(state,'partners',o.partnerId)?.owner;return k?ownerLabel(k):'';},
   acts(o){const A=escapeArg(o.id), next=truckRows(o)[0], live=this.trips(o).find(tripOpen);
     return (next?button('Assign driver',`assignDelivery('sale',${A},'',${escapeArg(next.key)})`,'btn-sm btn-primary','truck'):'')+(live?button('Track',`tripView(${escapeArg(live.id)})`,'btn-sm','route'):'')+okBtn('Open',`Sos.open(${A})`);},
   page(){
@@ -168,22 +168,22 @@ const Sos={tab:'open',q:'',
     const tab=(k,l,n)=>`<button type="button" data-ok class="mv-tab${this.tab===k?' on':''}" onclick="Sos.set('tab','${k}')">${l}${n?` <b>${n}</b>`:''}</button>`;
     return head('Overview',TITLES.sos)+(wait.length?note(crmN(wait.length,'confirmed order waits','confirmed orders wait')+' for a driver. Click Assign driver to make the trip.','warn'):'')+
       `<div class="mv-tabs">${tab('open','To deliver',open.length)}${tab('done','Delivered')}${tab('all','All')}</div>`+
-      searchableTable(['Order','Customer','Project / where','Customer PO / LPO','Salesman','Delivery',''],rows.map(o=>{const c=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId), [k,t]=this.step(o);
+      searchableTable(['Order','Customer','Project / where','Customer PO / LPO','Salesman','Delivery',''],rows.map(o=>{const c=get(state,'partners',o.partnerId), site=get(state,'locations',o.siteId), [k,t]=this.step(o);
         return [`<button type="button" data-ok class="link-btn" onclick="Sos.open(${escapeArg(o.id)})"><b>${esc(o.no)}</b></button><div class="sub">${esc(fmtDate(o.date))}${o.due?' · by '+esc(fmtDate(o.due)):''}</div>`,
-          `<b>${esc(c?.name||'—')}</b>${o.contact?`<div class="sub">${esc(o.contact)}${o.contactPhone?' · '+esc(o.contactPhone):''}</div>`:''}`,
+          `<b>${esc(c?.name||'—')}</b>${saleContact(o)?`<div class="sub">${esc(saleContact(o).name)}${saleContact(o).phone?' · '+esc(saleContact(o).phone):''}</div>`:''}`,
           `${esc(site?.name||'—')}${site?.address?`<div class="sub">${esc(site.address)}</div>`:''}`,esc(o.reference||'—'),esc(this.who(o)||'—'),statusChip(k,t),`<div class="inv-acts">${this.acts(o)}</div>`];}),
         this.tab==='open'?'No orders to deliver. A quotation shows here as soon as the salesman confirms it.':'No orders here.',
-        rows.map(o=>[o.no,o.reference,get(state,'customers',o.customerId)?.name,get(state,'locations',o.siteId)?.name,this.who(o)].join(' ')),{placeholder:'Search an order, customer, project or PO…',noun:'orders'});
+        rows.map(o=>[o.no,o.reference,get(state,'partners',o.partnerId)?.name,get(state,'locations',o.siteId)?.name,this.who(o)].join(' ')),{placeholder:'Search an order, customer, project or PO…',noun:'orders'});
   },
   open(id){
     const o=get(state,'sales',id);if(!o||o.masked)return toast('This order is not confirmed yet.','warn');
-    const c=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId)||deliverySite(state,'customers',o.customerId), A=escapeArg(id), trips=this.trips(o), [k,t]=this.step(o);
+    const c=get(state,'partners',o.partnerId), site=get(state,'locations',o.siteId)||deliverySite(state,'customers',o.partnerId), A=escapeArg(id), trips=this.trips(o), [k,t]=this.step(o);
     const items=table(['Item','Ordered','Delivered','Left'],o.lines.map(l=>{const it=item(state,l.sku);return [`<b>${esc(it?.name||labelOf(state,l.sku)||l.name||'—')}</b>${l.note?`<div class="sub">${esc(l.note)}</div>`:''}`,esc(qfmt(l.qty,it?.unit)),esc(qfmt(l.delivered||0)),esc(qfmt(Math.max(0,l.qty-(l.delivered||0))))];}),'No items.');
     const draws=(o.drawings||[]).length?table(['Drawing',''],o.drawings.map(x=>[esc(x.name),okBtn('Open',`drawingOpen(${A},${escapeArg(x.id)})`)])):'';
     const tr=trips.length?table(['Trip','Date','Driver','Status',''],trips.map(x=>[esc(x.no||''),esc(fmtDate(x.date)),esc(get(state,'drivers',x.driverId)?.name||'—'),tripChip(x),okBtn(tripOpen(x)?'Track':'Open',`closeModal();tripView(${escapeArg(x.id)})`)])):'<p class="sub">No trip yet.</p>';
     openModal(`<div class="modal-head"><h3>${esc('Sales order '+o.no)}</h3><button type="button" class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
       <div class="modal-body erp-modal-body"><p>${statusChip(k,t)}</p>${kv([['Customer',c?.name||'—'],['Customer PO / LPO',o.reference||'—'],['Confirmed on',fmtDate(o.date)],['Deliver by',o.due?fmtDate(o.due):''],['Salesman',this.who(o)],
-        ['Project',site?.name||''],['Delivery address',[site?.address,site?.city].filter(Boolean).join(', ')],['Contact',[o.contact,o.contactPhone].filter(Boolean).join(' · ')||(site?[siteWho(site),site.contactPhone].filter(Boolean).join(' · '):'')],['Notes',o.notes||'']])}
+        ['Project',site?.name||''],['Delivery address',[site?.address,site?.city].filter(Boolean).join(', ')],['Contact',[saleContact(o)?.name,saleContact(o)?.phone].filter(Boolean).join(' · ')||(site?[siteWho(site),sitePhone(site)].filter(Boolean).join(' · '):'')],['Notes',o.notes||'']])}
         ${site&&mapsLink(site)?`<p>${mapBtn(mapsLink(site),'Open the map')}</p>`:''}
         <h4 class="erp-sub-head">Items</h4>${items}${draws?`<h4 class="erp-sub-head">Drawings</h4>${draws}`:''}<h4 class="erp-sub-head">Trips</h4>${tr}</div>
       <div class="modal-foot"><button type="button" class="btn btn-ghost" onclick="closeModal()">Close</button>${truckRows(o).length?button('Assign driver',`closeModal();assignDelivery('sale',${A},'',${escapeArg(truckRows(o)[0].key)})`,'btn-primary','truck'):''}</div>`,'lg');

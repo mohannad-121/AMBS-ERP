@@ -83,7 +83,7 @@ function studioPick(){
 function placesPage(){
   return head('Settings',TITLES.places,button('Add Custody Location','locationEdit()','btn-primary','plus'))+
     panel('Locations',table(['Location','Company','Address','City','Status'],state.locations.map(l=>[
-      esc(l.name)+openBtn(`locationView(${escapeArg(l.id)})`),esc(l.ownerId?get(state,l.ownerType,l.ownerId)?.name:'AMBS'),
+      esc(l.name)+openBtn(`locationView(${escapeArg(l.id)})`),esc(l.partnerId?get(state,l.ownerType,l.partnerId)?.name:'AMBS'),
       `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(mapsLink(l))}</div>`,esc(l.city),chip(l.active===false?'Archived':'Active')
     ])));
 }

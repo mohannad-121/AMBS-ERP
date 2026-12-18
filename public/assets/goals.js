@@ -25,7 +25,7 @@ const Goal={
   show(who,m=thisMonth()){
     const r=this.row(who,m), past=[1,2,3,4,5,6].map(i=>{const k=this.step(m,-i);return [k,this.row(who,k)];}).filter(([,x])=>x.goal||x.won);
     infoModal((isSalesman()?'My target':'Target · '+ownerLabel(who))+' · '+this.name(m),`<div class="go-top">${r.goal?this.bar(r):''}<p><b>${esc(this.aed(r.won))}</b>${r.goal?' of '+esc(this.aed(r.goal))+' · '+r.pct+'%':''}<span>${esc(this.say(r,m===thisMonth()))}</span></p></div>`+
-      panel('Orders',table(['Order','Customer','Confirmed','Amount (AED)'],r.orders.map(o=>[`<b>${esc(o.no)}</b>`+openBtn(`closeModal();salesView(${escapeArg(o.id)})`),esc(get(state,'customers',o.customerId)?.name||'—'),esc(fmtDate(String(saleWonAt(o)).slice(0,10))),`<b class="num">${esc(nfmt(salesTotal(o),2))}</b>`]),'No order confirmed in this month yet.'))+
+      panel('Orders',table(['Order','Customer','Confirmed','Amount (AED)'],r.orders.map(o=>[`<b>${esc(o.no)}</b>`+openBtn(`closeModal();salesView(${escapeArg(o.id)})`),esc(get(state,'partners',o.partnerId)?.name||'—'),esc(fmtDate(String(saleWonAt(o)).slice(0,10))),`<b class="num">${esc(nfmt(salesTotal(o),2))}</b>`]),'No order confirmed in this month yet.'))+
       (past.length?panel('Months before',table(['Month','Target','Reached',''],past.map(([k,x])=>[esc(this.name(k)),esc(x.goal?this.aed(x.goal):'—'),esc(this.aed(x.won)),x.goal?`<b>${x.pct}%</b>`:'']))):''));},
 
   /* ---- the owner ---- */

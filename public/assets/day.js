@@ -27,7 +27,7 @@ const Day={
     const l=list.filter(v=>v.status!=='Postponed'), done=l.filter(v=>v.status==='Done').length, pot=crmPot(l);
     return `<div class="dy-sum">${l.length?this.ring(done/l.length,`<b>${done}<em>/${l.length}</em></b>`,'is-s'+(done===l.length?' is-done':'')):''}<div><h2>${esc(title)}</h2><p>${esc([l.length?done+' of '+crmN(l.length,'visit')+' done':'No visits',pot?nfmt(pot,0)+' AED potential':''].filter(Boolean).join(' · '))}</p></div></div>`;},
   face:(name,img='')=>faceTile(name||'?',img,'dy-f'),
-  custOf:v=>get(state,'customers',v.customerId||v.leadId&&crmRow('leads',v.leadId)?.customerId),
+  custOf:v=>get(state,'partners',v.partnerId||v.leadId&&crmRow('leads',v.leadId)?.partnerId),
   nothing:(art,title,text,btn='')=>`<div class="dy-none">${APP_ART[art]||''}<b>${esc(title)}</b>${text?`<p>${esc(text)}</p>`:''}${btn}</div>`,
   box:(title,html,n='',act='')=>`<section class="card dy-box"><div class="dy-h"><h3>${esc(title)}${n?` <em>${esc(n)}</em>`:''}</h3>${act}</div>${html}</section>`,
   fact:(l,v)=>`<div><small>${l}</small><b>${v}</b></div>`,
@@ -35,12 +35,12 @@ const Day={
   /* customers whose next activity is due or who are going quiet, and who have no visit planned */
   ideas(){const T=todayISO();return zlRows('customers').filter(x=>mineRow(x.r)&&!x.partial&&!x.plan&&!x.hold&&(x.next&&x.next<=T||x.a.state!=='Active')).sort((a,b)=>(a.next||'9').localeCompare(b.next||'9')).slice(0,4);},
   ideaList(l=this.ideas()){const T=todayISO(), why=x=>{const n=x.next&&x.next<=T?crmDays(T,x.next):-1;return n<0?'No contact for '+crmN(x.a.days,'day'):(x.what||'Next activity')+' · '+(n?crmN(n,'day')+' late':'today');};
-    return l.length?this.box('Good to visit',`<div class="dy-rows">${l.map(x=>`<div class="dy-row"><button type="button" onclick="App.go('customers');masterView('customers',${escapeArg(x.id)})">${this.face(x.name,x.r.image)}<span><b>${esc(x.name)}</b><small>${esc(why(x))}</small></span></button>${small('Plan',`crmVisitEdit({customerId:${escapeArg(x.id)}})`)}</div>`).join('')}</div>`):'';}
+    return l.length?this.box('Good to visit',`<div class="dy-rows">${l.map(x=>`<div class="dy-row"><button type="button" onclick="App.go('customers');masterView('customers',${escapeArg(x.id)})">${this.face(x.name,x.r.image)}<span><b>${esc(x.name)}</b><small>${esc(why(x))}</small></span></button>${small('Plan',`crmVisitEdit({partnerId:${escapeArg(x.id)}})`)}</div>`).join('')}</div>`):'';}
 };
 
 /* ================= Daily visits ================= */
 function crmVisitCard(v,look){
-  const A=escapeArg(v.id), T=todayISO(), c=Day.custOf(v), site=v.siteId&&get(state,'locations',v.siteId), open=Day.open(v), go=v.leadId?crmOpen('leads',v.leadId):v.customerId?crmOpen('customers',v.customerId):'', at=v.startAt||v.doneAt;
+  const A=escapeArg(v.id), T=todayISO(), c=Day.custOf(v), site=v.siteId&&get(state,'locations',v.siteId), open=Day.open(v), go=v.leadId?crmOpen('leads',v.leadId):v.partnerId?crmOpen('customers',v.partnerId):'', at=v.startAt||v.doneAt;
   return `<article class="vc vc-${v.status.toLowerCase()}">
     <div class="vc-h">${Day.face(v.company,c?.image)}<div><b class="vc-n">${go?`<button type="button" data-ok onclick="${v.leadId?'':"App.go('customers');"}${go}">${esc(v.company)}</button>`:esc(v.company)}</b>
       <small>${esc([v.date===T||look?'':fmtDate(v.date),v.contact,site?.name].filter(Boolean).join(' · ')||'Customer visit')}</small></div>${v.status==='Planned'?crmLevel(v.level):crmVisitChip(v)}</div>
@@ -50,7 +50,7 @@ function crmVisitCard(v,look){
 }
 const dayLine=(list,look)=>`<div class="dy-line">${list.map(v=>crmVisitCard(v,look)).join('')}</div>`;
 /* a visit in one line, with its date on the left */
-const dayRow=v=>{const go=v.leadId?crmOpen('leads',v.leadId):v.customerId?"App.go('customers');"+crmOpen('customers',v.customerId):'';
+const dayRow=v=>{const go=v.leadId?crmOpen('leads',v.leadId):v.partnerId?"App.go('customers');"+crmOpen('customers',v.partnerId):'';
   return `<div class="dy-row"><button type="button"${go?` onclick="${go}"`:''}><time><b>${Number(v.date.slice(8))}</b>${esc(Day.say(v.date,{month:'short'}))}</time><span><b>${esc(v.company)}</b><small>${esc(v.result||v.reason||[v.purpose,v.value?nfmt(v.value,0)+' AED':''].filter(Boolean).join(' · ')||'Visit')}</small></span></button>${Day.open(v)?small('Change',`crmVisitSkip(${escapeArg(v.id)})`):crmVisitChip(v)}</div>`;};
 function crmMyVisits(){
   const T=todayISO(), D=Vis.day||T, all=(state.visits||[]).slice().sort((a,b)=>a.date.localeCompare(b.date)), order=v=>v.status==='There'?0:v.status==='Planned'?1:2, ideas=D===T?Day.ideas():[];
@@ -133,7 +133,7 @@ function ckToday(){
 /* ================= The salesman's Dashboard ================= */
 function salesHome(){
   const me=meKey(), sales=seen(state.sales), st=n=>sales.filter(o=>qStage(o)===n).length, due=leadsDue().length, visits=(state.visits||[]).filter(v=>v.date===todayISO()&&Day.open(v));
-  const quiet=ageRows(me), warn=quiet.filter(x=>x.a.warn), floating=[...seen(state.customers),...seen(state.leads)].filter(r=>r.owner&&!mineRow(r)), old=crmQuotes(me).filter(x=>x.z.zone!=='green');
+  const quiet=ageRows(me), warn=quiet.filter(x=>x.a.warn), floating=[...seen(roleRows(state,'customers')),...seen(state.leads)].filter(r=>r.owner&&!mineRow(r)), old=crmQuotes(me).filter(x=>x.z.zone!=='green');
   const hour=new Date().getHours(), hello=hour<12?'Good morning':hour<18?'Good afternoon':'Good evening', who=typeof CLOUD!=='undefined'&&CLOUD.name?', '+CLOUD.name.split(' ')[0]:'';
   const tab=x=>`App.go('sales');Sal.set('${x}')`, t=(n,one,many,art,act)=>n?`<button type="button" class="dy-tile" onclick="${act}">${APP_ART[art]||''}<b>${n}</b><span>${n===1?one:many}</span></button>`:'';
   const tiles=[t(st('Request'),'customer waits for a price','customers wait for a price','sales',tab('Request')),t(st('Quotation'),'quotation to send','quotations to send','quotations',tab('Quotation')),t(st('Sent'),'quotation waits for an answer','quotations wait for an answer','invoices',tab('Sent')),
@@ -146,7 +146,7 @@ function salesHome(){
     <div class="dy">${crmClockCard()}${Goal.mine()}${tiles.length?`<div class="dy-tiles">${tiles.join('')}</div>`:''}
     ${warn.length?note(warn.length+' of your customers '+(warn.length===1?'is':'are')+' about to become visible to every salesman: '+warn.map(x=>x.name+' (in '+x.a.left+' day'+(x.a.left===1?'':'s')+')').join(', ')+'. A call, a visit or a new request keeps them yours.','warn'):''}
     <div class="dy-g"><div>${Day.box('Visits today',visits.length?dayLine(visits):Day.nothing('visits','No visits left today','',button('Log a visit','crmVisitEdit()','btn-sm')),visits.length||'',all('visits'))}${Day.ideaList()}</div><div>
-      ${old.length?Day.box('Quotations to follow up',`<div class="dy-rows">${old.slice(0,8).map(({o,z})=>{const c=get(state,'customers',o.customerId);return `<div class="dy-row"><button type="button" onclick="App.go('sales');salesView(${escapeArg(o.id)})">${Day.face(c?.name||o.no,c?.image)}<span><b>${esc(c?.name||'—')}</b><small>${esc(o.no+(salesTotal(o)?' · '+nfmt(salesTotal(o),0)+' AED':''))}</small></span></button><div class="dy-end">${crmZoneTag(z)}<button type="button" class="link-btn" onclick="salesLost(${escapeArg(o.id)})">Turn off</button></div></div>`;}).join('')}</div>`,old.length,all('quotations')):''}
+      ${old.length?Day.box('Quotations to follow up',`<div class="dy-rows">${old.slice(0,8).map(({o,z})=>{const c=get(state,'partners',o.partnerId);return `<div class="dy-row"><button type="button" onclick="App.go('sales');salesView(${escapeArg(o.id)})">${Day.face(c?.name||o.no,c?.image)}<span><b>${esc(c?.name||'—')}</b><small>${esc(o.no+(salesTotal(o)?' · '+nfmt(salesTotal(o),0)+' AED':''))}</small></span></button><div class="dy-end">${crmZoneTag(z)}<button type="button" class="link-btn" onclick="salesLost(${escapeArg(o.id)})">Turn off</button></div></div>`;}).join('')}</div>`,old.length,all('quotations')):''}
       ${quiet.length?Day.box('Sleeping customers',`<div class="dy-rows">${quiet.slice(0,8).map(x=>`<div class="dy-row"><button type="button" onclick="App.go('${x.kind==='Lead'?'pipeline':'customers'}');${x.open}">${Day.face(x.name,x.r.image)}<span><b>${esc(x.name)}</b><small>No contact for ${esc(crmN(x.a.days,'day'))}</small></span></button>${x.a.state==='Floating'?statusChip('neutral','Open to all'):statusChip('warn',x.a.warn?crmN(x.a.left,'day')+' left':'Sleeping')}</div>`).join('')}</div>`,quiet.length):''}
     </div></div></div>`;
 }
