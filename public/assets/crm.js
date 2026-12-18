@@ -210,7 +210,7 @@ function zlBody(kind,{rows}){
   const z=zl(kind), pages=Math.max(1,Math.ceil(rows.length/z.size));z.page=Math.min(z.page,pages);
   const part=rows.slice((z.page-1)*z.size,z.page*z.size);
   for(const id of z.sel)if(!crmRow(kind,id))z.sel.delete(id);
-  const sel=z.sel.size?`<div class="zl-sel"><b>${z.sel.size} selected</b>${okBtn('Send email',`MK.from('${kind}')`,'btn-sm','send')}<select class="sel" aria-label="Set priority" onchange="ZL.prio('${kind}',this.value)"><option value="">Set priority…</option>${PRIV.LEVELS.map(l=>`<option>${l}</option>`).join('')}</select>
+  const sel=z.sel.size?`<div class="zl-sel"><b>${z.sel.size} selected</b>${canExport()?okBtn('Send email',`MK.from('${kind}')`,'btn-sm','send'):''}<select class="sel" aria-label="Set priority" onchange="ZL.prio('${kind}',this.value)"><option value="">Set priority…</option>${PRIV.LEVELS.map(l=>`<option>${l}</option>`).join('')}</select>
     ${crmBoss()&&salesmen().length?`<select class="sel" aria-label="Move to salesman" onchange="ZL.move('${kind}',this.value)"><option value="">Move to…</option>${salesmen().map(k=>`<option value="${esc(k)}">${crmWho(k)}</option>`).join('')}<option value="-">Office (no salesman)</option></select>`:''}<button type="button" data-ok class="link-btn" onclick="zl('${kind}').sel.clear();ZL.body('${kind}')">Clear</button></div>`:'';
   if(!rows.length)return sel+`<div class="ld-empty big">${zlRows(kind).length?'Nothing matches these filters.':kind==='leads'?'No opportunities yet.':'No customers yet. Click New to add the first one.'}</div>`;
   if(z.view==='board')return sel+zlBoard(kind,rows);
@@ -513,8 +513,8 @@ const MK={f:{kind:'',level:'',interest:'',owner:''},pick:null,off:new Set(),subj
   sendHtml(){const l=this.list(), size=40, n=Math.ceil(l.length/size);if(!l.length)return '<div class="ld-empty">Nobody is selected.</div>';
     return `<p class="sub">${crmN(l.length,'contact')} in ${crmN(n,'email')}, ${size} contacts each at most. The addresses go in BCC, so nobody sees the others.</p>`+[...Array(n).keys()].map(i=>`<div class="mk-b"><b>${i*size+1} – ${Math.min(l.length,(i+1)*size)}</b>${['Gmail','Outlook','Email app'].map(v=>okBtn(v,`MK.open(${i},'${v}',this)`)).join('')}${okBtn('Copy addresses',`MK.copy(${i})`)}</div>`).join('');},
   part(i){return this.list().slice(i*40,i*40+40);},
-  async copy(i){try{await navigator.clipboard.writeText(this.part(i).map(x=>x.email).join('; '));toast('Addresses copied. Paste them in the BCC line.','ok');}catch{toast('The browser did not allow copying.','warn');}},
-  async open(i,via,btn){const r=this.part(i);if(!this.subject.trim()){$('#mk-subject')?.focus();return toast('Write the subject first.','warn');}
+  async copy(i){if(!canExport())return;try{await navigator.clipboard.writeText(this.part(i).map(x=>x.email).join('; '));toast('Addresses copied. Paste them in the BCC line.','ok');}catch{toast('The browser did not allow copying.','warn');}},
+  async open(i,via,btn){if(!canExport())return toast('Only the owner can send to many contacts.','warn');const r=this.part(i);if(!this.subject.trim()){$('#mk-subject')?.focus();return toast('Write the subject first.','warn');}
     const bcc=r.map(x=>x.email), url=crmMailUrl(via,{bcc:bcc.join(','),subject:this.subject,body:this.body});
     if(url.length>7500)return toast('The message is too long for this way of sending. Shorten it, or copy the addresses.','warn');
     navigator.clipboard?.writeText(bcc.join('; ')).catch(()=>{});

@@ -6,7 +6,7 @@ The AMBS Production System is the production planning and stock control web app 
 Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigation, القائمة
 - The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
   - **Overview**: Dashboard
-  - **CRM**: Pipeline, Customers, Contact Tree, Visits & check-ins (owner), Marketing, Sales Control. A salesman's CRM folder holds Pipeline, Customers, **Daily Visits**, **Time Clock**, Marketing and Permissions.
+  - **CRM**: Pipeline, Customers, Contact Tree, Visits & check-ins (owner), Marketing (owner only), Sales Control. A salesman's CRM folder holds Pipeline, Customers, **Daily Visits**, **Time Clock** and Permissions.
   - **Operations** (Utrkash): **Overview › Sales orders** lists every confirmed order (SO, with the customer's PO / LPO) to give it a driver.
   - **Sales**: Quotations & Orders, Invoices
   - **Purchase**: Purchasing, Vendors
@@ -329,7 +329,7 @@ If a button is not in the menu either, the record's status does not allow it (fo
 ## Owner area (super admin): see every employee's work 👑
 Keywords: owner, super admin, manager view, boss, team activity, who did what, employee work, full access, all rights, items and stock, owner overview, المالك, المدير, شغل الموظفين
 
-**Only the super admin (Moaath) can export or download contacts or data** (Download contacts, Export everything, the contact list, the backup file). Administrators, salesmen and Operations have no export button and cannot open Export & import.
+**Only the super admin (Moaath) can export or download contacts or data** (Download contacts, Export everything, the contact list, the backup file, and **Marketing**, the email to many contacts). Administrators, salesmen and Operations have no export button and cannot open Export & import.
 
 The owner (role **owner**, super admin) has **every right**: view, create, edit, delete, import and export, on every page. They always land on the **Dashboard** (after signing in and after every refresh). The menu:
 - **Dashboard** (first in the menu): trucks on the road, orders waiting for a driver, delivered this month, items in stock; **Needs your attention**; deliveries of the last 7 days; trucks out and waiting; **Sales targets**; **Sales today**; **Who worked today**; **What happened last**. The old "Owner overview" page is now part of it.
@@ -1295,7 +1295,7 @@ A sales order can contain **any stock item**: products, parts (for example loose
 Keywords: salesman, salesmen, sales role, private, privacy, my customers, contact list, contacts, cannot see customer, can't see customer, customer missing, hidden customer, other salesman, owner of customer, assign customer, give customer, move customer, sleeping, sleeping customer, floating, floating customer, 90 days, 104 days, 3 months, reminder, warning, visible to everyone, super admin, owner view, noman, sanoob, view only stock, salesman stock, خصوصية, عملاء, مندوب
 
 A user with the business role **Sales** (set by an administrator in **Settings › Users & sign-ins**) is a **salesman**.
-- **His menu**: Dashboard, **Daily Visits**, **CRM › Pipeline, Customers, Marketing, Permissions**, **Contact List**, **Quotation List** (his quotations and orders), and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
+- **His menu**: Dashboard, **Daily Visits**, **CRM › Pipeline, Customers, Permissions**, **Contact List**, **Quotation List** (his quotations and orders), and **Stock › Inventory**. Nothing else: no raw materials, parts or products pages, no stock movements, drivers, deliveries, purchasing, invoices, accounting or settings.
 - **Private lists**: he sees only **his own** customers, leads, requests and quotations. Another salesman's are hidden from him (the server does not send their names, contacts, prices or conversation). The **owner**, administrators and the office roles see everything.
 - **Margin** (our profit) on an order is not shown to a salesman; the office and the owner see it.
 - **Stock is view-only** for a salesman: one list with the item, its code and how much is in our stores. There are no movements and no add, edit or delete button.
@@ -1523,7 +1523,7 @@ Keywords: pipeline, crm, kanban, pipeline of each salesman, employees pipeline, 
 ## Marketing: email to many contacts (Dec 2026) 📣
 Keywords: marketing, campaign, bulk email, mass email, newsletter, ads, advertisement, gmail, outlook, bcc, send email to all, check emails, wrong email, unsubscribe, no marketing
 
-**CRM › Marketing**: 1. choose who gets it (customers, leads, priority, interest), 2. write the subject and message, 3. open it in **Gmail**, **Outlook** or the **Email app** and press Send there. AMBS prepares the email; your own mailbox sends it.
+**CRM › Marketing** (only the super admin, Moaath): 1. choose who gets it (customers, leads, priority, interest), 2. write the subject and message, 3. open it in **Gmail**, **Outlook** or the **Email app** and press Send there. AMBS prepares the email; your own mailbox sends it.
 - The addresses go in **BCC**, 40 in each email, so nobody sees the others.
 - **Check all emails** tests every address and lists the wrong ones.
 - *Does not want marketing emails* (contact → Change) leaves a contact out. A salesman writes only to his own contacts.
