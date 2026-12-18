@@ -182,7 +182,7 @@ const zlCols=kind=>[['next','Next activity',x=>crmNextTag(x.next,x.what)+(x.what
 function zlPage(kind){
   const cust=kind==='customers', all=zlRows(kind), T=todayISO(), open=cust?all:all.filter(x=>leadOpen(x.r)), due=open.filter(x=>x.next&&x.next<=T).length, value=open.reduce((n,x)=>n+x.value,0);
   const stats=[[open.length,cust?'customers':'open leads'],[due,'activities due'],[value?nfmt(value,0)+' AED':'—',cust?'open quotations':'expected value'],[open.filter(x=>x.a.state==='Sleeping').length,'sleeping']];
-  return head('Sales',TITLES[kind],isSalesman()&&cust?okBtn('Ask for a project','crmAskProject()',''):'',crmBoss()?okBtn('Download contacts','crmDownload()','','download'):'',button('New',cust?"masterEdit('customers')":'Pipe.add()','btn-primary','plus'))+
+  return head('Sales',TITLES[kind],isSalesman()&&cust?okBtn('Ask for a project','crmAskProject()',''):'',canExport()?okBtn('Download contacts','crmDownload()','','download'):'',button('New',cust?"masterEdit('customers')":'Pipe.add()','btn-primary','plus'))+
     `<div class="ld-stats">${stats.map(([v,t],i)=>`<div class="${i===1&&v?'bad':''}"><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('')}</div><div class="zl${zl(kind).side?'':' no-side'}" id="zl" data-kind="${kind}">${zlInner(kind)}</div>`;
 }
 function zlInner(kind){
@@ -262,7 +262,7 @@ const ZL={
 };
 /* the owner's copy of every contact, as an Excel file; noted in the log */
 async function crmDownload(){
-  if(!crmBoss())return;
+  if(!canExport())return toast('Only the owner can download contacts.','warn');
   const line=(t,r)=>{const p=t==='customers'?crmPerson(r):{name:r.contact||'',phone:r.phone||'',email:r.email||'',mobile:leadMobile(r)};return [crmName(t,r)||'',p.name,p.phone,p.mobile||'',p.email,r.priority||'',(r.interests||[]).join(', '),ownerLabel(r.owner)||'Office',(r.addedAt||r.at||'').slice(0,10)];};
   const cols=['Company','Contact','Phone','Personal number','Email','Priority','Interested in','Salesman','Added'];
   XLSX.save('AMBS_Contacts_'+todayISO(),[{name:'Customers',columns:cols,rows:state.customers.map(r=>line('customers',r))},{name:'Leads',columns:cols,rows:(state.leads||[]).map(r=>line('leads',r))},
@@ -543,7 +543,7 @@ const Ctl={tab:'requests',kind:'',who:'',people:null,vault:null,err:'',set(k,v){
   async load(){if(CLOUD.demo||this.people||this.err||this.busy)return;this.busy=true;try{[this.people,this.vault]=(await Promise.all(['/people','/vault'].map(p=>CLOUD.raw('POST',{},p)))).map(r=>r.data);}catch(e){this.err=e.message;}this.busy=false;if((App.route==='control'&&this.tab==='contacts'||App.route==='users')&&!_modalStack)App.render();},
   renew(){if(!this.people)return;this.people=null;this.load();},   // somebody switched a sign-in on or off
   async access(email,on){try{await CLOUD.raw('POST',{email,on},'/access');this.people=null;await this.load();toast(on?'Sign-in is on again.':'Sign-in is switched off.','ok');}catch(e){toast(e.message,'bad');}},
-  saveVault(){const live={customers:new Set(state.customers.map(r=>r.id)),leads:new Set((state.leads||[]).map(r=>r.id)),locations:new Set(state.locations.map(r=>r.id))};
+  saveVault(){if(!canExport())return toast('Only the owner can download contacts.','warn');const live={customers:new Set(state.customers.map(r=>r.id)),leads:new Set((state.leads||[]).map(r=>r.id)),locations:new Set(state.locations.map(r=>r.id))};
     XLSX.save('AMBS_Contact_vault_'+todayISO(),[{name:'Protected copy',columns:['Kind','Name','Contact','Phone','Email','Salesman','Last change','Still in AMBS'],rows:(this.vault||[]).map(x=>{const d=x.data||{};return [{customers:'Customer',leads:'Lead',locations:'Project'}[x.kind]||x.kind,d.name||d.company||'',d.contact||d.contactName||'',d.phone||d.contactPhone||'',d.email||'',ownerLabel(d.owner)||'',String(x.at).slice(0,16).replace('T',' '),live[x.kind]?.has(x.id)?'yes':'no'];})}]);
     crmAct({op:'export',what:'the protected copy of the contact list'}).catch(()=>{});}};
 const CTL_KIND={contact:'Contacts',owner:'Owner decisions',ask:'Requests',hold:'Postponed, cancelled',sale:'Quotations, orders',stage:'Lead stages',project:'Projects',visit:'Visits',time:'Check in and out',mail:'Emails',security:'Downloads'};
@@ -565,7 +565,7 @@ async function crmTimes(f){const v=k=>Number(f.elements[k].value);await crmDo({o
 function crmLeaver(){
   const people=Ctl.people?.members||[], last=new Map();for(const x of Ctl.people?.signins||[])if(!last.has(x.email))last.set(x.email,x);
   const vault=Ctl.vault||[], device=a=>/iPhone|iPad/.test(a)?'iPhone':/Android/.test(a)?'Android':/Windows/.test(a)?'Windows':/Mac/.test(a)?'Mac':'';
-  return `<div class="ctl-c"><div><b>${state.customers.length+(state.leads||[]).length}</b> contacts are in AMBS. Only the owner and the administrator can delete or download them.${vault.length?` The protected copy holds ${vault.length}, also deleted ones.`:''}</div>${okBtn('Download contacts','crmDownload()','btn-sm btn-primary','download')}${vault.length?okBtn('Download protected copy','Ctl.saveVault()'):''}</div>
+  return `<div class="ctl-c"><div><b>${state.customers.length+(state.leads||[]).length}</b> contacts are in AMBS. Only the owner can download them; the owner and the administrator can delete them.${vault.length?` The protected copy holds ${vault.length}, also deleted ones.`:''}</div>${canExport()?okBtn('Download contacts','crmDownload()','btn-sm btn-primary','download'):''}${vault.length&&canExport()?okBtn('Download protected copy','Ctl.saveVault()'):''}</div>
     <h4 class="erp-sub-head">Give contacts to another salesman</h4><div class="zl-by"><span>Drag them on the board:</span>${['customers','leads'].map(k=>okBtn(TITLES[k],`zl('${k}').view='board';zl('${k}').group='owner';App.go('${k}')`)).join('')}<span>or</span>${okBtn('Move everything of one salesman','crmHandover()')}</div>
     <h4 class="erp-sub-head">When somebody leaves</h4><p class="sub">1. Move everything to the other salesman. 2. Switch off the sign-in. The contacts, drawings and quotations stay.</p>`+
     (CLOUD.demo?note('Sign-ins are managed on the website.'):Ctl.err?note(Ctl.err,'warn'):people.length?table(['Person','Role','Last sign-in','Sign-in'],people.map(p=>{const s=last.get(p.email);return [`<b>${esc(p.name||p.email)}</b><div class="sub">${esc(p.email)}</div>`,esc({owner:'Owner',admin:'Administrator',staff:roleOf(state,p.email)||'Staff'}[p.role]||p.role),s?esc(stamp(s.at))+`<div class="sub">${esc([device(s.agent),s.ip].filter(Boolean).join(' · '))}</div>`:'—',
