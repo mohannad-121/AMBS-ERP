@@ -2205,3 +2205,12 @@ Keywords: contacts and addresses, contact person, related contacts, invoice addr
 - **Remove**: a person nobody uses is removed. A person on a quotation, project, opportunity or visit is **archived** instead (the button says **Archive**), so the documents still show the right name.
 - **Salesmen**: the people of a customer follow the customer: a salesman sees and adds people only on his own (or floating) customers. A person's personal number stays locked after 24 hours, like before.
 - **Older backups** and the browser demo are converted automatically when opened: names on quotations and projects are matched to the people of the same company (exact name); a name that is not found is added as a new contact.
+
+## Quotation paper formats (Dec 2026) 📄
+Keywords: format, paper format, quotation format, layout, boxed table, clean list, system specs, amount in words, no stamp, Q902, Q905, Q918, Q923
+
+Every quotation has a **Paper format** box (under Project). It changes only how the PDF looks; the live paper next to the form changes at once. The next new quotation starts with the format you used last.
+- **Boxed table** (like Q903, Q904, Q906): lines in boxes, Sub Total, VAT and Total with the amount in words, stamp and signature.
+- **Boxed table + system specs** (like Q902, Q916): adds a **System Specs** block after the priced lines (FOC lines such as Training or Transportation stay under it). Type the specs in the box that appears under the lines, one per line as `Label: text`, e.g. `Adjustment: High adjustment up to 4.2m height`. A line without a label continues the one above.
+- **Clean list** (like Q905): no grid lines, bold item names with the description under them, Total Price AED, stamp and signature.
+- **Clean list, total in words** (like Q918, Q923): the same, with the amount in words beside the total and no stamp.
