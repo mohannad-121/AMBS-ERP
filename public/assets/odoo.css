@@ -370,3 +370,18 @@ html[data-theme=dark] .os-link{color:#5ed3b8}html[data-theme=dark] .os-tick{acce
 .pf-pane{display:grid;gap:10px;padding-top:4px}.pf-big{font-weight:650;font-size:14px}.pf-h{margin:14px 0 4px;font-size:14px}
 .pf .od-tab[hidden]{display:none}
 @media(max-width:760px){:is(#view,.cm) .ct.pf .cf-top{flex-direction:row}.pf-per{margin-left:0}}
+/* project window in the Odoo "Create Project" look: big name, label | value rows, buttons on the left */
+.pj-win .ct-proj{display:grid!important;grid-template-columns:1fr!important;gap:0!important}
+.pj-win .ct-proj .field{margin:0}.pj-win .ct-proj .field>label{display:grid;grid-template-columns:150px minmax(0,1fr);align-items:center;gap:14px;font-size:14px;font-weight:600;min-height:42px}
+.pj-win .ct-proj :is(.inp,.sel){border:0!important;border-bottom:1px solid transparent!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;min-height:34px!important;padding:4px 2px!important;font-weight:400}
+.pj-win .ct-proj :is(.inp,.sel):hover{border-bottom-color:var(--od-line)!important}.pj-win .ct-proj :is(.inp,.sel):focus{border-bottom-color:var(--od-acc)!important;outline:0}
+.pj-win .ct-proj .field:first-child>label{grid-template-columns:1fr;gap:2px;margin-bottom:10px}
+.pj-win .ct-proj .field:first-child .inp{font-size:26px!important;min-height:48px!important;border-bottom-color:var(--od-acc)!important}
+.pj-win .ct-proj input[type=file]{border:0!important;font-size:13px}
+.pj-win .cw-types{margin-bottom:12px}.pj-win .modal-foot{justify-content:flex-start}
+@media(max-width:760px){.pj-win .ct-proj .field>label{grid-template-columns:110px minmax(0,1fr)}}
+html body .modal-back.pj-win [data-pj-new] .erp-line,html body .modal-back.pj-win .ct-proj{background:none!important;border:0!important;box-shadow:none!important}
+html body .modal-back.pj-win .ct-proj .field>label{font-size:14.5px!important;color:var(--o-text)}
+html body .modal-back.pj-win .ct-proj :is(input.inp,select.sel,input,select){background:transparent!important;background-color:transparent!important;border:0!important;border-bottom:1px solid var(--od-line)!important;border-radius:0!important;box-shadow:none!important;font-size:14.5px!important}
+html body .modal-back.pj-win .ct-proj .field:first-child input{font-size:26px!important;border-bottom:1px solid var(--od-acc)!important}
+html body .modal-back.pj-win .ct-proj select option{background:var(--o-bg,#1f2329)}
