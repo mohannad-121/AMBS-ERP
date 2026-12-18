@@ -322,13 +322,13 @@ function customerEdit(id,pop){
       .map(l=>({l,c:get(state,'partners',l.partnerId)})).filter(x=>x.c&&!x.c.masked).sort((a,b)=>a.l.name.localeCompare(b.l.name));};
   const pOpen=(line,fresh)=>{
     const keep=[...line.querySelectorAll('input:not([type=file]),select,textarea')].map(e=>[e,e.value]);let done=false, chosen=null;
-    const back=openModal(`<div class="modal-head"><h3>${fresh?'Add a project':'Project'}</h3><button type="button" class="x" aria-label="Close" data-pj-x>${ic('x')}</button></div>
+    const back=openModal(`<div class="modal-head"><h3>${fresh?'Create Project':'Project'}</h3><button type="button" class="x" aria-label="Close" data-pj-x>${ic('x')}</button></div>
       <div class="modal-body erp-modal-body"><div class="erp-error" role="alert"></div>
       ${fresh?`<div class="cw-types" role="radiogroup" aria-label="New or existing"><label><input type="radio" name="pjmode" value="new" checked><span>${ic('plus')}Create a new project</span></label><label><input type="radio" name="pjmode" value="old"><span>${ic('pin')}Choose an existing project</span></label></div>`:''}
       <div data-pj-new></div>
       ${fresh?`<div data-pj-old hidden><input class="inp" data-pj-q type="search" placeholder="Type to find a project, its customer or its address…" aria-label="Find a project" autocomplete="off"><div class="pj-list" data-pj-list role="listbox" aria-label="Projects"></div><p class="sub">The project is added to this customer with its name, address, map link and consultant. The other customer keeps his own.</p></div>`:''}</div>
-      <div class="modal-foot"><button type="button" class="btn btn-primary" data-pj-ok>${fresh?'Confirm':'Save &amp; Close'}</button><button type="button" class="btn btn-ghost" data-pj-x>Discard</button>${!fresh&&!line.querySelector('.erp-remove')?.hidden?'<button type="button" class="btn btn-ghost" data-pj-rm>Remove</button>':''}</div>`,'lg');
-    const body=back.querySelector('[data-pj-new]'), err=back.querySelector('.erp-error'), spot=document.createComment('pj');line.before(spot);body.append(line);line.querySelector('input')?.focus();
+      <div class="modal-foot"><button type="button" class="btn btn-primary" data-pj-ok>${fresh?'Create project':'Save &amp; Close'}</button><button type="button" class="btn btn-ghost" data-pj-x>Discard</button>${!fresh&&!line.querySelector('.erp-remove')?.hidden?'<button type="button" class="btn btn-ghost" data-pj-rm>Remove</button>':''}</div>`,'lg');
+    back.classList.add('pj-win');const body=back.querySelector('[data-pj-new]'), err=back.querySelector('.erp-error'), spot=document.createComment('pj');line.before(spot);body.append(line);line.querySelector('input')?.focus();
     const finish=ok=>{if(done)return;done=true;
       if(ok){if(line.isConnected)spot.replaceWith(line);}
       else if(fresh)line.remove();
@@ -340,7 +340,7 @@ function customerEdit(id,pop){
     const rm=back.querySelector('[data-pj-rm]');if(rm)rm.onclick=()=>line.querySelector('.erp-remove')?.click();
     line.querySelector('.erp-remove')?.addEventListener('click',()=>{done=true;spot.remove();closeModal(back);pdraw();count();});
     back.addEventListener('change',e=>{const s=e.target;if(s.matches?.('[data-pick-person]')&&s.value==='+'){s.value='';ctOpen('').then(x=>{s.innerHTML=manOptions(ctList(),x?.id||'');});}
-      if(s.name==='pjmode'){const old=s.value==='old';body.hidden=old;back.querySelector('[data-pj-old]').hidden=!old;if(old)back.querySelector('[data-pj-q]').focus();else line.querySelector('input')?.focus();}});
+      if(s.name==='pjmode'){const old=s.value==='old';back.querySelector('[data-pj-ok]').textContent=old?'Confirm':'Create project';body.hidden=old;back.querySelector('[data-pj-old]').hidden=!old;if(old)back.querySelector('[data-pj-q]').focus();else line.querySelector('input')?.focus();}});
     const list=back.querySelector('[data-pj-list]'), q=back.querySelector('[data-pj-q]');
     const show=()=>{const w=String(q.value||'').toLowerCase().trim(), rows=others().filter(x=>!w||[x.l.name,x.c.name,x.l.address].join(' ').toLowerCase().includes(w)).slice(0,40);
       list.innerHTML=rows.length?rows.map(x=>`<button type="button" role="option" class="pj-opt${chosen===x.l.id?' on':''}" data-id="${esc(x.l.id)}" aria-selected="${chosen===x.l.id}"><b>${esc(x.l.name)}</b><small>${esc([x.c.name,x.l.address].filter(Boolean).join(' · '))}</small></button>`).join(''):'<p class="sub">No project found.</p>';};
