@@ -1468,6 +1468,15 @@ Keywords: delivery note, delivery note pdf, delivery note format, dn, received d
 
 The **delivery note** (Delivery page, trip, Print) is printed like the company's own: the logo and our name, address, Tel and TRN on top; **Customer Address** (name, address, phone, VAT/TRN) and **Delivery Address** (the project and its site contact); **Delivery Note No** in red; **Order**, **Shipping Date**, **Customer Reference** (the customer's PO) and the driver; **PRODUCT · DELIVERED** between two thick lines; remarks, lots and what is still to come; then **Received Date, Name, Signature, Contact Number**, left empty for the customer's store keeper to fill by hand. The address, phone and TRN come from Settings › Companies; the tagline of Document layout prints as an extra address line (for example the Operation office).
 
+## Quotation lines: description, photo, red words, FOC (Dec 2026) 🖼️
+Keywords: long description, line description, description on the paper, product photo, picture on quotation, photo on a line, upload photo, red words, red text, highlight, foc, free of charge, free item, product code
+
+On a quotation, under each product line:
+- **Description**: a box with the text that prints under the product name on the paper. It is filled with the product's own text (dimensions and notes) when you choose the product; change it for this quotation as you like. Put a word between stars, like *UV protected*, to print it in **red**.
+- **Photo**: tick it to print the product's picture under the description. **Upload a photo** prints another picture for this line only (it is made small by itself).
+- **FOC**: tick it for a free line. The unit price still shows on the paper, the total says **FOC**, and the line is not counted in the total (or in the invoice).
+The product **code** prints in bold before the name.
+
 ## The quotation paper in the AM format (Dec 2026) 🧾
 Keywords: quotation pdf, quotation format, quotation paper, am format, stamp, signature, company stamp, logo, print quotation, quotation layout, rev, revision, foc, amount in words, terms and conditions
 

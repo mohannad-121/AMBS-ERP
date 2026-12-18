@@ -99,6 +99,15 @@ async function quotationPaper(o,customer,site){
   const font=(st,z,c=ink)=>{doc.setFont('helvetica',st);doc.setFontSize(z);doc.setTextColor(...c);};
   const fit=(t,w)=>doc.splitTextToSize(String(t||''),w);
   const one=(t,w)=>{const l=fit(t,w);return l.length>1?l[0].replace(/\s*\S*$/,'')+'…':l[0]||'';};
+  /* a description: lines of words, a word between * and * is red */
+  const rich=(t,w)=>{const out=[];let on=false;font('normal',8);const sp=doc.getTextWidth(' ');
+    for(const para of String(t||'').split('\n')){let line=[], lw=0;
+      for(const raw of para.split(/ +/)){if(!raw){continue;}const bits=[];let cur='';for(const ch of raw){if(ch==='*'){if(cur)bits.push({t:cur,red:on});cur='';on=!on;}else cur+=ch;}if(cur)bits.push({t:cur,red:on});
+        if(!bits.length)continue;const ww=bits.reduce((n,b)=>n+doc.getTextWidth(b.t),0);
+        if(line.length&&lw+sp+ww>w){out.push(line);line=[];lw=0;}line.push(bits);lw+=(line.length>1?sp:0)+ww;}
+      out.push(line);}
+    while(out.length&&!out[out.length-1].length)out.pop();return out;};
+  const drawRich=(lines,x,y,lh,c=[60,60,60])=>{const sp=doc.getTextWidth(' ');lines.forEach((ws,i)=>{let cx=x;for(const bits of ws){for(const b of bits){font('normal',8,b.red?red:c);doc.text(b.t,cx,y+i*lh);cx+=doc.getTextWidth(b.t);}cx+=sp;}});};
   const pic=(p,x,y,w,h)=>{if(!p)return;const k=Math.min(w/p.w,h/p.h);try{doc.addImage(p.data,'PNG',x,y+(h-p.h*k)/2,p.w*k,p.h*k);}catch{}};
   // who sells it, and the contact of the customer
   const who=crmOwnerOf(o)||PRIV.lc(o.createdBy||''), emp=(state.employees||[]).find(e=>PRIV.lc(e.email)===who||PRIV.lc(e.name)===who), seller=who?ownerLabel(who):'';
@@ -128,17 +137,20 @@ async function quotationPaper(o,customer,site){
   const cols=(y0,y1)=>{doc.setDrawColor(...grid);doc.setLineWidth(.7);X.forEach(x=>doc.line(x,y0,x,y1));};
   const rows=[], heads=o.heads||[], DW=X[2]-X[1]-8;
   const pushHeads=i=>{for(const h of heads.filter(h=>Math.min(h.at,o.lines.length)===i)){font(h.kind==='section'?'bold':'normal',8.3);rows.push({kind:'head',bold:h.kind==='section',lines:fit(h.text,DW)});}};
-  o.lines.forEach((l,i)=>{pushHeads(i);const it=item(state,l.sku), name=it?.name||labelOf(state,l.sku);
+  const photos=await Promise.all(o.lines.map(l=>l.photo?pdfPicture(l.photo==='item'?QL.pic(l.sku):l.photo,700):null));
+  o.lines.forEach((l,i)=>{pushHeads(i);const it=item(state,l.sku), code=String(it?.code||'').trim(), name=(code?code+' ':'')+(it?.name||labelOf(state,l.sku));
     const opts=[comboText(state,{...(l.options||{}),...(l.multi||{})}),...Object.entries(l.custom||{}).filter(([,v])=>v).map(([a,v])=>((state.attributes||[]).find(x=>x.id===a)?.name||'')+(String(v)?': '+v:''))].filter(Boolean).join(', ');
-    const spec=[opts,it?.dimensions,it?.notes].filter(Boolean).join('\n');font('bold',8.3);const nl=fit(name,DW);font('normal',8);const sl=spec?fit(spec,DW):[];
-    rows.push({kind:'line',n:i+1,name:nl,spec:sl,uom:String(it?.unit||'').replace(/^SET$/i,'Set'),qty:qfmt(l.qty),unit:l.price?money(l.price):'',total:l.price?whole(round2(l.price*l.qty)):(free?'':'FOC')});});
+    const desc='desc' in l?l.desc:[it?.dimensions,it?.notes].filter(Boolean).join('\n'), spec=[opts,desc].filter(Boolean).join('\n');font('bold',8.3);const nl=fit(name,DW);const sl=spec?rich(spec,DW):[];
+    const ph=photos[i], pk=ph?Math.min(DW/ph.w,150/ph.h,1.6):0, list=l.foc?l.list:l.price;
+    rows.push({kind:'line',n:i+1,name:nl,spec:sl,ph,pw:ph?ph.w*pk:0,phh:ph?ph.h*pk:0,uom:String(it?.unit||'').replace(/^SET$/i,'Set'),qty:qfmt(l.qty),unit:list?money(list):'',total:l.foc?'FOC':l.price?whole(round2(l.price*l.qty)):(free?'':'FOC')});});
   pushHeads(o.lines.length);
   const BOT=H-70;y=head(y+2);let top=y;
   for(const r of rows){
-    const h=r.kind==='head'?r.lines.length*10.5+10:Math.max(30,r.name.length*10.5+r.spec.length*10+12);
+    const h=r.kind==='head'?r.lines.length*10.5+10:Math.max(30,r.name.length*10.5+r.spec.length*10+12+(r.ph?r.phh+8:0));
     if(y+h>BOT-40){cols(top,y);doc.line(L,y,R,y);foot();doc.addPage();y=head(40);top=y;}
     if(r.kind==='head'){font(r.bold?'bold':'normal',8.3);doc.text(r.lines,X[1]+4,y+12);}
-    else{font('bold',8.3);doc.text(r.name,X[1]+4,y+12);if(r.spec.length){font('normal',8,[60,60,60]);doc.text(r.spec,X[1]+4,y+12+r.name.length*10.5);}
+    else{font('bold',8.3);doc.text(r.name,X[1]+4,y+12);if(r.spec.length)drawRich(r.spec,X[1]+4,y+12+r.name.length*10.5,10);
+      if(r.ph)try{doc.addImage(r.ph.data,'JPEG',X[1]+4,y+6+r.name.length*10.5+r.spec.length*10+4,r.pw,r.phh);}catch{}
       const cy=y+h/2+3;font('normal',8.3);doc.text(String(r.n),(X[0]+X[1])/2,cy,{align:'center'});doc.text(r.uom,(X[2]+X[3])/2,cy,{align:'center'});doc.text(r.qty,(X[3]+X[4])/2,cy,{align:'center'});
       doc.text(r.unit,(X[4]+X[5])/2,cy,{align:'center'});doc.text(r.total,(X[5]+X[6])/2,cy,{align:'center'});}
     y+=h;doc.setDrawColor(...grid);doc.setLineWidth(.5);if(r.kind==='line')doc.line(L,y,R,y);}
@@ -187,7 +199,7 @@ const docFile=(w,no)=>w+' - '+String(no||'').replace(/[\\/:*?"<>|]+/g,'_')+'.pdf
 function sendDoc(kind,a,b){
   const x=sendInfo(kind,a,b), sale=kind==='sales'&&get(state,'sales',a);if(!x)return toast('This document no longer exists.','warn');
   if(sale&&qStage(sale)==='Request')return toast('Type the prices first, then send it.','warn');
-  if(sale&&sale.status==='Draft'){const ls=sale.lines;if(!ls.length)return toast('Add a product before you send the quotation.','warn');
+  if(sale&&sale.status==='Draft'){const ls=sale.lines.filter(l=>!l.foc);if(!sale.lines.length)return toast('Add a product before you send the quotation.','warn');if(!ls.length)return toast('Add a product before you send the quotation.','warn');
     if(!(ls.every(l=>l.price>0)||ls.every(l=>!l.price)))return toast('Some lines have a price and some do not. Price every line, or tick “Materials only” under Other Info.','warn');}
   const people=sendPeople(x.party), me=people[0], first=x.who&&(x.who.email||x.who.phone||x.who.mobile)?{name:x.c.name+', '+x.who.name,email:x.who.email||'',phone:x.who.phone||'',mobile:x.who.mobile||''}:me&&(me.email||me.phone)?me:people.filter(p=>!p.id).find(p=>p.name.startsWith(x.c?.name+', '))||me, to=first?[{...first}]:[];
   const text='Hello,\n\n'+x.text+'\n\nDo not hesitate to contact us if you have any questions.\n\n--\n'+whoami()+'\n'+SET.company, via=crmStore.get('via','Gmail');
