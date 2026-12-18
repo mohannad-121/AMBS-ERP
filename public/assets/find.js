@@ -27,7 +27,7 @@ const FIND_DO=[
   ...CF_MISS.map(m=>[missTitle(m),'without missing empty dont have no contact list '+m[1],'contacts',['contacts'],()=>Contacts.missing(m[0])]),
   ['Log a visit','new visit meeting customer crm','visits',['visits'],()=>{App.go('visits');crmVisitEdit();}],
   ...[['CRM settings','settings','online quotation acceptance validity'],['Sales Teams','teams','team'],['Teams Members','members','team people'],['Activity Types','types','call meeting email'],['Activity Plans','plans','steps'],['Stages','stages','pipeline columns'],['Tags','tags','interested in'],['Lost Reasons','lost','why cancelled']].map(([t,k,w])=>[t,'crm configuration '+w,'control',['crmset'],()=>Cfg.open(k)]),
-  ...[['Forecast','forecast'],['Leads report','leads'],['Pipeline report','pipeline'],['Activities report','acts']].map(([t,k])=>[t,'crm reporting report analysis','reports',['crmrep'],()=>Rep.open(k)]),
+  ...[['Products quoted','items'],['Forecast','forecast'],['Leads report','leads'],['Pipeline report','pipeline'],['Activities report','acts']].map(([t,k])=>[t,'crm reporting report analysis'+(k==='items'?' how much quoted quantity salesman safety net nets colour color red yellow blue month product':''),'reports',['crmrep'],()=>Rep.open(k)]),
   ['Set sales targets','crm target goal month salesman salesmen','control',['control'],()=>Goal.open()],
   ['New purchase','buy something order vendor supplier po','purchase',['purchase'],()=>{App.go('purchase');purchaseEdit();}],
   ['New vendor','supplier factory subcontractor','suppliers',['suppliers'],()=>{App.go('suppliers');masterEdit('suppliers');}],

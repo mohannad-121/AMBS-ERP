@@ -51,7 +51,49 @@ const Acts={flt:'',who:'',
 };
 
 /* ================= Reporting ================= */
-const REP_TABS=[['forecast','Forecast'],['pipeline','Pipeline'],['leads','Leads'],['acts','Activities']];
+const REP_TABS=[['forecast','Forecast'],['items','Products quoted'],['pipeline','Pipeline'],['leads','Leads'],['acts','Activities']];
+/* Products quoted (Dec 2026, the owner): how much of a product each salesman put on his quotations in a period, e.g. safety nets
+   this month: Sanoob 10, Noman 20, split by colour. A quotation counts on its quotation date, whatever happened to it after;
+   "Won" is the part that became an order. Requests without a price are not quoted yet. The colour is the item's Color field,
+   else the colour word in its name ("AM STD NET 6.3 X 3.1 Mtr Red"). */
+const RQ_COLS=['Red','Yellow','Blue','Green','Orange','White','Black','Grey'];
+const RepQ={from:'',to:'',cat:'',col:'',
+  month(n){const d=new Date(todayISO()+'T12:00:00Z');d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+n);const a=d.toISOString().slice(0,10);d.setUTCMonth(d.getUTCMonth()+1);d.setUTCDate(0);return [a,d.toISOString().slice(0,10)];},
+  range(){if(!this.from)[this.from,this.to]=this.month(0);return [this.from,this.to||this.from];},
+  set(k,v){this[k]=v;if(k==='from'&&this.to&&v>this.to)this.to=v;if(k==='to'&&v<this.from)this.from=v;App.render();},
+  span(n){[this.from,this.to]=this.month(n);App.render();},
+  catOf(it){const i=it||{};return i.category||(i.partId&&get(state,'parts',i.partId)?.category)||(i.productId&&get(state,'products',i.productId)?.category)||'No category';},
+  colour(it,name){const c=String(it?.color||'').trim();if(c)return c.charAt(0).toUpperCase()+c.slice(1).toLowerCase();const w=String(name).match(new RegExp('\\b('+RQ_COLS.join('|')+'|gray)\\b','i'));return w?(w[1].toLowerCase()==='gray'?'Grey':w[1].charAt(0).toUpperCase()+w[1].slice(1).toLowerCase()):'No colour';},
+  /* one row per quotation line in the period */
+  lines(){const [a,b]=this.range(), out=[];
+    for(const o of seen(state.sales)){if(o.status==='Draft'&&qStage(o)==='Request')continue;const d=String(o.date||o.at||'').slice(0,10);if(!d||d<a||d>b)continue;
+      const who=crmOwnerOf(o)||'', won=['Confirmed','Partially delivered','Delivered'].includes(o.status);
+      for(const l of o.lines||[]){if(!l.sku||!(l.qty>0))continue;const it=item(state,l.sku), name=labelOf(state,l.sku)||l.name||'—';
+        out.push({o,who,won,sku:l.sku,name,qty:+l.qty,unit:it?.unit||'',value:(l.price||0)*l.qty,cat:this.catOf(it),col:this.colour(it,name)});}}
+    return out;},
+  open(who,col){const rows=(this.shown||[]).filter(x=>(who===null||x.who===who)&&(!col||x.col===col));
+    infoModal((who===null?'Everybody':who?ownerLabel(who):'Office')+(col?' · '+col:''),table(['Quotation','Date','Customer','Item','Quantity','Status'],rows.map(x=>[`<b>${esc(x.o.no)}</b>`+openBtn(`closeModal();App.go('sales');salesView(${escapeArg(x.o.id)})`),esc(fmtDate(x.o.date)),esc(get(state,'customers',x.o.customerId)?.name||'—'),esc(x.name),esc(nfmt(x.qty,0)+(x.unit?' '+x.unit:'')),x.won?statusChip('ok','Won'):x.o.status==='Cancelled'?statusChip('bad','Lost'):statusChip('info','Quoted')]),'Nothing here.'));},
+  page(tabs){
+    const [a,b]=this.range(), all=this.lines(), cats=[...new Set(all.map(x=>x.cat))].sort();
+    if(this.cat===''&&cats.some(c=>/safety net/i.test(c)))this.cat=cats.find(c=>/safety net/i.test(c));
+    const inCat=all.filter(x=>!this.cat||this.cat==='*'||x.cat===this.cat), cols=[...new Set(inCat.map(x=>x.col))].sort((p,q)=>(RQ_COLS.indexOf(p)+1||99)-(RQ_COLS.indexOf(q)+1||99));
+    if(this.col&&!cols.includes(this.col))this.col='';
+    const rows=this.shown=inCat.filter(x=>!this.col||x.col===this.col), show=this.col?[this.col]:cols;
+    const people=[...new Set([...salesmen(),...rows.map(x=>x.who)])].filter(k=>rows.some(x=>x.who===k)||salesmen().includes(k));
+    const sum=(l,f=x=>x.qty)=>l.reduce((n,x)=>n+f(x),0), q=n=>n?nfmt(n,0):'—', cell=(who,col,n)=>n?`<button type="button" data-ok class="link-btn" onclick="RepQ.open(${who===null?'null':escapeArg(who)},${col?escapeArg(col):"''"})"><b>${esc(nfmt(n,0))}</b></button>`:'—';
+    const pick=(l,k,opts,v)=>`<label>${l}<select class="sel" aria-label="${l}" onchange="RepQ.set('${k}',this.value)">${opts.map(([x,y])=>`<option value="${esc(x)}"${x===v?' selected':''}>${esc(y)}</option>`).join('')}</select></label>`;
+    const line=who=>{const l=rows.filter(x=>x.who===who);return [`<b>${esc(who?ownerLabel(who):'Office')}</b>`,...show.map(c=>cell(who,c,sum(l.filter(x=>x.col===c)))),cell(who,'',sum(l)),esc(q(new Set(l.map(x=>x.o.id)).size)),esc(q(sum(l.filter(x=>x.won)))),esc(q(sum(l,x=>x.value)))];};
+    const items=[...new Set(rows.map(x=>x.name))].sort().map(n=>{const l=rows.filter(x=>x.name===n);return [`<b>${esc(n)}</b>`,...people.map(k=>esc(q(sum(l.filter(x=>x.who===k))))),`<b>${esc(q(sum(l)))}</b>`];});
+    return head('CRM','Products quoted')+`<section class="card erp-table">${tabs}
+      <div class="rp-by"><label>From<input class="inp" type="date" aria-label="From" value="${esc(a)}" onchange="if(this.value)RepQ.set('from',this.value)"></label><label>To<input class="inp" type="date" aria-label="To" value="${esc(b)}" onchange="if(this.value)RepQ.set('to',this.value)"></label>
+        <span class="rq-quick">${okBtn('This month','RepQ.span(0)')}${okBtn('Last month','RepQ.span(-1)')}</span>
+        ${pick('Product group','cat',[['*','All products'],...cats.map(c=>[c,c])],this.cat||'*')}${pick('Colour','col',[['','All colours'],...cols.map(c=>[c,c])],this.col)}</div>
+      <div class="rp-c">${hbars(people.map(k=>({label:k?ownerLabel(k):'Office',value:sum(rows.filter(x=>x.who===k)),go:`RepQ.open(${escapeArg(k)},${this.col?escapeArg(this.col):"''"})`})).filter(x=>x.value),{fmt:v=>nfmt(v,0),empty:'Nothing quoted in this period.'})}</div>
+      ${rows.length?table(['Salesman',...show,'Total quantity','Quotations','Won (became an order)','Value (AED)'],[...people.map(line),...(people.length>1?[[`<b>Total</b>`,...show.map(c=>cell(null,c,sum(rows.filter(x=>x.col===c)))),cell(null,'',sum(rows)),esc(q(new Set(rows.map(x=>x.o.id)).size)),esc(q(sum(rows.filter(x=>x.won)))),esc(q(sum(rows,x=>x.value)))]]:[])])+
+        `<h4 class="erp-sub-head" style="padding:0 16px">Per item</h4>`+table(['Item',...people.map(k=>k?ownerLabel(k):'Office'),'Total'],items):''}
+      <p class="sub" style="padding:8px 16px 14px">A quotation counts on its date, whether it was won, lost or is still open. Click a number to see the quotations behind it.</p></section>`;
+  }
+};
 const REP_SUM={count:['Count',()=>1],value:['Expected revenue (AED)',x=>x.value],due:['Prorated revenue (AED)',x=>x.value*x.pct/100]};
 const REP_BY={stage:['Stage',x=>[x.stage]],who:['Salesperson',x=>[x.owner?ownerLabel(x.owner):'Office']],team:['Sales team',x=>[teamOf(x.owner)?.name||'No team']],month:['Expected closing',x=>[x.month]],made:['Created in',x=>[x.made]],cust:['Customer',x=>[x.cust]],source:['Source',x=>[x.source||'Not set']],tag:['Tags',x=>x.tags.length?x.tags:['No tag']],lost:['Lost reason',x=>x.lost?[x.lost]:[]],
   type:['Activity type',x=>[x.type]],state:['Status',x=>[x.state]]};
@@ -84,6 +126,7 @@ const Rep={tab:'forecast',sum:{pipeline:'value',leads:'count',acts:'count'},by:{
     infoModal(g.label,table(acts?['Activity','Contact or opportunity','Salesperson','Month']:['Opportunity','Customer','Salesperson','Stage','Expected revenue (AED)'],g.rows.slice(0,300).map(x=>acts?[`<b>${esc(x.type)}</b>`+openBtn(open(x)),esc(x.name),x.owner?crmWho(x.owner):'Office',esc(pipeMonth(x.month))]:[`<b>${esc(x.name)}</b>`+openBtn(open(x)),esc(x.cust),x.owner?crmWho(x.owner):'Office',esc(x.stage),x.value?esc(nfmt(x.value,2)):'—'])));},
   page(){
     const t=this.tab, tabs=`<div class="mv-tabs">${REP_TABS.map(([k,l])=>`<button type="button" data-ok class="mv-tab${t===k?' on':''}" onclick="Rep.set('tab','${k}')">${l}</button>`).join('')}</div>`;
+    if(t==='items')return RepQ.page(tabs);
     if(t==='forecast')return crmPipelinePage(true);   // the pipeline by month (pipe.js)
     const by=t==='acts'?['type','who','state','month']:t==='leads'?['made','stage','who','team','source','tag','lost','cust']:['stage','who','team','month','made','source','tag','lost','cust'], name=k=>t==='acts'&&k==='month'?'Month':REP_BY[k][0];
     const pick=(l,k,rows,v)=>`<label>${l}<select class="sel" aria-label="${l}" onchange="Rep.set('${k}',this.value)">${rows.map(([a,b])=>`<option value="${a}"${a===v?' selected':''}>${b}</option>`).join('')}</select></label>`;
