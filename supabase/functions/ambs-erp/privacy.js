@@ -53,17 +53,17 @@
   function touches(s) {
     const c = new Map(), l = new Map(), busy = new Set();
     const up = (m, k, v) => { const t = day(v); if (k && t > (m.get(k) || 0)) m.set(k, t); };
-    for (const x of s.customers || []) { up(c, x.id, x.ownedAt); up(c, x.id, x.hold?.at); up(c, x.id, x.hold?.until); for (const g of x.log || []) up(c, x.id, g.at); }
+    for (const x of custRows(s)) { up(c, x.id, x.ownedAt); up(c, x.id, x.hold?.at); up(c, x.id, x.hold?.until); for (const g of x.log || []) up(c, x.id, g.at); }
     for (const o of s.sales || []) {
-      up(c, o.customerId, o.date); up(c, o.customerId, o.at); up(c, o.customerId, o.touchedAt);
-      for (const t of o.talks || []) up(c, o.customerId, t.at);
-      if (['Confirmed', 'Partially delivered'].includes(o.status)) busy.add(o.customerId);
+      up(c, o.partnerId, o.date); up(c, o.partnerId, o.at); up(c, o.partnerId, o.touchedAt);
+      for (const t of o.talks || []) up(c, o.partnerId, t.at);
+      if (['Confirmed', 'Partially delivered'].includes(o.status)) busy.add(o.partnerId);
     }
     for (const x of s.leads || []) {
       up(l, x.id, x.ownedAt); up(l, x.id, x.at); up(l, x.id, x.hold?.at); up(l, x.id, x.hold?.until);
-      for (const g of x.log || []) { up(l, x.id, g.at); up(c, x.customerId, g.at); }
+      for (const g of x.log || []) { up(l, x.id, g.at); up(c, x.partnerId, g.at); }
     }
-    for (const v of s.visits || []) if (v.status === 'Done') { up(c, v.customerId, v.doneAt); up(l, v.leadId, v.doneAt); }
+    for (const v of s.visits || []) if (v.status === 'Done') { up(c, v.partnerId, v.doneAt); up(l, v.leadId, v.doneAt); }
     return { c, l, busy };
   }
   /* {state:'Active'|'Sleeping'|'Floating', days, left (days until floating), warn} ; rows nobody owns do not age */
@@ -88,6 +88,14 @@
     return last ? Math.max(0, Math.floor((day(today) - last) / DAY)) : 0;
   }
   const sharedWith = (l, me) => (l?.sharedWith || []).includes(me);
+  /* contacts are one list, like res.partner of Odoo: a company or a person, a customer and/or a vendor, and its own people and
+     addresses (parentId = the company). A person follows its company: whoever may see the company sees its people. */
+  const TB = t => t === 'customers' || t === 'suppliers' || t === 'processors' ? 'partners' : t;
+  const isCust = r => !!r && !r.parentId && !!r.isCustomer;
+  const isVend = r => !!r && !r.parentId && !r.isCustomer && !!(r.isSupplier || r.isProcessor);
+  const custRows = s => (s.partners || []).filter(isCust);
+  const vendIds = s => new Set((s.partners || []).filter(isVend).map(r => r.id));
+  const usedId = (s, id) => JSON.stringify(['sales', 'leads', 'locations', 'visits', 'trips', 'jobs', 'purchases', 'orders', 'transfers', 'events', 'sendLog'].map(t => s[t] || [])).includes('"' + id + '"');
 
   /* ---- the pipeline board: a card can be put in any open column and in any place of it ----
      r.pipe = {from: the stage of the record itself when the card was moved, st: the column chosen (when it is another one), n: its place, at, by}.
@@ -106,45 +114,48 @@
   /* what salesman `me` may see of the workspace */
   function plan(s, me, today) {
     me = lc(me);
-    const a = ages(s, today), cust = new Map((s.customers || []).map(c => [c.id, c]));
+    const a = ages(s, today), cust = new Map(custRows(s).map(c => [c.id, c])), vend = vendIds(s);
     const hidCust = new Set(), part = new Set(), hidSales = new Set(), hidLeads = new Set(), hidNos = new Set(), mySites = new Set();
     for (const l of s.locations || []) if (l.ownerType === 'customers' && sharedWith(l, me)) mySites.add(l.id);
-    for (const c of s.customers || []) if (lc(c.owner) !== me && a.customer(c).state !== 'Floating') hidCust.add(c.id);
-    for (const l of s.locations || []) if (mySites.has(l.id) && hidCust.has(l.ownerId)) part.add(l.ownerId);
+    for (const c of cust.values()) if (lc(c.owner) !== me && a.customer(c).state !== 'Floating') hidCust.add(c.id);
+    for (const l of s.locations || []) if (mySites.has(l.id) && hidCust.has(l.partnerId)) part.add(l.partnerId);
     for (const o of s.sales || []) {
-      const mine = (o.owner ? lc(o.owner) === me : lc(cust.get(o.customerId)?.owner) === me) ||
+      const mine = (o.owner ? lc(o.owner) === me : lc(cust.get(o.partnerId)?.owner) === me) ||
         mySites.has(o.siteId) ||                                                     // a project shared with me: all its quotations
-        lc(cust.get(o.customerId)?.owner) === me && (s.locations || []).some(l => l.id === o.siteId && (l.sharedWith || []).length);   // and my own project that I share
+        lc(cust.get(o.partnerId)?.owner) === me && (s.locations || []).some(l => l.id === o.siteId && (l.sharedWith || []).length);   // and my own project that I share
       if (!mine) { hidSales.add(o.id); if (o.no) hidNos.add(o.no); }
     }
     for (const l of s.leads || []) if (lc(l.owner) !== me && a.lead(l).state !== 'Floating') hidLeads.add(l.id);
-    const hidden = (table, r) => !r || typeof r.id !== 'string' ? false :
-      table === 'customers' ? hidCust.has(r.id) : table === 'sales' ? hidSales.has(r.id) : table === 'leads' ? hidLeads.has(r.id) :
-      table === 'locations' ? r.ownerType === 'customers' && hidCust.has(r.ownerId) && !mySites.has(r.id) :
-      table === 'sendLog' ? [...hidNos].some(no => String(r.ref || '').includes(no)) || r.partyType === 'suppliers' :
-      LINKED.includes(table) ? hidSales.has(r.salesId) || hidCust.has(r.customerId) && !(r.salesId && !hidSales.has(r.salesId)) : false;
+    const open = new Set((s.locations || []).filter(l => mySites.has(l.id) && l.contactPartnerId).map(l => l.contactPartnerId));   // the person to call on a project shared with me
+    const hidden = (table, r) => !r || typeof r.id !== 'string' ? false : (table = TB(table)) === 'partners' ? (r.parentId ? hidCust.has(r.parentId) && !open.has(r.id) : hidCust.has(r.id)) :
+      table === 'sales' ? hidSales.has(r.id) : table === 'leads' ? hidLeads.has(r.id) :
+      table === 'locations' ? r.ownerType === 'customers' && hidCust.has(r.partnerId) && !mySites.has(r.id) :
+      table === 'sendLog' ? [...hidNos].some(no => String(r.ref || '').includes(no)) || vend.has(r.partnerId) || r.partyType === 'suppliers' :
+      LINKED.includes(table) ? hidSales.has(r.salesId) || hidCust.has(r.partnerId) && !(r.salesId && !hidSales.has(r.salesId)) : false;
     return { hidden, a, part };
   }
   const LINKED = ['trips', 'transfers', 'jobs', 'plans', 'orders'];
   const NONE = ['pplans', 'planSnaps', 'journals', 'accounts', 'certs', 'reviews', 'waCards', 'waAsks'];   // not a salesman's business: never sent
-  const GUARDED = ['customers', 'locations', 'sales', 'leads', 'sendLog', ...LINKED];
+  const GUARDED = ['partners', 'locations', 'sales', 'leads', 'sendLog', ...LINKED];
   const TEXT_KEYS = ['notes', 'note', 'address', 'address2', 'phone', 'email', 'contact', 'reference', 'mapUrl', 'url',
     'remarks', 'customerName', 'project', 'description', 'system', 'toLocation', 'receiver', 'receiverPhone', 'lat', 'lng'];
   function mask(table, r, part) {
-    if (table === 'customers') return part && part.has(r.id) ?
-      { id: r.id, code: r.code, name: r.name, phone: '', email: '', address: '', mapUrl: '', active: r.active !== false, partial: true, owner: r.owner, at: r.at } :
-      { id: r.id, code: r.code, name: 'Private customer', phone: '', email: '', address: '', mapUrl: '', active: false, masked: true, at: r.at };
+    if (TB(table) === 'partners') {
+      if (r.parentId) return { id: r.id, parentId: r.parentId, name: 'Private contact', type: r.type || 'contact', active: r.active !== false, masked: true, at: r.at };
+      const base = { id: r.id, isCompany: r.isCompany !== false, isCustomer: true, ...(r.customerCode ? { customerCode: r.customerCode } : {}), phone: '', email: '', address: '', mapUrl: '', at: r.at };
+      return part && part.has(r.id) ? { ...base, name: r.name, active: r.active !== false, partial: true, owner: r.owner } : { ...base, name: 'Private customer', active: false, masked: true };
+    }
     if (table === 'leads') return { id: r.id, no: r.no, company: 'Private lead', source: 'Other', stage: r.stage, masked: true, at: r.at };
     if (table === 'sales') {
       const o = { masked: true };
-      for (const k of ['id', 'no', 'customerId', 'siteId', 'status', 'stage', 'date', 'at', 'due', 'location', 'example', 'guide']) if (r[k] !== undefined) o[k] = r[k];
+      for (const k of ['id', 'no', 'partnerId', 'siteId', 'status', 'stage', 'date', 'at', 'due', 'location', 'example', 'guide']) if (r[k] !== undefined) o[k] = r[k];
       o.reference = ''; o.notes = '';
       o.lines = (r.lines || []).map(l => ({ sku: l.sku, qty: l.qty, price: 0, delivered: l.delivered || 0,
         ...(l.dropped ? { dropped: l.dropped } : {}), ...(l.options ? { options: l.options } : {}), ...(l.multi ? { multi: l.multi } : {}) }));
       return o;
     }
     if (table === 'locations') return { id: r.id, name: 'Private site', address: '', city: '', url: '', notes: '', lat: null, lng: null, stock: r.stock, active: r.active,
-      delivery: r.delivery, project: r.project, ownerType: r.ownerType, ownerId: r.ownerId, masked: true, at: r.at };
+      delivery: r.delivery, project: r.project, ownerType: r.ownerType, partnerId: r.partnerId, masked: true, at: r.at };
     if (table === 'sendLog') return { ...r, to: '' };
     const o = { ...r };
     delete o.x; delete o.signedCopy;
@@ -172,15 +183,17 @@
     for (const table of NONE) if (Array.isArray(s[table])) out[table] = [];
     for (const table of GUARDED) if (Array.isArray(s[table])) out[table] = s[table].map(r => p.hidden(table, r) ? mask(table, r, p.part) : r);
     for (const table of ['materials', 'parts', 'products', 'variants', 'recipes', 'workcenters', 'events', ...LINKED]) if (Array.isArray(out[table])) out[table] = out[table].map(noCost);
-    for (const table of ['suppliers', 'processors']) if (Array.isArray(s[table])) out[table] = s[table].map(r => ({ ...trim(r, 'Vendor'), phone: '', email: '', address: '',
-      ...(r.leadTime != null ? { leadTime: r.leadTime } : {}), ...(r.import ? { import: true } : {}), supplies: (r.supplies || []).map(x => { const o = noCost(x); delete o.price; return o; }) }));
+    const vend = vendIds(s), buy = l => (l || []).map(x => { const o = noCost(x); delete o.price; return o; });
+    if (Array.isArray(out.partners)) out.partners = out.partners.filter(r => !(r.parentId && vend.has(r.parentId))).map(r => isVend(r) ? { ...trim(r, 'Vendor'), isCompany: true,
+      ...(r.isSupplier ? { isSupplier: true } : {}), ...(r.isProcessor ? { isProcessor: true } : {}), ...(r.supplierCode ? { supplierCode: r.supplierCode } : {}), phone: '', email: '', address: '',
+      ...(r.leadTime != null ? { leadTime: r.leadTime } : {}), ...(r.import ? { import: true } : {}), supplies: buy(r.supplies) } : r.supplies ? { ...r, supplies: buy(r.supplies) } : r);
     if (Array.isArray(s.locations)) out.locations = out.locations.map(l => ['suppliers', 'processors'].includes(l.ownerType) ?
       { ...l, name: 'Vendor site', address: '', url: '', city: '', notes: '', lat: null, lng: null } : l);
-    if (Array.isArray(s.purchases)) out.purchases = s.purchases.map(r => ({ id: r.id, no: r.no, supplierId: r.supplierId, location: r.location, status: r.status, date: r.date, due: r.due,
+    if (Array.isArray(s.purchases)) out.purchases = s.purchases.map(r => ({ id: r.id, no: r.no, partnerId: r.partnerId, location: r.location, status: r.status, date: r.date, due: r.due,
       salesId: r.salesId, at: r.at, notes: '', lines: (r.lines || []).map(l => ({ sku: l.sku, qty: l.qty, received: l.received || 0, price: 0 })) }));
     if (Array.isArray(s.drivers)) out.drivers = s.drivers.map(r => ({ ...trim(r, 'Driver'), phone: '', vehicles: [] }));
     if (Array.isArray(s.employees)) out.employees = s.employees.filter(e => e.department === 'Sales').map(e => ({ id: e.id, name: e.name, department: 'Sales', active: e.active, ...(lc(e.email) === me ? { email: e.email } : {}) }));
-    out.events = (out.events || []).map(e => { const o = { ...e }; for (const k of ['partyId', 'partyType', 'note', 'notes', 'reference', 'by', 'image', 'x']) delete o[k]; return o; });
+    out.events = (out.events || []).map(e => { const o = { ...e }; for (const k of ['partnerId', 'partyType', 'note', 'notes', 'reference', 'by', 'image', 'x']) delete o[k]; return o; });
     const set = s.settings || {}, roles = {};
     for (const k in set.roles || {}) if (set.roles[k] === 'Sales') roles[k] = 'Sales';
     out.settings = { ...set, roles };
@@ -203,13 +216,13 @@
      what he was not sent can never be changed or lost by it. ---- */
   const isOps = (settings, person) => (settings?.roles || {})[lc(person)] === 'Operations';
   const OPS_NONE = ['leads', 'accounts', 'journals', 'crmLog', 'crmMsgs', 'crmReqs', 'crmMail', 'visits'];
-  const OPS_SALE = ['id', 'no', 'customerId', 'siteId', 'status', 'date', 'at', 'due', 'expMonth', 'location', 'example', 'guide', 'demo', 'contact', 'contactPhone', 'plan', 'drawings', 'reference', 'notes'];
-  const OPS_HIDE = { customers: ['log', 'next', 'nextWhat', 'acts', 'hold', 'priority', 'creditLimit', 'sharedWith'], locations: ['proposals', 'sharedWith'], purchases: ['bills', 'payments', 'advances', 'lcDoc'] };
+  const OPS_SALE = ['id', 'no', 'partnerId', 'siteId', 'status', 'date', 'at', 'due', 'expMonth', 'location', 'example', 'guide', 'demo', 'contactPartnerId', 'plan', 'drawings', 'reference', 'notes'];
+  const OPS_HIDE = { partners: ['log', 'next', 'nextWhat', 'acts', 'hold', 'priority', 'creditLimit', 'sharedWith'], locations: ['proposals', 'sharedWith'], purchases: ['bills', 'payments', 'advances', 'lcDoc'] };
   const RUNNING = ['Confirmed', 'Partially delivered', 'Delivered'];
   const without = (r, keys) => { if (!keys.some(k => k in r)) return r; const o = { ...r }; for (const k of keys) delete o[k]; return o; };
   function opsSale(r) {
     const run = RUNNING.includes(r.status), o = run ? {} : { masked: true };
-    for (const k of run ? OPS_SALE : ['id', 'no', 'customerId', 'siteId', 'status', 'date', 'at', 'location', 'example', 'guide', 'demo']) if (r[k] !== undefined) o[k] = r[k];
+    for (const k of run ? OPS_SALE : ['id', 'no', 'partnerId', 'siteId', 'status', 'date', 'at', 'location', 'example', 'guide', 'demo']) if (r[k] !== undefined) o[k] = r[k];
     o.reference = o.reference || ''; o.notes = o.notes || '';
     o.lines = (r.lines || []).map(l => { const x = { ...l, price: 0 }; for (const k of ['discount', 'cost', 'margin', 'vat', 'total']) delete x[k]; return x; });
     return o;
@@ -220,7 +233,7 @@
     for (const t in OPS_HIDE) if (Array.isArray(s[t])) out[t] = s[t].map(r => r && typeof r === 'object' ? without(r, OPS_HIDE[t]) : r);
     const used = JSON.stringify(['orders', 'purchases', 'plans', 'jobs', 'events', 'trips', 'transfers', 'pplans', 'waAsks'].map(t => s[t] || []));
     out.sales = (s.sales || []).filter(r => RUNNING.includes(r.status) || used.includes('"' + r.id + '"')).map(opsSale);
-    if (Array.isArray(s.sendLog)) out.sendLog = s.sendLog.filter(r => r.partyType === 'suppliers');
+    if (Array.isArray(s.sendLog)) { const vend = vendIds(s); out.sendLog = s.sendLog.filter(r => vend.has(r.partnerId) || r.partyType === 'suppliers'); }
     if (s.settings?.goals) out.settings = without(s.settings, ['goals']);
     return out;
   }
@@ -255,13 +268,12 @@
     must((cand.sales || []).every(r => was.has(r.id)), 'Quotations and orders are not part of your work.');
     must(sent.sales.every(r => now.has(r.id)), 'Orders cannot be deleted.');
     out.sales = (out.sales || []).map(r => { const o = was.get(r.id); if (o === r) return o;
-      must(RUNNING.includes(o.status) && RUNNING.includes(r.status) && r.lines?.length === (o.lines || []).length && r.customerId === o.customerId, 'Quotations and orders are not part of your work.');
+      must(RUNNING.includes(o.status) && RUNNING.includes(r.status) && r.lines?.length === (o.lines || []).length && r.partnerId === o.partnerId, 'Quotations and orders are not part of your work.');
       return { ...r, no: o.no, lines: r.lines.map((l, i) => { const x = { ...l, qty: o.lines[i].qty }; if ('price' in o.lines[i]) x.price = o.lines[i].price; else delete x.price; return x; }) }; });
     // customers are added and corrected, never deleted or put away
-    const C = by(cand.customers);
-    for (const r of cur.customers || []) { const n = C.get(r.id); if (r.example && !n) continue;
-      must(n && !(r.active !== false && n.active === false), 'You can add and edit customers, but not delete them.');
-      for (const k of ['positions', 'contacts']) must((n[k] || []).length >= (r[k] || []).length, 'You can add and edit contacts, but not delete them.'); }
+    const C = by(cand.partners), was0 = by(cur.partners);
+    for (const r of cur.partners || []) { if (!isCust(r) && !(r.parentId && isCust(was0.get(r.parentId)))) continue; const n = C.get(r.id); if (r.example && !n) continue;
+      must(n && !(r.active !== false && n.active === false), r.parentId ? 'You can add and edit contacts, but not delete them.' : 'You can add and edit customers, but not delete them.'); }
     const L = by(cand.locations);
     for (const r of cur.locations || []) if (r.ownerType === 'customers' && !r.example) { const n = L.get(r.id);
       must(n && !(r.active !== false && n.active === false), 'You can add and edit projects, but not delete them.'); }
@@ -275,12 +287,12 @@
 
   /* ---- the one-day rule: after `edit` hours a salesman needs the owner's permission to change a contact ---- */
   const FREE = ['noMail', 'priority', 'interests', 'tags', 'next', 'nextWhat', 'acts', 'log', 'notes', 'owner', 'ownedAt', 'addedAt', 'hold', 'at', 'masked', 'partial'];
-  const LOCKED = { customers: null, leads: ['company', 'contact', 'phone', 'mobile', 'email'], locations: ['contactName', 'contactPhone'] };
-  const granted = (s, table, id, me, stamp) => (s.crmReqs || []).find(r => r.type === 'edit' && r.table === table && r.id2 === id && r.by === lc(me) && r.status === 'Approved' && r.until > stamp);
+  const LOCKED = { partners: null, leads: ['company', 'contact', 'contactPartnerId', 'phone', 'mobile', 'email'], locations: ['contactPartnerId'] };
+  const granted = (s, table, id, me, stamp) => (s.crmReqs || []).find(r => r.type === 'edit' && TB(r.table) === TB(table) && r.id2 === id && r.by === lc(me) && r.status === 'Approved' && r.until > stamp);
   function mayEdit(s, table, row, me, stamp) {
     if (!row) return true;
-    const added = Date.parse(row.addedAt || '') || 0;
-    return Date.parse(stamp) - added < times(s).edit * 3600000 || !!granted(s, table, row.id, me, stamp);
+    const added = Date.parse(row.addedAt || '') || 0;   // a person of a company: the permission for the company counts too
+    return Date.parse(stamp) - added < times(s).edit * 3600000 || !!granted(s, table, row.id, me, stamp) || !!row.parentId && !!granted(s, table, row.parentId, me, stamp);
   }
   /* the contact fields that change between two versions; filling in an empty field is always fine */
   const kept = (x, y) => same(x, y) || !!x && !!y && typeof x === 'object' && typeof y === 'object' && Object.keys(x).every(k => empty(x[k]) || same(x[k], y[k]));
@@ -299,23 +311,26 @@
     me = lc(me);
     const p = plan(cur, me, today), out = { ...cur };                // everything he does not sell stays exactly as it is
     const byId = list => new Map((list || []).filter(r => r && typeof r.id === 'string').map(r => [r.id, r]));
-    for (const table of ['customers', 'leads', 'sales', 'locations']) {
+    const P0 = byId(cur.partners), P1 = byId(cand.partners), side = r => isCust(r) || !!r?.parentId && isCust(P0.get(r.parentId));   // the customer side of the contacts is his
+    for (const table of ['partners', 'leads', 'sales', 'locations']) {
       const before = cur[table] || [], after = cand[table] || [], next = byId(after), was = new Set(before.map(r => r?.id)), rows = [];
       const own = table !== 'locations';
       for (const r of before) {
         const n = next.get(r?.id);
-        if (p.hidden(table, r) || typeof r?.id !== 'string' || table === 'locations' && r.ownerType !== 'customers') { rows.push(r); continue; }
+        if (p.hidden(table, r) || typeof r?.id !== 'string' || table === 'locations' && r.ownerType !== 'customers' || table === 'partners' && !side(r)) { rows.push(r); continue; }
         if (!n) {   // contacts and leads are never deleted by a salesman; a request only on the day it was written
           if (table === 'sales' && lc(r.owner) === me && r.status === 'Draft' && String(r.at || '').slice(0, 10) === String(stamp).slice(0, 10)) continue;
+          if (table === 'partners' && r.parentId && !usedId(cur, r.id) && mayEdit(cur, table, r, me, stamp)) continue;   // a person nobody uses, while it may still be changed
           rows.push(r); continue;
         }
         const row = { ...n }; delete row.masked; delete row.partial;
         for (const k of ['addedAt', 'hold', 'sharedWith']) if (r[k] !== undefined) row[k] = r[k]; else delete row[k];
-        if (own) {
+        if (table === 'partners' && r.parentId) { row.parentId = r.parentId; for (const k of ['owner', 'ownedAt', 'isCustomer', 'isSupplier', 'isProcessor', 'isCompany']) delete row[k]; }
+        else if (own) {
           const floating = table !== 'sales' && lc(r.owner) !== me;      // visible and not his = floating
           if (floating && lc(n.owner) === me) { row.owner = me; row.ownedAt = stamp; }
           else { if (r.owner) row.owner = r.owner; else delete row.owner; if (r.ownedAt) row.ownedAt = r.ownedAt; else delete row.ownedAt; }
-        } else { row.ownerType = r.ownerType; row.ownerId = r.ownerId; row.stock = r.stock; }
+        } else { row.ownerType = r.ownerType; row.partnerId = r.partnerId; row.stock = r.stock; }
         if (table === 'sales') {                                         // deliveries, invoices and payments are not his to change
           if (r.invoices) row.invoices = r.invoices; else delete row.invoices;
           if (['Partially delivered', 'Delivered'].includes(r.status) || !['Draft', 'Confirmed', 'Cancelled'].includes(row.status)) row.status = r.status;
@@ -331,7 +346,12 @@
         if (!n || was.has(n.id) || n.masked || n.partial) continue;
         const row = { ...n }; delete row.hold; delete row.sharedWith;
         if (table === 'sales') { delete row.invoices; row.status = 'Draft'; row.lines = (row.lines || []).map(l => ({ ...l, delivered: 0 })); }
-        if (own) Object.assign(row, { owner: me }, table === 'sales' ? {} : { ownedAt: stamp });
+        if (table === 'partners' && row.parentId) {                      // a new person: only for a customer he may see
+          const up = P0.get(row.parentId) || P1.get(row.parentId);
+          if (!up || !isCust(up) || P0.has(up.id) && p.hidden('partners', up) || up.partial || up.masked) continue;
+          for (const k of ['owner', 'ownedAt', 'isCustomer', 'isSupplier', 'isProcessor', 'isCompany']) delete row[k];
+        } else if (table === 'partners' && !isCust(row)) continue;        // vendors belong to the office
+        else if (own) Object.assign(row, { owner: me }, table === 'sales' ? {} : { ownedAt: stamp });
         else if (row.ownerType !== 'customers') continue;                // our stores and vendor sites belong to the office
         rows.push(row);
       }
@@ -342,18 +362,18 @@
       out[table] = [...(cur[table] || []), ...(cand[table] || []).filter(r => r && !was.has(r.id)).map(fix)]; };
     const cost = sku => { for (const t of ['variants', 'parts', 'materials']) { const r = (cur[t] || []).find(x => x.id === sku);
       if (r) { const c = r.cost ?? r.ratePc ?? (t === 'variants' ? (cur.parts || []).find(x => x.id === r.partId)?.cost : null); return Number.isFinite(c) ? c : 0; } } return 0; };
-    const price = (supplier, sku) => { const x = ((cur.suppliers || []).find(r => r.id === supplier)?.supplies || []).find(y => y.sku === sku); return Number.isFinite(x?.price) ? x.price : cost(sku); };
+    const price = (supplier, sku) => { const x = ((cur.partners || []).find(r => r.id === supplier)?.supplies || []).find(y => y.sku === sku); return Number.isFinite(x?.price) ? x.price : cost(sku); };
     add('sendLog', r => ({ ...r, by: r.by }));
     if ((out.sendLog || []).length > 3000) out.sendLog = out.sendLog.slice(-3000);
     add('orders', r => ({ ...r, status: 'Draft' }));
     add('transfers', r => ({ ...r, status: r.status === 'Ready' ? 'Ready' : 'Draft' }));
-    add('purchases', r => ({ ...r, status: 'Draft', approvedBy: undefined, lines: (r.lines || []).map(l => ({ ...l, received: 0, price: price(r.supplierId, l.sku) })) }));
+    add('purchases', r => ({ ...r, status: 'Draft', approvedBy: undefined, lines: (r.lines || []).map(l => ({ ...l, received: 0, price: price(r.partnerId, l.sku) })) }));
     const grown = byId(cand.purchases);
     out.purchases = out.purchases.map(r => { const n = grown.get(r.id);
       if (!n || r.status !== 'Draft' || !(cur.purchases || []).includes(r)) return r;
       const lines = r.lines.map(l => ({ ...l }));
       for (const l of n.lines || []) { const x = lines.find(y => y.sku === l.sku);
-        if (!x) lines.push({ ...l, received: 0, price: price(r.supplierId, l.sku) }); else if (l.qty > x.qty) x.qty = l.qty; }
+        if (!x) lines.push({ ...l, received: 0, price: price(r.partnerId, l.sku) }); else if (l.qty > x.qty) x.qty = l.qty; }
       return same(lines, r.lines) ? r : { ...r, lines }; });
     // a won order that goes back to a quotation takes its untouched production and purchase drafts with it
     const undone = new Set((cur.sales || []).filter(r => r.status === 'Confirmed' && out.sales.some(n => n.id === r.id && n.status === 'Draft')).map(r => r.id));
@@ -363,18 +383,18 @@
       out[table] = (out[table] || []).map(r => !p.hidden(table, r) && r.status !== 'Cancelled' && n.get(r.id)?.status === 'Cancelled' && ['Next', 'On the way', 'Draft', 'Ready'].includes(r.status) ? { ...r, status: 'Cancelled' } : r); }
     if ((cand.variants || []).length) add('variants');                   // a configuration made for his order
     // a request or quotation for a floating customer makes the salesman its owner again
-    const mineNew = new Set((out.sales || []).filter(o => lc(o.owner) === me && !(cur.sales || []).some(x => x.id === o.id)).map(o => o.customerId));
-    out.customers = (out.customers || []).map(c => {
-      if (!mineNew.has(c.id) || lc(c.owner) === me) return c;
-      const old = (cur.customers || []).find(x => x.id === c.id);
+    const mineNew = new Set((out.sales || []).filter(o => lc(o.owner) === me && !(cur.sales || []).some(x => x.id === o.id)).map(o => o.partnerId));
+    out.partners = (out.partners || []).map(c => {
+      if (!mineNew.has(c.id) || !isCust(c) || lc(c.owner) === me) return c;
+      const old = P0.get(c.id);
       if (old && p.part.has(c.id)) return old;                           // a shared project: the customer stays with his salesman
-      must(!old || !p.hidden('customers', old), 'This customer belongs to another salesman.');
+      must(!old || !p.hidden('partners', old), 'This customer belongs to another salesman.');
       return { ...c, owner: me, ownedAt: stamp };
     });
-    for (const o of out.sales) if (!(cur.sales || []).some(x => x.id === o.id) && p.part.has(o.customerId))
+    for (const o of out.sales) if (!(cur.sales || []).some(x => x.id === o.id) && p.part.has(o.partnerId))
       must((cur.locations || []).some(l => l.id === o.siteId && sharedWith(l, me)), 'Choose the project that is shared with you.');
     for (const l of out.locations) if (!(cur.locations || []).some(x => x.id === l.id))
-      must(!(cur.customers || []).some(c => c.id === l.ownerId && p.hidden('customers', c)), 'This customer belongs to another salesman.');
+      must(!(cur.partners || []).some(c => c.id === l.partnerId && isCust(c) && p.hidden('partners', c)), 'This customer belongs to another salesman.');
     return out;
   }
 
@@ -416,7 +436,7 @@
     .replace(/( (llc|l l c|fze|fzco|fzc|fz|dmcc|dwc|est|establishment|co|company|ltd|limited|pjsc|psc|wll|inc))+$/, '').replace(/ /g, '');
   const digits = v => String(v || '').replace(/\D/g, '').replace(/^(00)?971/, '').replace(/^0/, '');
   function taken(s, r) {
-    const name = firm(r?.name), tel = digits(r?.phone), trn = String(r?.trn || '').replace(/\D/g, ''), mail = lc(r?.email), list = (s[r?.table === 'suppliers' ? 'suppliers' : 'customers'] || []).filter(c => c.id !== r?.id && c.active !== false && !c.masked), hit = (kind, f) => { const c = list.find(f); return c && { kind, id: c.id }; };
+    const name = firm(r?.name), tel = digits(r?.phone), trn = String(r?.trn || '').replace(/\D/g, ''), mail = lc(r?.email), list = (s.partners || []).filter(c => (r?.table === 'suppliers' ? !c.parentId && (c.isSupplier || c.isProcessor) : isCust(c)) && c.id !== r?.id && c.active !== false && !c.masked), hit = (kind, f) => { const c = list.find(f); return c && { kind, id: c.id }; };
     const parts = nameParts(r?.name), skip = new Set(s.settings?.notSame || []);
     return r?.placeId && hit('place', c => c.placeId === r.placeId) || name.length > 1 && hit('name', c => firm(c.name) === name) || trn.length === 15 && hit('trn', c => String(c.trn || '').replace(/\D/g, '') === trn) ||
       tel.length > 6 && hit('phone', c => digits(c.phone) === tel) || mail && hit('email', c => lc(c.email) === mail) || parts.all && hit('like', c => !skip.has(pairKey(c.id, r.id)) && alikeParts(parts, nameParts(c.name))) || null;
@@ -426,7 +446,7 @@
   /* ---- two copies become one ---- everything that belongs to `drop` (quotations, projects, visits, opportunities, purchases …) goes to `keep`; empty boxes of
      `keep` are filled, and what is different goes to its notes. Posted stock movements never change, so a copy that is named in one is archived, not deleted. */
   function join(s, T, keepId, dropId, me, stamp) {
-    const goods = T === 'materials' || T === 'parts', get = id => (s[T] || []).find(r => r.id === id), a = get(keepId), b = get(dropId), word = goods ? 'item' : T === 'customers' ? 'customer' : 'vendor';
+    const goods = T === 'materials' || T === 'parts', tab = goods ? T : 'partners', get = id => (s[tab] || []).find(r => r.id === id), a = get(keepId), b = get(dropId), word = goods ? 'item' : T === 'customers' ? 'customer' : 'vendor';
     must(a && b && a !== b, 'This ' + word + ' no longer exists. Open the page again.'); must(a.active !== false, a.name + ' is archived. Keep the other one.');
     const empty = v => v === undefined || v === null || v === '' || Array.isArray(v) && !v.length, posted = JSON.stringify(s.events || []);
     if (goods) {
@@ -437,8 +457,8 @@
     const swap = (from, to) => { const walk = v => { if (v === from) return to; if (!v || typeof v !== 'object') return v;
         if (Array.isArray(v)) { let on = false; const n = v.map(x => { const y = walk(x); if (y !== x) on = true; return y; }); return on ? n : v; }
         let on = false; const n = {}; for (const k in v) { const y = walk(v[k]), q = k === from ? to : k; if (y !== v[k] || q !== k) on = true; n[q] = y; } return on ? n : v; };
-      for (const t of Object.keys(s)) if (Array.isArray(s[t]) && t !== 'events' && t !== T) s[t] = walk(s[t]); };
-    const before = new Set([...(s.sales || []), ...(s.leads || [])].filter(r => r.customerId === b.id).map(r => r.id)), sites = new Set((s.locations || []).filter(l => l.ownerId === b.id).map(l => l.id));
+      for (const t of Object.keys(s)) if (Array.isArray(s[t]) && t !== 'events' && t !== tab) s[t] = walk(s[t]); };
+    const before = new Set([...(s.sales || []), ...(s.leads || [])].filter(r => r.partnerId === b.id).map(r => r.id)), sites = new Set((s.locations || []).filter(l => l.partnerId === b.id).map(l => l.id));
     swap(b.id, a.id);
     const n = { ...a }, box = T === 'suppliers' ? 'details' : 'notes', more = [], PLACE = ['address', 'street', 'street2', 'city', 'state', 'zip', 'country', 'mapUrl', 'url', 'lat', 'lng', 'placeId'];
     const SKIP = new Set(['id', 'code', 'name', 'at', 'active', 'mergedInto', 'owner', 'ownedAt', 'addedAt', 'createdBy', 'createdAt', 'editedBy', 'editedAt', 'contacts', 'positions', 'position', 'contactPhone', 'demo', 'example', 'aka', box, ...(a.address ? PLACE : [])]);
@@ -447,13 +467,9 @@
       else if (Array.isArray(n[k]) && Array.isArray(b[k])) { const id = x => k === 'supplies' ? x?.sku : JSON.stringify(x), had = new Set(n[k].map(id)); n[k] = [...n[k], ...b[k].filter(x => !had.has(id(x)))]; }
       else if (k === 'x' && typeof b.x === 'object') n.x = { ...b.x, ...Object.fromEntries(Object.entries(a.x).filter(([, v]) => !empty(v))) }; }
     if (!goods) {
-      const people = c => { const l = (Array.isArray(c.contacts) ? c.contacts : []).filter(p => p?.name); return l.length ? l : (Array.isArray(c.positions) ? c.positions : []).filter(p => p?.position).map(p => ({ name: p.position, job: '', email: '', phone: p.phone || '' })); };
-      const bare = p => words(String(p.name).split(' · ')[0]), extra = people(b);
-      if (extra.length) { const list = people(a).map(p => ({ ...p }));
-        for (const p of extra) { const was = list.find(x => bare(x) === bare(p)); if (!was) list.push(p); else for (const k in p) if (empty(was[k]) && !empty(p[k])) was[k] = p[k]; }
-        must(list.length <= 50, a.name + ' would have more than 50 contacts.'); n.contacts = list;
-        const pos = p => words(p?.position) + '|' + digits(p?.phone), had = new Set((a.positions || []).map(pos)); n.positions = [...(a.positions || []), ...(b.positions || []).filter(p => !had.has(pos(p)))];
-        for (const k of ['position', 'contactPhone']) if (empty(n[k]) && b[k]) n[k] = b[k]; }
+      // the people and addresses of the copy move to the company that stays
+      must(s.partners.filter(r => r.parentId === a.id || r.parentId === b.id).length <= 50, a.name + ' would have more than 50 contacts.');
+      s.partners = s.partners.map(r => r.parentId === b.id ? { ...r, parentId: a.id, at: stamp } : r);
       if (firm(a.name) !== firm(b.name)) more.push('Also called: ' + b.name);
       if (b.phone && digits(b.phone) !== digits(n.phone)) more.push('Phone: ' + b.phone);
       if (b.email && lc(b.email) !== lc(n.email)) more.push('Email: ' + b.email);
@@ -464,7 +480,7 @@
         for (const t of ['sales', 'leads']) s[t] = (s[t] || []).map(r => { if (!before.has(r.id) || lc(r.owner) === lc(n.owner)) return r; const x = { ...r }; if (n.owner) { x.owner = n.owner; if (t === 'leads') x.ownedAt = stamp; } else { delete x.owner; delete x.ownedAt; } return x; });
       }
       /* the same project on both: one project */
-      for (const id of sites) { const l = s.locations.find(x => x.id === id), twin = l && !l.stock && l.active !== false && s.locations.find(x => x.id !== id && x.ownerId === a.id && x.ownerType === T && x.active !== false && !x.stock && !!x.project === !!l.project && words(x.name) === words(l.name) && (l.project || words(x.address) === words(l.address)));
+      for (const id of sites) { const l = s.locations.find(x => x.id === id), twin = l && !l.stock && l.active !== false && s.locations.find(x => x.id !== id && x.partnerId === a.id && x.ownerType === T && x.active !== false && !x.stock && !!x.project === !!l.project && words(x.name) === words(l.name) && (l.project || words(x.address) === words(l.address)));
         if (!twin || posted.includes(JSON.stringify(id))) continue;
         const x = { ...twin }; for (const k in l) if (empty(x[k]) && !empty(l[k])) x[k] = l[k]; else if (['drawings', 'proposals', 'files'].includes(k) && Array.isArray(l[k])) x[k] = [...x[k], ...l[k]];
         s.locations = s.locations.filter(y => y.id !== id).map(y => y.id === twin.id ? x : y); swap(id, twin.id); }
@@ -473,7 +489,7 @@
     const notes = [a[box], b[box] !== a[box] && b[box], ...more].filter(Boolean).join('\n').slice(0, 4000); if (notes) n[box] = notes;
     if (b.addedAt && (!n.addedAt || b.addedAt < n.addedAt)) n.addedAt = b.addedAt;
     n.at = stamp; n.editedBy = me; n.editedAt = stamp;
-    s[T] = s[T].map(r => r.id === a.id ? n : r.mergedInto === b.id ? { ...r, mergedInto: a.id } : r).flatMap(r => r.id !== b.id ? [r] : posted.includes(JSON.stringify(b.id)) ? [{ ...b, active: false, mergedInto: a.id, at: stamp }] : []);
+    s[tab] = s[tab].map(r => r.id === a.id ? n : r.mergedInto === b.id ? { ...r, mergedInto: a.id } : r).flatMap(r => r.id !== b.id ? [r] : posted.includes(JSON.stringify(b.id)) ? [{ ...b, active: false, mergedInto: a.id, at: stamp }] : []);
     if (!b.example) log(s, me, stamp, 'contact', 'Merged ' + word + ' ' + b.name + (b.code ? ' (' + b.code + ')' : '') + ' into ' + a.name + (a.code ? ' (' + a.code + ')' : ''), [T, a.id]);
   }
 
@@ -483,42 +499,44 @@
     s.crmLog = [...(s.crmLog || []), { id: newId(), at: stamp, by: lc(who), kind, text: txt(text, 400), ...(ref ? { ref } : {}) }].slice(-CAP.crmLog);
   }
   const FIELD = { name: 'name', company: 'company', phone: 'phone', email: 'email', contact: 'contact person', contactName: 'contact person', contactPhone: 'contact phone', address: 'address',
-    positions: 'contact people', mobile: 'personal number', website: 'website', active: 'archived / active', owner: 'salesman', trn: 'TRN' };
+    positions: 'contact people', job: 'job position', mobile: 'personal number', website: 'website', active: 'archived / active', owner: 'salesman', trn: 'TRN' };
   const show = v => Array.isArray(v) ? v.map(x => [x?.position, x?.phone].filter(Boolean).join(' ')).join(', ') : v === undefined || v === '' ? '(empty)' : String(v).slice(0, 80);
   /* after any save: `next` is about to be stored over `cur` by `who` {email, role} */
   function finish(cur, next, who, stamp) {
     if (!cur) return next;
     const me = lc(who.email), admin = ['admin', 'owner'].includes(who.role), s = { ...next };
-    for (const t of KEPT) if (!admin || (next.customers || []).length) s[t] = cur[t] || [];   // only “Clear data” empties them
-    const places = new Map((cur.customers || []).map(c => [c.id, c.placeId]));      // one company of Google Maps is one customer
-    for (const c of s.customers || []) if (c.placeId && places.get(c.id) !== c.placeId) must(taken(s, c)?.kind !== 'place', 'This company is already in AMBS. Open that customer, or ask the office.');
-    for (const t of ['customers', 'leads']) {
-      const was = new Map((cur[t] || []).map(r => [r.id, r])), there = new Set((s[t] || []).map(r => r.id));
+    for (const t of KEPT) if (!admin || (next.partners || []).length) s[t] = cur[t] || [];   // only “Clear data” empties them
+    const places = new Map(custRows(cur).map(c => [c.id, c.placeId]));      // one company of Google Maps is one customer
+    for (const c of custRows(s)) if (c.placeId && places.get(c.id) !== c.placeId) must(taken(s, c)?.kind !== 'place', 'This company is already in AMBS. Open that customer, or ask the office.');
+    for (const t of ['partners', 'leads']) {
+      const was = new Map((cur[t] || []).map(r => [r.id, r])), there = new Set((s[t] || []).map(r => r.id)), P = new Map([...(cur.partners || []), ...(s.partners || [])].map(r => [r.id, r]));
+      const kid = r => t === 'partners' && !!r.parentId, ours = r => t !== 'partners' || isCust(r) || kid(r) && isCust(P.get(r.parentId));
       s[t] = (s[t] || []).map(r => { const o = was.get(r.id); if (o) { if (o.addedAt === r.addedAt) return r; const n = { ...r }; if (o.addedAt) n.addedAt = o.addedAt; else delete n.addedAt; return n; } return { ...r, addedAt: stamp }; });
-      if (!admin) for (const r of cur[t] || []) if (!there.has(r.id) && !r.example) s[t] = [...s[t], r];     // only an administrator can delete a contact
+      // only an administrator can delete a customer; a person of a company that is used on a document is never deleted, only archived
+      for (const r of cur[t] || []) if (!there.has(r.id) && !r.example && (kid(r) ? usedId(s, r.id) : !admin && ours(r))) s[t] = [...s[t], r];
       for (const r of s[t]) {
-        const o = was.get(r.id), name = r.name || r.company, what = t === 'customers' ? 'customer' : 'lead';
-        if (r.example) continue;
+        const o = was.get(r.id), name = kid(r) ? r.name + ' (' + (P.get(r.parentId)?.name || '') + ')' : r.name || r.company, what = t === 'partners' ? kid(r) ? 'contact' : 'customer' : 'lead';
+        if (r.example || !ours(r)) continue;
         if (!o) { log(s, me, stamp, 'contact', 'Added ' + what + ' ' + name, [t, r.id]); continue; }
         if (o === r) continue;
         const keys = Object.keys(FIELD).filter(k => !same(o[k], r[k]));
         if (keys.length) log(s, me, stamp, 'contact', 'Changed ' + what + ' ' + name + ': ' + keys.map(k => FIELD[k] + ' ' + show(o[k]) + ' → ' + show(r[k])).join('; '), [t, r.id]);
         if (t === 'leads' && o.stage !== r.stage) log(s, me, stamp, 'stage', name + ': ' + o.stage + ' → ' + r.stage + (r.lost ? ' (' + r.lost.reason + (r.lost.note ? ': ' + r.lost.note : '') + ')' : ''), [t, r.id]);
       }
-      for (const r of cur[t] || []) if (admin && !there.has(r.id) && !r.example) log(s, me, stamp, 'contact', 'Deleted ' + (t === 'customers' ? 'customer ' : 'lead ') + (r.name || r.company), [t, r.id]);
+      for (const r of cur[t] || []) if (!there.has(r.id) && !r.example && ours(r) && !s[t].some(x => x.id === r.id)) log(s, me, stamp, 'contact', 'Deleted ' + (t === 'partners' ? kid(r) ? 'contact ' : 'customer ' : 'lead ') + (r.name || r.company), [t, r.id]);
     }
-    const sales = new Map((cur.sales || []).map(r => [r.id, r])), cname = id => (s.customers || []).find(c => c.id === id)?.name || '';
+    const sales = new Map((cur.sales || []).map(r => [r.id, r])), cname = id => (s.partners || []).find(c => c.id === id)?.name || '';
     s.sales = (s.sales || []).map(r => { const o = sales.get(r.id); if (o && same(o, r)) return r;
-      if (!r.example) { const k = r.no + ' · ' + cname(r.customerId);
+      if (!r.example) { const k = r.no + ' · ' + cname(r.partnerId);
         if (!o) log(s, me, stamp, 'sale', 'New ' + (r.stage === 'Quotation' ? 'quotation ' : 'request ') + k, ['sales', r.id]);
         else if (o.status !== r.status || o.stage !== r.stage) log(s, me, stamp, 'sale', k + ': ' + (r.status === 'Draft' ? r.stage || 'Quotation' : r.status) + (r.lost ? ' (' + r.lost.reason + (r.lost.note ? ': ' + r.lost.note : '') + ')' : ''), ['sales', r.id]); }
       return { ...r, touchedAt: stamp }; });
     const locs = new Map((cur.locations || []).map(r => [r.id, r]));
     s.locations = (s.locations || []).map(r => { if (r.ownerType !== 'customers') return r; const o = locs.get(r.id);
-      if (!o) { if (r.project && !r.example) log(s, me, stamp, 'project', 'New project ' + r.name + ' · ' + cname(r.ownerId), ['locations', r.id]); return { ...r, addedAt: stamp }; }
+      if (!o) { if (r.project && !r.example) log(s, me, stamp, 'project', 'New project ' + r.name + ' · ' + cname(r.partnerId), ['locations', r.id]); return { ...r, addedAt: stamp }; }
       const n = (a, b) => (b?.length || 0) - (a?.length || 0), d = n(o.drawings, r.drawings), q = n(o.proposals, r.proposals);
       if (d || q) log(s, me, stamp, 'project', r.name + ': ' + [d && Math.abs(d) + ' drawing(s) ' + (d > 0 ? 'added' : 'removed'), q && Math.abs(q) + ' proposal(s) ' + (q > 0 ? 'added' : 'removed')].filter(Boolean).join(', '), ['locations', r.id]);
-      if (o.contactName !== r.contactName || o.contactPhone !== r.contactPhone) log(s, me, stamp, 'contact', 'Changed project ' + r.name + ': contact ' + show([o.contactName, o.contactPhone].filter(Boolean).join(' ')) + ' → ' + show([r.contactName, r.contactPhone].filter(Boolean).join(' ')), ['locations', r.id]);
+      if ((o.contactPartnerId || '') !== (r.contactPartnerId || '')) log(s, me, stamp, 'contact', 'Changed project ' + r.name + ': contact ' + show(cname(o.contactPartnerId)) + ' → ' + show(cname(r.contactPartnerId)), ['locations', r.id]);
       if (o.addedAt === r.addedAt) return r; const k = { ...r }; if (o.addedAt) k.addedAt = o.addedAt; else delete k.addedAt; return k; });
     return s;
   }
@@ -526,7 +544,10 @@
   /* ---- demo data: practice contacts for every salesman, all marked demo + example, added and removed by the owner in one click ----
      Phones are in the unused 000 range and emails end in .example, so nobody real can be called or written to. There are no confirmed
      orders in it: the stores, purchasing and drivers see nothing of it. */
-  const DEMO_T = ['customers', 'leads', 'locations', 'sales', 'visits', 'crmReqs', 'crmMail', 'crmLog', 'sendLog'];
+  const DEMO_T = ['partners', 'leads', 'locations', 'sales', 'visits', 'crmReqs', 'crmMail', 'crmLog', 'sendLog'];
+  /* the people of each demo company (fictional): [name, job]; the first one is on its quotations, the second one runs its projects */
+  const DEMO_MEN = [[['Omar Haddad', 'Procurement Manager'], ['Rahul Mehta', 'Site Engineer']], [['Sara Nasser', 'Purchasing Officer'], ['Daniel Brooks', 'Project Manager']],
+    [['Aisha Karim', 'QS Engineer'], ['Peter Novak', 'Site Manager']], [['Lina Farouk', 'Office Manager'], ['Hassan Ali', 'Store Keeper']]];
   const DEMO = [
     { c: [
       ['Blue Harbour Contracting', 'High', ['Safety nets', 'Scaffolding'], 'Site Engineer', 2, [['Harbour View Tower A', 'Dubai Marina', 25.0805, 55.1403, 'Delta Consult'], ['Harbour View Podium', 'Dubai Marina', 25.0772, 55.1335, '']]],
@@ -547,7 +568,7 @@
     const xref = pdf.length; pdf += 'xref\n0 6\n0000000000 65535 f \n' + at.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer<</Size 6/Root 1 0 R>>\nstartxref\n' + xref + '\n%%EOF';
     return 'data:application/pdf;base64,' + btoa(pdf); };
   function demoOn(s, me, stamp, today, full) {     // full: after demo.js, so the quotations use its items and its store
-    must(full || !(s.customers || []).some(c => c.demo), 'The demo data is already here.');
+    must(full || !custRows(s).some(c => c.demo), 'The demo data is already here.');
     const people = Object.entries(s.settings?.roles || {}).filter(([, r]) => r === 'Sales').map(([k]) => lc(k));
     must(people.length, 'There is no salesman yet. Give somebody the role Sales first.');
     const tag = { demo: true, example: true }, ago = (n, h = 9) => { const t = Date.parse(stamp) - n * DAY; return new Date(n ? Math.floor(t / DAY) * DAY + h * 3600000 : t).toISOString(); }, on = n => new Date(day(today) + n * DAY).toISOString().slice(0, 10);
@@ -557,28 +578,33 @@
     people.forEach((by, pi) => {
       const set = DEMO[pi % DEMO.length], mine = [];
       set.c.forEach(([name, priority, interests, position, quiet, projects], i) => {
-        const id = newId(), at = ago(quiet + 12), tel = phone(), mail = name.split(' ')[0].toLowerCase() + '.' + name.split(' ')[1].toLowerCase(), c = { ...tag, id, name: name + ' (Demo)', code: 'DEMO-C' + String(++nc).padStart(2, '0'), phone: tel, email: 'info@' + mail + '.example', active: true, address: projects[0][1] + ', Dubai', mapUrl: '',
-          positions: [{ position, phone: phone() }], priority, interests, owner: by, ownedAt: at, addedAt: at, at,
+        const id = newId(), at = ago(quiet + 12), tel = phone(), mail = name.split(' ')[0].toLowerCase() + '.' + name.split(' ')[1].toLowerCase(), c = { ...tag, id, name: name + ' (Demo)', isCompany: true, isCustomer: true, customerCode: 'DEMO-C' + String(++nc).padStart(2, '0'), phone: tel, email: 'info@' + mail + '.example', active: true, address: projects[0][1] + ', Dubai', mapUrl: '',
+          priority, interests, owner: by, ownedAt: at, addedAt: at, at,
           log: [{ at: ago(quiet + 8), by, text: 'First call: they are starting a new project and asked what we stock.' }, { at: ago(quiet, 11), by, text: 'Call with the ' + position.toLowerCase() + ': wants our best price and the delivery time.' }],
           ...(quiet < 30 ? { next: on(i === 0 ? 0 : i + 1), nextWhat: ['Call about the quotation', 'Send the new offer', 'Visit the site'][i % 3] } : {}) };
-        const sites = projects.map(([pname, area, lat, lng, consultant], k) => ({ ...tag, id: newId(), name: pname, address: area + ', Dubai', city: 'Dubai', url: 'https://maps.google.com/?q=' + lat + ',' + lng, lat, lng, notes: k ? '' : 'Gate 2. Ask for the safety officer.', contactName: position, contactPhone: tel,
-          ...(consultant ? { consultant } : {}), project: true, stock: false, active: true, delivery: true, ownerType: 'customers', ownerId: id, addedAt: at, at,
+        // its people are records of their own; every second company also has an invoice and a delivery address
+        const men = DEMO_MEN[i % DEMO_MEN.length].map(([n, job]) => ({ ...tag, id: newId(), parentId: id, type: 'contact', name: n, job, phone: phone(), email: n.split(' ')[0].toLowerCase() + '@' + mail + '.example', active: true, addedAt: at, at }));
+        const adr = i % 2 ? [] : [{ ...tag, id: newId(), parentId: id, type: 'invoice', name: 'Accounts', street: 'PO Box ' + (9000 + nc), city: 'Dubai', state: 'Dubai', country: 'United Arab Emirates', email: 'accounts@' + mail + '.example', active: true, addedAt: at, at },
+          { ...tag, id: newId(), parentId: id, type: 'delivery', name: 'Main store', street: projects[0][1] + ' warehouse 4', city: 'Dubai', state: 'Dubai', country: 'United Arab Emirates', active: true, addedAt: at, at }];
+        const sites = projects.map(([pname, area, lat, lng, consultant], k) => ({ ...tag, id: newId(), name: pname, address: area + ', Dubai', city: 'Dubai', url: 'https://maps.google.com/?q=' + lat + ',' + lng, lat, lng, notes: k ? '' : 'Gate 2. Ask for the safety officer.', contactPartnerId: men[1].id,
+          ...(consultant ? { consultant } : {}), project: true, stock: false, active: true, delivery: true, ownerType: 'customers', partnerId: id, addedAt: at, at,
           ...(k === 0 && i < 2 ? { drawings: [{ id: newId(), name: pname + ' - drawing.pdf', note: 'Level 1 to 6', data: demoFile('Demo drawing - ' + pname), at, by }], proposals: [{ id: newId(), name: pname + ' - proposal.pdf', note: 'First offer', sent: ago(quiet + 2).slice(0, 10), data: demoFile('Demo proposal - ' + pname), at, by }] } : {}) }));
-        s.customers.push(c); s.locations.push(...sites); mine.push({ c, sites });
+        s.partners.push(c, ...men, ...adr); s.locations.push(...sites); mine.push({ c, sites, men, adr });
         /* quotation ready, sent (one old enough to be red), asked for a lower price, request, declined */
         const kinds = [[['Sent', 9], ['Request', 0]], [['Quotation', 1]], [['Reply', 1]], [['Lost', quiet]]][i] || [];
         for (const [kind, days] of items.length ? kinds : []) {
           const d = Math.max(days, 0), when = ago(d, 12), asked = ago(d + 3), lines = [items[ns % items.length], items[(ns + 1) % items.length]].filter((x, k, a) => a.indexOf(x) === k).map((x, k) => ({ sku: x.id, qty: 20 + 10 * ((ns + k) % 5), price: kind === 'Request' ? 0 : 45 + 15 * ((ns + k) % 4), delivered: 0 }));
           const total = Math.round(lines.reduce((n, l) => n + l.qty * l.price, 0) * 105) / 100, sent = { kind: 'sent', rev: 0, channel: 'email', to: c.email, total, lines: lines.map(({ sku, qty, price }) => ({ sku, qty, price })), at: when, by };
           const talks = [{ kind: 'request', via: 'Email', at: asked, by }, ...(['Sent', 'Reply', 'Lost'].includes(kind) ? [sent] : []), ...(kind === 'Reply' ? [{ kind: 'reply', answer: 'The price is too high', via: 'Phone', target: Math.round(total * 0.9), at: ago(Math.max(0, d - 1), 10), by }] : []), ...(kind === 'Lost' ? [{ kind: 'lost', reason: 'Price too high', at: when, by }] : [])];
-          s.sales.push({ ...tag, id: newId(), no: 'SO-DEMO-' + String(++ns).padStart(2, '0'), customerId: id, siteId: sites[ns % sites.length].id, reference: '', date: asked.slice(0, 10), due: '', notes: 'Demo data', location: (s.locations.find(l => !l.ownerId && !l.parentId && l.stock && l.active !== false && (!full || l.demo)) || {}).id || '', lines,
+          s.sales.push({ ...tag, id: newId(), no: 'SO-DEMO-' + String(++ns).padStart(2, '0'), partnerId: id, contactPartnerId: men[0].id, ...(adr[0] ? { invoicePartnerId: adr[0].id } : {}), siteId: sites[ns % sites.length].id, reference: '', date: asked.slice(0, 10), due: '', notes: 'Demo data', location: (s.locations.find(l => !l.partnerId && !l.parentId && l.stock && l.active !== false && (!full || l.demo)) || {}).id || '', lines,
             status: kind === 'Lost' ? 'Cancelled' : 'Draft', ...(kind === 'Lost' ? { lost: { reason: 'Price too high', at: when, by } } : { stage: kind === 'Reply' ? 'Quotation' : kind }), talks, owner: by, expMonth: on(40).slice(0, 7), at: when, touchedAt: when });
         }
       });
-      set.l.forEach(([company, priority, stage, value, source, interests], i) => { const at = ago(6 + i);
-        s.leads.push({ ...tag, id: newId(), no: 'LD-DEMO-' + String(++nl).padStart(2, '0'), company: company + ' (Demo)', contact: ['Site manager', 'Purchasing office', 'Project engineer'][i % 3], phone: phone(), email: '', source, stage, value, priority, interests, next: on(i - 1), nextWhat: 'Call back', expMonth: on(30 + 30 * i).slice(0, 7), notes: '',
+      // the first opportunity is for a demo customer and its person; the others are for companies that are not customers yet
+      set.l.forEach(([company, priority, stage, value, source, interests], i) => { const at = ago(6 + i), known = i === 0 ? mine[2] : null;
+        s.leads.push({ ...tag, id: newId(), no: 'LD-DEMO-' + String(++nl).padStart(2, '0'), company: known ? known.c.name : company + ' (Demo)', ...(known ? { partnerId: known.c.id, contactPartnerId: known.men[0].id, contact: known.men[0].name } : { contact: ['Site manager', 'Purchasing office', 'Project engineer'][i % 3] }), phone: phone(), email: '', source, stage, value, priority, interests, next: on(i - 1), nextWhat: 'Call back', expMonth: on(30 + 30 * i).slice(0, 7), notes: '',
           log: [{ at: ago(3 + i, 10), by, text: 'Met them on site. They will need ' + interests[0].toLowerCase() + ' soon.', stage }], owner: by, ownedAt: at, addedAt: at, at }); });
-      const v = (k, more) => ({ ...tag, id: newId(), by, company: mine[k].c.name, customerId: mine[k].c.id, siteId: mine[k].sites[0].id, level: mine[k].c.priority, at: ago(2), ...more }), p = k => ({ lat: mine[k].sites[0].lat, lng: mine[k].sites[0].lng, acc: 15 });
+      const v = (k, more) => ({ ...tag, id: newId(), by, company: mine[k].c.name, partnerId: mine[k].c.id, contactPartnerId: mine[k].men[1].id, contact: mine[k].men[1].name, siteId: mine[k].sites[0].id, level: mine[k].c.priority, at: ago(2), ...more }), p = k => ({ lat: mine[k].sites[0].lat, lng: mine[k].sites[0].lng, acc: 15 });
       s.visits.push(v(0, { date: on(-1), purpose: 'Show the net samples', value: 60000, status: 'Done', startAt: ago(1, 6), startPoint: p(0), doneAt: ago(1, 7), donePoint: p(0), result: 'They liked the samples and want the price for 500 m2.' }),
         v(1, { date: on(-1), purpose: 'Follow up the offer', value: 25000, status: 'Cancelled', doneAt: ago(1, 8), reason: 'The manager was travelling.' }),
         v(2, { date: today, purpose: 'Measure the slab edges', value: 40000, status: 'Planned' }), v(0, { date: on(2), purpose: 'Close the order', value: 60000, status: 'Planned' }));
@@ -597,11 +623,11 @@
     const s = { ...state }, me = lc(who.email), boss = ['owner', 'admin'].includes(who.role), seller = !boss && isSalesman(state.settings, me);
     must(boss || !isOps(state.settings, me), 'This is not part of your work.');
     for (const t of KEPT) s[t] = [...(s[t] || [])];
-    const edit = (table, id, f) => { const i = (s[table] || []).findIndex(r => r.id === id); must(i >= 0, 'This record no longer exists.');
+    const edit = (table, id, f) => { table = TB(table); const i = (s[table] || []).findIndex(r => r.id === id); must(i >= 0, 'This record no longer exists.');
       s[table] = [...s[table]]; const r = s[table][i] = { ...s[table][i] }; f(r); return r; };
-    const find = (table, id) => (s[table] || []).find(r => r.id === id);
+    const find = (table, id) => (s[TB(table)] || []).find(r => r.id === id);
     const isSeller = e => (state.settings?.roles || {})[lc(e)] === 'Sales';
-    const custOf = l => find('customers', l?.ownerId);
+    const custOf = l => find('customers', l?.partnerId);
     const p = seller ? plan(state, me, today) : null;
     const visible = (table, id) => { const r = find(table, id); must(r && (!p || !p.hidden(table, r)), 'This record no longer exists.'); return r; };
     const need = ok => must(ok, 'Only the owner can do this.');
@@ -610,7 +636,7 @@
     const visited = (v, at = point(op)) => { v.result = reason(op.result); v.status = 'Done'; v.doneAt = stamp; if (at) v.donePoint = at; if (LEVELS.includes(op.level)) v.level = op.level;
       const line = { at: stamp, by: me, text: 'Visit: ' + v.result };
       const next = isDay(op.next) ? op.next : ''; if (next) must(day(next) >= day(today), 'The next follow-up cannot be in the past.');
-      for (const [t, id] of [['leads', v.leadId], ['customers', v.customerId]]) if (id && find(t, id)) edit(t, id, r => { if (t === 'leads') r.log = [...(r.log || []), line].slice(-500); if (next) { r.next = next; r.nextWhat = txt(op.nextWhat, 120); if (!r.nextWhat) delete r.nextWhat; } });
+      for (const [t, id] of [['leads', v.leadId], ['customers', v.partnerId]]) if (id && find(t, id)) edit(t, id, r => { if (t === 'leads') r.log = [...(r.log || []), line].slice(-500); if (next) { r.next = next; r.nextWhat = txt(op.nextWhat, 120); if (!r.nextWhat) delete r.nextWhat; } });
       log(s, me, stamp, 'visit', 'Visited ' + v.company + ': ' + v.result, ['visits', v.id]); };
     switch (op?.op) {
       case 'times': { need(boss);
@@ -676,9 +702,9 @@
         must(op.op === 'handover' ? from && from !== to : ['customers', 'leads'].includes(table) && find(table, op.id), 'Choose what to move.');
         const give = r => { const n = { ...r }; if (to) { n.owner = to; if ('ownedAt' in r || !r.no || r.company) n.ownedAt = stamp; } else { delete n.owner; delete n.ownedAt; } return n; };
         const old = table === 'customers' ? lc(find('customers', op.id).owner) : '';
-        const pick = (t, r) => op.op === 'handover' ? lc(r.owner) === from : t === table ? ids.includes(r.id) : table === 'customers' && r.customerId === op.id && lc(r.owner) === old;
+        const pick = (t, r) => op.op === 'handover' ? lc(r.owner) === from : t === table ? ids.includes(r.id) : table === 'customers' && r.partnerId === op.id && lc(r.owner) === old;
         let n = 0;
-        for (const t of ['customers', 'leads', 'sales']) s[t] = (s[t] || []).map(r => { if (!pick(t, r)) return r; n++; const x = give(r); if (t === 'sales') delete x.ownedAt; return x; });
+        for (const t of ['customers', 'leads', 'sales']) s[TB(t)] = (s[TB(t)] || []).map(r => { if (t === 'customers' && !isCust(r) || !pick(t, r)) return r; n++; const x = give(r); if (t === 'sales') delete x.ownedAt; return x; });
         s.locations = (s.locations || []).map(l => (l.sharedWith || []).some(e => e === (op.op === 'handover' ? from : '') || lc(custOf(l)?.owner) === e) ?
           (x => { x.sharedWith = x.sharedWith.filter(e => e !== from && e !== lc(custOf(l)?.owner)); if (!x.sharedWith.length) delete x.sharedWith; return x; })({ ...l, sharedWith: [...l.sharedWith] }) : l);
         log(s, me, stamp, 'owner', op.op === 'handover' ? 'Moved everything (' + n + ' records) from ' + from + ' to ' + (to || 'the office') : 'Moved ' + (find(table, op.id).name || find(table, op.id).company) + ' to ' + (to || 'the office'), op.op === 'move' ? [table, op.id] : undefined);
@@ -746,11 +772,11 @@
           const real = realStage(t, x), same = op.to === now.stage;
           x.pipe = { from: real, ...(op.to !== real ? { st: op.to } : {}), n: op.n, ...(same ? (now.at ? { at: now.at, by: now.by } : {}) : { at: stamp, by: me }) };
           if (t === 'leads' && !same) x.moves = [...(x.moves || []), { st: op.to, at: stamp, by: me }].slice(-60); });
-        if (op.to !== now.stage) log(s, me, stamp, 'stage', (t === 'leads' ? r.company : r.no + ' · ' + (find('customers', r.customerId)?.name || '')) + ': ' + stageName(s, now.stage) + ' → ' + stageName(s, op.to), [t, r.id]);
+        if (op.to !== now.stage) log(s, me, stamp, 'stage', (t === 'leads' ? r.company : r.no + ' · ' + (find('customers', r.partnerId)?.name || '')) + ': ' + stageName(s, now.stage) + ' → ' + stageName(s, op.to), [t, r.id]);
         break; }
       /* the owner asks the salesman about one card; the salesman answers there */
       case 'pipeAsk': { need(boss); const t = op.table; must(['leads', 'sales'].includes(t), 'Choose a card.');
-        const r = visible(t, op.id), to = lc(r.owner || t === 'sales' && find('customers', r.customerId)?.owner), text = txt(op.text, 500);
+        const r = visible(t, op.id), to = lc(r.owner || t === 'sales' && find('customers', r.partnerId)?.owner), text = txt(op.text, 500);
         must(isSeller(to), 'This card has no salesman to ask.'); must(text.length >= 3, 'Write the question.');
         must(!s.crmMsgs.some(m => m.ref?.[1] === r.id && m.to === to && !m.answer), 'A question about this card is already waiting for the answer.');
         s.crmMsgs.push({ id: newId(), by: me, to, at: stamp, text, ref: [t, r.id] });
@@ -760,12 +786,13 @@
         const text = txt(op.text, 500); must(text.length >= 2, 'Write the answer.');
         s.crmMsgs[i] = { ...s.crmMsgs[i], answer: { at: stamp, text } };
         break; }
-      case 'visitAdd': { const c = op.customerId ? visible('customers', op.customerId) : null, l = op.leadId ? visible('leads', op.leadId) : null;
+      case 'visitAdd': { const c = op.partnerId ? visible('customers', op.partnerId) : null, l = op.leadId ? visible('leads', op.leadId) : null;
         const company = txt(c?.name || l?.company || op.company, 120); must(company, 'Choose who you will visit.');
         must(isDay(op.date) && day(op.date) >= day(today) - 7 * DAY, 'Choose the day of the visit.');
         must(LEVELS.includes(op.level), 'Choose the potential: High, Med or Low.');
         const value = op.value === '' || op.value == null ? null : Number(op.value); must(value === null || value >= 0 && value < 1e10, 'Enter the potential value as a number.');
-        const v = { id: newId(), by: me, date: op.date, company, ...(c ? { customerId: c.id } : {}), ...(l ? { leadId: l.id } : {}), ...(op.siteId && visible('locations', op.siteId) ? { siteId: op.siteId } : {}),
+        const man = c && op.contactPartnerId ? find('partners', op.contactPartnerId) : null;
+        const v = { id: newId(), by: me, date: op.date, company, ...(c ? { partnerId: c.id } : {}), ...(man && man.parentId === c.id ? { contactPartnerId: man.id } : {}), ...(l ? { leadId: l.id } : {}), ...(op.siteId && visible('locations', op.siteId) ? { siteId: op.siteId } : {}),
           ...(txt(op.contact, 80) ? { contact: txt(op.contact, 80) } : {}), purpose: txt(op.purpose, 300), level: op.level, ...(value ? { value } : {}), status: 'Planned', at: stamp, ...(op.guide ? { guide: true } : {}) };
         if (txt(op.result, 1)) { must(day(op.date) <= day(today), 'A visit that is still to come has no result yet.'); visited(v); }   // logged afterwards: done at once
         s.visits.push(v);
@@ -782,10 +809,11 @@
       /* the guide's practice records go away again: only rows that are marked as practice, and for a salesman only his own */
       case 'practiceClear': {
         const mine = r => !!r.guide && (boss || lc(r.owner || r.by) === me), gone = new Set();
-        for (const t of ['customers', 'leads', 'sales', 'visits']) s[t] = (s[t] || []).filter(r => { if (!mine(r)) return true; gone.add(r.id); return false; });
-        s.locations = (s.locations || []).filter(r => { if (!(r.guide && gone.has(r.ownerId))) return true; gone.add(r.id); return false; });
+        for (const t of ['partners', 'leads', 'sales', 'visits']) s[t] = (s[t] || []).filter(r => { if (!mine(r)) return true; gone.add(r.id); return false; });
+        s.partners = s.partners.filter(r => !(r.parentId && gone.has(r.parentId)));
+        s.locations = (s.locations || []).filter(r => { if (!(r.guide && gone.has(r.partnerId))) return true; gone.add(r.id); return false; });
         for (const t of ['orders', 'purchases', 'transfers', 'trips']) s[t] = (s[t] || []).filter(r => !(r.guide && ['Draft', 'Ready', 'Next', 'Cancelled', 'Waiting for approval'].includes(r.status) && gone.has(r.salesId)));
-        s.sendLog = (s.sendLog || []).filter(r => !(r.guide && gone.has(r.partyId)));
+        s.sendLog = (s.sendLog || []).filter(r => !(r.guide && gone.has(r.partnerId)));
         s.crmLog = (s.crmLog || []).filter(r => !gone.has(r.ref?.[1])); s.crmMsgs = (s.crmMsgs || []).filter(r => !gone.has(r.ref?.[1])); s.crmReqs = (s.crmReqs || []).filter(r => !gone.has(r.id2));
         break; }
       case 'mail': { const subject = txt(op.subject, 200); must(subject, 'Write the subject of the email.');
@@ -798,7 +826,7 @@
       case 'demo': { need(boss); if (op.on !== true) { demoOff(s, me, stamp, op.also); break; }
         // full: the whole system too (demo.js); a smaller demo that is already there is replaced
         const sellers = Object.entries(s.settings?.roles || {}).filter(([, r]) => r === 'Sales').map(([k]) => lc(k));
-        if (op.full) { must(!(s.suppliers || []).some(r => r.demo), 'The demo data is already here.'); if ((s.customers || []).some(c => c.demo)) demoOff(s, me, stamp); }
+        if (op.full) { must(!(s.partners || []).some(r => r.demo && isVend(r)), 'The demo data is already here.'); if (custRows(s).some(c => c.demo)) demoOff(s, me, stamp); }
         if (op.full) root.AMBS_DEMO.fill(s, sellers, stamp, today);
         if (sellers.length || !op.full) demoOn(s, me, stamp, today, op.full); else log(s, me, stamp, 'owner', 'Added the demo data'); break; }
       case 'export': log(s, me, stamp, 'security', 'Downloaded ' + txt(op.what, 120)); break;
@@ -824,7 +852,7 @@
     s.settings?.web === false ? 'closed' : o.stage !== 'Sent' ? 'changing' : o.valid && o.valid < today ? 'expired' : 'open';
   function webShow(s, id, today) {
     const o = (s.sales || []).find(r => r.id === id), state = webState(s, o, today); if (!state) return null;
-    const c = (s.customers || []).find(r => r.id === o.customerId), l = (s.locations || []).find(r => r.id === o.siteId), w = o.web, set = s.settings || {}, show = !['changing', 'closed'].includes(state);
+    const c = (s.partners || []).find(r => r.id === o.partnerId), l = (s.locations || []).find(r => r.id === o.siteId), w = o.web, set = s.settings || {}, show = !['changing', 'closed'].includes(state);
     return { state, no: o.no, company: txt(set.company, 120), phone: txt(set.phone, 60), email: txt(set.email, 120), customer: txt(c?.name, 160), by: txt(o.salesperson, 80),
       ...(show ? { at: w.at, project: txt(l?.name, 160), date: o.date || '', valid: o.valid || '', terms: txt(o.terms, 120), lines: w.lines || [], sub: w.sub, vat: w.vat, total: w.total, bare: !!w.bare, pdf: !!w.file } : {}) };
   }
@@ -833,13 +861,13 @@
     const i = (state.sales || []).findIndex(r => r.id === id), old = state.sales?.[i], now = webState(state, old, today);
     must(now, 'This quotation no longer exists.'); must(now === 'open', { accepted: 'This quotation is already accepted.', expired: 'This quotation has expired. Please ask us for a new one.' }[now] || 'This quotation can no longer be answered here. Please contact us.');
     must(op.seen === old.web.at, 'The quotation was changed. Please read the new one.');
-    const s = { ...state, sales: [...state.sales], crmLog: [...(state.crmLog || [])] }, c = (s.customers || []).find(r => r.id === old.customerId), who = txt(c?.name, 80) || 'Customer', o = s.sales[i] = { ...old, touchedAt: stamp };
+    const s = { ...state, sales: [...state.sales], crmLog: [...(state.crmLog || [])] }, c = (s.partners || []).find(r => r.id === old.partnerId), who = txt(c?.name, 80) || 'Customer', o = s.sales[i] = { ...old, touchedAt: stamp };
     delete o.stage;
     if (op.accept === true) {
       o.status = 'Confirmed'; o.web = { ...o.web, todo: true }; if (o.web.bare) o.bareOk = { at: stamp, by: 'Customer, online' };
       o.talks = [...(o.talks || []), { kind: 'accepted', from: 'Quotation Sent', web: true, at: stamp, by: who }];
       const k = (s.leads || []).findIndex(r => (r.id === o.leadId || r.salesId === o.id) && OPEN_LEAD.includes(r.stage));
-      if (k >= 0) { const value = Math.round((o.lines || []).reduce((n, l) => n + (l.price || 0) * l.qty, 0) * 100) / 100, l = { ...s.leads[k], stage: 'Won', salesId: o.id, customerId: o.customerId, closedAt: stamp };
+      if (k >= 0) { const value = Math.round((o.lines || []).reduce((n, l) => n + (l.price || 0) * l.qty, 0) * 100) / 100, l = { ...s.leads[k], stage: 'Won', salesId: o.id, partnerId: o.partnerId, closedAt: stamp };
         if (value) l.value = value; for (const x of ['next', 'nextWhat', 'acts', 'lost']) delete l[x];
         l.moves = [...(l.moves || []), { st: 'Won', at: stamp, by: 'customer' }].slice(-60); l.log = [...(l.log || []), { at: stamp, by: who, text: 'Won with ' + o.no + ' (accepted online)', stage: 'Won' }].slice(-500);
         s.leads = [...s.leads]; s.leads[k] = l; }
@@ -870,5 +898,99 @@
     return [];
   }
   const isSalesman = (settings, person) => { const r = settings?.roles || {}; return r[lc(person)] === 'Sales'; };
-  root.AMBS_PRIVACY = { hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, firm, digits, alike, nameBook, pairKey, lc, ownStage, stageName, webState, webShow, webAnswer };
+
+  /* An older workspace (customers, suppliers and processors, each with its people inside, linked by name) becomes one
+     partners list linked by id. People become child partners; a project, quotation, opportunity or visit gets the id of
+     the person whose name it carried (exact name, case ignored). A name that is not found is added as a new contact and
+     listed in the report, so nothing is lost. A person with an employer becomes a child of that company when the name
+     matches exactly and the person has no documents of their own. Running it on a new workspace changes nothing. */
+  const upgrade = s => {
+    const report = [];
+    if (!s || !['customers', 'suppliers', 'processors'].some(k => Array.isArray(s[k]))) return report;
+    const parts = Array.isArray(s.partners) ? s.partners : [], byId = new Map(parts.map(p => [p.id, p])), kids = new Map();
+    const kidsOf = id => kids.get(id) || (kids.set(id, parts.filter(p => p.parentId === id)), kids.get(id));
+    const first = v => String(v || '').split(' · ')[0].trim();
+    const KEYS = ['name', 'type', 'job', 'email', 'phone', 'mobile', 'street', 'street2', 'city', 'state', 'zip', 'country', 'notes'];
+    const child = (cid, x, at) => { const k = { id: newId(), parentId: cid }; for (const f of KEYS) { const v = String(x?.[f] ?? '').trim(); if (v) k[f] = v; }
+      k.type = ['contact', 'invoice', 'delivery', 'other'].includes(k.type) ? k.type : 'contact'; k.name ||= k.type === 'contact' ? 'Contact' : k.type[0].toUpperCase() + k.type.slice(1) + ' address';
+      k.active = true; k.at = at || new Date().toISOString(); parts.push(k); kidsOf(cid).push(k); return k; };
+    const ROLES = { customers: ['isCustomer', 'customerCode'], suppliers: ['isSupplier', 'supplierCode'], processors: ['isProcessor', 'supplierCode'] };
+    for (const t of Object.keys(ROLES)) {
+      for (const r of s[t] || []) {
+        const [flag, codeKey] = ROLES[t], { code, contacts, positions, position, contactPhone, employer, ...rest } = r;
+        let p = byId.get(r.id);
+        if (!p) { p = { ...rest, isCompany: !employer }; byId.set(p.id, p); parts.push(p); }
+        else for (const k in rest) if (p[k] == null || p[k] === '') p[k] = rest[k];
+        p[flag] = true; if (code && !p[codeKey]) p[codeKey] = code; if (employer) p._employer = employer;
+        let list = Array.isArray(contacts) && contacts.length ? contacts
+          : (positions || []).map(x => ({ name: first(x.position), job: String(x.position || '').split(' · ')[1] || '', phone: x.phone || '' }));
+        if (!list.length && position) list = [{ name: first(position), job: String(position).split(' · ')[1] || '', phone: contactPhone || '' }];
+        for (const x of list) if (x && (first(x.name) || x.street)) { if (!kidsOf(p.id).some(k => lc(k.name) === lc(first(x.name)) && k.type === (x.type || 'contact'))) child(p.id, { ...x, name: first(x.name) }, r.at); }
+      }
+      delete s[t];
+    }
+    const find = (cid, name, type) => { const n = lc(first(name)), list = kidsOf(cid); return n ? list.find(k => lc(k.name) === n && (!type || k.type === type)) || list.find(k => lc(k.name) === n) : null; };
+    const person = (cid, name, extra, where) => {
+      if (!first(name) || !byId.has(cid)) return '';
+      let k = find(cid, name);
+      if (!k) { k = child(cid, { name: first(name), ...extra }); report.push(where + ': "' + first(name) + '" was not a contact of ' + byId.get(cid).name + ', so it was added as a new contact.'); }
+      return k.id;
+    };
+    for (const [t, list] of Object.entries(s)) {
+      if (t === 'partners' || !Array.isArray(list)) continue;
+      for (const r of list) {
+        if (!r || typeof r !== 'object') continue;
+        for (const k of ['customerId', 'supplierId', 'partyId']) if (k in r) { if (r[k] && !r.partnerId) r.partnerId = r[k]; else if (!('partnerId' in r)) r.partnerId = r[k]; delete r[k]; }
+        if (t !== 'events' && t !== 'transfers' && t !== 'sendLog') continue;
+        delete r.partyType;
+      }
+    }
+    for (const l of s.locations || []) {
+      if ('ownerId' in l) { if (l.ownerId) l.partnerId = l.ownerId; delete l.ownerId; }
+      if (l.contactName && l.partnerId) l.contactPartnerId = person(l.partnerId, l.contactName, { job: l.contactJob, phone: l.contactPhone }, 'Project ' + l.name);
+      for (const k of ['contactName', 'contactJob', 'contactPhone']) delete l[k];
+    }
+    for (const o of s.sales || []) {
+      if (o.contact && o.partnerId) o.contactPartnerId = person(o.partnerId, o.contact, {}, 'Quotation ' + (o.no || ''));
+      if (o.invoiceAddress && o.partnerId && byId.has(o.partnerId)) {
+        const text = String(o.invoiceAddress).trim(), k = kidsOf(o.partnerId).find(x => x.type === 'invoice' && lc(x.street) === lc(text)) || child(o.partnerId, { type: 'invoice', name: 'Invoice address', street: text });
+        o.invoicePartnerId = k.id;
+      }
+      delete o.contact; delete o.invoiceAddress;
+    }
+    for (const l of s.leads || []) if (l.contact && l.partnerId) l.contactPartnerId = person(l.partnerId, l.contact, { phone: l.phone, email: l.email }, 'Opportunity ' + (l.name || ''));
+    for (const v of s.visits || []) if (v.contact && v.partnerId) v.contactPartnerId = person(v.partnerId, v.contact, {}, 'Visit ' + (v.date || ''));
+    /* employer: a person becomes the company's contact only when nothing else points at the person */
+    const used = new Set();
+    for (const [t, list] of Object.entries(s)) if (t !== 'partners' && Array.isArray(list)) for (const r of list) if (r && typeof r === 'object') for (const k of ['partnerId', 'processorId']) if (r[k]) used.add(r[k]);
+    for (const p of parts.filter(x => x._employer)) {
+      const co = parts.find(x => !x.parentId && x.isCompany && !x._employer && lc(x.name) === lc(p._employer));
+      if (co && !used.has(p.id) && !parts.some(x => x.parentId === p.id)) {
+        p.parentId = co.id; p.type = 'contact'; for (const k of ['isCompany', 'isCustomer', 'isSupplier', 'isProcessor', 'customerCode', 'supplierCode', 'owner', 'ownedAt', 'sharedWith']) delete p[k];
+      } else report.push(p.name + ': works at "' + p._employer + '", ' + (co ? 'but has documents of their own' : 'but no company has that exact name') + ', so it stays a separate individual customer.');
+      delete p._employer;
+    }
+    s.partners = parts;
+    return report;
+  };
+
+  /* Dec 2026, chosen by the owner: the older workspace (customers, suppliers, processors) is not converted but started
+     again. Kept: settings (roles, sales targets, Document layout, company details), items and BOMs, own stores, drivers,
+     staff, time clock, chart of accounts and the security log. Every other business record goes (a backup is taken first). */
+  const OLD_SHAPE = s => !!s && ['customers', 'suppliers', 'processors'].some(k => Array.isArray(s[k])) && !Array.isArray(s.partners);
+  const START_KEEP = ['materials', 'parts', 'products', 'variants', 'recipes', 'attributes', 'workcenters', 'accounts', 'drivers', 'employees', 'shifts', 'certs'];
+  function startAgain(s, tables) {
+    const next = {};
+    for (const [k, v] of Object.entries(s)) if (!Array.isArray(v)) next[k] = v;
+    for (const k of new Set([...tables, ...Object.keys(s).filter(k => Array.isArray(s[k]))])) next[k] = START_KEEP.includes(k) && Array.isArray(s[k]) ? s[k] : [];
+    next.locations = (s.locations || []).filter(l => !l.ownerType && !l.ownerId && !l.partnerId);
+    next.crmLog = (s.crmLog || []).filter(l => l.kind === 'security');
+    /* a kept record that points at a removed company or site forgets it (e.g. the vendor to reorder from, a BOM's subcontractor) */
+    const gone = new Set([...['customers', 'suppliers', 'processors'].flatMap(k => (s[k] || []).map(r => r.id)), ...(s.locations || []).filter(l => !next.locations.includes(l)).map(l => l.id)]);
+    for (const k of START_KEEP) for (const r of next[k] || []) for (const [f, v] of Object.entries(r)) if (typeof v === 'string' && gone.has(v)) delete r[f];
+    for (const k of ['customers', 'suppliers', 'processors']) delete next[k];
+    next.partners = [];
+    return next;
+  }
+  root.AMBS_PRIVACY = { upgrade, OLD_SHAPE, startAgain, TB, isCust, isVend, usedId, hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, firm, digits, alike, nameBook, pairKey, lc, ownStage, stageName, webState, webShow, webAnswer };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

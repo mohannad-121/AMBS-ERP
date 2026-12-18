@@ -17,7 +17,7 @@ function M(){
   let stores=0;try{stores=typeof custody==='function'?custody(s).length:0;}catch(e){}
   return {
     route:typeof App!=='undefined'?App.route:'',
-    customers:L('customers'),suppliers:L('suppliers'),materials:L('materials'),parts:L('parts'),products:L('products'),
+    customers:rowsOf(s,'customers').length,suppliers:rowsOf(s,'suppliers').length,materials:L('materials'),parts:L('parts'),products:L('products'),
     drivers:L('drivers'),purchases:L('purchases'),orders:L('orders'),jobs:L('jobs'),trips:L('trips'),sales:L('sales'),
     stores,leads:L('leads'),
     sites:n('locations',l=>l.ownerType==='customers'),
@@ -128,11 +128,11 @@ const CH=[
    recap:'You can now buy from this vendor or send work to it.'},
   {id:'customers',min:4,t:'Customers and their projects',
    why:['Customers are who you sell and deliver to. Each customer can have several <b>projects</b> (sites), each with its delivery address, Google Maps link and contact person. The driver goes to the project, not the head office.',
-        'It is one page, like Odoo. The tabs under the form hold the <b>Contacts</b>, the <b>Projects</b>, Sales &amp; Purchase (payment terms, priority), Accounting and Notes: fill them before you save, everything is saved together. The buttons on top (<b>Opportunities, Sales, Visits</b>) save the customer and go straight on.',
+        'It is one page, like Odoo. The tabs under the form hold the <b>Contacts &amp; Addresses</b> (each person and each invoice or delivery address is its own record), the <b>Projects</b>, Sales &amp; Purchase (payment terms, priority), Accounting and Notes: fill them before you save, everything is saved together. The buttons on top (<b>Opportunities, Sales, Visits</b>) save the customer and go straight on.',
         'Type the first letters of the company in <b>Name</b>: customers that are already in AMBS come first, then companies from <b>Google Maps</b> with their address. Click one and the name, address, phone and website are filled in. Check them and save. Not in the list? Type the details yourself.',
         'Optional: a <b>Short name</b> (e.g. Emaar) used in lists, planning sheets and messages, and the customer’s <b>TRN</b>, printed on tax invoices.'],
    steps:[go('customers','Customers','CRM'),tapNew('customer','customers'),
-    save('Save the customer','Enter the name and the phone (+971 is already there). Under the tab <b>Contacts</b> add the people, under <b>Projects</b> the sites.','customers','Save customer'),
+    save('Save the customer','Enter the name and the phone (+971 is already there). Under the tab <b>Contacts &amp; Addresses</b> add the people, under <b>Projects</b> the sites.','customers','Save customer'),
     {t:'Add a project later',at:['btn:^\\+? ?Project$','css:.proj-add'],say:'A new site for the same customer? On the customer page click <b>+ Project</b>: project name, delivery address, Google Maps link, contact person and phone, then save.',tip:'Projects live here',done:more('sites')}],
    recap:'The customer and the site to deliver to are ready.'},
   {id:'drivers',min:3,t:'Drivers and hired trucks',
@@ -593,7 +593,7 @@ const val=x=>typeof x==='function'?x():x;
    and has "Do it for me" for people who want to watch first. Everything made during the journey is tagged (example + guide)
    by commit() in app.js, so "Remove practice data" takes all of it out again and the stock goes back to what it was. */
 const jx=()=>P.j||(P.j={});
-const rowOf=(t,id)=>(typeof state!=='undefined'&&state&&state[t]||[]).find(r=>r.id===id);
+const rowOf=(t,id)=>(typeof state!=='undefined'&&state&&state[tableOf(t)]||[]).find(r=>r.id===id);
 const jSale=()=>rowOf('sales',jx().so), jPo=()=>rowOf('purchases',jx().po), jMo=()=>rowOf('orders',jx().mo), jTrip=()=>rowOf('trips',jx().trip);
 const jBill=()=>(jPo()?.bills||[]).find(b=>b.status!=='Cancelled'), jInv=()=>(jSale()?.invoices||[]).find(i=>i.status!=='Cancelled');
 const nameOf=(t,id,alt)=>rowOf(t,id)?.name||alt;
@@ -605,15 +605,16 @@ const sendForm=async()=>{const f=topForm();if(f){f.requestSubmit();await sleep(8
 /* open one record as a page (the list stays one click away), and tell whether it is the one on screen */
 const rec=(route,fn,...ids)=>()=>{const a=ids.map(f=>f());if(a.some(x=>!x))return;closeAll();if(App.editing)App.editing=false;App.record=null;App.route=route;history.replaceState(null,'','#/'+route);window[fn](...a);};
 const onRec=(fn,...ids)=>()=>{const a=ids.map(f=>f());return !!(App.record&&App.record.fn===fn&&a.every((x,i)=>App.record.args[i]===x))&&!App.editing;};
-const prac=()=>typeof state!=='undefined'&&state?['customers','suppliers','materials','parts','products','drivers','sales','purchases','orders','trips'].some(t=>(state[t]||[]).some(r=>r.guide)):false;
+const prac=()=>typeof state!=='undefined'&&state?['partners','materials','parts','products','drivers','sales','purchases','orders','trips'].some(t=>(state[t]||[]).some(r=>r.guide)):false;
 /* the practice master data, one record per step */
 const MAKE={
-  customer:s=>{const c={id:key(),name:'Practice Contracting LLC',code:'PRAC-C',phone:'+971 50 000 0001',email:'',active:true,address:'Business Bay, Dubai',notes:'Made by the Guide · practice',at:now()};add(s.customers,c);
-    const site={id:key(),name:'Practice Tower',city:'Dubai',address:'Business Bay, Dubai',url:'',notes:'',lat:null,lng:null,stock:false,contactName:'Site engineer',contactPhone:'+971 50 000 0002',project:true,active:true,delivery:true,ownerType:'customers',ownerId:c.id,at:now()};add(s.locations,site);
+  customer:s=>{const c={id:key(),name:'Practice Contracting LLC',isCompany:true,isCustomer:true,customerCode:'PRAC-C',phone:'+971 50 000 0001',email:'',active:true,address:'Business Bay, Dubai',notes:'Made by the Guide · practice',at:now()};add(s.partners,c);
+    const man=kidAdd(s,c.id,{name:'Site engineer',job:'Site engineer',phone:'+971 50 000 0002'});
+    const site={id:key(),name:'Practice Tower',city:'Dubai',address:'Business Bay, Dubai',url:'',notes:'',lat:null,lng:null,stock:false,contactPartnerId:man.id,project:true,active:true,delivery:true,ownerType:'customers',partnerId:c.id,at:now()};add(s.locations,site);
     jx().customer=c.id;jx().site=site.id;},
   material:s=>{if(!homeLocation(s))add(s.locations,{id:key(),name:'Practice Store',city:'Dubai',address:'Dubai',url:'',notes:'',lat:null,lng:null,stock:true,active:true,at:now()});
     const m={id:key(),code:'PRAC-RM',name:'Practice steel tube 50 × 50',notes:'',active:true,category:'Practice',unit:'PCS',dimensions:'',source:'',profileKey:'',bundle:1,stockLen:6,rateKg:0,ratePc:50,at:now()};add(s.materials,m);jx().material=m.id;},
-  vendor:s=>{const v={id:key(),name:'Practice Steel Supplier',code:'PRAC-V',phone:'+971 4 000 0003',address:'Al Quoz, Dubai',active:true,email:'',leadDays:3,supplies:[{sku:jx().material,bundles:1,price:50}],at:now()};add(s.suppliers,v);jx().vendor=v.id;},
+  vendor:s=>{const v={id:key(),name:'Practice Steel Supplier',isCompany:true,isSupplier:true,supplierCode:'PRAC-V',phone:'+971 4 000 0003',address:'Al Quoz, Dubai',active:true,email:'',leadDays:3,supplies:[{sku:jx().material,bundles:1,price:50}],at:now()};add(s.partners,v);jx().vendor=v.id;},
   part:s=>{const p={id:key(),code:'PRAC-P',name:'Practice bracket',notes:'',active:true,category:'Practice',unit:'PCS',dimensions:'',source:'Manufactured',profileKey:'',at:now()};add(s.parts,p);
     add(s.recipes,{id:p.id,kind:'part',approved:true,lines:[{sku:jx().material,unit:'PCS',formula:'2',wastage:0,notes:'',base:2,gross:2}],at:now()});jx().part=p.id;},
   product:s=>{const p={id:key(),code:'PRAC-K',name:'Practice safety kit',notes:'',active:true,category:'Practice',unit:'SET',orderQty:1,salesPrice:500,at:now()};add(s.products,p);
@@ -640,7 +641,7 @@ const AZ={id:'az',min:20,t:'The whole job, A to Z',ch:{icon:'🚀',t:'A to Z'},
    say:'Click <b>New</b>. Choose the customer <b>Practice Contracting LLC</b> and the project <b>Practice Tower</b>, add one line with <b>Practice safety kit</b>, quantity <b>5</b> (the price fills itself), then click <b>Save</b>. Or press <b>Do it for me</b>.',
    done:()=>{const o=jSale()||state.sales.filter(x=>x.guide&&x.status!=='Cancelled').pop();if(o){jx().so=o.id;return true;}return false;},
    auto:async()=>{let id;await commit(s=>{const p=get(s,'products',jx().product);id=key();
-     add(s.sales,{id,no:operationNo('SO'),customerId:jx().customer,siteId:jx().site,reference:'PRACTICE-LPO-001',date:todayISO(),due:'',notes:'Practice order of the Guide',lines:[{sku:p.id,qty:5,price:p.salesPrice||500,delivered:0}],status:'Draft',at:now()});});
+     add(s.sales,{id,no:operationNo('SO'),partnerId:jx().customer,siteId:jx().site,reference:'PRACTICE-LPO-001',date:todayISO(),due:'',notes:'Practice order of the Guide',lines:[{sku:p.id,qty:5,price:p.salesPrice||500,delivered:0}],status:'Draft',at:now()});});
      jx().so=id;persist();rec('sales','salesView',()=>id)();}},
   {t:'Confirm the order',stage:'Sell',open:rec('sales','salesView',()=>jx().so),here:onRec('salesView',()=>jx().so),at:['css:.modal [type=submit]','btn:^Confirm$'],
    say:()=>`This is the order <b>${esc(jSale()?.no||'')}</b>, still a <b>quotation</b>. The customer accepted it: click <b>Confirm</b>. AMBS checks the stock and plans everything that is missing.`,
@@ -723,7 +724,7 @@ const cLine=async k=>{cTab(k);await sleep(150);if(!cForm().querySelector(`.od-pa
 const onTab=k=>!!cForm()?.querySelector(`.od-tab.on[data-p="${k}"]`);
 const cAt=(k,n)=>()=>!onTab(k)?`css:.ct .od-tab[data-p="${k}"]`:!cForm().querySelector(`.od-pane[data-p="${k}"] .erp-line`)?`css:.od-pane[data-p="${k}"] .ct-add`:`css:.od-pane[data-p="${k}"] [name$="_${n}"]`;
 const newForm=()=>{if(cForm())return;closeAll();App.editing=false;App.record=null;App.route='customers';history.replaceState(null,'','#/customers');App.render();masterEdit('customers');};
-const sCust=()=>rowOf('customers',jx().sc), sSale=()=>rowOf('sales',jx().sq), myVisit=()=>(state.visits||[]).some(v=>v.customerId===jx().sc&&v.status==='Done');
+const sCust=()=>rowOf('customers',jx().sc), sSale=()=>rowOf('sales',jx().sq), myVisit=()=>(state.visits||[]).some(v=>v.partnerId===jx().sc&&v.status==='Done');
 const sFirst=()=>String((typeof whoami==='function'&&whoami())||'').split(/[\s@]/)[0].replace(/^./,c=>c.toUpperCase());
 const formStep=(t,say,at,done,auto)=>({t,stage:'Customer',say,open:newForm,here:()=>!!cForm(),at,done:()=>!!cForm()&&!typing()&&done(),auto,soft:true});
 const SZ={id:'sz',min:5,t:'New customer to confirmed order',ch:{icon:'🤝',t:'Practice'},
@@ -734,21 +735,21 @@ const SZ={id:'sz',min:5,t:'New customer to confirmed order',ch:{icon:'🤝',t:'P
   {t:'Click New',stage:'Customer',open:()=>{closeAll();App.editing=false;App.record=null;App.go('customers');},here:()=>App.route==='customers'&&(!App.record||!!cForm()),at:'new',say:'This is your list of <b>Customers</b>. Click <b>New</b>.',done:()=>!!cForm(),auto:async()=>newForm()},
   formStep('Type the name and the phone',()=>`Type a name, for example <b>Practice ${esc(sFirst())} LLC</b>, and a <b>phone</b>. For a real company, choose it in the list that opens: the address and the phone fill themselves. Then press <b>Next</b>.`,()=>cVal('name')?'css:.ct [name=phone]':'css:.ct .cf-name',()=>cVal('name').length>2&&digits9(cVal('phone')),
     async()=>{await cType('name','Practice '+sFirst()+' LLC');await cType('phone','50 000 '+String(1000+Math.floor(Math.random()*8999)));await cType('address','Business Bay');await cType('city','Dubai');document.activeElement?.blur();}),
-  formStep('Add a contact person','Under the tab <b>Contacts</b> click <b>+ Add Related Contacts</b>. Choose <b>Contact</b>, <b>Invoice</b>, <b>Delivery</b> or <b>Other</b>, type the name and the phone, then click <b>Save &amp; Close</b>. <b>Save &amp; New</b> keeps the window open for the next one.',()=>{const w=document.querySelector('.modal .cw');return w?w.querySelector('[name=name]').value.trim()&&!typing()?'css:.cw-foot [type=submit]':'css:.cw [name=name]':onTab('people')?'css:.od-pane[data-p="people"] .ct-add':'css:.ct .od-tab[data-p="people"]';},()=>!document.querySelector('.modal .cw')&&!!cForm().querySelector('[data-people] .ct-card'),
+  formStep('Add a contact person','Under the tab <b>Contacts &amp; Addresses</b> click <b>+ Add Related Contacts</b>. Choose <b>Contact</b>, <b>Invoice</b>, <b>Delivery</b> or <b>Other</b>, type the name and the phone, then click <b>Save &amp; Close</b>. <b>Save &amp; New</b> keeps the window open for the next one.',()=>{const w=document.querySelector('.modal .cw');return w?w.querySelector('[name=name]').value.trim()&&!typing()?'css:.cw-foot [type=submit]':'css:.cw [name=name]':onTab('people')?'css:.od-pane[data-p="people"] .ct-add':'css:.ct .od-tab[data-p="people"]';},()=>!document.querySelector('.modal .cw')&&!!cForm().querySelector('[data-people] .ct-card'),
     async()=>{cTab('people');await sleep(150);let w=document.querySelector('.modal .cw');if(!w){cForm().querySelector('.od-pane[data-p="people"] .ct-add').click();await sleep(300);w=document.querySelector('.modal .cw');}for(const [n,v] of [['name','Ahmed Ali'],['job','Project Manager'],['phone','50 000 0002']]){w.querySelector(`[name=${n}]`).value=v;await sleep(250);}w.closest('form').requestSubmit();await sleep(300);}),
   formStep('Add a project','Click the tab <b>Projects</b>, then <b>+ Add Project</b>: the name is enough. If you leave the location empty, the address of the customer is used. No need to save the customer first.',cAt('projects','pname'),()=>cVal('pname').length>2&&!!(cVal('paddr')||cVal('address')),
     async()=>{await cLine('projects');await cType('pname','Practice Tower');await cType('paddr','Business Bay, Dubai');document.activeElement?.blur();}),
   {t:'Save',stage:'Customer',say:'Click <b>Save customer</b>. The customer, the contact and the project are saved together.',open:newForm,here:()=>!!cForm()||!!sCust(),at:'save',
-    done:()=>{if(cForm())return false;const c=state.customers.filter(x=>x.guide&&!x.masked&&x.code!=='PRAC-C').pop();if(!c)return false;jx().sc=c.id;return true;},auto:sendForm},
+    done:()=>{if(cForm())return false;const c=roleRows(state,'customers').filter(x=>x.guide&&!x.masked&&x.code!=='PRAC-C').pop();if(!c)return false;jx().sc=c.id;return true;},auto:sendForm},
   {t:'Log a visit',stage:'Visit',skip:()=>!sCust(),open:rec('customers','masterView',()=>'customers',()=>jx().sc),here:onRec('masterView',()=>'customers',()=>jx().sc),at:()=>{const r=document.querySelector('.modal [name=result]');return r?(document.querySelector('.modal [name=outcome]:checked')||r.value.trim()&&!typing()?'save':'css:.modal .vr-list'):'btn:^Log a visit$';},
     say:'You visited this customer. Click <b>Log a visit</b>, tap the <b>result</b>, for example <b>Interested</b>, and save. That is all: the visit is done. The note is optional. Not there yet? Leave the result empty and add it after the visit.',done:()=>myVisit(),
-    auto:async()=>{closeAll();crmVisitEdit({customerId:jx().sc});await sleep(500);document.querySelector('.modal [name=outcome][value=Interested]')?.click();setField('result','Wants a price for the safety nets');await sleep(500);await sendForm();}},
+    auto:async()=>{closeAll();crmVisitEdit({partnerId:jx().sc});await sleep(500);document.querySelector('.modal [name=outcome][value=Interested]')?.click();setField('result','Wants a price for the safety nets');await sleep(500);await sendForm();}},
   {t:'Click New Quotation',stage:'Quotation',skip:()=>!sCust(),open:rec('customers','masterView',()=>'customers',()=>jx().sc),here:()=>onRec('masterView',()=>'customers',()=>jx().sc)()||App.record?.fn==='salesNew',at:'btn:^New Quotation$',
-    say:'The customer asks for a price. Click <b>New Quotation</b>. The customer, his project and his payment terms are filled in.',done:()=>App.record?.fn==='salesNew',auto:async()=>{salesEdit('','',{customerId:jx().sc});await sleep(400);}},
-  {t:'Add a product and save',stage:'Quotation',skip:()=>!sCust(),open:()=>{closeAll();salesEdit('','',{customerId:jx().sc});},here:()=>['salesNew','salesView'].includes(App.record?.fn),at:()=>{const f=Quo.form?.(), r=f&&Quo.rows(f)[0];return r&&fieldValue(r,'sku')&&fieldValue(r,'price')&&!typing()?'css:#od-dirty .btn-primary':'css:[data-line] input:not([type=hidden])';},
+    say:'The customer asks for a price. Click <b>New Quotation</b>. The customer, his project and his payment terms are filled in.',done:()=>App.record?.fn==='salesNew',auto:async()=>{salesEdit('','',{partnerId:jx().sc});await sleep(400);}},
+  {t:'Add a product and save',stage:'Quotation',skip:()=>!sCust(),open:()=>{closeAll();salesEdit('','',{partnerId:jx().sc});},here:()=>['salesNew','salesView'].includes(App.record?.fn),at:()=>{const f=Quo.form?.(), r=f&&Quo.rows(f)[0];return r&&fieldValue(r,'sku')&&fieldValue(r,'price')&&!typing()?'css:#od-dirty .btn-primary':'css:[data-line] input:not([type=hidden])';},
     say:'Type the first letters of a product and choose it, then the <b>quantity</b> and the <b>price</b>. Or click <b>Catalog</b> and choose from the pictures. Then click <b>Save</b>.',
-    done:()=>{const o=state.sales.filter(x=>x.customerId===jx().sc&&x.status!=='Cancelled').pop();if(!o||!o.lines.length)return false;jx().sq=o.id;return true;},
-    auto:async()=>{if(!Quo.form()){salesEdit('','',{customerId:jx().sc});await sleep(500);}
+    done:()=>{const o=state.sales.filter(x=>x.partnerId===jx().sc&&x.status!=='Cancelled').pop();if(!o||!o.lines.length)return false;jx().sq=o.id;return true;},
+    auto:async()=>{if(!Quo.form()){salesEdit('','',{partnerId:jx().sc});await sleep(500);}
       const ids=pair(skus()).map(x=>x[0]), sku=ids.find(i=>{try{stockItem(state,i);return !salesOptionPickers(i);}catch(e){return false;}})||ids[0];if(!sku)throw Error('There is no product yet. Ask the office to add one.');
       const tr=Quo.rows()[0], h=tr.querySelector('input[type=hidden]'), s=tr.querySelector('input:not([type=hidden])'), put=(n,v)=>{const e=tr.querySelector(`[name$="_${n}"]`);e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));};
       h.value=sku;s.value=labelOf(state,sku);h.dispatchEvent(new Event('change',{bubbles:true}));await sleep(300);

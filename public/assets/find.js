@@ -96,23 +96,23 @@ const Find={
     const add=(type,r,title,sub,words,pic,go)=>{if(!r||r.masked||!kinds.has(type))return;title=String(title||'—');sub=(Array.isArray(sub)?sub.filter(Boolean).join(' · '):String(sub||''));
       out.push({type,title,sub,key:searchKey(title),at:where.get(type),text:searchKey([title,sub,...where.get(type),kinds.get(type),...words].filter(Boolean).join(' ')),pic,go});};
     const lines=r=>(r.lines||[]).map(l=>item(l.sku)), newest=rows=>[...(rows||[])].sort((a,b)=>String(b.no||'').localeCompare(String(a.no||'')));
-    for(const type of ['customers','suppliers','materials','parts','products'])for(const r of state[type]||[])
-      add(type,r,r.name,r.code||'',[r.short,r.phone,r.email,r.position,r.category,r.size,r.color,r.address,r.work,...(r.tags||[]),...(type==='customers'?[r.phone,r.mobile,...contactPeople(r).flatMap(p=>[p.phone,p.mobile])].flatMap(telKeys).concat(contactPeople(r).flatMap(p=>[p.name,p.email])):[])],
+    for(const type of ['customers','suppliers','materials','parts','products'])for(const r of rowsOf(state,type))
+      add(type,r,r.name,codeOf(r,type)||r.code||'',[r.short,r.phone,r.email,r.category,r.size,r.color,r.address,r.work,...(r.tags||[]),...(type==='customers'?[r.phone,r.mobile,...contactPeople(r).flatMap(p=>[p.phone,p.mobile])].flatMap(telKeys).concat(contactPeople(r).flatMap(p=>[p.name,p.email])):[])],
         ()=>COMPANIES.includes(type)?companyAvatar(r,''):recordPicture(r,''),()=>{App.go(type);masterView(type,r.id);});
-    for(const l of state.locations||[])if(l.ownerType==='customers'&&l.active!==false){const c=get(state,'customers',l.ownerId);
-      if(c&&!c.masked)add('projects',l,l.name,c.name,[l.address,l.consultant,l.contact,l.phone],()=>ic('pin'),()=>{App.go('customers');projectView(l.id);});}
+    for(const l of state.locations||[])if(l.ownerType==='customers'&&l.active!==false){const c=get(state,'partners',l.partnerId);
+      if(c&&!c.masked)add('projects',l,l.name,c.name,[l.address,l.consultant,siteName(l),sitePhone(l)],()=>ic('pin'),()=>{App.go('customers');projectView(l.id);});}
     for(const l of state.leads||[])add('leads',l,l.company,[l.no,l.project,l.stage],[l.contact,l.phone,l.email,l.title,...telKeys(l.phone)],()=>APP_ART.pipeline||ic('chart'),()=>{App.go('pipeline');leadView(l.id);});
-    for(const o of newest(state.sales)){const c=nm('customers',o.customerId);
-      add('sales',o,o.no+' · '+c,[day(o.date||o.at),o.status==='Draft'?'Quotation':o.status],[nm('locations',o.siteId),o.reference,o.location,o.contact,o.salesperson,...Dlv.rows(o).map(r=>r.no),...lines(o)],()=>ic('invoice'),()=>{App.go('sales');salesView(o.id);});
+    for(const o of newest(state.sales)){const c=nm('customers',o.partnerId);
+      add('sales',o,o.no+' · '+c,[day(o.date||o.at),o.status==='Draft'?'Quotation':o.status],[nm('locations',o.siteId),o.reference,o.location,saleContact(o)?.name,o.salesperson,...Dlv.rows(o).map(r=>r.no),...lines(o)],()=>ic('invoice'),()=>{App.go('sales');salesView(o.id);});
       if(kinds.has('invoices'))for(const v of o.invoices||[])add('invoices',v,invName(v)+' · '+c,[o.no,day(v.date),v.status],[],()=>ic('invoice'),()=>{App.go('invoices');invoiceView(o.id,v.id);});}
-    for(const p of newest(state.purchases)){const v=vendor(p.supplierId);
+    for(const p of newest(state.purchases)){const v=vendor(p.partnerId);
       add('purchases',p,p.no+' · '+v,[day(p.date||p.at),p.status],[p.reference,...lines(p)],()=>ic('cart'),()=>{App.go('purchase');purchaseView(p.id);});
       if(kinds.has('bills'))for(const b of p.bills||[])add('bills',b,(b.no||'Draft bill')+' · '+v,[p.no,day(b.date),b.ref],[],()=>ic('invoice'),()=>{App.go('bills');billView(p.id,b.id);});}
     for(const d of state.drivers||[])add('drivers',d,d.name,[d.code,d.plateNo],[d.phone,d.kind,d.vehicleType,...telKeys(d.phone)],()=>companyAvatar(d,''),()=>{App.go('drivers');driverView(d.id);});
-    for(const t of newest(state.trips))add('trips',t,t.no+(t.customerName?' · '+t.customerName:''),[day(t.date),nm('drivers',t.driverId),t.status],[t.project,t.location,t.vehicle,t.system,t.description,t.priority,nm('customers',t.customerId)],()=>ic('truck'),()=>{App.go('deliveries');tripView(t.id);});
-    for(const j of newest(state.jobs))add('jobs',j,j.no+' · '+(j.name||''),[nm('customers',j.customerId),j.status],[item(j.productId),...(j.parts||[]).map(p=>item(p.sku))],()=>ic('truck'),()=>{App.go('dispatch');dispatchView(j.id);});
-    for(const p of newest(state.plans))add('plans',p,p.no+' · '+(p.name||''),[nm('customers',p.customerId),p.status],(p.products||[]).map(x=>item(x.productId)),()=>ic('wrench'),()=>{App.go('production');planView(p.id);});
-    for(const o of newest(state.orders))add('orders',o,o.no+' · '+item(o.sku),[vendor(o.processorId),o.status],[nm('customers',o.customerId),o.notes],()=>ic('wrench'),()=>{App.go('production');orderView(o.id);});
+    for(const t of newest(state.trips))add('trips',t,t.no+(t.customerName?' · '+t.customerName:''),[day(t.date),nm('drivers',t.driverId),t.status],[t.project,t.location,t.vehicle,t.system,t.description,t.priority,nm('customers',t.partnerId)],()=>ic('truck'),()=>{App.go('deliveries');tripView(t.id);});
+    for(const j of newest(state.jobs))add('jobs',j,j.no+' · '+(j.name||''),[nm('customers',j.partnerId),j.status],[item(j.productId),...(j.parts||[]).map(p=>item(p.sku))],()=>ic('truck'),()=>{App.go('dispatch');dispatchView(j.id);});
+    for(const p of newest(state.plans))add('plans',p,p.no+' · '+(p.name||''),[nm('customers',p.partnerId),p.status],(p.products||[]).map(x=>item(x.productId)),()=>ic('wrench'),()=>{App.go('production');planView(p.id);});
+    for(const o of newest(state.orders))add('orders',o,o.no+' · '+item(o.sku),[vendor(o.processorId),o.status],[nm('customers',o.partnerId),o.notes],()=>ic('wrench'),()=>{App.go('production');orderView(o.id);});
     for(const e of state.employees||[])add('employees',e,e.name,[e.job||e.position,e.department],[e.phone,e.email],()=>companyAvatar(e,''),()=>{App.go('employees');employeeEdit(e.id);});
     return out;
   },

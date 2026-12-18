@@ -27,7 +27,7 @@ const saleWonAt=o=>[...(o.talks||[])].reverse().find(t=>t.kind==='accepted')?.at
 /* one record as a card; null when it is not ours to see */
 function pipeRow(t,r){
   if(!r||r.masked)return null;
-  const b=PRIV.board(t,r), put=Pipe.local.get(r.id), lead=t==='leads', c=get(state,'customers',r.customerId), l=!lead&&r.siteId?get(state,'locations',r.siteId):null, v=lead?r.value||0:salesTotal(r);
+  const b=PRIV.board(t,r), put=Pipe.local.get(r.id), lead=t==='leads', c=get(state,'partners',r.partnerId), l=!lead&&r.siteId?get(state,'locations',r.siteId):null, v=lead?r.value||0:salesTotal(r);
   const won=lead?r.stage==='Won':['Confirmed','Partially delivered','Delivered'].includes(r.status), home=lead?r:c||{}, holds=lead?[r.hold]:[l?.hold,c?.hold], at=put?.st||b.stage||(won?'Won':''), stage=pipeCol(at)?at:b.real||at;
   return {t,id:r.id,r,c,stage,col:pipeCol(stage),real:b.real,n:won?-(Date.parse(lead?r.closedAt:saleWonAt(r))||0):put?.n??b.n??-v-pipeSeed(r.id),value:v,won,off:holds.some(h=>h?.state==='Cancelled'),
     cust:lead?r.company:c?.name||'—',name:lead?oppName(r):l?.name?l.name+' · '+r.no:r.no,tags:(lead?r.interests:c?.interests)||[],month:put?.m??(lead?r.expMonth||'':r.expMonth||String(r.due||'').slice(0,7)),
@@ -111,7 +111,7 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
     const away=e=>{if(e.type==='keydown'?e.key==='Escape':e.type==='scroll'||!m.contains(e.target)&&!b.contains(e.target))this.unmenu();};
     this.unmenu=()=>{m.remove();this.unmenu=null;for(const [e,c] of [['pointerdown',true],['keydown',true],['scroll',true]])document.removeEventListener(e,away,c);};for(const e of ['pointerdown','keydown','scroll'])document.addEventListener(e,away,true);
     m.onclick=async e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(k===undefined)return;this.unmenu();if(k===x.owner)return;
-      try{await commit(s=>{const r=(s[t]||[]).find(r=>r.id===id);need(r,'This record no longer exists.');if(k){r.owner=k;if(t==='leads')r.ownedAt=now();r.salesperson=ownerLabel(k);}else{delete r.owner;delete r.ownedAt;delete r.salesperson;}});
+      try{await commit(s=>{const r=(s[tableOf(t)]||[]).find(r=>r.id===id);need(r,'This record no longer exists.');if(k){r.owner=k;if(t==='leads')r.ownedAt=now();r.salesperson=ownerLabel(k);}else{delete r.owner;delete r.ownedAt;delete r.salesperson;}});
         this.draw();toast(x.name+' is now with '+(ownerLabel(k)||'the office')+'.','ok');}catch(e){toast(e.message,'bad');}};
     m.querySelector('button').focus({preventScroll:true});},
   async win(x){
@@ -156,7 +156,7 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
   stop(){this.adding='';this.draw();},
   async save(f,open){
     if(f.dataset.busy)return;clearFieldErrors(f);if(!valOf(f,'company')){showFieldError(f.elements.company,'Choose the customer.');f.elements.company.focus();return toast('Missing required fields','bad');}f.dataset.busy='1';
-    try{const id=await Opp.create({company:valOf(f,'company'),title:valOf(f,'title'),email:valOf(f,'email').toLowerCase(),phone:valOf(f,'phone'),contact:valOf(f,'contact'),value:valOf(f,'value'),priority:f.dataset.level||'',owner:salesmen().map(PRIV.lc).includes(this.who)?this.who:''},f.dataset.v);
+    try{const id=await Opp.create({company:valOf(f,'company'),title:valOf(f,'title'),email:valOf(f,'email').toLowerCase(),phone:valOf(f,'phone'),contact:valOf(f,'contact'),contactPartnerId:(()=>{const w=f.querySelector('[data-cb]')?._person;return w&&w.name===valOf(f,'contact')?w.id:'';})(),value:valOf(f,'value'),priority:f.dataset.level||'',owner:salesmen().map(PRIV.lc).includes(this.who)?this.who:''},f.dataset.v);
       this.adding='';if(open)pipeOpen('leads',id);else{App.render();this.flash(id);}
     }catch(e){delete f.dataset.busy;if(!markFieldError(f,e.message))toast(e.message,'bad');}
   },
@@ -175,7 +175,7 @@ const actButton=(t,id,next,what)=>{const s=actState(next), tip=s==='none'?'Plan 
   return `<button type="button" class="od-act is-${s}" title="${esc(tip)}" aria-label="${esc(tip)}" onclick="event.stopPropagation();Act.plan('${t}',${escapeArg(id)})">${CLOCK}</button>`;};
 function pipeCard(x,stage=false){
   return `<article class="pk${x.won?' is-won':''}" data-drag data-val="${x.value}" aria-label="${esc(x.name+', '+x.cust)}" ${pipeClick(x)}>
-    <i class="pk-grip" aria-hidden="true"></i><b>${esc(x.name)}</b>${x.value?`<strong>${esc(pipeAed(x.value))}</strong>`:''}<span class="pk-sub">${faceTile(x.cust,(x.t==='leads'?get(state,'customers',x.r.customerId):x.c)?.image)}<span>${esc(x.cust)}</span></span>
+    <i class="pk-grip" aria-hidden="true"></i><b>${esc(x.name)}</b>${x.value?`<strong>${esc(pipeAed(x.value))}</strong>`:''}<span class="pk-sub">${faceTile(x.cust,(x.t==='leads'?get(state,'partners',x.r.partnerId):x.c)?.image)}<span>${esc(x.cust)}</span></span>
     ${stage||x.tags.length||x.hold||x.q.length?`<div class="pk-tags">${stage?`<span class="od-st is-${x.col.toLowerCase()}">${esc(pipeName(x.col))}</span>`:''}${x.tags.slice(0,3).map(tagPill).join('')}${x.hold?`<span class="o-tag">${esc(x.hold.state)}</span>`:''}${pipeAskTag(x)}</div>`:''}
     <footer>${oppStars(x.level)}${x.won?'':actButton(x.t,x.id,x.next,x.what)}${isSalesman()||!teamOf(x.owner)?'':`<span class="pk-tm">${esc(teamOf(x.owner).name)}</span>`}${crmBoss()&&!x.won&&salesmen().length?`<button type="button" class="pk-who" title="${crmWho(x.owner)} · give it to somebody else" aria-label="Salesperson: ${crmWho(x.owner)}. Change" onclick="event.stopPropagation();Pipe.assign(this,'${x.t}',${escapeArg(x.id)})">${crmFace(x.owner)}</button>`:crmFace(x.owner)}</footer></article>`;
 }

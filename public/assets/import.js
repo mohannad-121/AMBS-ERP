@@ -263,7 +263,7 @@ apply(s){
   return p;
 },
 /* codes for many new records: nextCode() for every row would be slow */
-codes(s,t){let n=parseInt(nextCode(s,t).replace(/^\D+/,''),10);const used=new Set(codeGroups(t).flatMap(k=>(s[k]||[]).map(r=>String(r.code||'').toUpperCase())));
+codes(s,t){let n=parseInt(nextCode(s,t).replace(/^\D+/,''),10);const used=new Set(codeGroups(t).flatMap(k=>codeRows(s,k).map(r=>String(r[codeKey(k)]||'').toUpperCase())));
   return {used,next(){let c;do c=CODE_PREFIX[t]+String(n++).padStart(3,'0');while(used.has(c.toUpperCase()));used.add(c.toUpperCase());return c;}};},
 /* phones and emails: the first good one is used; anything else goes to the notes, so nothing is lost */
 phones(v){const good=[],bad=[];for(const x of String(v||'').split(/[\/,;\n|]| or /i).map(x=>x.trim()).filter(Boolean)){try{const n=phoneText(x.replace(/\s*(ext|x)\.?\s*\d+$/i,''));if(n&&!good.includes(n))good.push(n);}catch{bad.push(x);}}return {good,bad};},
@@ -273,8 +273,8 @@ people(s,recs,p,tell){
   const book=PRIV.nameBook(), by={trn:new Map(),phone:new Map(),email:new Map()}, flat=!this.cols.includes('pphone'), flatMail=!this.cols.includes('pemail');
   const trnKey=v=>{const d=String(v||'').replace(/\D/g,'');return d.length===15?d:'';}, telKey=v=>{const d=PRIV.digits(v);return d.length>6?d:'';}, webKey=v=>String(v||'').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/+$/,'');
   const know=c=>{for(const [m,k] of [[by.trn,trnKey(c.trn)],[by.phone,telKey(c.phone)],[by.email,PRIV.lc(c.email)]])if(k&&!m.has(k))m.set(k,c);};
-  for(const c of s[T]){const k=impFirm(c.name);if(k&&(!byFirm.has(k)||byFirm.get(k).active===false))byFirm.set(k,c);if(c.active!==false){book.add(c.name,c);know(c);}}
-  for(const c of s[T])for(const a of c.aka||[]){const k=impFirm(a);if(k&&!byFirm.has(k))byFirm.set(k,c);}   // answered “Same” before: not asked again
+  for(const c of roleRows(s,T)){const k=impFirm(c.name);if(k&&(!byFirm.has(k)||byFirm.get(k).active===false))byFirm.set(k,c);if(c.active!==false){book.add(c.name,c);know(c);}}
+  for(const c of roleRows(s,T))for(const a of c.aka||[]){const k=impFirm(a);if(k&&!byFirm.has(k))byFirm.set(k,c);}   // answered “Same” before: not asked again
   /* not found by the name: the same TRN, phone or email, or nearly the same name. Every one is asked about. */
   const other=(n,name,r,only,diff)=>{const seen=new Set(), list=[];
     const push=(c,why,sure)=>{if(c&&!seen.has(c)){seen.add(c);list.push([c,why,sure]);}};
@@ -296,9 +296,9 @@ people(s,recs,p,tell){
     const only=site||/contact$/.test(type)&&!!man||!!r.parent&&!!man;   // this line is about the person or the project, not about the company
     const diffIds=[];let c=byFirm.get(id);if(!c){c=other(n,company,r,only,diffIds);if(c){byFirm.set(id,c);c.aka=[...(c.aka||[]),company.slice(0,200)].slice(-30);}}const fresh=!c;
     if(fresh){
-      c={id:key(),name:company.slice(0,200),code:codes.next(),phone:'',email:'',active:true,address:'',mapUrl:'',at,...(vendor?{supplies:[]}:{notes:'',addedAt:at}),createdBy:who,createdAt:at,editedBy:who,editedAt:at};
+      c={id:key(),name:company.slice(0,200),isCompany:true,[ROLE[T]]:true,[codeKey(T)]:codes.next(),phone:'',email:'',active:true,address:'',mapUrl:'',at,...(vendor?{supplies:[]}:{notes:'',addedAt:at}),createdBy:who,createdAt:at,editedBy:who,editedAt:at};
       if(!vendor){const own=seller(r.owner)||this.owner;if(own){c.owner=PRIV.lc(own);c.ownedAt=at;}}
-      s[T].push(c);byFirm.set(id,c);p.added++;p.fresh(c.id);for(const d of diffIds)p.apart.push([d,c.id]);
+      s.partners.push(c);byFirm.set(id,c);p.added++;p.fresh(c.id);for(const d of diffIds)p.apart.push([d,c.id]);
     }
     if(!vendor&&r.owner&&!seller(r.owner)&&!unknown.has(r.owner)){unknown.add(r.owner);tell(n,'“'+r.owner+'” is not a salesman in AMBS, so the choice “New customers belong to” is used.');}
     let x=touched.get(c.id);if(!x){x={c,fresh,hit:false,open:fresh||!c[box]&&!r.type};touched.set(c.id,x);}
@@ -309,7 +309,7 @@ people(s,recs,p,tell){
     for(const b of [...em.bad,...pem.bad])odd('Email',b,'correct email address');
     /* what the file says differently about this company. In a flat list the phone and email of a person's line belong to the person. */
     if(!only&&!fresh&&!x.fresh){
-      const nums=[c.phone,c.mobile,...contactPeople(c).flatMap(q=>[q.phone,q.mobile])].map(telKey), mails=[c.email,...contactPeople(c).map(q=>q.email)].map(PRIV.lc), up=(label,have,got,set)=>{if(have&&got&&p.diff(c.id,c.name,label,have,got,set))x.hit=true;};
+      const nums=[c.phone,c.mobile,...contactPeople(c,s).flatMap(q=>[q.phone,q.mobile])].map(telKey), mails=[c.email,...contactPeople(c,s).map(q=>q.email)].map(PRIV.lc), up=(label,have,got,set)=>{if(have&&got&&p.diff(c.id,c.name,label,have,got,set))x.hit=true;};
       if(!(man&&flat)&&ph.good.length&&!ph.good.some(t=>nums.includes(telKey(t))))up('Company phone',c.phone,ph.good[0],()=>c.phone=ph.good[0]);
       if(!(man&&flatMail)&&em.good.length&&!em.good.some(m=>mails.includes(m)))up('Company email',c.email,em.good[0],()=>c.email=em.good[0]);
       if(trnKey(r.trn)&&trnKey(r.trn)!==trnKey(c.trn))up('TRN',c.trn,r.trn,()=>c.trn=r.trn.slice(0,30));
@@ -327,33 +327,34 @@ people(s,recs,p,tell){
     }
     const text=String(r.notes||'').split('\n').filter(t=>!only||!/^Personal number:/.test(t)).join('\n').trim();if(text&&x.open)remark.unshift(text);   // notes somebody typed in AMBS stay as they are
     if(man){
-      const list=contactPeople(c).map(q=>({...q})), low=contactLow(manName(man)), was=JSON.stringify(list);let q=list.find(q=>contactLow(manName(q.name))===low);
+      const list=contactPeople(c,s), low=contactLow(manName(man));let q=list.find(q=>contactLow(manName(q.name))===low);
       /* "Ahmed" and "Ahmed Ali" with the same number or email are one person */
       if(!q){const tels=[...mob.good,...pph.good].map(telKey), mails=pem.good, kin=(a,b)=>contactLow(a).split(' ').some(w=>w.length>2&&contactLow(b).split(' ').some(v=>v===w||nearWord(w,v)));
         q=list.find(q=>(tels.length&&[q.mobile,q.phone].some(t=>t&&tels.includes(telKey(t)))||q.email&&mails.includes(PRIV.lc(q.email)))&&kin(manName(q.name),man));if(q)tell(n,'“'+man+'” has the number or email of '+manName(q.name)+' ('+c.name+'), so it is the same person.');}
       const knew=!!q&&!x.fresh;
-      if(!q&&s.locations.some(l=>l.ownerId===c.id&&l.project&&contactLow(manName(l.contactName))===low))q={};   // already known from a project of this customer
       if(!q&&list.length>=50){tell(n,company+' already has 50 contacts, so '+man+' is left out.');}
       else{
-        if(!q){q={name:man.slice(0,120),job:'',email:'',phone:''};list.push(q);p.people++;}
+        if(!q){q=kidAdd(s,c.id,{name:man.slice(0,120)});p.people++;x.hit=true;}   // a person of the company: a record of its own
+        const was=JSON.stringify(q);
         const put=(k,v,max)=>{v=String(v||'').trim().slice(0,max);if(v&&!q[k])q[k]=v;};
         put('job',r.job,80);put('email',pem.good[0]||flatMail&&em.good[0],200);put('phone',pph.good[0]||flat&&ph.good[0]);put('mobile',mob.good[0]);
         if(knew&&q.name){const him=manName(q.name)+' · '+c.name, up=(label,have,got,eq,set)=>{if(have&&got&&!eq)p.diff(c.id+'|'+contactLow(manName(q.name)),him,label,have,got,set);};
           const hp=pph.good[0]||flat&&ph.good[0]||'', hm=pem.good[0]||flatMail&&em.good[0]||'', mo=mob.good[0]||'', his=[q.phone,q.mobile,c.phone].map(telKey);
           up('Job position',q.job,r.job,impLow(q.job)===impLow(r.job),()=>q.job=r.job.slice(0,80));up('Phone',q.phone,hp,his.includes(telKey(hp)),()=>q.phone=hp);
           up('Email',q.email,hm,[PRIV.lc(q.email),PRIV.lc(c.email)].includes(PRIV.lc(hm)),()=>q.email=hm);up('Personal number',q.mobile,mo,his.includes(telKey(mo)),()=>q.mobile=mo);}
-        if(JSON.stringify(list)!==was){ctStore(c,list);x.hit=true;}
+        if(JSON.stringify(q)!==was){q.at=at;x.hit=true;}
+        man=q;
       }
     }else if(alone)fill('job',r.job,80);
-    if(project&&!vendor&&!s.locations.some(l=>l.ownerType==='customers'&&l.ownerId===c.id&&contactLow(l.name)===contactLow(project))){
-      s.locations.push({id:key(),name:project.slice(0,90),address:(paddress||c.address||r.city||project).slice(0,300),url:'',city:(site?r.city:'')||'',notes:'',lat:null,lng:null,stock:false,contactName:man.slice(0,120),contactPhone:man?pph.good[0]||ph.good[0]||'':site?ph.good[0]||'':'',consultant:'',project:true,active:true,delivery:true,ownerType:'customers',ownerId:c.id,at,createdBy:who,createdAt:at,editedBy:who,editedAt:at});p.sites++;x.hit=true;}
+    if(project&&!vendor&&!s.locations.some(l=>l.ownerType==='customers'&&l.partnerId===c.id&&contactLow(l.name)===contactLow(project))){
+      s.locations.push({id:key(),name:project.slice(0,90),address:(paddress||c.address||r.city||project).slice(0,300),url:'',city:(site?r.city:'')||'',notes:'',lat:null,lng:null,stock:false,...(man?.id?{contactPartnerId:man.id}:{}),consultant:'',project:true,active:true,delivery:true,ownerType:'customers',partnerId:c.id,at,createdBy:who,createdAt:at,editedBy:who,editedAt:at});p.sites++;x.hit=true;}
     if(fresh){book.add(c.name,c);}if(!only)know(c);
     const had=String(c[box]||''), more=remark.filter(t=>!had.includes(t));
     if(more.length){const next=[had,...more].filter(Boolean).join('\n').slice(0,4000);if(next!==had){c[box]=next;x.hit=true;}}
   }
   for(const [k,ns] of Object.entries(left))tell(0,stN(ns.length,'row')+' of the type “'+k+'” '+(ns.length===1?'is':'are')+' left out: '+(/^(driver|lead)/i.test(k)?'drivers and leads are not imported here.':vendor?'choose “Customers and contacts” in step 1 for them.':'choose “Vendors” in step 1 for them.'));
   for(const {c,fresh,hit} of touched.values()){if(!fresh){if(hit){p.filled++;c.at=at;c.editedBy=who;c.editedAt=at;}else p.same++;}
-    p.list.push({st:fresh?'new':hit?'fill':'same',cells:[c.name,contactPeople(c).map(q=>manName(q.name)).slice(0,3).join(', '),c.phone||'',c.email||'',c.city||'']});}
+    p.list.push({st:fresh?'new':hit?'fill':'same',cells:[c.name,contactPeople(c,s).map(q=>manName(q.name)).slice(0,3).join(', '),c.phone||'',c.email||'',c.city||'']});}
 },
 goods(s,recs,p,tell){
   const byCode=new Map(), byName=new Map(), named=(name,x)=>{const k=impLow(name);byName.has(k)?byName.get(k).push(x):byName.set(k,[x]);}, seen=new Set(), codes={materials:this.codes(s,'materials'),parts:this.codes(s,'parts')}, at=now(), who=whoami();

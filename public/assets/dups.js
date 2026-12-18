@@ -17,14 +17,14 @@ const Dup={
       const by=new Map();for(const r of rows)if(why.has(r.id)){const t=top(r.id);by.has(t)?by.get(t).push(r):by.set(t,[r]);}
       return [...by.values()].map(g=>({table,rows:g,why:[...new Set(g.flatMap(r=>[...why.get(r.id)]))],sure:g.every((r,i)=>g.every((q,j)=>j<=i||soft.has(PRIV.pairKey(r.id,q.id))))}));};
     for(const T of ['customers','suppliers']){
-      const rows=state[T].filter(r=>r.active!==false&&!r.masked&&r.name), links=[], maps={}, same=(m,k,r,w,sure)=>{if(!k)return;const M=maps[m]||=new Map();for(const q of M.get(k)||[])links.push([q,r,w,sure]);M.has(k)?M.get(k).push(r):M.set(k,[r]);}, book=PRIV.nameBook();
+      const rows=rowsOf(state,T).filter(r=>r.active!==false&&!r.masked&&r.name), links=[], maps={}, same=(m,k,r,w,sure)=>{if(!k)return;const M=maps[m]||=new Map();for(const q of M.get(k)||[])links.push([q,r,w,sure]);M.has(k)?M.get(k).push(r):M.set(k,[r]);}, book=PRIV.nameBook();
       for(const r of rows){const trn=String(r.trn||'').replace(/\D/g,''), tel=PRIV.digits(r.phone);
         same('name',PRIV.firm(r.name),r,'the same name',true);if(trn.length===15)same('trn',trn,r,'the same TRN',true);if(tel.length>6)same('phone',tel,r,'the same phone',false);same('email',PRIV.lc(r.email),r,'the same email',false);
         for(const q of book.find(r.name))if(PRIV.firm(q.name)!==PRIV.firm(r.name))links.push([q,r,'nearly the same name',false]);book.add(r.name,r);}
       out[T]=gather(T,rows,links);
     }
     for(const T of ['materials','parts']){
-      const rows=state[T].filter(r=>r.active!==false&&r.name), by=new Map(), links=[];
+      const rows=rowsOf(state,T).filter(r=>r.active!==false&&r.name), by=new Map(), links=[];
       for(const r of rows){const k=impLow(r.name);for(const q of by.get(k)||[]){const a=this.size(q), b=this.size(r);if(!a||!b||a===b)links.push([q,r,a===b?'the same name'+(a?' and dimensions':''):'the same name',a===b]);}by.has(k)?by.get(k).push(r):by.set(k,[r]);}
       out.items.push(...gather(T,rows,links));
     }
@@ -34,8 +34,8 @@ const Dup={
   count(){const g=this.groups();return g.customers.length+g.suppliers.length+g.items.length;},
   /* what hangs on a record, and which one is the best to keep: the one with the most behind it */
   uses(T,r){
-    if(T==='customers')return [[state.sales.filter(o=>o.customerId===r.id).length,'quotation or order','quotations and orders'],[state.locations.filter(l=>l.ownerId===r.id&&l.project&&l.active!==false).length,'project'],[(state.visits||[]).filter(v=>v.customerId===r.id).length,'visit'],[contactPeople(r).length,'contact']];
-    if(T==='suppliers')return [[state.purchases.filter(p=>p.supplierId===r.id).length,'purchase'],[(r.supplies||[]).length,'item'],[contactPeople(r).length,'contact']];
+    if(T==='customers')return [[state.sales.filter(o=>o.partnerId===r.id).length,'quotation or order','quotations and orders'],[state.locations.filter(l=>l.partnerId===r.id&&l.project&&l.active!==false).length,'project'],[(state.visits||[]).filter(v=>v.partnerId===r.id).length,'visit'],[contactPeople(r).length,'contact']];
+    if(T==='suppliers')return [[state.purchases.filter(p=>p.partnerId===r.id).length,'purchase'],[(r.supplies||[]).length,'item'],[contactPeople(r).length,'contact']];
     return [[this.moves().get(r.id)||0,'stock movement'],[state.recipes.filter(x=>x.lines.some(l=>[l.sku,l.variantId,l.partId].includes(r.id))).length,'bill of materials','bills of materials'],[state.purchases.filter(p=>p.lines.some(l=>l.sku===r.id)).length,'purchase']];
   },
   moves(){if(this.mv?.of!==state.events){const n=new Map();for(const e of state.events)for(const l of e.lines)n.set(l.sku,(n.get(l.sku)||0)+1);this.mv={of:state.events,n};}return this.mv.n;},
@@ -76,7 +76,7 @@ const Dup={
   /* an item typed by hand that is already there */
   item(form,type,data,old){
     if(old&&impLow(old.name)===impLow(data.name)&&this.size(old)===this.size(data))return;
-    const hit=(state[type]||[]).find(r=>r.id!==data.id&&r.active!==false&&impLow(r.name)===impLow(data.name)&&(!this.size(r)||!this.size(data)||this.size(r)===this.size(data)));if(!hit)return;
+    const hit=rowsOf(state,type).find(r=>r.id!==data.id&&r.active!==false&&impLow(r.name)===impLow(data.name)&&(!this.size(r)||!this.size(data)||this.size(r)===this.size(data)));if(!hit)return;
     const k=data.name+'|'+this.size(data);if(form._dup===k)return;form._dup=k;
     need(false,'An item with this name is already in AMBS: '+hit.name+' ('+hit.code+'). If this is really a different one, press Save again.');
   }

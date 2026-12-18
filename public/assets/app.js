@@ -113,7 +113,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['customers','suppliers','processors','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -146,15 +146,19 @@ let SET={...DEFAULTS}, state, legacy={};
 const now=()=>new Date().toISOString();
 const key=()=>globalThis.crypto?.randomUUID?.() || uid('id');
 const need=(condition,message)=>{if(!condition)throw Error(message);};
-const get=(s,table,id)=>s[table].find(row=>row.id===id);
+/* the role pages (customers / suppliers / processors) all read the one partners list */
+const tableOf=t=>ROLE[t]?'partners':t;
+const get=(s,table,id)=>(s[tableOf(table)]||[]).find(row=>row.id===id);
+/* saves a record; a partner saved from a role page gets that role (a customer can also become a vendor) */
+const addRow=(s,type,row)=>ROLE[type]?add(s.partners,{isCompany:true,...row,[ROLE[type]]:true}):add(s[type],row);
 /* the company of a stock event today: a merged copy (dups.js) counts for the one that stayed */
-const partyOf=e=>{let id=e.partyId;for(let n=0;id&&n<50;n++){const r=COMPANIES.includes(e.partyType)&&get(state,e.partyType,id);if(!r?.mergedInto||r.active!==false)break;id=r.mergedInto;}return id;};
+const partyOf=e=>{let id=e.partnerId;for(let n=0;id&&n<50;n++){const r=get(state,'partners',id);if(!r?.mergedInto||r.active!==false)break;id=r.mergedInto;}return id;};
 const live=(s,table,id)=>{
   const row=get(s,table,id);
   need(row && row.active!==false,'Select an active record.');
   return row;
 };
-const current=(s,table)=>s[table].filter(r=>r.active!==false);
+const current=(s,table)=>(ROLE[table]?roleRows(s,table):s[table]).filter(r=>r.active!==false);
 const unit=v=>String(v||'').trim().toUpperCase().replace(/^M2$/,'M²').replace(/^M3$/,'M³');
 const qty=(v,label='Quantity',zero=false)=>{
   const n=Number(v);
@@ -204,7 +208,7 @@ function stockItem(s,id){
 }
 function loc(s,id){
   const row=live(s,'locations',id);
-  need(row.stock && (!row.ownerId || get(s,row.ownerType,row.ownerId)?.active!==false),'Select an active stock custody location.');
+  need(row.stock && (!row.partnerId || get(s,row.ownerType,row.partnerId)?.active!==false),'Select an active stock custody location.');
   return row;
 }
 /* Warehouses (Odoo Inventory › Configuration): a store can hold sub-locations (parentId: Main Store / Shelf A). A top store
@@ -214,7 +218,7 @@ function loc(s,id){
 const FLOW_ROLES={input:'Input',qc:'Quality Control',output:'Output',preprod:'Pre-production',postprod:'Post-production'};
 function rootStore(s,id){let l=get(s,'locations',id),n=0;while(l?.parentId&&n++<20)l=get(s,'locations',l.parentId);return l;}
 function subtree(s,id){const out=new Set([id]);let grow=true;while(grow){grow=false;for(const l of s.locations)if(l.parentId&&out.has(l.parentId)&&!out.has(l.id)){out.add(l.id);grow=true;}}return out;}
-const flowSteps=(s,id,k)=>{const r=rootStore(s,id);return r&&!r.ownerId?(+r[k]||1):1;};
+const flowSteps=(s,id,k)=>{const r=rootStore(s,id);return r&&!r.partnerId?(+r[k]||1):1;};
 function flowLoc(s,storeId,role){
   const st=rootStore(s,storeId);
   let l=s.locations.find(x=>x.parentId===st.id&&x.role===role&&x.active!==false);
@@ -225,7 +229,7 @@ function flowLoc(s,storeId,role){
 function flowTransfer(s,from,to,lines,why,extra={}){
   const ls=aggregate(lines.filter(l=>l.qty>EPS)).map(l=>({sku:l.sku,qty:roundMeasured(l.qty)})).filter(l=>l.qty>EPS);
   if(!ls.length||from===to)return null;
-  const t={id:key(),no:nextTransferNo(s,'Internal'),kind:'Internal',location:from,to,partyType:'',partyId:'',date:todayISO(),reference:why,notes:'Made by the store steps setting.',
+  const t={id:key(),no:nextTransferNo(s,'Internal'),kind:'Internal',location:from,to,partnerId:'',date:todayISO(),reference:why,notes:'Made by the store steps setting.',
     lines:ls,status:'Ready',by:whoami(),at:now(),...extra};
   add(s.transfers,t);return t;
 }
@@ -237,9 +241,9 @@ function putawayAt(s,locId,sku){
 function locName(s,id){
   const l=get(s,'locations',id);
   if(!l)return '—';
-  if(l.parentId&&!l.ownerId){const p=get(s,'locations',l.parentId);return (p&&p.id!==l.id?locName(s,p.id):'?')+' / '+l.name;}
-  if(!l.ownerId)return l.name;
-  const owner=get(s,l.ownerType,l.ownerId)?.name||'Company';
+  if(l.parentId&&!l.partnerId){const p=get(s,'locations',l.parentId);return (p&&p.id!==l.id?locName(s,p.id):'?')+' / '+l.name;}
+  if(!l.partnerId)return l.name;
+  const owner=get(s,l.ownerType,l.partnerId)?.name||'Company';
   return owner.trim().toLowerCase()===String(l.name).trim().toLowerCase()?l.name:owner+' / '+l.name; // site named like its company: say it once
 }
 function availability(s,id,location){
@@ -368,20 +372,16 @@ function event(s,id,type,lines,note=''){
   s.events.push({id,type,lines,note,at:now(),by:whoami()});
 }
 function stockEventContext(s,lines,rawParty='',selectedSite=''){
-  const explicit=rawParty?JSON.parse(rawParty):null;
-  const owners=[...new Map(lines.map(line=>get(s,'locations',line.location)).filter(l=>l.ownerId)
-    .map(l=>[JSON.stringify([l.ownerType,l.ownerId]),[l.ownerType,l.ownerId]])).values()];
-  if(explicit&&owners.length===1)need(explicit[0]===owners[0][0]&&explicit[1]===owners[0][1],
-    'The selected stock location belongs to a different company.');
-  const [partyType,partyId]=explicit||((owners.length===1)?owners[0]:[]);
-  if(!partyId){need(!selectedSite,'Choose a related company for this site.');return {};}
-  need(COMPANIES.includes(partyType),'Choose a valid related company.');
-  live(s,partyType,partyId);
-  const siteId=selectedSite||lines.map(line=>line.location)
-    .find(locationId=>get(s,'locations',locationId)?.ownerId===partyId)||'';
-  if(siteId){const site=live(s,'locations',siteId);
-    need(site.ownerType===partyType&&site.ownerId===partyId,'Choose a site belonging to the related company.');}
-  return {partyType,partyId,siteId};
+  // rawParty: the partner id chosen on the form (older forms sent JSON ["customers", id])
+  let explicit=rawParty||'';if(explicit.startsWith('['))explicit=JSON.parse(explicit)[1]||'';
+  const owners=[...new Set(lines.map(line=>get(s,'locations',line.location)?.partnerId).filter(Boolean))];
+  if(explicit&&owners.length===1)need(explicit===owners[0],'The selected stock location belongs to a different company.');
+  const partnerId=explicit||(owners.length===1?owners[0]:'');
+  if(!partnerId){need(!selectedSite,'Choose a related company for this site.');return {};}
+  live(s,'partners',partnerId);
+  const siteId=selectedSite||lines.map(line=>line.location).find(locationId=>get(s,'locations',locationId)?.partnerId===partnerId)||'';
+  if(siteId){const site=live(s,'locations',siteId);need(site.partnerId===partnerId,'Choose a site belonging to the related company.');}
+  return {partnerId,siteId};
 }
 function evalFormula(input){
   try{
@@ -469,12 +469,12 @@ function expandPart(s,partId,count,variantId='',bomId=''){
 /* Subcontracting (Odoo BoM Type Subcontracting): an outside company (Metal Solutions, Creative Color…) makes the part from
    components we send them. The production order sends the components to the vendor's stock site; receiving the pieces
    uses the components up there and brings the finished parts into our store. */
-const subOf=(s,partId,variantId='',bomId='')=>{const r=partRecipe(s,partId,variantId,bomId);return r?.kind==='part'&&r.subcontractorId&&get(s,'suppliers',r.subcontractorId)?r:null;};
+const subOf=(s,partId,variantId='',bomId='')=>{const r=partRecipe(s,partId,variantId,bomId);return r?.kind==='part'&&r.subcontractorId&&get(s,'partners',r.subcontractorId)?r:null;};
 function subSite(s,vendorId){ // the vendor's site holding our stock; made the first time it is needed
-  const v=live(s,'suppliers',vendorId);
-  let site=s.locations.find(l=>l.ownerType==='suppliers'&&l.ownerId===v.id&&l.stock&&l.active!==false);
+  const v=live(s,'partners',vendorId);
+  let site=s.locations.find(l=>l.ownerType==='suppliers'&&l.partnerId===v.id&&l.stock&&l.active!==false);
   if(!site){site={id:key(),name:'Subcontracting',city:'',address:v.address||'',url:v.mapUrl||'',notes:'Our material at '+v.name+' for subcontracted work',
-    lat:null,lng:null,stock:true,active:true,delivery:false,ownerType:'suppliers',ownerId:v.id};add(s.locations,site);}
+    lat:null,lng:null,stock:true,active:true,delivery:false,ownerType:'suppliers',partnerId:v.id};add(s.locations,site);}
   return site;
 }
 /* what a new production order takes from its part's BOM: the subcontractor and the site the material goes to */
@@ -504,15 +504,15 @@ const atSub=(s,o,sku)=>Math.max(0,roundMeasured(sentQty(s,o.id,sku)-backQty(s,o.
 const subCharge=(s,o)=>+partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId)?.subPrice||0;
 const servicePO=(s,id)=>s.purchases.find(p=>p.serviceFor===id&&p.status!=='Cancelled');
 function serviceBuy(s,r,n){
-  const price=subCharge(s,r);if(!(price>0&&n>0)||!get(s,'suppliers',r.processorId))return;
-  if(!servicePO(s,r.id))add(s.purchases,{id:key(),no:operationNo('PR'),supplierId:r.processorId,supplierSiteId:'',location:r.location,
+  const price=subCharge(s,r);if(!(price>0&&n>0)||!get(s,'partners',r.processorId))return;
+  if(!servicePO(s,r.id))add(s.purchases,{id:key(),no:operationNo('PR'),partnerId:r.processorId,supplierSiteId:'',location:r.location,
     notes:'Subcontracting service for '+r.no,lines:[],serviceFor:r.id,status:'Received',at:now(),createdBy:whoami(),createdAt:now()});
   const p=servicePO(s,r.id), l=p.lines[0];
   if(l){l.qty+=n;l.received+=n;}else p.lines.push({sku:r.sku,qty:n,received:n,price,service:true});
 }
 /* what is missing on a subcontractor for the paperwork: an address (for the delivery note) and the charge per part (for the service purchase) */
 function subMissing(s,o){
-  const v=get(s,'suppliers',o.processorId);if(!v)return '';
+  const v=get(s,'partners',o.processorId);if(!v)return '';
   const miss=[!(v.address||get(s,'locations',o.processorSiteId)?.address)?'an address (it goes on the delivery note)':'',!(subCharge(s,o)>0)?'a charge per part on the Part BOM (no service purchase is made to bill)':''].filter(Boolean);
   return miss.length?v.name+' has no '+miss.join(' and no ')+'.':'';
 }
@@ -3062,7 +3062,7 @@ const DEMO_STORE = {
     const db = await this.open();
     return new Promise((resolve, reject) => {
       const request = db.transaction('workspace', 'readonly').objectStore('workspace').get('current');
-      request.onsuccess = () => resolve(request.result || { revision: 0, snapshot: null });
+      request.onsuccess = () => { const r = request.result || { revision: 0, snapshot: null }; if (r.snapshot?.state) AMBS_PRIVACY.upgrade(r.snapshot.state); resolve(r); };   // an older copy in this browser: customers, suppliers and processors become partners
       request.onerror = () => reject(request.error);
     });
   },
@@ -3503,7 +3503,7 @@ async function refreshCloudWorkspace(render = false){
     DB.weighDocs=legacy.weighDocs;
     reflect(snapshot.state);
     Notify.changed();
-    setTimeout(foldProcessorsOnce,500);
+
     if(render){App.render();toast('Workspace refreshed.','ok');}
   }catch(e){
     if(!render)throw e;
@@ -3622,9 +3622,10 @@ async function commit(change){
 /* what the server added to the saved records, so this page shows the same without reading everything again */
 function localStamps(was,next){
   const at=now(), me=isSalesman()?meKey():'';
-  for(const t of ['customers','leads','sales','locations']){
+  for(const t of ['partners','leads','sales','locations']){
     const old=new Map((was?.[t]||[]).map(r=>[r.id,r]));
     for(const r of next[t]||[]){
+      if(t==='partners'&&(r.parentId||!r.isCustomer))continue;   // a company's people follow the company; vendors have no salesman
       const o=old.get(r.id);
       if(!o){if(t!=='sales'&&!r.addedAt&&(t!=='locations'||r.ownerType==='customers'))r.addedAt=at;if(me&&t!=='locations'&&!r.owner&&!r.masked){r.owner=me;if(t!=='sales')r.ownedAt=at;}}
       if(t==='sales'&&!r.masked&&(!o||!sameCloudRecord(o,r)))r.touchedAt=at;
@@ -3677,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-1614';
+const AMBS_VERSION='2026.12.18-1747';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -3732,7 +3733,7 @@ function custTags(r){const a=Ages().customer(r);
   return (r.owner&&!isSalesman()?`<span class="o-tag">${esc(ownerLabel(r.owner))}</span>`:'')+(r.owner&&isSalesman()&&!mineRow(r)?`<span class="o-tag">was ${esc(ownerLabel(r.owner))}'s</span>`:'')+ageChip(a);}
 /* customers and open leads that need their salesman: sleeping (follow up) and about to float */
 function ageRows(who){const A=Ages(), me=PRIV.lc(who), out=[];
-  for(const c of seen(state.customers))if(c.owner&&(!me||PRIV.lc(c.owner)===me)){const a=A.customer(c);if(a.state!=='Active')out.push({kind:'Customer',r:c,name:c.name,a,open:`masterView('customers',${escapeArg(c.id)})`});}
+  for(const c of seen(roleRows(state,'customers')))if(c.owner&&(!me||PRIV.lc(c.owner)===me)){const a=A.customer(c);if(a.state!=='Active')out.push({kind:'Customer',r:c,name:c.name,a,open:`masterView('customers',${escapeArg(c.id)})`});}
   for(const l of seen(state.leads))if(l.owner&&(!me||PRIV.lc(l.owner)===me)){const a=A.lead(l);if(a.state!=='Active')out.push({kind:'Lead',r:l,name:l.company,a,open:`leadView(${escapeArg(l.id)})`});}
   return out.sort((x,y)=>y.a.days-x.a.days);}
 function ageTable(rows,withOwner){
@@ -3740,9 +3741,9 @@ function ageTable(rows,withOwner){
 /* the owner and the office: one line per salesman */
 function salesTeamPanel(){
   const people=salesmen();if(!people.length)return '';const A=Ages();
-  const rows=people.map(k=>{const cs=state.customers.filter(c=>PRIV.lc(c.owner)===k), ls=(state.leads||[]).filter(l=>PRIV.lc(l.owner)===k&&leadOpen(l));
+  const rows=people.map(k=>{const cs=roleRows(state,'customers').filter(c=>PRIV.lc(c.owner)===k), ls=(state.leads||[]).filter(l=>PRIV.lc(l.owner)===k&&leadOpen(l));
     const st=n=>cs.filter(c=>A.customer(c).state===n).length+ls.filter(l=>A.lead(l).state===n).length;
-    const so=state.sales.filter(o=>o.owner?PRIV.lc(o.owner)===k:PRIV.lc(get(state,'customers',o.customerId)?.owner)===k);
+    const so=state.sales.filter(o=>o.owner?PRIV.lc(o.owner)===k:PRIV.lc(get(state,'partners',o.partnerId)?.owner)===k);
     return [`<b>${esc(ownerLabel(k))}</b>`,esc(cs.length),esc(ls.length),esc(so.filter(o=>o.status==='Draft').length),esc(so.filter(o=>['Confirmed','Partially delivered','Delivered'].includes(o.status)).length),esc(st('Sleeping')||'—'),esc(st('Floating')||'—')];});
   const quiet=ageRows('');
   return panel('Salesmen',table(['Salesman','Customers','Opportunities','Requests & quotations','Orders','Sleeping','Floating'],rows,'')+
@@ -3816,6 +3817,20 @@ const NAV_WHY={sos:'confirmed orders without a driver yet',teamday:'to look at',
 const navBadge=r=>{const n=navCounts()[r];return n?`<b class="o-badge" title="${esc(n+' '+NAV_WHY[r])}">${n>99?'99+':n}</b>`:'';};
 const ENTITY={customers:'Customer',suppliers:'Vendor',processors:'Processing Company',materials:'Raw Material',parts:'Part',products:'Product'};
 const COMPANIES=['customers','suppliers','processors'];
+/* Partners (like Odoo res.partner): ONE list for customers, vendors, processing companies, their people and their addresses.
+   A role page (customers / suppliers / processors) shows the partners with that flag. A person or an address is a partner
+   with parentId = its company (one level only) and type contact / invoice / delivery / other. Everything links by id. */
+const ROLE={customers:'isCustomer',suppliers:'isSupplier',processors:'isProcessor'};
+const CODE_OF={customers:'customerCode',suppliers:'supplierCode',processors:'supplierCode'};
+const PTYPES=[['contact','Contact'],['invoice','Invoice Address'],['delivery','Delivery Address'],['other','Other Address']];
+const isRole=(p,type)=>!!p&&!!p[ROLE[type]];
+const roleRows=(s,type)=>(s.partners||[]).filter(p=>p[ROLE[type]]);
+const rowsOf=(s,t)=>ROLE[t]?roleRows(s,t):(s[t]||[]);
+const kidsOf=(s,id,type)=>id?(s.partners||[]).filter(p=>p.parentId===id&&(!type||(p.type||'contact')===type)):[];
+const companyOf=(s,p)=>p?.parentId?get(s,'partners',p.parentId)||p:p;
+/* "Emaar Properties, Ahmed" for a person, the name for a company */
+const partnerLabel=(s,id)=>{const p=id&&get(s,'partners',id);if(!p)return '';const c=p.parentId&&get(s,'partners',p.parentId);return c?c.name+', '+p.name:p.name;};
+const codeOf=(p,type)=>p?.[CODE_OF[type]]||'';
 const qfmt=(n,u='')=>nfmt(Math.abs(n)<EPS?0:n,3)+(u?' '+u:'');
 const stamp=x=>fmtDate(x)+' '+(x?new Date(x).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'');
 const button=(text,action,style='',icon='')=>`<button type="button" class="btn ${style}" onclick="${action}">${icon?ic(icon):''}${esc(text)}</button>`;
@@ -3984,13 +3999,13 @@ function recordHistory(rec){
     push(r.updated,'Updated',r.by);push(r.departedAt,'Trip started — driver on the way',r.by);push(r.completedAt,'Production completed',r.by);
     if(r.deliveredAt&&ref.table==='trips')push(r.deliveredTime||(String(r.updated||'').slice(0,10)===r.deliveredAt?r.updated:r.deliveredAt),'Delivered',r.by);
     if(r.papersAt&&ref.table==='trips')push(r.papersAt,'Signed delivery note: '+r.paperStatus,r.papersBy||r.by);}
-  for(const e of state.events)if(e.partyId===id||e.salesId===id||e.purchaseId===id||e.jobId===id||e.orderId===id||e.id==='production:'+id||
+  for(const e of state.events)if(e.partnerId===id||e.salesId===id||e.purchaseId===id||e.jobId===id||e.orderId===id||e.id==='production:'+id||
     e.lines.some(l=>l.sku===id))push(e.at,evType(e.type)+(e.note?' · '+e.note:''),e.by);
-  for(const t of state.trips)if(t.driverId===id||t.salesId===id||t.jobId===id||t.customerId===id){
+  for(const t of state.trips)if(t.driverId===id||t.salesId===id||t.jobId===id||t.partnerId===id){
     push(t.at,'Trip '+t.no+' created'+(ref.table==='drivers'?' · '+(t.customerName||''):' · driver '+(get(state,'drivers',t.driverId)?.name||'')),t.by);
     push(t.departedAt,'Trip '+t.no+' left',t.by);}
-  if(ref.table==='customers')for(const o of state.sales.filter(o=>o.customerId===id))push(o.at,'Sales order '+o.no+' created');
-  if(ref.table==='suppliers')for(const o of state.purchases.filter(o=>o.supplierId===id))push(o.at,'Purchase '+o.no+' created');
+  if(ref.table==='customers')for(const o of state.sales.filter(o=>o.partnerId===id))push(o.at,'Sales order '+o.no+' created');
+  if(ref.table==='suppliers')for(const o of state.purchases.filter(o=>o.partnerId===id))push(o.at,'Purchase '+o.no+' created');
   out.sort((x,y)=>String(y.at).localeCompare(String(x.at)));
   return `${out.length?out.slice(0,40).map(m=>`<div class="o-msg">
     <span class="o-msg-avatar">${esc(initials(m.by||'System'))}</span><div><div class="o-msg-meta"><b>${esc(m.by||'System')}</b> · ${esc(stamp(m.at.length<=10?m.at+'T12:00:00':m.at))}</div>
@@ -4014,31 +4029,12 @@ var Hist={
   }
 };
 /* joins name / address / city without repeating the same text (a site is often named after its address) */
-/* production orders: the processing company is now one of our vendors (older orders may still point at a legacy processing company) */
-const procOf=(s,id)=>id?get(s,'suppliers',id)||get(s,'processors',id):null;
-const procType=(s,id)=>id&&get(s,'processors',id)&&!get(s,'suppliers',id)?'processors':'suppliers';
-/* processing companies were folded into vendors (same ids); old stock movements still say "processors" and cannot be edited */
+/* production orders: the processing company is a partner (a vendor) */
+const procOf=(s,id)=>id?get(s,'partners',id)||null:null;
+const procType=()=>'suppliers';
 const asVendor=t=>t==='processors'?'suppliers':t;
-const partyIs=(e,type)=>e.partyType===type||type==='suppliers'&&e.partyType==='processors';
-/* one-time move: every processing company becomes a vendor with the same id; its sites and production orders follow */
-function foldProcessorsIntoVendors(s){
-  for(const p of s.processors||[]){
-    if(!get(s,'suppliers',p.id)){
-      const taken=c=>!c||s.suppliers.some(v=>String(v.code||'').toLowerCase()===String(c).toLowerCase());
-      const {work,...rest}=p;
-      s.suppliers.push({...rest,code:taken(p.code)?nextCode(s,'suppliers'):p.code,details:p.details||work||''});
-    }
-    for(const l of s.locations)if(l.ownerType==='processors'&&l.ownerId===p.id){l.ownerType='suppliers';l.stock=true;}
-  }
-  s.processors=[];
-}
-async function foldProcessorsOnce(){
-  if(foldProcessorsOnce.done||!(state.processors||[]).length)return;
-  foldProcessorsOnce.done=true;
-  const n=state.processors.length;
-  try{await commit(foldProcessorsIntoVendors);App.render();toast(n+' processing compan'+(n===1?'y':'ies')+' moved into Vendors.','ok');}
-  catch(e){console.warn('Moving processing companies into vendors failed:',e);}
-}
+/* a stock movement points at one partner (partnerId); the role page asking does not matter any more */
+const partyIs=()=>true;
 const uniqText=(x,i,a)=>!!x&&a.indexOf(x)===i;
 const dateSort=(a,b)=>(b.at||'').localeCompare(a.at||'');
 const valOf=(form,name)=>form.elements.namedItem(name)?.value?.trim()||'';
@@ -4114,7 +4110,7 @@ function tick(title,name,value=false){
 }
 function pair(rows,show=label){return rows.map(x=>[x.id,show(x)]);}
 function same(rows){return rows.map(x=>[x,x]);}
-function custody(s=state){return current(s,'locations').filter(l=>l.stock&&(!l.ownerId||get(s,l.ownerType,l.ownerId)?.active!==false));}
+function custody(s=state){return current(s,'locations').filter(l=>l.stock&&(!l.partnerId||get(s,l.ownerType,l.partnerId)?.active!==false));}
 function locOptions(){return pair(custody(),l=>locName(state,l.id));}
 function skus(s=state){return [...current(s,'materials'),...current(s,'parts'),...current(s,'products'),...current(s,'variants')]
   .filter(r=>{try{stockItem(s,r.id);return true;}catch{return false;}});}
@@ -4137,7 +4133,7 @@ function wirePicks(root){
     const choices=[...box.querySelector('template').content.querySelectorAll('option')].filter(o=>o.value);
     // a customer that is not in the list yet is added right here, and so is his project
     if(box.dataset.pick==='customer'&&!box._create)box._create=async n=>{try{const c=await coMake(n), o=new Option(c.name,c.id);choices.push(o);choose(o);toast(c.name+' added.','ok');}catch(e){toast(e.message,'bad');}};
-    if(box.dataset.pick==='customer'){const f=box.closest('form');if(f)setTimeout(()=>['toLocation','destination','customerSite'].forEach(n=>{const e=f.elements[n];if(e?.tagName==='SELECT')subBox(e,{cust:()=>get(state,'customers',hidden.value),make:async()=>{if(!hidden.value&&text.value.trim())await box._create(text.value.trim());return get(state,'customers',hidden.value);}});}));}
+    if(box.dataset.pick==='customer'){const f=box.closest('form');if(f)setTimeout(()=>['toLocation','destination','customerSite'].forEach(n=>{const e=f.elements[n];if(e?.tagName==='SELECT')subBox(e,{cust:()=>get(state,'partners',hidden.value),make:async()=>{if(!hidden.value&&text.value.trim())await box._create(text.value.trim());return get(state,'partners',hidden.value);}});}));}
     function choose(o){hidden.value=o.value;text.value=o.textContent;try{menu.replaceChildren();}catch{/* the list was already closed by the blur */}hidden.dispatchEvent(new Event('change',{bubbles:true}));}
     function show(){
       const query=hidden.value?'':text.value.toLowerCase().trim();
@@ -4506,24 +4502,37 @@ function wireImagePreviews(form){
 /* Automatic codes: C-001, V-001, D-001, PCM-001, RM-001, Part-001, PDT-001 — the next number after the highest one in use.
    The form shows it as a hint; Tab fills it in, and an empty code is given automatically on save. It can always be changed. */
 const CODE_PREFIX={customers:'C-',suppliers:'V-',drivers:'D-',processors:'PCM-',materials:'RM-',parts:'Part-',products:'PDT-',variants:'VR-'};
-const codeGroups=table=>COMPANIES.includes(table)||table==='drivers'?[table]:['materials','parts','products','variants'];
+const codeGroups=table=>table==='processors'?['suppliers']:COMPANIES.includes(table)||table==='drivers'?[table]:['materials','parts','products','variants'];
+/* a partner keeps its customer code and its vendor code apart (customerCode / supplierCode); other records use code */
+const codeKey=t=>CODE_OF[t]||'code', codeRows=(s,k)=>ROLE[k]?roleRows(s,k):(s[k]||[]);
+/* give a company a second role (a customer that is also a vendor, or the other way) or take it away; a role with documents stays */
+function partnerRole(s,p,type,on){
+  const flag=ROLE[type];if(!p||p.parentId||!!p[flag]===on)return;
+  if(on){p[flag]=true;if(!p[codeKey(type)])p[codeKey(type)]=nextCode(s,type);return;}
+  const docs=type==='customers'?['sales','leads','visits','jobs','trips','plans'].some(t=>(s[t]||[]).some(r=>r.partnerId===p.id))||s.locations.some(l=>l.partnerId===p.id&&l.ownerType==='customers')
+    :(s.purchases||[]).some(r=>r.partnerId===p.id)||(s.orders||[]).some(o=>o.processorId===p.id);
+  need(!docs,p.name+' already has '+(type==='customers'?'quotations or projects':'purchase orders')+', so it stays a '+(type==='customers'?'customer':'vendor')+'.');
+  need(ROLE.customers!==flag||p.isSupplier||p.isProcessor,'A company needs at least one role.');need(ROLE.customers===flag||p.isCustomer||p.isProcessor,'A company needs at least one role.');
+  delete p[flag];
+}
 function nextCode(s,table){
-  const prefix=CODE_PREFIX[table], used=new Set(codeGroups(table).flatMap(k=>(s[k]||[]).map(r=>String(r.code||'').toUpperCase())));
+  const prefix=CODE_PREFIX[table], used=new Set(codeGroups(table).flatMap(k=>codeRows(s,k).map(r=>String(r[codeKey(k)]||'').toUpperCase())));
   const re=new RegExp('^'+prefix.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(\\d+)$','i');
-  let n=1+Math.max(0,...(s[table]||[]).map(r=>+(String(r.code||'').match(re)?.[1]||0))),code;
+  let n=1+Math.max(0,...codeRows(s,table).map(r=>+(String(r[codeKey(table)]||'').match(re)?.[1]||0))),code;
   do{code=prefix+String(n++).padStart(3,'0');}while(used.has(code.toUpperCase()));
   return code;
 }
 function codeCheck(s,table,row){
   need(row.name?.trim(),'Enter a name.');
-  if(!row.code?.trim())row.code=nextCode(s,table);
-  need(!codeGroups(table).some(k=>(s[k]||[]).some(r=>r.id!==row.id&&String(r.code||'').toLowerCase()===row.code.toLowerCase())),
+  const ck=codeKey(table);if(ck!=='code'&&'code' in row){row[ck]=row.code;delete row.code;}   // forms name the box "code"
+  if(!row[ck]?.trim())row[ck]=nextCode(s,table);
+  need(!codeGroups(table).some(k=>codeRows(s,k).some(r=>r.id!==row.id&&String(r[codeKey(k)]||'').toLowerCase()===row[ck].toLowerCase())),
     'This code or SKU is already in use.');
 }
 /* Code box: empty for a new record with the next code as a hint — press Tab (or leave it empty) to use it. */
 function codeField(table,row,title='Code'){
-  const next=row?.code?'':nextCode(state,table);
-  return `<div class="field code-field"><label>${esc(title)}<input class="inp" name="code" value="${esc(row?.code||'')}" autocomplete="off" spellcheck="false"
+  const cv=row?.[codeKey(table)], next=cv?'':nextCode(state,table);
+  return `<div class="field code-field"><label>${esc(title)}<input class="inp" name="code" value="${esc(cv||'')}" autocomplete="off" spellcheck="false"
     placeholder="${esc(next||'Code')}"${next?` data-auto-code="${esc(next)}"`:''}></label>${next?`<button type="button" class="code-hint" tabindex="-1" onclick="useAutoCode(this)">
     <span class="k-desk">Press <kbd>Tab</kbd> to use ${esc(next)}</span><span class="k-touch">Tap to use ${esc(next)}</span></button>`:''}</div>`;
 }
@@ -4590,7 +4599,7 @@ function activeCheck(s,table,row,old){
     need(!s.orders.some(o=>['Draft','Released'].includes(o.status)&&(o.sku===row.id||o.partId===row.id||o.materials.some(m=>m.sku===row.id)))&&
       !s.jobs.some(j=>j.status!=='Delivered'&&j.status!=='Cancelled'&&(j.productId===row.id||j.parts.some(l=>l.sku===row.id||l.partId===row.id)))&&
       !s.plans.some(p=>p.status==='Reserved'&&(p.products.some(l=>l.productId===row.id)||p.parts.some(l=>l.sku===row.id||l.partId===row.id)||p.materials.some(l=>l.sku===row.id)))&&
-      !s.purchases.some(p=>OPEN_PUR.includes(p.status)&&(p.supplierId===row.id||p.lines.some(l=>l.sku===row.id)))&&
+      !s.purchases.some(p=>OPEN_PUR.includes(p.status)&&(p.partnerId===row.id||p.lines.some(l=>l.sku===row.id)))&&
       !s.sales.some(o=>SALES_OPEN.includes(o.status)&&o.lines.some(l=>l.sku===row.id&&l.qty-l.delivered>EPS)),
       'This record is used in an open operation.');
     need(!s.variants.some(v=>v.partId===row.id&&v.active!==false),'Archive this part’s variants first.');
@@ -4724,7 +4733,7 @@ function autoKm(form,ends,fields=[],hintBox=null){
    (e.g. the "METAL SOLUTION INDUSTRIES" store and the vendor METAL SOLUTION INDUSTRIES). */
 function locationCompany(s,l){
   if(!l)return null;
-  if(l.ownerId){const row=get(s,l.ownerType,l.ownerId);return row?{type:l.ownerType,row}:null;}
+  if(l.partnerId){const row=get(s,l.ownerType,l.partnerId);return row?{type:l.ownerType,row}:null;}
   const name=String(l.name||'').trim().toLowerCase();
   if(!name)return null;
   for(const type of COMPANIES){
@@ -4791,7 +4800,7 @@ function locationUsed(s,id){
 }
 function locationEdit(id){
   const old=get(state,'locations',id), mine=id?subtree(state,id):new Set();
-  const parents=state.locations.filter(l=>!l.ownerId&&l.stock&&l.active!==false&&!mine.has(l.id)).map(l=>[l.id,locName(state,l.id)]);
+  const parents=state.locations.filter(l=>!l.partnerId&&l.stock&&l.active!==false&&!mine.has(l.id)).map(l=>[l.id,locName(state,l.id)]);
   const steps=(name,label,list,cur)=>select(label,name,list,String(cur||1),false);
   const form=formModal(old?'Edit custody location':'Add custody location',
     `<div class="form-grid">${locationFields(old||{},'location',false).replace(/<legend>.*?<\/legend>/,'')}</div>
@@ -4804,8 +4813,8 @@ function locationEdit(id){
       const row=readLocation(f), parentId=valOf(f,'parentId');
       const flow=parentId?{}:Object.fromEntries(['inSteps','outSteps','mfgSteps'].map(k=>[k,+valOf(f,k)||1]).filter(([,v])=>v>1));
       await commit(s=>{
-        need(!s.locations.some(l=>!l.ownerId&&l.id!==row.id&&l.parentId===(parentId||undefined)&&l.name.toLowerCase()===row.name.toLowerCase()),'This location name is already in use.');
-        if(parentId){const p=live(s,'locations',parentId);need(!p.ownerId&&p.stock&&!subtree(s,row.id).has(parentId),'Choose one of our stores as the parent (not this location or one inside it).');}
+        need(!s.locations.some(l=>!l.partnerId&&l.id!==row.id&&l.parentId===(parentId||undefined)&&l.name.toLowerCase()===row.name.toLowerCase()),'This location name is already in use.');
+        if(parentId){const p=live(s,'locations',parentId);need(!p.partnerId&&p.stock&&!subtree(s,row.id).has(parentId),'Choose one of our stores as the parent (not this location or one inside it).');}
         const prev={...old};delete prev.parentId;delete prev.inSteps;delete prev.outSteps;delete prev.mfgSteps;
         add(s.locations,{...prev,...row,...(parentId?{parentId}:{}),...flow});
       });
@@ -4813,7 +4822,7 @@ function locationEdit(id){
   const sync=()=>{$('[data-flow]',form).hidden=!!valOf(form,'parentId');};form.elements.parentId.addEventListener('change',sync);sync();
 }
 function companyLocations(s,type,id,activeOnly=true){
-  return s.locations.filter(l=>l.ownerType===type&&l.ownerId===id&&(!activeOnly||l.active!==false));
+  return s.locations.filter(l=>l.ownerType===type&&l.partnerId===id&&(!activeOnly||l.active!==false));
 }
 function wireCompanySite(form,type,companyField,siteField,selected=''){
   const company=form.elements[companyField],site=form.elements[siteField];
@@ -4826,7 +4835,7 @@ function checkedCompanySite(s,type,companyId,siteId){
   need(!siteId||companyId,'Choose a company for the linked site.');
   if(companyId)live(s,type,companyId);
   if(siteId){const site=live(s,'locations',siteId);
-    need(site.ownerType===type&&site.ownerId===companyId,'Choose a site belonging to the selected company.');}
+    need(site.ownerType===type&&site.partnerId===companyId,'Choose a site belonging to the selected company.');}
 }
 const PACKING_COLORS=['Yellow','Red'];
 const NET_SIZES=['4.5 × 3.1 m','6.5 × 3.1 m','4 × 4.5 m','6.5 × 4.5 m','6.5 × 12 m'];
@@ -5139,7 +5148,7 @@ function materialFields(row,old){
 /* Companies (customers, suppliers, processing companies): tabbed profile form and overview page. */
 const PAYMENT_TERMS=['Advance payment','Cash on delivery','Immediate payment','7 days','15 days','30 days','45 days','60 days','90 days'];
 const COMPANY_KIND={customers:'Customer',suppliers:'Vendor',processors:'Processing company'};
-const companyContacts=r=>Array.isArray(r?.contacts)&&r.contacts.length?r.contacts:(r?.contact?[{name:r.contact,job:'',phone:'',email:''}]:[]);
+const companyContacts=r=>contactPeople(r);
 const initials=name=>String(name||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
 /* Click a customer / vendor avatar to upload (or replace) its logo or photo straight away. */
 function companyAvatar(r,size='co-avatar-sm'){
@@ -5247,7 +5256,7 @@ function mapField(title,value,hint,full=true){
   return `<div class="field ${full?'full':''}"><label>${esc(title)}<input class="inp" name="mapUrl" type="text" value="${esc(value)}" placeholder="${esc(hint)}"></label>
     <span class="map-help">${ic('pin')} Google Maps → <b>Share → Copy link</b>, then paste. Coordinates also work.</span></div>`;
 }
-function deliverySite(s,type,id){return s.locations.find(l=>l.ownerType===type&&l.ownerId===id&&l.delivery);}
+function deliverySite(s,type,id){return s.locations.find(l=>l.ownerType===type&&l.partnerId===id&&l.delivery);}
 /* Customers: name + code, company phone, positions with contact numbers (+), delivery addresses with Google Maps links (+).
    Vendors: name + code, phone, company address + map, factory addresses + maps (+).
    Processing companies: name + code, phone, their work, address + map — their site holds AMBS stock so parts can be transferred there. */
@@ -5257,7 +5266,7 @@ const rowInput=(label,name,value,extra='')=>`<div class="field"><label>${rowLabe
 const rowPhone=(label,name,value)=>`<div class="field"><label>${rowLabel(label)}</label><div class="phone-in"><span class="phone-cc">+971</span><input class="inp" name="${name}" type="tel"
   inputmode="tel" value="${esc(uaeLocal(value))}" placeholder="50 123 4567" autocomplete="off"></div></div>`;
 const mapHelp=()=>`<span class="map-help">${ic('pin')} In Google Maps open the place → <b>Share → Copy link</b>, then paste. Coordinates like <b>25.2048, 55.2708</b> also work.</span>`;
-const companyPositions=r=>Array.isArray(r?.positions)&&r.positions.length?r.positions:(r?.position||r?.contactPhone?[{position:r.position||'',phone:r.contactPhone||''}]:[]);
+const companyPositions=r=>contactPeople(r).filter(p=>(p.type||'contact')==='contact').map(p=>({position:[p.name,p.job].filter(Boolean).join(' · '),phone:p.phone||'',id:p.id}));
 /* Delivery addresses (customers) and factory addresses (vendors) are the company's sites, so sales and purchases can pick them. */
 function companySites(type,id,row){
   const sites=companyLocations(state,type,id).map(l=>({id:l.id,address:l.address||l.name,url:l.url||''}));
@@ -5274,13 +5283,13 @@ function syncCompanySites(s,type,companyId,sites,{label,delivery}){
   const names=new Set();
   sites.forEach((x,i)=>{
     const prior=get(s,'locations',x.id);
-    need(!prior||prior.ownerType===type&&prior.ownerId===companyId,'Invalid location owner.');
+    need(!prior||prior.ownerType===type&&prior.partnerId===companyId,'Invalid location owner.');
     let name=(x.address||label+' '+(i+1)).slice(0,90);
     while(names.has(name.toLowerCase()))name+=' ('+(i+1)+')';
     names.add(name.toLowerCase());
     // vendors also process our parts, so their factory sites hold AMBS stock (parts can be transferred there and back)
     add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,...(type==='suppliers'?{stock:true}:{}),id:x.id,name,address:x.address,url:x.url,
-      active:true,delivery,ownerType:type,ownerId:companyId});
+      active:true,delivery,ownerType:type,partnerId:companyId});
   });
 }
 /* Customer form in Odoo's contact layout: logo square on the left, the name as the big title with email and phone
@@ -5308,8 +5317,8 @@ function cfHead(row,namePh,o={}){
 `;
 }
 function cfCode(table,old){
-  const next=old?.code?'':nextCode(state,table);
-  return `<div class="cf-row code-field"><label for="cf-code">Code</label><div class="cf-val"><input id="cf-code" name="code" value="${esc(old?.code||'')}" autocomplete="off" spellcheck="false"
+  const cv=old?.[codeKey(table)], next=cv?'':nextCode(state,table);
+  return `<div class="cf-row code-field"><label for="cf-code">Code</label><div class="cf-val"><input id="cf-code" name="code" value="${esc(cv||'')}" autocomplete="off" spellcheck="false"
           placeholder="${esc(next||'Code')}"${next?` data-auto-code="${esc(next)}"`:''}>${next?`<button type="button" class="code-hint" tabindex="-1" onclick="useAutoCode(this)">
           <span class="k-desk">Press <kbd>Tab</kbd> to use ${esc(next)}</span><span class="k-touch">Tap to use ${esc(next)}</span></button>`:''}</div></div>`;
 }
@@ -5332,6 +5341,7 @@ function vendorEdit(id){
         ${cfCode(type,old)}
         ${cfRow('Lead time (days)','cf-lead',`<input id="cf-lead" name="leadTime" type="number" min="0" step="1" value="${esc(row.leadTime??'')}" placeholder="days from order to delivery, e.g. 30" autocomplete="off">`)}
         ${tick('Import supplier (outside the UAE: charges no VAT; 5% reverse charge declared on your VAT return)','import',row.import)}
+        ${isSalesman()||isOps()?'':tick('Also a customer (this company buys from us too)','isCustomer',!!row.isCustomer)}
         ${studioSlot(type,row,'right')}
       </div>
     </div>
@@ -5358,7 +5368,8 @@ function vendorEdit(id){
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
       codeCheck(s,type,data);
       for(const x of data.supplies)need(item(s,x.sku)&&!get(s,'products',x.sku),'Choose a raw material or part on every supply line.');
-      add(s[type],{...data,at:now()});
+      addRow(s,type,{...data,at:now()});
+      if(f.elements.isCustomer)partnerRole(s,get(s,'partners',data.id),'customers',f.elements.isCustomer.checked);
     });
     return old?'Saved.':'Vendor added.';
   },{text:old?'Save changes':'Save vendor',studio:type,row});
@@ -5414,13 +5425,13 @@ function simpleCompanyEdit(type,id){
       const existing=get(s,type,data.id);
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
       codeCheck(s,type,data);
-      add(s[type],{...data,at:now()});
+      addRow(s,type,{...data,at:now()});
       if(customer)return;
       if(vendor)return syncCompanySites(s,type,data.id,sites,{label:'Factory',delivery:false});
-      const site=deliverySite(s,type,data.id)||s.locations.find(l=>l.ownerType===type&&l.ownerId===data.id&&l.active!==false);
+      const site=deliverySite(s,type,data.id)||s.locations.find(l=>l.ownerType===type&&l.partnerId===data.id&&l.active!==false);
       // a processing company always gets a site that holds AMBS stock, so parts can be transferred there and back
       add(s.locations,{...(site||{id:key(),name:'Processing site',city:'',url:'',notes:'',lat:null,lng:null}),
-        address:data.address,url:data.mapUrl,stock:true,active:true,delivery:true,ownerType:type,ownerId:data.id});
+        address:data.address,url:data.mapUrl,stock:true,active:true,delivery:true,ownerType:type,partnerId:data.id});
     });
     return old?'Saved.':title+' added.';
   },{text:old?'Save changes':'Save '+title.toLowerCase()});
@@ -5458,14 +5469,16 @@ function projectRecords(siteId){
 /* pop = {name, done(project)}: opened from a project box, the form behind it stays as it is */
 /* the person to call on a project: the name and the job position are two boxes, like a contact of the customer.
    Older projects kept both in one line, "Ahmed · Store Keeper". */
-const siteName=l=>manName(l?.contactName);
-const siteJob=l=>l?.contactJob||String(l?.contactName||'').split(' · ')[1]?.trim()||'';
+const sitePerson=l=>personOf(null,l?.contactPartnerId);
+const siteName=l=>sitePerson(l)?.name||'';
+const siteJob=l=>sitePerson(l)?.job||'';
+const sitePhone=l=>sitePerson(l)?.phone||'';
 const siteWho=l=>[siteName(l),siteJob(l)].filter(Boolean).join(' · ');
 /* assign: the salesman of the customer (or the owner) gives the project to other salesmen; the customer stays his */
 const canAssign=c=>!!c?.owner&&!c.partial&&(crmBoss()||isSalesman()&&mineRow(c))&&salesmen().some(k=>k!==PRIV.lc(c.owner));
-function projectEdit(customerId,siteId='',pop=null){
-  const c=get(state,'customers',customerId);if(!c)return;
-  const old=siteId?get(state,'locations',siteId):null, ph=x=>`placeholder="${esc(x)}"`, known=contactPeople(c).filter(ctNamed), give=canAssign(c)?salesmen().filter(k=>k!==PRIV.lc(c.owner)&&!(old?.sharedWith||[]).includes(k)):[];
+function projectEdit(partnerId,siteId='',pop=null){
+  const c=get(state,'partners',partnerId);if(!c)return;
+  const old=siteId?get(state,'locations',siteId):null, ph=x=>`placeholder="${esc(x)}"`, give=canAssign(c)?salesmen().filter(k=>k!==PRIV.lc(c.owner)&&!(old?.sharedWith||[]).includes(k)):[];
   /* laid out like the Create Customer window (Odoo): big name on top, lines with icons, two columns, then tabs */
   const pin=(n,v,p,o='')=>`<input name="${n}" aria-label="${esc(p)}" value="${esc(v??'')}" ${ph(p)} autocomplete="off" ${o}>`, tel=(n,v,t)=>`<span class="pj-tel"><span class="cf-cc">+971</span><input id="pj-${n}" name="${n}" type="tel" inputmode="tel" value="${esc(uaeLocal(v))}" placeholder="50 123 4567" autocomplete="off" aria-label="${esc(t)}"></span>`;
   const form=formModal((old?'Edit project · ':'New project · ')+c.name,`<div class="cf ct pj">
@@ -5480,12 +5493,10 @@ function projectEdit(customerId,siteId='',pop=null){
     </div>
     <div class="cf-groups">
       <div class="cf-group">
-        ${cfRow('Contact person','pj-cn',`<input id="pj-cn" name="contactName" value="${esc(siteName(old))}" maxlength="80" list="pj-people" ${ph('e.g. Ahmed Hassan')} aria-label="Contact person name"><datalist id="pj-people">${known.map(p=>`<option value="${esc(p.name)}">${esc(p.job||'')}</option>`).join('')}</datalist>`)}
-        ${cfRow('Job position','pj-job',`<input id="pj-job" name="contactJob" value="${esc(siteJob(old))}" maxlength="80" ${ph('e.g. Store Keeper')} aria-label="Job position">`)}
+        ${cfRow('Contact person','pj-cn',`<select id="pj-cn" name="contactPartnerId" aria-label="Contact person">${manOptions(contactPeople(c),old?.contactPartnerId)}</select>`)}
       </div>
       <div class="cf-group">
-        ${cfRow('Phone','pj-contactPhone',tel('contactPhone',old?.contactPhone||'','Phone number'))}
-        ${cfRow('Personal number','pj-mobile',tel('mobile',old?siteMobile(old):'','Personal number'))}
+        ${cfRow('Phone','pj-ph',`<span id="pj-ph" class="ct-txt" data-man-tel>${esc(siteWho(old)?[sitePhone(old),siteMobile(old)].filter(Boolean).join(' · ')||'—':'—')}</span>`)}
       </div>
     </div>
     ${odTabs([
@@ -5500,32 +5511,28 @@ function projectEdit(customerId,siteId='',pop=null){
     const name=valOf(f,'name').slice(0,90), address=valOf(f,'address');
     need(name,'Enter the project name.');need(address,'Enter the delivery address.');
     let url=valOf(f,'url');try{url=mapText(url);}catch(e){need(false,e.message);}
-    const contactName=manName(valOf(f,'contactName')).slice(0,80), contactJob=valOf(f,'contactJob').slice(0,80), assign=f.elements.assign?valOf(f,'assign'):'', contactPhone=readPhone(f,'contactPhone'), consultant=valOf(f,'consultant').slice(0,120), notes=valOf(f,'notes').slice(0,4000), mobile=readPhone(f,'mobile'), own=f.elements.mobile.value!==f.elements.mobile.defaultValue;
-    need(!mobile||contactName,'Type who has this personal number.');
+    const contactPartnerId=valOf(f,'contactPartnerId').replace(/^\+$/,''), assign=f.elements.assign?valOf(f,'assign'):'', consultant=valOf(f,'consultant').slice(0,120), notes=valOf(f,'notes').slice(0,4000);
     const drawings=await readFiles(f), newId=siteId||key();
     await commit(s=>{
-      need(get(s,'customers',customerId),'This customer no longer exists.');
+      need(get(s,'partners',partnerId),'This customer no longer exists.');
       const prior=siteId?get(s,'locations',siteId):null;
-      need(!siteId||prior&&prior.ownerType==='customers'&&prior.ownerId===customerId,'This project no longer exists.');
-      need(!customerProjects(s,customerId).some(l=>l.id!==siteId&&l.name.trim().toLowerCase()===name.toLowerCase()),'This customer already has a project with this name.');
-      // an older "Ahmed · Store Keeper" that was not changed stays written as it was (a locked contact may not change)
-      const same=old&&contactName===siteName(old)&&contactJob===siteJob(old);
-      add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,id:newId,name,address,url,contactName:same?old.contactName:contactName,contactJob:same?old.contactJob||'':contactJob,contactPhone,consultant,notes,...(drawings.length?{drawings}:{}),
-        project:true,active:true,delivery:true,ownerType:'customers',ownerId:customerId,at:now()});
-      if(!get(s,'locations',newId).contactJob)delete get(s,'locations',newId).contactJob;
-      if(contactName&&(own||contactName!==siteName(old)||contactJob!==siteJob(old)||contactPhone!==(old?.contactPhone||'')))personPut(s,customerId,{name:contactName,job:contactJob,phone:contactPhone,mobile},own);
-      const row=get(s,'customers',customerId);
+      need(!siteId||prior&&prior.ownerType==='customers'&&prior.partnerId===partnerId,'This project no longer exists.');
+      need(!customerProjects(s,partnerId).some(l=>l.id!==siteId&&l.name.trim().toLowerCase()===name.toLowerCase()),'This customer already has a project with this name.');
+      need(!contactPartnerId||personOf(get(s,'partners',partnerId),contactPartnerId,s),'This contact person is not one of the customer’s people.');
+      add(s.locations,{city:'',notes:'',lat:null,lng:null,stock:false,...prior,id:newId,name,address,url,contactPartnerId,consultant,notes,...(drawings.length?{drawings}:{}),
+        project:true,active:true,delivery:true,ownerType:'customers',partnerId:partnerId,at:now()});
+      const at=get(s,'locations',newId);if(!contactPartnerId)delete at.contactPartnerId;for(const k of ['contactName','contactJob','contactPhone'])delete at[k];
+      const row=get(s,'partners',partnerId);
       if(!row.address){row.address=address;row.mapUrl=url;}
     });
     if(assign)await crmAct({op:'share',siteId:newId,to:assign,on:true});
     if(pop)setTimeout(()=>pop.done(get(state,'locations',newId)));
     return (old?'Project saved':'Project added')+(assign?' and assigned to '+ownerLabel(assign):'')+'.';
   },{text:old?'Save project':'Add project',page:false,quiet:!!pop,size:'xl cm'});
-  crmLock(form,'locations',old,['contactName','contactPhone']);
-  // the name of a contact we know brings his numbers
-  const box=form.elements.mobile, lockOwn=()=>{box.readOnly=!!box.value&&!crmMay('customers',c);box.classList.toggle('crm-locked',box.readOnly);};lockOwn();
-  form.elements.contactName.addEventListener('change',e=>{const p=personOf(get(state,'customers',customerId),e.target.value), t=form.elements.contactPhone, j=form.elements.contactJob;if(p&&!t.value)t.value=uaeLocal(p.phone);if(p?.job&&!j.value)j.value=p.job;
-    if(p||box.value===box.defaultValue){box.value=box.defaultValue=uaeLocal(p?.mobile);lockOwn();}});
+  crmLock(form,'locations',old,['contactPartnerId']);
+  // the contact person is one of the customer's people; "+ New contact…" adds one
+  const man=form.elements.contactPartnerId, show=()=>{const p=personOf(c,man.value);form.querySelector('[data-man-tel]').textContent=p?[p.phone,p.mobile].filter(Boolean).join(' · ')||'—':'—';};
+  man.addEventListener('change',()=>{if(man.value!=='+')return show();man.value='';contactWindow({home:c.address||'',co:c.name,save:async x=>{let id='';await commit(s=>{id=kidAdd(s,partnerId,x).id;});man.innerHTML=manOptions(contactPeople(get(state,'partners',partnerId)),id);show();}});});
 }
 /* a project with any order, job, trip or stock stays: its history must remain readable */
 const projectBusy=id=>{const r=projectRecords(id), l=get(state,'locations',id);return l?.drawings?.length||l?.proposals?.length||locationUsed(state,id)||r.sales.length||r.jobs.length||r.trips.length||r.orders.length||r.stock.length;};
@@ -5582,14 +5589,14 @@ function projectFilesPanels(l,sales){
 }
 function projectView(siteId){
   const l=get(state,'locations',siteId);if(!l)return;
-  const c=get(state,'customers',l.ownerId), r=projectRecords(siteId), S=escapeArg(siteId), sm=isSalesman(), op=isOps();   // drivers and dispatch are not a salesman's work
+  const c=get(state,'partners',l.partnerId), r=projectRecords(siteId), S=escapeArg(siteId), sm=isSalesman(), op=isOps();   // drivers and dispatch are not a salesman's work
   r.sales=seen(r.sales);
   const tel=p=>p?`<a class="co-link" href="tel:${esc(p.replace(/[^\d+]/g,''))}">${esc(p)}</a>`:'—';
   const delivered=r.trips.filter(t=>t.status==='Delivered').length, km=tripKm(r.trips.filter(t=>t.status!=='Cancelled'));
   const back=infoModal(l.name+' · '+(c?.name||''),
     crmProjectTop(l)+kv([['Customer',c?.name||'—'],['Project',l.name],['Location (Delivery address)',l.address||'—'],
-      ['Contact person',siteWho(l)||'—'],['Phone number',l.contactPhone||'—'],...(siteMobile(l)?[['Personal number',siteMobile(l)]]:[]),['Consultant',l.consultant||'—'],['Notes',l.notes||'']])+
-    `<div class="proj-links">${mapBtn(l.url||mapsLink(l)||'','Open in Google Maps')} ${l.contactPhone?tel(l.contactPhone):''} ${siteMobile(l)?Lists.tel(siteMobile(l)):''}</div>`+
+      ['Contact person',siteWho(l)||'—'],['Phone number',sitePhone(l)||'—'],...(siteMobile(l)?[['Personal number',siteMobile(l)]]:[]),['Consultant',l.consultant||'—'],['Notes',l.notes||'']])+
+    `<div class="proj-links">${mapBtn(l.url||mapsLink(l)||'','Open in Google Maps')} ${sitePhone(l)?tel(sitePhone(l)):''} ${siteMobile(l)?Lists.tel(siteMobile(l)):''}</div>`+
     `<div class="co-smart-row">${[...(op?[]:[['invoice','Requests and orders',r.sales.length]]),...(sm?[]:[['box','Dispatch jobs',r.jobs.length]]),['truck',sm?'Deliveries':'Trips',r.trips.length],
       ['check','Delivered',delivered],...(sm?[]:[['route','Km driven',km?nfmt(km,1):'0'],['layers','Items on site',r.stock.length]])]
       .map(([i,t,v])=>`<div class="co-smart">${ic(i)}<span><b>${esc(v)}</b><small>${esc(t)}</small></span></div>`).join('')}</div>`+
@@ -5602,7 +5609,7 @@ function projectView(siteId){
     panel('Trips',table(['Trip','Date','Driver','Vehicle','Km','Status'],r.trips.map(t=>[cell(t.no,t.description)+openBtn(`closeModal();tripView(${escapeArg(t.id)})`),
       esc(fmtDate(t.date)),esc(get(state,'drivers',t.driverId)?.name||'—'),esc(t.vehicle||'—'),esc(t.km?nfmt(t.km,1):'—'),tripChip(t)]),'No trips to this project yet.')))+
     (r.stock.length&&!sm?panel('Stock left on site',textTable(['Item','Quantity'],r.stock.map(b=>[labelOf(state,b.sku),qfmt(b.qty,item(state,b.sku)?.unit)]))):''),
-    button('Edit project',`closeModal();projectEdit(${escapeArg(l.ownerId)},${S})`,'btn-sm btn-primary')+crmProjectActs(l)+
+    button('Edit project',`closeModal();projectEdit(${escapeArg(l.partnerId)},${S})`,'btn-sm btn-primary')+crmProjectActs(l)+
       (projectBusy(siteId)?'':dangerSmall('Remove project',`projectRemove(${S})`)));
   if(back?.dataset)back.dataset.project=siteId;
 }
@@ -5629,12 +5636,12 @@ function companyLocationsPanel(type,id){
     <span class="pill-legend">Company address and factory / pickup sites</span></div>`:''}
     ${table(['Location','Address','Holds AMBS stock',''],rows,'No locations yet. Click + Location to add the first one.')}</section>`;
 }
-function projectsPanel(customerId){
-  const list=customerProjects(state,customerId).filter(l=>!l.masked), C=escapeArg(customerId);
+function projectsPanel(partnerId){
+  const list=customerProjects(state,partnerId).filter(l=>!l.masked), C=escapeArg(partnerId);
   const rows=list.map(l=>{const r=projectRecords(l.id);
     return [`<button type="button" class="link-btn" onclick="projectView(${escapeArg(l.id)})"><b>${esc(l.name)}</b></button>`+openBtn(`projectView(${escapeArg(l.id)})`)+(n=>n.length?`<div class="sub">${esc(n.join(' · '))}</div>`:'')([['drawing',l.drawings],['proposal',l.proposals]].filter(([,x])=>x?.length).map(([w,x])=>x.length+' '+w+(x.length===1?'':'s'))),
       `<div class="addr-cell"><span>${esc(l.address||'—')}</span>${mapBtn(l.url||mapsLink(l)||'')}</div>`,esc(siteWho(l)||'—')+(l.consultant?'<div class="sub">Consultant: '+esc(l.consultant)+'</div>':''),
-      l.contactPhone?`<a class="co-link" href="tel:${esc(l.contactPhone.replace(/[^\d+]/g,''))}">${esc(l.contactPhone)}</a>`+(siteMobile(l)?`<div class="sub">${telLink(siteMobile(l),true)} personal</div>`:''):siteMobile(l)?telLink(siteMobile(l),true)+'<div class="sub">personal</div>':'—',
+      sitePhone(l)?`<a class="co-link" href="tel:${esc(sitePhone(l).replace(/[^\d+]/g,''))}">${esc(sitePhone(l))}</a>`+(siteMobile(l)?`<div class="sub">${telLink(siteMobile(l),true)} personal</div>`:''):siteMobile(l)?telLink(siteMobile(l),true)+'<div class="sub">personal</div>':'—',
       esc(r.sales.length+r.jobs.length),esc(r.trips.length),
       `<button type="button" class="co-mini" onclick="projectEdit(${C},${escapeArg(l.id)})">Edit</button>`];});
   return `<section class="card erp-table proj-panel"><div class="card-head"><div class="card-title">Projects</div></div>
@@ -5665,31 +5672,15 @@ function companySiteEdit(type,id,siteId=''){
     return (old?'Address updated.':'Address added.');
   },{text:old?'Save address':'Add address',page:false}); // a small popup over the company page
 }
-function companyContactEdit(type,id,index=-1){
-  const r=get(state,type,id);if(!r)return;
-  const list=companyPositions(r), old=index>=0?list[index]:null;
-  formModal((old?'Edit contact · ':'Add contact · ')+r.name,`<div class="form-grid">
-    ${input('Position / name','position',old?.position||'',{required:true,extra:'placeholder="e.g. Project Manager · Ahmed"'})}
-    ${phoneField('Contact number','phone',old?.phone||'')}</div>`,async f=>{
-    const position=valOf(f,'position');need(position,'Enter the position or name.');
-    const phone=readPhone(f,'phone');
-    await commit(s=>{
-      const row=get(s,type,id);need(row,'This record no longer exists.');
-      const positions=companyPositions(row).map(x=>({...x}));
-      if(old&&positions[index])positions[index]={position,phone};else positions.push({position,phone});
-      row.positions=positions;row.position=positions[0]?.position||'';row.contactPhone=positions[0]?.phone||'';
-    });
-    return old?'Contact updated.':'Contact added.';
-  },{text:old?'Save contact':'Add contact',page:false}); // a small popup over the company page
-}
+function companyContactEdit(type,id,pid=''){return Cust.contact(id,pid);}
 
 function companyView(type,id){
   const r=get(state,type,id), sites=companyLocations(state,type,id,false), siteIds=new Set(sites.map(l=>l.id));
   const contacts=companyContacts(r), stock=stockRows(state).filter(b=>siteIds.has(b.location));
-  const op=isOps(), sales=type==='customers'&&!op?state.sales.filter(o=>o.customerId===id).sort(dateSort):[];
-  const jobs=type==='customers'?state.jobs.filter(j=>j.customerId===id).sort(dateSort):[];
-  const purchases=type==='suppliers'?state.purchases.filter(p=>p.supplierId===id).sort(dateSort):[];
-  const orders=state.orders.filter(o=>type==='customers'?o.customerId===id:['processors','suppliers'].includes(type)?o.processorId===id:false).sort(dateSort);
+  const op=isOps(), sales=type==='customers'&&!op?state.sales.filter(o=>o.partnerId===id).sort(dateSort):[];
+  const jobs=type==='customers'?state.jobs.filter(j=>j.partnerId===id).sort(dateSort):[];
+  const purchases=type==='suppliers'?state.purchases.filter(p=>p.partnerId===id).sort(dateSort):[];
+  const orders=state.orders.filter(o=>type==='customers'?o.partnerId===id:['processors','suppliers'].includes(type)?o.processorId===id:false).sort(dateSort);
   const events=state.events.filter(e=>partyIs(e,type)&&partyOf(e)===id||e.lines.some(l=>siteIds.has(l.location))).sort(dateSort);
   const flow=companyLines(type,id,siteIds);
   const openSales=sales.filter(o=>SALES_OPEN.includes(o.status));
@@ -5732,15 +5723,15 @@ function companyView(type,id){
   const siteList=list=>'<div class="co-addr-list">'+list.map(l=>`<div class="co-addr-row">${esc(l.address||l.name)} ${mapBtn(l.url||mapsLink(l)||'','Map')}
       ${l.id?`<button type="button" class="co-mini" onclick="companySiteEdit(${T},${I},${escapeArg(l.id)})">Edit</button>`:''}</div>`).join('')+
     `<button type="button" class="co-add" onclick="companySiteEdit(${T},${I})">${ic('plus')}Add ${type==='customers'?'delivery address':'factory address'}</button></div>`;
-  const contactList=()=>'<div class="co-addr-list">'+companyPositions(r).map((c,i)=>`<div class="co-addr-row"><b>${esc(c.position||'—')}</b> · ${tel(c.phone)}
-      <button type="button" class="co-mini" onclick="companyContactEdit(${T},${I},${i})">Edit</button></div>`).join('')+
-    (type==='customers'?'</div>':`<button type="button" class="co-add" onclick="companyContactEdit(${T},${I})">${ic('plus')}Add contact</button></div>`);
+  const contactList=()=>'<div class="co-addr-list">'+contactPeople(r).map(c=>`<div class="co-addr-row"><b>${esc(c.name)}</b>${c.job?' · '+esc(c.job):''}${(c.type||'contact')!=='contact'?' · '+esc(ctType(c)[3]):''} · ${tel(c.phone)}
+      <button type="button" class="co-mini" onclick="companyContactEdit(${T},${I},${escapeArg(c.id)})">Open</button></div>`).join('')+
+    `<button type="button" class="co-add" onclick="companyContactEdit(${T},${I})">${ic('plus')}Add contact or address</button></div>`;
   const liveSites=sites.filter(l=>l.active!==false);
-  const details=simple?[['Code',esc(r.code)],['Phone',tel(r.phone)],...(r.mobile?[['Personal number',tel(r.mobile)]]:[]),['Email',r.email?link('mailto:'+r.email,r.email):'—'],
+  const details=simple?[['Code',esc(codeOf(r,type))],['Phone',tel(r.phone)],...(r.mobile?[['Personal number',tel(r.mobile)]]:[]),['Email',r.email?link('mailto:'+r.email,r.email):'—'],
     ...(type==='customers'&&r.address?[['Address',esc(r.address)]]:[]),
     ...(type==='customers'?[['Website',r.website&&/^https?:\/\//i.test(r.website)?link(r.website,r.website.replace(/^https?:\/\//i,'')):'—'],
       ...(r.short?[['Short name',esc(r.short)]]:[]),...(r.trn?[['TRN',esc(r.trn)]]:[]),
-      ...(r.paymentTerms?[['Payment terms',esc(r.paymentTerms)]]:[]),...(r.employer?[['Company',esc(r.employer)]]:[]),...(r.job?[['Job position',esc(r.job)]]:[]),
+      ...(r.paymentTerms?[['Payment terms',esc(r.paymentTerms)]]:[]),...(r.job?[['Job position',esc(r.job)]]:[]),
       ]:[]),
     ...(type==='processors'?[['Their work',esc(r.work||r.details||'—')]]:[]),
     ...(type==='suppliers'&&r.import?[['VAT',esc('Import supplier: no VAT charged; reverse charge on your VAT return')]]:[]),
@@ -5758,7 +5749,7 @@ function companyView(type,id){
   const section=(anchor,html)=>html?`<div id="${anchor}" class="co-section">${html}</div>`:'';
   infoModal(r.name,`<div class="co-hero">${companyAvatar(r,'co-avatar-lg')}<div class="co-hero-main"><div class="ort-kind">${esc(COMPANY_KIND[type]||'')}</div>
       <div class="co-hero-name">${esc(r.name)}</div>
-      <div class="co-hero-sub">${esc(r.code)} · ${esc(COMPANY_KIND[type])} ${chip(r.active===false?'Archived':'Active')}</div>${tagChips(r.tags)}${coActions({phone:r.phone,email:r.email,web:r.website,map:companyMap(type,r)})}</div></div>`+
+      <div class="co-hero-sub">${[codeOf(r,type),...COMPANIES.filter(k=>isRole(r,k)).map(k=>COMPANY_KIND[k])].filter(Boolean).map(esc).join(' · ')} ${chip(r.active===false?'Archived':'Active')}</div>${tagChips(r.tags)}${coActions({phone:r.phone,email:r.email,web:r.website,map:companyMap(type,r)})}</div></div>`+
     (over?note('Open sales orders ('+nfmt(openValue,2)+' AED) are above this customer’s credit limit ('+nfmt(r.creditLimit,2)+' AED).','warn'):'')+
     `<div class="co-smart-row">${smart.map(([icon,labelText,value,sub,target])=>`<button type="button" class="co-smart" data-target="${esc(target)}" onclick="${go(target)}">
       ${ic(icon)}<span><b>${esc(value)}</b><small>${esc(labelText)}</small><em>${esc(sub)}</em></span></button>`).join('')}</div>`+
@@ -5788,7 +5779,7 @@ function companyView(type,id){
       itemLinesCell([{sku:j.productId,qty:j.qty,lead:true},...(j.finished?[]:j.parts.map(p=>({sku:p.sku,qty:p.qty})))],`dispatchView(${escapeArg(j.id)})`),
       `<span class="mv-date">${esc(j.delivered+' / '+j.qty)}<small>${esc(j.qty?Math.round(j.delivered/j.qty*100)+'% delivered':'')}</small></span>`,chip(j.status)])))):'')+
     (type==='customers'?section('co-trips',panel('Deliveries',table(['Trip','Date','Driver','Deliver to','Km','Status'],
-      state.trips.filter(t=>t.customerId===id).sort((x,y)=>String(y.date).localeCompare(String(x.date))).map(t=>[
+      state.trips.filter(t=>t.partnerId===id).sort((x,y)=>String(y.date).localeCompare(String(x.date))).map(t=>[
         cell(t.no,t.description)+openBtn(`tripView(${escapeArg(t.id)})`),esc(fmtDate(t.date)),esc(get(state,'drivers',t.driverId)?.name||'—'),
         `<div class="addr-cell"><span>${esc(t.location||'—')}</span>${mapBtn(t.mapUrl)}</div>`,esc(t.km?nfmt(t.km,1):'—'),tripChip(t)]),
       'No deliveries for this customer yet.'))):'')+
@@ -5906,7 +5897,7 @@ function masterEdit(type,id){
         }else s.recipes=s.recipes.filter(recipe=>recipe.id!==id);
         delete data.packingQuantities;
       }
-      add(s[type],{...data,at:now()});
+      addRow(s,type,{...data,at:now()});
       if(opening)event(s,'opening:'+data.id,'Opening stock',
         [{sku:data.id,location:loc(s,openingLocation).id,delta:opening}],'Initial stock · '+data.code);
       if(type==='parts')for(const v of s.variants.filter(v=>v.partId===data.id))v.unit=data.unit;
@@ -5920,11 +5911,11 @@ function masterEdit(type,id){
         const names=new Set();
         for(const l of locations){
           const prior=get(s,'locations',l.id);
-          need(!prior||prior.ownerId===data.id,'Invalid location owner.');
+          need(!prior||prior.partnerId===data.id,'Invalid location owner.');
           need(!names.has(l.name.toLowerCase()),'Use distinct names for this company’s locations.');
           need(!prior?.stock||l.stock||!locationUsed(s,l.id),'This location is used by stock or an open operation.');
           names.add(l.name.toLowerCase());
-          add(s.locations,{...l,ownerType:type,ownerId:data.id});
+          add(s.locations,{...l,ownerType:type,partnerId:data.id});
         }
       }
     });
@@ -5954,10 +5945,10 @@ function masterArchive(type,id){
       activeCheck(s,type,next,old);
       if(COMPANIES.includes(type)&&!enable)need(!companyLocations(s,type,id).some(l=>l.stock&&locationUsed(s,l.id)),
         'Resolve stock or open operations at this company’s custody sites first.');
-      if(type==='customers'&&!enable)need(!s.jobs.some(j=>j.customerId===id&&['Open','Partially delivered'].includes(j.status)),'Close this customer’s open dispatch jobs first.');
-      if(type==='customers'&&!enable)need(!s.sales.some(o=>o.customerId===id&&SALES_OPEN.includes(o.status)),'Deliver or cancel this customer’s open sales orders first.');
+      if(type==='customers'&&!enable)need(!s.jobs.some(j=>j.partnerId===id&&['Open','Partially delivered'].includes(j.status)),'Close this customer’s open dispatch jobs first.');
+      if(type==='customers'&&!enable)need(!s.sales.some(o=>o.partnerId===id&&SALES_OPEN.includes(o.status)),'Deliver or cancel this customer’s open sales orders first.');
       if(type==='variants'&&enable)need(live(s,'parts',old.partId)&&Math.abs(physical(s,old.partId))<EPS,'Reconcile the generic part balance first.');
-      add(s[type],next);
+      addRow(s,type,next);
     },enable?'Restore':'Archive');
 }
 function hasReference(value,id){
@@ -5968,14 +5959,15 @@ function hasReference(value,id){
 function recordIsUsed(s,type,id){
   // A company's own sites and a vendor's "materials supplied" list do not block deleting; the sites must be unused themselves.
   const own=new Set(COMPANIES.includes(type)?companyLocations(s,type,id,false).map(l=>l.id):[]);
-  const plain=(table,row)=>table==='suppliers'&&['materials','parts','variants'].includes(type)?{...row,supplies:null}:row;
-  return (s[type]||[]).some(r=>r.mergedInto===id)||LIVE.some(table=>table!==type&&s[table].some(row=>!(table==='locations'&&own.has(row.id))&&hasReference(plain(table,row),id)))||
+  const plain=(table,row)=>table==='partners'&&['materials','parts','variants'].includes(type)?{...row,supplies:null}:row;
+  // a partner is used by its people too (parentId), and a person by every quotation, project or lead that names him; the history log does not count
+  return LIVE.some(table=>table!=='crmLog'&&(table!==tableOf(type)||table==='partners')&&s[table].some(row=>row.id!==id&&!(table==='locations'&&own.has(row.id))&&hasReference(plain(table,row),id)))||
     [...own].some(site=>LIVE.some(table=>table!=='locations'&&s[table].some(row=>hasReference(row,site))));
 }
 function deleteMaster(type,id){
   const old=get(state,type,id);
   if(!old)return toast('This record no longer exists.','warn');
-  if(type==='customers'&&!old.example&&!crmBoss())return toast('Contacts are never deleted. Ask the owner.','warn');
+  if(ROLE[type]&&isRole(old,'customers')&&!old.example&&!crmBoss())return toast('Contacts are never deleted. Ask the owner.','warn');
   approval('Delete '+old.name,'Permanently remove this record. Records used by a BOM, stock movement or another operation cannot be deleted.',s=>{
     need(sameCloudRecord(get(s,type,id),old),'This record changed. Reopen it before deleting.');
     need(!recordIsUsed(s,type,id),'This record is used elsewhere. Remove its links first, or archive it.');
@@ -5983,9 +5975,9 @@ function deleteMaster(type,id){
       const removed=WORKBOOK_PARTS.flatMap((part,index)=>matchesWorkbookPart(old,part)?[workbookPartRecord(part,index).id]:[]);
       s.deletedWorkbookParts=[...new Set([...(s.deletedWorkbookParts||[]),...removed])];
     }
-    s[type]=s[type].filter(row=>row.id!==id);
-    if(COMPANIES.includes(type))s.locations=s.locations.filter(l=>!(l.ownerType===type&&l.ownerId===id));
-    if(['materials','parts','variants'].includes(type))for(const v of s.suppliers)if(Array.isArray(v.supplies))v.supplies=v.supplies.filter(x=>x.sku!==id);
+    s[tableOf(type)]=s[tableOf(type)].filter(row=>row.id!==id);
+    if(COMPANIES.includes(type))s.locations=s.locations.filter(l=>!(l.ownerType===type&&l.partnerId===id));
+    if(['materials','parts','variants'].includes(type))for(const v of roleRows(s,'suppliers'))if(Array.isArray(v.supplies))v.supplies=v.supplies.filter(x=>x.sku!==id);
   },'Delete');
 }
 function deleteRecipe(id){
@@ -6016,7 +6008,7 @@ function deleteOperation(type,id){
     if(type==='orders')need(row.status!=='Completed','Completed production orders cannot be deleted.');
     if(type==='purchases')need(row.lines.every(line=>line.received===0),'A purchase with receipts cannot be deleted.');
     if(type==='jobs')need(row.delivered===0,'A job with deliveries cannot be deleted.');
-    s[type]=s[type].filter(item=>item.id!==id);
+    s[tableOf(type)]=s[tableOf(type)].filter(item=>item.id!==id);
   },'Delete');
 }
 function connectedPanels(type,row){
@@ -6033,13 +6025,13 @@ function connectedPanels(type,row){
   const append=(name,rows,open)=>rows.forEach(record=>operations.push([
     name,record.no||record.name,record.status,small('View',`closeModal();${open}(${escapeArg(record.id)})`)
   ]));
-  append('Production plan',state.plans.filter(p=>p.customerId===row.id||p.products.some(l=>l.productId===row.id)||
+  append('Production plan',state.plans.filter(p=>p.partnerId===row.id||p.products.some(l=>l.productId===row.id)||
     p.parts.some(l=>l.partId===row.id||skuIds.has(l.sku))||p.materials.some(l=>skuIds.has(l.sku))),'planView');
-  append('Production order',state.orders.filter(o=>o.customerId===row.id||o.processorId===row.id||o.partId===row.id||skuIds.has(o.sku)||
+  append('Production order',state.orders.filter(o=>o.partnerId===row.id||o.processorId===row.id||o.partId===row.id||skuIds.has(o.sku)||
     o.materials.some(l=>skuIds.has(l.sku))),'orderView');
-  append('Purchase',state.purchases.filter(p=>p.supplierId===row.id||p.lines.some(l=>skuIds.has(l.sku))),'purchaseView');
-  if(!isOps())append('Sales order',state.sales.filter(o=>o.customerId===row.id||o.lines.some(l=>skuIds.has(l.sku))),'salesView');
-  append('Dispatch',state.jobs.filter(j=>j.customerId===row.id||j.productId===row.id||
+  append('Purchase',state.purchases.filter(p=>p.partnerId===row.id||p.lines.some(l=>skuIds.has(l.sku))),'purchaseView');
+  if(!isOps())append('Sales order',state.sales.filter(o=>o.partnerId===row.id||o.lines.some(l=>skuIds.has(l.sku))),'salesView');
+  append('Dispatch',state.jobs.filter(j=>j.partnerId===row.id||j.productId===row.id||
     j.parts.some(l=>l.partId===row.id||skuIds.has(l.sku))),'dispatchView');
   const related=operations.length?panel('Linked operations',table(['Type','Reference','Status','Action'],operations)):'';
   const movements=state.events.filter(e=>{
@@ -6047,8 +6039,8 @@ function connectedPanels(type,row){
     const orderId=e.orderId||(e.id.startsWith('production:')?e.id.slice('production:'.length):'');
     const order=orderId&&get(state,'orders',orderId);
     return partyIs(e,type)&&partyOf(e)===row.id||
-      type==='customers'&&(job?.customerId===row.id||order?.customerId===row.id)||
-      type==='suppliers'&&(purchase?.supplierId===row.id||order?.processorId===row.id)||
+      type==='customers'&&(job?.partnerId===row.id||order?.partnerId===row.id)||
+      type==='suppliers'&&(purchase?.partnerId===row.id||order?.processorId===row.id)||
       type==='processors'&&order?.processorId===row.id||
       e.lines.some(line=>company?siteIds.has(line.location):skuIds.has(line.sku));
   });
@@ -6129,7 +6121,7 @@ function masterDuplicate(type,id){
       const alts=type==='parts'?altBoms(s,id):[], ids=new Map(alts.map(a=>[a.id,key()]));
       if(copy.reorderBom)copy.reorderBom=ids.get(copy.reorderBom)||undefined;
       if(!copy.reorderBom)delete copy.reorderBom;
-      codeCheck(s,type,copy);add(s[type],copy);
+      codeCheck(s,type,copy);addRow(s,type,copy);
       const main=get(s,'recipes',id);if(main)add(s.recipes,{...structuredClone(main),id:nid,at:now()});
       for(const a of alts)add(s.recipes,{...structuredClone(a),id:ids.get(a.id),partId:nid,at:now()});
     });
@@ -6216,7 +6208,7 @@ function matInfo(){
     const onHand=physical(state,m.id);
     const onOrder=state.purchases.filter(p=>p.status==='Ordered').reduce((t,p)=>t+p.lines.filter(l=>l.sku===m.id).reduce((n,l)=>n+Math.max(0,l.qty-l.received),0),0);
     return {m,onHand,onOrder,here:balances.filter(b=>b.sku===m.id&&Math.abs(b.qty)>EPS).sort((a,b)=>b.qty-a.qty),
-      vendors:state.suppliers.filter(v=>vendorSupplies(v).some(x=>x.sku===m.id))};
+      vendors:roleRows(state,'suppliers').filter(v=>vendorSupplies(v).some(x=>x.sku===m.id))};
   });
 }
 function matList(){
@@ -6256,20 +6248,20 @@ function materialPage(){
 }
 function simpleCompanyPage(type){
   const title=ENTITY[type], vendor=type==='suppliers', proc=type==='processors';
-  const openCount=r=>vendor?state.purchases.filter(p=>p.supplierId===r.id&&OPEN_PUR.includes(p.status)).length:
+  const openCount=r=>vendor?state.purchases.filter(p=>p.partnerId===r.id&&OPEN_PUR.includes(p.status)).length:
     proc?state.orders.filter(o=>o.processorId===r.id&&['Draft','Released'].includes(o.status)).length:
-    state.sales.filter(o=>o.customerId===r.id&&SALES_OPEN.includes(o.status)).length;
+    state.sales.filter(o=>o.partnerId===r.id&&SALES_OPEN.includes(o.status)).length;
   const held=r=>{if(!proc)return 0;const ids=new Set(companyLocations(state,type,r.id).map(l=>l.id));return stockRows(state).filter(b=>ids.has(b.location)).length;};
   const noun=proc?'processing companies':vendor?'vendors':'customers';
   const address=r=>r.address||deliverySite(state,type,r.id)?.address||companyLocations(state,type,r.id)[0]?.address||'';
-  const rows=seen(state[type]).slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const rows=seen(codeRows(state,type)).slice().sort((a,b)=>a.name.localeCompare(b.name));
   return head('Contacts',TITLES[type],button('New','masterEdit('+escapeArg(type)+')','btn-primary'))+
     kanban(rows.map(r=>{
       const supplies=vendorSupplies(r), open=openCount(r);
       return {key:r.id,open:`masterView(${escapeArg(type)},${escapeArg(r.id)})`,
-        search:[r.code,r.name,r.position,r.phone,address(r),r.address2,r.work,...companyPositions(r).map(c=>c.position),...supplies.map(x=>label(item(state,x.sku)))].filter(Boolean).join(' '),
+        search:[codeOf(r,type),r.name,companyPositions(r)[0]?.position,r.phone,address(r),r.address2,r.work,...companyPositions(r).map(c=>c.position),...supplies.map(x=>label(item(state,x.sku)))].filter(Boolean).join(' '),
         html:`${companyAvatar(r,'co-avatar-md')}<div class="o-card-main"><div class="o-card-title">${esc(r.name)}</div>
-          ${!vendor&&!proc&&r.position?`<div class="o-card-line">${esc(r.position)}</div>`:''}
+          ${!vendor&&!proc&&companyPositions(r)[0]?`<div class="o-card-line">${esc(companyPositions(r)[0].position)}</div>`:''}
           ${proc&&(r.work||r.details)?`<div class="o-card-line">${ic('wrench')}${esc(r.work||r.details)}</div>`:''}
           ${r.phone?`<div class="o-card-line">${ic('phone')}${esc(r.phone)}</div>`:''}
           ${address(r)?`<div class="o-card-line o-muted">${esc(address(r))}</div>`:''}
@@ -6279,7 +6271,7 @@ function simpleCompanyPage(type){
       list:{columns:['Name',...(vendor||proc?[]:['Position']),'Phone',vendor||proc?'Address':'Delivery address','Code',
           ...(proc?['Items held']:[]),vendor?'Open purchases':proc?'Open production':'Open orders'],
         rows:rows.map(r=>[`<div class="record-media co-media">${companyAvatar(r)}<div>${cell(r.name)}</div></div>`+openBtn(`masterView(${escapeArg(type)},${escapeArg(r.id)})`),
-          ...(vendor||proc?[]:[esc(r.position||'—')]),esc(r.phone||'—'),esc(address(r)||'—'),esc(r.code),...(proc?[esc(held(r)||'—')]:[]),esc(openCount(r)||'—')])}});
+          ...(vendor||proc?[]:[esc(companyPositions(r)[0]?.position||'—')]),esc(r.phone||'—'),esc(address(r)||'—'),esc(codeOf(r,type)),...(proc?[esc(held(r)||'—')]:[]),esc(openCount(r)||'—')])}});
 }
 /* Odoo-style kanban: cards several per row, with a Kanban / List switch (remembered per page). */
 function savedView(){try{return localStorage.getItem('ambs-view-'+App.route)||'kanban';}catch{return 'kanban';}}
@@ -6780,7 +6772,7 @@ async function initMaps(root){
       if(shown.length)map.fitBounds(L.latLngBounds(shown.map(m=>m.marker.getLatLng())).pad(.25),{maxZoom:14});};
     const filter=()=>{for(const m of markers){const on=visible(m.id);if(on&&!map.hasLayer(m.marker))m.marker.addTo(map);if(!on&&map.hasLayer(m.marker))m.marker.remove();}};
     const note=()=>{info.hidden=!missing;info.textContent=missing?`${missing} ${missing===1?'place has':'places have'} no map location yet — add a Google Maps link to see ${missing===1?'it':'them'} here.`:'';};
-    const rows=state[type].filter(r=>r.active!==false);
+    const rows=codeRows(state,type).filter(r=>r.active!==false);
     await Promise.all(rows.map(async r=>{
       const places=mapPlaces(type,r);
       if(!places.length){missing++;return;}
@@ -7376,7 +7368,7 @@ function bomTree(s,type,id,choice,qtyWanted=1){
       rows.push({depth,kind:'Raw material',name:label(m),qty:l.qty,unit:l.unit,rateText:rate?nfmt(rate,2):'—',cost,note:onlyFor});
     }
     if(recipe.subcontractorId){ // the subcontractor's charge for the work (Odoo: their price on the subcontracting purchase order)
-      const v=get(s,'suppliers',recipe.subcontractorId), rate=+recipe.subPrice||0, cost=rate*count;
+      const v=get(s,'partners',recipe.subcontractorId), rate=+recipe.subPrice||0, cost=rate*count;
       if(!rate)unpriced++;
       sum+=cost;
       rows.push({depth,kind:'Subcontracting',name:(v?.name||'Subcontractor')+(recipe.ref?' · '+recipe.ref:''),qty:count,unit:part.unit,rateText:rate?nfmt(rate,2):'—',cost});
@@ -7583,7 +7575,7 @@ function recipeView(type,id){
         esc(qfmt(physical(state,sku),part?.unit))];
     }));
   infoModal('BOM · '+label(owner),`<div class="co-hero">${recordPicture(owner,'thumb-record')}<div class="co-hero-main">
-      <div class="co-hero-name">${esc(owner.name)}</div><div class="co-hero-sub">${esc(owner.code)}${recipe.alt?' · Alternative BOM':''}${recipe.ref?' · '+esc(recipe.ref):''} · ${type==='variants'?'Variant → Components (own BOM)':isPart?'Part → Components':'Product → Parts'}${recipe.subcontractorId?' · made by '+esc(get(state,'suppliers',recipe.subcontractorId)?.name||'subcontractor'):''}
+      <div class="co-hero-name">${esc(owner.name)}</div><div class="co-hero-sub">${esc(owner.code)}${recipe.alt?' · Alternative BOM':''}${recipe.ref?' · '+esc(recipe.ref):''} · ${type==='variants'?'Variant → Components (own BOM)':isPart?'Part → Components':'Product → Parts'}${recipe.subcontractorId?' · made by '+esc(get(state,'partners',recipe.subcontractorId)?.name||'subcontractor'):''}
       ${chip(recipe.approved?'Approved':'Review required')}</div></div></div>`+
     note(isPart?(makes===1?'Quantities are for one part.':'Quantities are for '+nfmt(makes,2)+' parts (the BoM quantity).')+' Wastage is added on top.':'Quantities are for one complete product.')+
     panel((isPart?'Components':'Parts')+' in this BOM · '+recipe.lines.length+' lines',body),
@@ -7602,7 +7594,7 @@ function bomCompare(partId){
   const rows=[...skus.map(sku=>[labelOf(state,sku),...list.map(r=>per(r,sku))]),
     ['Operations (minutes per part)',...list.map(r=>r.ops?.length?nfmt(r.ops.reduce((n,o)=>n+(+o.minutes||0),0)/bomMakes(r),1)+' · '+r.ops.map(o=>o.name).join(', '):'—')],
     ['Lead time',...list.map(r=>r.prepDays!=null||r.leadDays!=null?(r.prepDays||0)+' + '+(r.leadDays||0)+' days':'—')],
-    ['Made by',...list.map(r=>r.subcontractorId?get(state,'suppliers',r.subcontractorId)?.name||'—':'In house')],
+    ['Made by',...list.map(r=>r.subcontractorId?get(state,'partners',r.subcontractorId)?.name||'—':'In house')],
     ['By-products',...list.map(r=>(r.byproducts||[]).map(b=>labelOf(state,b.sku)).join(', ')||'—')]];
   infoModal('Compare BoMs · '+label(part),note('Quantities per one part, wastage included. * = the line is used only for some variants (Apply on).')+textTable(['Component',...list.map(head)],rows));
 }
@@ -7672,7 +7664,7 @@ function recipeEdit(type,id,alt=''){
         select('Manufacturing readiness','readiness',[['','When all components are available'],['first','When the components of the first operation are available']],from.readiness||'',false)+
         '<div class="field full material-help">A production order shows <b>Planned start</b> (made + days to prepare) and <b>Planned finish</b> (+ lead time), and whether its components are <b>Ready</b>. Choose the first operation only when the rest can arrive while work has started.</div>':''))+
     (isPart?formSection('truck','Made by','In your own workshop, or by a subcontractor: an outside company that makes it from the components you send them',
-      select('Made by','subcontractor',pair(current(state,'suppliers').concat(state.suppliers.filter(v=>v.id===(old?.subcontractorId||base?.subcontractorId)&&v.active===false)),v=>'Subcontractor · '+v.name),old?.subcontractorId??base?.subcontractorId??'',false,'In house (our workshop)')+
+      select('Made by','subcontractor',pair(current(state,'suppliers').concat(roleRows(state,'suppliers').filter(v=>v.id===(old?.subcontractorId||base?.subcontractorId)&&v.active===false)),v=>'Subcontractor · '+v.name),old?.subcontractorId??base?.subcontractorId??'',false,'In house (our workshop)')+
       number('Subcontractor charge per part (AED, optional)','subPrice',old?.subPrice??base?.subPrice??'',0,'any',false)+
       '<div class="field full material-help">With a subcontractor, a production order for this part asks you to <b>Send materials</b> to them (the components below move to their site), and <b>Receive pieces</b> uses the components there and brings the finished parts into your store. Their charge adds to the part cost in the BoM overview.</div>'):'')+
     note((isPart?'Enter the components for the BoM quantity: raw materials, or parts made before (e.g. a part before finishing). The line unit follows the component stock unit.':'Enter the part quantities for one complete product.')+
@@ -7700,7 +7692,7 @@ function recipeEdit(type,id,alt=''){
     const subcontractorId=isPart?valOf(f,'subcontractor'):'', subPrice=subcontractorId&&valOf(f,'subPrice')!==''?qty(valOf(f,'subPrice'),'Subcontractor charge',true):null;
     await commit(s=>{
       live(s,type,id);if(isVariant)live(s,'parts',row.partId);
-      if(subcontractorId)need(get(s,'suppliers',subcontractorId),'Choose a vendor as the subcontractor.');
+      if(subcontractorId)need(get(s,'partners',subcontractorId),'Choose a vendor as the subcontractor.');
       for(const o of ops)if(o.workcenterId)live(s,'workcenters',o.workcenterId);
       const withApply=(l,rec)=>{const {apply,...rest}=rec;return l.apply.length?{...rest,apply:l.apply}:rest;};
       const records=isPart?raw.map(({opName,...l})=>{const rec=withApply(l,recipeLine(s,l,id)), o=opName&&opId(opName);return o?{...rec,op:o}:rec;}):raw.map(l=>{
@@ -7934,16 +7926,16 @@ function planEdit(id){
       need(!id||sameCloudRecord(old,draft),'This plan changed. Reopen it before saving.');
       const location=loc(s,valOf(f,'location')).id, products=read(s), source=explode(s,products);
       const name=valOf(f,'name');need(name,'Enter a plan name.');
-      const customerId=valOf(f,'customer'),customerSiteId=valOf(f,'customerSite');
-      checkedCompanySite(s,'customers',customerId,customerSiteId);
+      const partnerId=valOf(f,'customer'),customerSiteId=valOf(f,'customerSite');
+      checkedCompanySite(s,'customers',partnerId,customerSiteId);
       add(s.plans,{id:id||key(),x:studioX,no:old?.no||operationNo('PLAN'),name,location,products,
-        parts:products.flatMap(l=>l.parts),materials:aggregate(source),source,customerId,customerSiteId,
+        parts:products.flatMap(l=>l.parts),materials:aggregate(source),source,partnerId,customerSiteId,
         status:old?.status||'Draft',at:old?.at||now()});
     });
     App.route='production';location.hash='#/production';
     return 'Production plan saved.';
   },{title:draft?'Edit Production Plan':'New Production Plan',saveText:'Save Plan',description:'Review the two-level BOM and raw material availability.',draft,studio:'plans',row:draft,
-    extra:searchable('Customer (optional)','customer',pair(current(state,'customers')),draft?.customerId)+
+    extra:searchable('Customer (optional)','customer',pair(current(state,'customers')),draft?.partnerId)+
       select('Customer site (optional)','customerSite',[],'',false,'No linked site'),
     after:form=>wireCompanySite(form,'customers','customer','customerSite',draft?.customerSiteId)});
 }
@@ -7952,7 +7944,7 @@ function planView(id){
   infoModal(p.no+' · '+p.name,formHeader([
       p.status==='Draft'?button('Reserve',`planTransition(${args},'Reserved')`,'btn-sm btn-primary'):'',
       p.status==='Reserved'?button('Close reservation',`planTransition(${args},'Closed')`,'btn-sm btn-primary'):'',
-      small('Edit',`planEdit(${args})`)],['Draft','Reserved','Closed'],p.status)+kv([['Location',locName(state,p.location)],['Customer',get(state,'customers',p.customerId)?.name],
+      small('Edit',`planEdit(${args})`)],['Draft','Reserved','Closed'],p.status)+kv([['Location',locName(state,p.location)],['Customer',get(state,'partners',p.partnerId)?.name],
     ['Customer site',get(state,'locations',p.customerSiteId)?.name],['Status',p.status]])+
     panel('Products',textTable(['Product','Options','Quantity'],p.products.map(x=>[labelOf(state,x.productId),optText(state,x)||'—',x.qty])))+
     panel('Parts',partsTable(p.parts))+panel('Consolidated raw materials',requireTable(state,p.materials,p.location,p.id))+
@@ -7979,7 +7971,7 @@ function orderEdit(initialPart='',initialLocation='',id){
     ${searchable('Part to manufacture','part',pair(current(state,'parts').filter(p=>p.source==='Manufactured')),old?.partId||initialPart)}
     ${number('Quantity to manufacture','qty',old?.qty??1,0,1)}
     ${select('Fabrication location','location',locOptions(),old?.location||initialLocation)}
-    ${searchable('Customer (optional)','customer',pair(current(state,'customers')),old?.customerId)}
+    ${searchable('Customer (optional)','customer',pair(current(state,'customers')),old?.partnerId)}
     ${select('Customer site (optional)','customerSite',[],'',false,'No linked site')}
     ${searchable('Processing vendor (optional)','processor',pair(current(state,'suppliers')),old?.processorId)}
     ${select('Processing site (optional)','processorSite',[],'',false,'No linked site')}
@@ -7994,8 +7986,8 @@ function orderEdit(initialPart='',initialLocation='',id){
         need(!bomId||altBoms(s,part.id).some(r=>r.id===bomId),'Choose a BOM of this part.');
         const source=expandPart(s,part.id,count,variant,bomId);
         const location=loc(s,valOf(f,'location')).id;
-        const customerId=valOf(f,'customer'),customerSiteId=valOf(f,'customerSite');
-        checkedCompanySite(s,'customers',customerId,customerSiteId);
+        const partnerId=valOf(f,'customer'),customerSiteId=valOf(f,'customerSite');
+        checkedCompanySite(s,'customers',partnerId,customerSiteId);
         // a part made by a subcontractor: the order goes to them, whatever was typed
         const sub=prev?.status==='Released'&&prev.subcontract?{subcontract:true,processorId:prev.processorId,processorSiteId:prev.processorSiteId}:subFields(s,part.id,variant,bomId);
         const processorId=sub.processorId||valOf(f,'processor'),processorSiteId=sub.processorSiteId||valOf(f,'processorSite');
@@ -8003,7 +7995,7 @@ function orderEdit(initialPart='',initialLocation='',id){
         need(!prev?.subcontract||!orderSends(s,id).length||prev.sku===(variant||part.id)&&prev.qty===count,'Materials were already sent for this order. Its part and quantity cannot change.');
         const steps=orderSteps(s,part.id,variant,count,prev?.steps,bomId);
         add(s.orders,{id:id||key(),x:studioX,no:prev?.no||operationNo('MO'),location,partId:part.id,sku:variant||part.id,qty:count,...bomExtras(s,part.id,variant,count,bomId),
-          ...(steps.length?{steps}:{}),source,materials:aggregate(source),customerId,customerSiteId,processorId,processorSiteId,...(sub.subcontract?{subcontract:true}:{}),
+          ...(steps.length?{steps}:{}),source,materials:aggregate(source),partnerId,customerSiteId,processorId,processorSiteId,...(sub.subcontract?{subcontract:true}:{}),
           ...(prev?.received!=null?{received:prev.received}:{}),notes:valOf(f,'notes'),
           ...(prev?.startedAt?{startedAt:prev.startedAt,startedBy:prev.startedBy}:{}),...(prev?.consumeAt?{consumeAt:prev.consumeAt}:{}),...(prev?.receiveAt?{receiveAt:prev.receiveAt}:{}),
           status:prev?.status||'Draft',at:prev?.at||now()});
@@ -8023,7 +8015,7 @@ function orderEdit(initialPart='',initialLocation='',id){
       if(!partId){preview.innerHTML='';return;}
       const bomId=form.elements.bom?valOf(form,'bom'):'';
       const source=expandPart(state,partId,whole(valOf(form,'qty')),valOf(form,'variant'),bomId);
-      const r=subOf(state,partId,valOf(form,'variant'),bomId), v=r&&get(state,'suppliers',r.subcontractorId);
+      const r=subOf(state,partId,valOf(form,'variant'),bomId), v=r&&get(state,'partners',r.subcontractorId);
       preview.innerHTML=(v?note('Made by subcontractor '+v.name+' (set on the Part BOM). After you release the order, Send materials moves these components to them; Receive pieces brings the finished parts back here.'):'')+
         panel('Required components',requireTable(state,aggregate(source),valOf(form,'location'),id));
     }catch(err){preview.innerHTML=note(err.message,'warn');}
@@ -8050,7 +8042,7 @@ function orderView(id){
     ...(p=>p?[['Planned start',fmtDate(p.start)],['Planned finish',fmtDate(p.finish)]]:[])(['Draft','Released'].includes(o.status)?orderPlan(state,o):null),
     ['Components',['Draft','Released'].includes(o.status)&&!o.received?(x=>x.short.length?'Waiting: '+x.short.map(m=>labelOf(state,m.sku)).join(', ')+(x.first?' (first operation)':''):'Ready'+(x.first?' for the first operation':''))(orderShort(state,o)):''],
     ['By-products',(o.byproducts||[]).map(b=>labelOf(state,b.sku)+' × '+qfmt(b.qty,item(state,b.sku)?.unit)).join(', ')],
-    ['Customer',get(state,'customers',o.customerId)?.name],['Customer site',get(state,'locations',o.customerSiteId)?.name],
+    ['Customer',get(state,'partners',o.partnerId)?.name],['Customer site',get(state,'locations',o.customerSiteId)?.name],
     [sub?'Subcontractor':'Processing vendor',procOf(state,o.processorId)?.name],
     ...(sub?[['Service purchase',servicePO(state,o.id)?servicePO(state,o.id).no+' · '+(purBillStatus(servicePO(state,o.id))||'')+' · '+aed(subCharge(state,o))+' AED per piece':subCharge(state,o)>0?'Made at the first Receive pieces ('+aed(subCharge(state,o))+' AED per piece)':'']]:[]),[sub?'Material goes to':'Processing site',sub?locName(state,o.processorSiteId):get(state,'locations',o.processorSiteId)?.name],
     ['Notes',o.notes]])+
@@ -8058,7 +8050,7 @@ function orderView(id){
     stepsPanel(o)+
     (sub&&(orderSends(state,id).length||dropBuys(state,id).length)?'':panel('Component requirements',requireTable(state,o.materials,o.location,o.id)))+
     (sub&&dropBuys(state,id).length?panel('Dropship purchase requests',table(['Request','Vendor','Items','Status'],dropBuys(state,id).map(p=>[
-      `<b>${esc(p.no)}</b>`+openBtn(`purchaseView(${escapeArg(p.id)})`),esc(get(state,'suppliers',p.supplierId)?.name||'—'),
+      `<b>${esc(p.no)}</b>`+openBtn(`purchaseView(${escapeArg(p.id)})`),esc(get(state,'partners',p.partnerId)?.name||'—'),
       esc(p.lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit)).join(', ')),chip(purStatus(p))]))):'')+
     (orderSends(state,id).length?panel('Materials sent',eventsTable(state.events.filter(e=>e.orderId===id&&SUB_MOVES.includes(e.type)).sort(dateSort))):'')+
     (orderEvents(state,id).length?panel('Pieces received',eventsTable(orderEvents(state,id).slice().sort(dateSort))):'')+
@@ -8141,7 +8133,7 @@ function orderReceive(id){
         event(s,eventId,'Production completion',[...lines,{sku:r.sku,location:r.receiveAt||r.location,delta:n,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})},...by],r.no+' · '+n+' of '+r.qty+' pcs');
         if(r.receiveAt)flowTransfer(s,r.receiveAt,r.location,[{sku:r.sku,qty:n}],r.no+' · store finished goods',{orderId:id});
         Object.assign(get(s,'events',eventId),{orderId:id,
-          ...(r.customerId?{partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''}:{})});
+          ...(r.partnerId?{partnerId:r.partnerId,siteId:r.customerSiteId||''}:{})});
       }
       r.received=before+n;
       if(r.subcontract)serviceBuy(s,r,n);
@@ -8212,7 +8204,7 @@ function orderDropship(id){
       const site=loc(s,r.processorSiteId).id, by=new Map();
       for(const l of toSend(s,r)){const vend=vendorFor(s,l.sku);if(!vend)continue;(by.get(vend.id)||by.set(vend.id,[]).get(vend.id)).push({sku:l.sku,qty:l.qty,price:vendorPrice(s,vend.id,l.sku),received:0});}
       need(by.size,'Nothing left to dropship.');
-      for(const [supplierId,lines] of by){add(s.purchases,{id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location:site,
+      for(const [partnerId,lines] of by){add(s.purchases,{id:key(),no:operationNo('PR'),partnerId,supplierSiteId:'',location:site,
         notes:'Dropship to '+(procOf(s,r.processorId)?.name||'subcontractor')+' for '+r.no,lines,orderId:id,status:'Draft',at:now()});made++;}
     });
     return made+' draft purchase request'+(made===1?'':'s')+' made (dropship).';
@@ -8359,7 +8351,7 @@ function orderTransition(id,status){
         {sku:o.sku,location:o.receiveAt||o.location,delta:o.qty}],o.no);
       if(o.receiveAt)flowTransfer(s,o.receiveAt,o.location,[{sku:o.sku,qty:o.qty}],o.no+' · store finished goods',{orderId:id});
       Object.assign(get(s,'events','production:'+id),{orderId:id,
-        ...(o.customerId?{partyType:'customers',partyId:o.customerId,siteId:o.customerSiteId||''}:{})});
+        ...(o.partnerId?{partnerId:o.partnerId,siteId:o.customerSiteId||''}:{})});
       o.completedAt=now();
     }
     o.status=status;
@@ -8380,7 +8372,7 @@ function prdList(){
       const next=o.status==='Draft'?button('Release',`orderTransition(${args},'Released')`,'btn-sm'):
         o.status==='Released'&&o.steps?.length&&orderStage(o)==='Released'?button('Start',`orderStart(${args})`,'btn-sm btn-primary'):
         o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,'btn-sm btn-primary','download'):'';
-      const customer=get(state,'customers',o.customerId), vendor=procOf(state,o.processorId);
+      const customer=get(state,'partners',o.partnerId), vendor=procOf(state,o.processorId);
       return [`<span class="mv-date">${esc(fmtDate(o.at))}</span>`,cell(o.no,o.notes||'')+openBtn(`orderView(${args})`),
         `<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}<div class="dsp-txt">${cell(it?.name||labelOf(state,o.sku),it?.code||'')}</div></div>`,
         `<div class="dsp-qty"><b>${esc(nfmt(got,0))} / ${esc(nfmt(o.qty,0))}</b> <span class="sub">${esc(it?.unit||'')}</span>${o.status==='Draft'||o.status==='Cancelled'?'':`<div class="dsp-bar"><i style="width:${pct}%"></i></div>`}</div>`,
@@ -8389,7 +8381,7 @@ function prdList(){
         vendor?cell(vendor.name,get(state,'locations',o.processorSiteId)?.name||''):'<span class="sub">—</span>',
         chip(ordStatus(o)),`<div class="inv-acts">${next}</div>`];
     }),Prd.tab?'No production orders here.':'No production orders yet. Click “New production order” to make parts.',
-    rows.map(o=>[o.no,o.notes,labelOf(state,o.sku),get(state,'customers',o.customerId)?.name,procOf(state,o.processorId)?.name].join(' ')))}</section>`;
+    rows.map(o=>[o.no,o.notes,labelOf(state,o.sku),get(state,'partners',o.partnerId)?.name,procOf(state,o.processorId)?.name].join(' ')))}</section>`;
 }
 function productionPage(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
@@ -8402,7 +8394,7 @@ function productionPage(){
         "Prd.set('"+(state.orders.some(o=>orderStage(o)==='To Close'&&!o.received)?'To Close':'')+"');document.getElementById('prd-list')?.scrollIntoView({behavior:'smooth'})")}</div>`+
     prdList()+
     (plans.length?'<div data-studio="plans:list">'+panel('Production plans',table(['Date','Plan','Products','Made at','For customer','Status'],plans.map(p=>{
-      const customer=get(state,'customers',p.customerId);
+      const customer=get(state,'partners',p.partnerId);
       return [`<span class="mv-date">${esc(fmtDate(p.at))}</span>`,cell(p.no,p.name||'')+openBtn(`planView(${escapeArg(p.id)})`),
         itemLinesCell((p.products||[]).map(l=>({sku:l.productId,qty:l.qty})),`planView(${escapeArg(p.id)})`),esc(locName(state,p.location)),
         customer?cell(customer.name,get(state,'locations',p.customerSiteId)?.name||''):'<span class="sub">—</span>',chip(p.status)];
@@ -8484,7 +8476,7 @@ function inventoryForm(mode,preset={}){
           const fromAt=pickedAddress(s,from.id,valOf(f,'fromAddress')), toAt=pickedAddress(s,to.id,valOf(f,'toAddress'));
           const where=(l,a)=>locName(s,l.id)+(a&&a.key!=='self'?' · '+a.text:'');
           add(s.trips,{id:transferTrip,no,date:tripDate,driverId,vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
-            priority:valOf(f,'priority')||'Normal',transferId:id,customerId:'',customerName:'',project:notes||'Stock transfer',
+            priority:valOf(f,'priority')||'Normal',transferId:id,partnerId:'',customerName:'',project:notes||'Stock transfer',
             from:where(from,fromAt),fromLocation:from.id,location:where(to,toAt),toLocation:to.id,mapUrl:toAt?mapsLink(toAt.place):mapsLink(to),
             system:'',description:label(row)+' × '+qfmt(requested,row.unit),status:'Next',paperStatus:'Pending',
             by:whoami(),at:now(),updated:now()});
@@ -8574,10 +8566,9 @@ function eventLinks(s,e){
   const job=e.jobId&&get(s,'jobs',e.jobId),purchase=e.purchaseId&&get(s,'purchases',e.purchaseId),sale=e.salesId&&get(s,'sales',e.salesId);
   const orderId=e.orderId||(e.id.startsWith('production:')?e.id.slice('production:'.length):'');
   const order=orderId&&get(s,'orders',orderId);
-  const partyType=e.partyType||(job?'customers':purchase?'suppliers':order?.customerId?'customers':'');
-  const partyId=e.partyId||job?.customerId||purchase?.supplierId||order?.customerId;
+  const partnerId=e.partnerId||job?.partnerId||purchase?.partnerId||order?.partnerId;
   const siteId=e.siteId||e.destination||job?.destination||purchase?.supplierSiteId||order?.customerSiteId;
-  return {company:partyId?(get(s,partyType,partyId)||procOf(s,partyId))?.name||'':'',site:siteId?get(s,'locations',siteId)?.name||'':'',
+  return {company:partnerId?get(s,'partners',partnerId)?.name||'':'',site:siteId?get(s,'locations',siteId)?.name||'':'',
     processor:order?.processorId?procOf(s,order.processorId)?.name||'':'',
     processingSite:order?.processorSiteId?get(s,'locations',order.processorSiteId)?.name||'':'',
     document:job?.no||purchase?.no||order?.no||sale?.no||'',job,purchase,order,sale};
@@ -8740,7 +8731,7 @@ function invStock(){
 /* Inventory = what is in stock now + every movement (was two pages: Inventory and Stock Movements), with the same three actions on top */
 /* Salesmen: what we have in our own stores, nothing else (no movements, no item pages, no buttons). */
 function salesStockPage(){
-  const own=new Set(custody(state).filter(l=>!l.ownerId).map(l=>l.id)), sum=new Map();
+  const own=new Set(custody(state).filter(l=>!l.partnerId).map(l=>l.id)), sum=new Map();
   for(const b of stockRows(state))if(own.has(b.location))sum.set(b.sku,(sum.get(b.sku)||0)+b.qty);
   const rows=[...sum].filter(([id,q])=>q>EPS&&item(state,id)).map(([id,q])=>({it:item(state,id),id,q})).sort((a,b)=>String(a.it.name||'').localeCompare(String(b.it.name||'')));
   return head('Stock',TITLES.inventory)+note('What is in our stores now. You can look and search; only the store changes it.')+
@@ -8771,7 +8762,7 @@ function nextTransferNo(s,kind){
 }
 const trfStatus=t=>t.status==='Ready'?'Ready':t.status;
 const trfChip=t=>statusChip({Draft:'neutral',Ready:'info',Done:'ok',Cancelled:'bad'}[t.status]||'neutral',t.status==='Ready'?'Ready (to do)':t.status);
-const trfParty=(s,t)=>t.partyId?get(s,t.partyType,t.partyId)?.name||'—':'';
+const trfParty=(s,t)=>t.partnerId?get(s,'partners',t.partnerId)?.name||'—':'';
 const trfRoute=(s,t)=>t.kind==='Receipt'?(trfParty(s,t)||'Outside')+' → '+locName(s,t.location):t.kind==='Delivery'?locName(s,t.location)+' → '+(trfParty(s,t)||'Outside'):locName(s,t.location)+' → '+locName(s,t.to);
 function transfersList(){
   const rows=state.transfers.slice().sort((a,b)=>({Ready:0,Draft:1,Done:2,Cancelled:3}[a.status]-{Ready:0,Draft:1,Done:2,Cancelled:3}[b.status])||String(b.date).localeCompare(String(a.date))||String(b.no).localeCompare(String(a.no)));
@@ -8784,16 +8775,16 @@ function transfersList(){
 function transferEdit(id){
   const old=id?get(state,'transfers',id):null;
   if(old&&!['Draft','Ready'].includes(old.status))return toast('A '+old.status.toLowerCase()+' transfer cannot be edited.','warn');
-  const parties=COMPANIES.flatMap(type=>current(state,type).map(row=>[JSON.stringify([type,row.id]),ENTITY[type]+' · '+row.name]));
+  const parties=state.partners.filter(p=>!p.parentId&&p.active!==false).map(p=>[p.id,[p.isCustomer?'Customer':'',p.isSupplier?'Vendor':''].filter(Boolean).join(' / ')+' · '+p.name]);
   const form=formModal(old?'Edit '+old.no:'New transfer',`<div class="form-grid">
     ${select('Type','kind',Object.entries(TRF_KINDS).map(([k,v])=>[k,v[1]+' — '+v[2]]),old?.kind||'Receipt')}
-    ${searchable('Partner (optional)','party',parties,old?.partyId?JSON.stringify([old.partyType,old.partyId]):'')}
+    ${searchable('Partner (optional)','party',parties,old?.partnerId||'')}
     ${select('Our location','location',locOptions(),old?.location||(custody()[0]?.id||''))}
     <div data-to>${select('To location','to',locOptions(),old?.to||'',false,'Choose…')}</div>
     ${input('Scheduled date','date',old?.date||todayISO(),{type:'date',required:true})}
     ${input('Reference (optional)','reference',old?.reference||'',{extra:'placeholder="e.g. vendor delivery note, customer return note"'})}
     ${area('Notes','notes',old?.notes||'')}</div><div data-lines data-tbl></div>`,async f=>{
-    const kind=valOf(f,'kind'), raw=valOf(f,'party'), party=raw?JSON.parse(raw):null, date=valOf(f,'date');
+    const kind=valOf(f,'kind'), party=valOf(f,'party')||null, date=valOf(f,'date');
     need(TRF_KINDS[kind],'Choose the type.');need(isoDate(date),'Enter the scheduled date.');
     const lines=rows().map(l=>({sku:fieldValue(l,'sku'),qty:fieldValue(l,'qty')})).filter(l=>l.sku||l.qty);
     need(lines.length,'Add at least one item.');
@@ -8801,10 +8792,10 @@ function transferEdit(id){
       const prev=old&&get(s,'transfers',id);need(!old||prev&&['Draft','Ready'].includes(prev.status),'This transfer changed. Reopen it.');
       const location=loc(s,valOf(f,'location')).id, to=kind==='Internal'?loc(s,valOf(f,'to')).id:'';
       need(kind!=='Internal'||to!==location,'Choose two different locations.');
-      if(party)live(s,party[0],party[1]);
+      if(party)live(s,'partners',party);
       const ls=lines.map(l=>{const it=stockItem(s,l.sku);return {sku:it.id,qty:componentQty(l.qty,it.unit,'Quantity of '+label(it))};});
       need(new Set(ls.map(l=>l.sku)).size===ls.length,'Use one line per item.');
-      add(s.transfers,{...prev,id:id||key(),no:prev&&prev.kind===kind?prev.no:nextTransferNo(s,kind),kind,location,to,...(party?{partyType:party[0],partyId:party[1]}:{partyType:'',partyId:''}),
+      add(s.transfers,{...prev,id:id||key(),no:prev&&prev.kind===kind?prev.no:nextTransferNo(s,kind),kind,location,to,partnerId:party||'',
         date,reference:valOf(f,'reference'),notes:valOf(f,'notes'),lines:ls,status:prev?.status||'Draft',by:prev?.by||whoami(),at:prev?.at||now(),updated:now()});
     });
     return old?'Transfer saved.':'Transfer saved as Draft.';
@@ -8849,7 +8840,7 @@ function transferValidate(id){
     for(const l of r.lines)if(r.kind!=='Receipt')need(availability(s,l.sku,r.location)+EPS>=l.qty,labelOf(s,l.sku)+': only '+qfmt(availability(s,l.sku,r.location),item(s,l.sku)?.unit)+' at '+locName(s,r.location)+'.');
     const eid=key();
     event(s,eid,TRF_EVENT[r.kind],lines,r.no+(r.reference?' · '+r.reference:''));
-    Object.assign(get(s,'events',eid),stockEventContext(s,lines,r.partyId?JSON.stringify([r.partyType,r.partyId]):''),{transferId:r.id,reference:r.no});
+    Object.assign(get(s,'events',eid),stockEventContext(s,lines,r.partnerId||''),{transferId:r.id,reference:r.no});
     Object.assign(r,{status:'Done',eventId:eid,doneAt:now(),doneBy:whoami(),updated:now()});
     if(r.then)flowTransfer(s,r.to,r.then,r.lines,r.reference.replace(/ · to quality control$/,'')+' · to stock');           // quality control passed: on to stock
   },'Validate');
@@ -9015,7 +9006,7 @@ function purchaseEdit(id,initial){
   const row=(lbl,ctl,hint='')=>`<div class="po-row"><span class="po-lbl">${esc(lbl)}</span><div class="po-ctl">${ctl}${hint?`<div class="hint">${esc(hint)}</div>`:''}</div></div>`;
   const form=formModal(old?'Edit Purchase Request':'New Purchase Request',`<div class="po-form">
     <div class="po-head"><div class="po-col">
-      ${row('Vendor',pick('supplier',pair(current(state,'suppliers')),old?.supplierId,'Type a vendor name…'))}
+      ${row('Vendor',pick('supplier',pair(current(state,'suppliers')),old?.partnerId,'Type a vendor name…'))}
       ${row('Vendor site',`<select class="sel" name="supplierSite" aria-label="Vendor site"></select>`)}</div>
      <div class="po-col">
       ${row('Deliver to',`<select class="sel" name="location" aria-label="Deliver to">${choiceOptions(locOptions(),old?.location||'')}</select>`,'Your store, or a subcontractor’s site to dropship.')}
@@ -9037,13 +9028,13 @@ function purchaseEdit(id,initial){
         const prev=get(s,'purchases',id);
         need(!id||prev?.lines.every(line=>line.received===0)&&sameCloudRecord(prev,old),
           'This request changed or has receipts. Reopen it before saving.');
-        const supplierId=live(s,'suppliers',valOf(f,'supplier')).id, location=loc(s,valOf(f,'location')).id;
+        const partnerId=live(s,'partners',valOf(f,'supplier')).id, location=loc(s,valOf(f,'location')).id;
         const supplierSiteId=valOf(f,'supplierSite');
-        checkedCompanySite(s,'suppliers',supplierId,supplierSiteId);
+        checkedCompanySite(s,'suppliers',partnerId,supplierSiteId);
         items.forEach(l=>{stockItem(s,l.sku);if(!get(s,'materials',l.sku))componentQty(l.qty,item(s,l.sku).unit,'Purchased component quantity');
-          if(l.price==null)l.price=vendorPrice(s,supplierId,l.sku);});
+          if(l.price==null)l.price=vendorPrice(s,partnerId,l.sku);});
         const advance=valOf(f,'advance').slice(0,120), lc=valOf(f,'lc').slice(0,120);
-        add(s.purchases,{id:id||key(),x:studioX,no:prev?.no||operationNo('PR'),supplierId,supplierSiteId,location,notes:valOf(f,'notes'),lines:items,
+        add(s.purchases,{id:id||key(),x:studioX,no:prev?.no||operationNo('PR'),partnerId,supplierSiteId,location,notes:valOf(f,'notes'),lines:items,
           ...(advance?{advance}:{}),...(lc?{lc}:{}),
           ...(prev?.salesId?{salesId:prev.salesId}:{}),...(prev?.orderId?{orderId:prev.orderId}:{}),...(prev?.landed?{landed:prev.landed}:{}),...(prev?.advances?{advances:prev.advances}:{}),...(prev?.lcDoc?{lcDoc:prev.lcDoc}:{}),
           status:prev?.status||'Draft',at:prev?.at||now()});
@@ -9096,17 +9087,17 @@ function purchaseEdit(id,initial){
    choice is out of stock. */
 const isDrop=(s,p)=>['suppliers','processors'].includes(get(s,'locations',p.location)?.ownerType);
 function backupVendor(s,p){
-  const has=(v,sku)=>vendorsFor(s,sku).includes(v), list=vendorsFor(s,p.lines[0]?.sku), at=list.findIndex(v=>v.id===p.supplierId);
-  return [...list.slice(at+1),...list.slice(0,Math.max(at,0))].find(v=>v.id!==p.supplierId&&p.lines.every(l=>has(v,l.sku)));
+  const has=(v,sku)=>vendorsFor(s,sku).includes(v), list=vendorsFor(s,p.lines[0]?.sku), at=list.findIndex(v=>v.id===p.partnerId);
+  return [...list.slice(at+1),...list.slice(0,Math.max(at,0))].find(v=>v.id!==p.partnerId&&p.lines.every(l=>has(v,l.sku)));
 }
 function purchaseSwitch(id,vendorId){
-  const v=get(state,'suppliers',vendorId);
+  const v=get(state,'partners',vendorId);
   approval('Switch to '+v.name,'Move this draft purchase request to '+v.name+'. The items and quantities stay the same; send it to the new vendor before marking it ordered.',s=>{
     const p=get(s,'purchases',id);
     need(p&&p.status==='Draft'&&p.lines.every(l=>l.received===0),'This purchase request has changed. Reopen it.');
-    live(s,'suppliers',vendorId);
-    for(const l of p.lines){const x=(get(s,'suppliers',vendorId).supplies||[]).find(y=>y.sku===l.sku);if(Number.isFinite(x?.price))l.price=x.price;}
-    Object.assign(p,{supplierId:vendorId,supplierSiteId:'',notes:[p.notes,'Switched from '+(get(s,'suppliers',p.supplierId)?.name||'vendor')].filter(Boolean).join(' · ')});
+    live(s,'partners',vendorId);
+    for(const l of p.lines){const x=(get(s,'partners',vendorId).supplies||[]).find(y=>y.sku===l.sku);if(Number.isFinite(x?.price))l.price=x.price;}
+    Object.assign(p,{partnerId:vendorId,supplierSiteId:'',notes:[p.notes,'Switched from '+(get(s,'partners',p.partnerId)?.name||'vendor')].filter(Boolean).join(' · ')});
   },'Switch vendor');
 }
 /* Item page: priority of a vendor for an item, with one action to make a backup the first choice. */
@@ -9123,7 +9114,7 @@ async function vendorFirst(type,id,sku,vendorId){
     });
     if(document.querySelector('.modal'))closeModal(),masterView(type,id);else App.render();
     [...document.querySelectorAll('.o-drawer')].find(x=>/^Vendors/.test(x.querySelector('.card-title')?.textContent||''))?._open?.();
-    toast(get(state,'suppliers',vendorId).name+' is now the 1st choice.','ok');
+    toast(get(state,'partners',vendorId).name+' is now the 1st choice.','ok');
   }catch(e){toast(e.message,'bad');}
 }
 function purchaseStatus(id,status){
@@ -9144,7 +9135,7 @@ function purchaseStatus(id,status){
 function purchaseApprove(id,ok=true){
   if(!canApprove())return toast('Only a Manager can approve purchases. Ask an administrator to set roles in Settings → Users & sign-ins.','warn');
   const p=get(state,'purchases',id);
-  if(ok)return approval('Approve purchase '+p.no,`Approve ${nfmt(purTotal(state,p),2)} AED (VAT incl.) to ${get(state,'suppliers',p.supplierId)?.name||'the vendor'}. It becomes Ordered.`,s=>{
+  if(ok)return approval('Approve purchase '+p.no,`Approve ${nfmt(purTotal(state,p),2)} AED (VAT incl.) to ${get(state,'partners',p.partnerId)?.name||'the vendor'}. It becomes Ordered.`,s=>{
     const x=get(s,'purchases',id);need(x?.status==='To approve','This purchase status has changed.');
     x.status='Ordered';x.approvedBy=whoami();x.approvedAt=now();delete x.rejectedNote;
   });
@@ -9159,9 +9150,9 @@ function purchaseApprove(id,ok=true){
    vendor's other factories / its company address). Each: {key, text, place}. */
 function vendorAddresses(s,p){
   if(p.supplierSiteId&&get(s,'locations',p.supplierSiteId))return locationAddresses(s,p.supplierSiteId);
-  const v=get(s,'suppliers',p.supplierId), out=[], seen=new Set();
+  const v=get(s,'partners',p.partnerId), out=[], seen=new Set();
   const push=(key,text,place)=>{const url=mapsLink(place||{});if(!url||seen.has(url))return;seen.add(url);out.push({key,text,place});};
-  for(const site of companyLocations(s,'suppliers',p.supplierId))push(site.id,'Factory · '+[site.name,site.city].filter(uniqText).join(' · '),site);
+  for(const site of companyLocations(s,'suppliers',p.partnerId))push(site.id,'Factory · '+[site.name,site.city].filter(uniqText).join(' · '),site);
   if(v?.mapUrl)push('company','Company address'+(v.address?' · '+v.address:''),{url:v.mapUrl});
   return out;
 }
@@ -9211,7 +9202,7 @@ function receiptEdit(id,shipId=''){
         return n;
       });
       // our own store: Input first when it receives in steps, else straight to the item's putaway location
-      const ours=!get(s,'locations',r.location)?.ownerId, stepsIn=ours?flowSteps(s,r.location,'inSteps'):1, input=stepsIn>1?flowLoc(s,r.location,'input').id:'';
+      const ours=!get(s,'locations',r.location)?.partnerId, stepsIn=ours?flowSteps(s,r.location,'inSteps'):1, input=stepsIn>1?flowLoc(s,r.location,'input').id:'';
       const lines=r.lines.map((l,i)=>({sku:l.sku,location:input||(ours?putawayAt(s,r.location,l.sku):r.location),delta:deltas[i],...(valOf(f,'lot'+i)?{lot:valOf(f,'lot'+i)}:{}),
         ...(f.elements['exp'+i]&&isoDate(valOf(f,'exp'+i))?{exp:valOf(f,'exp'+i)}:{})})).filter(l=>l.delta>0);
       need(lines.length,'Enter a received quantity.');
@@ -9222,17 +9213,17 @@ function receiptEdit(id,shipId=''){
         for(const l of lines){const fin=putawayAt(s,r.location,l.sku);if(!groups.has(fin))groups.set(fin,[]);groups.get(fin).push({sku:l.sku,qty:l.delta});}
         for(const [fin,ls] of groups)flowTransfer(s,input,qc||fin,ls,r.no+' · '+ref+(qc?' · to quality control':' · to stock'),qc?{then:fin}:{});}
       const e=get(s,'events',eventId);
-      Object.assign(e,{purchaseId:id,reference:ref,partyType:'suppliers',partyId:r.supplierId,siteId:r.supplierSiteId||'',
+      Object.assign(e,{purchaseId:id,reference:ref,partnerId:r.partnerId,siteId:r.supplierSiteId||'',
         transport:company?'company':'vendor'});
       if(!company){e.vendorDriver=valOf(f,'vendorDriver');e.vendorVehicle=valOf(f,'vendorVehicle');}
       else{
         // the goods are already here, so the pickup trip is saved as delivered
         checkTripDriver(get(s,'drivers',driverId),'Delivered');
-        const v=get(s,'suppliers',r.supplierId), to=loc(s,r.location), all=vendorAddresses(s,r);
+        const v=get(s,'partners',r.partnerId), to=loc(s,r.location), all=vendorAddresses(s,r);
         const at=all.find(a=>a.key===valOf(f,'fromAddress'))||all[0]||null, toAt=pickedAddress(s,to.id,'');
         tripNo=nextTripNo(s,tripDate);
         add(s.trips,{id:key(),no:tripNo,date:tripDate,driverId,vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
-          priority:'Normal',receiptId:eventId,purchaseId:id,customerId:'',customerName:v?.name||'',project:r.no+' · vendor pickup',
+          priority:'Normal',receiptId:eventId,purchaseId:id,partnerId:'',customerName:v?.name||'',project:r.no+' · vendor pickup',
           from:(v?.name||'Vendor')+(at?' · '+at.text:''),fromLocation:r.supplierSiteId||'',fromMapUrl:at?mapsLink(at.place):'',
           location:locName(s,to.id),toLocation:to.id,mapUrl:toAt?mapsLink(toAt.place):mapsLink(to),
           system:'',description:'Vendor pickup · '+lines.map(l=>labelOf(s,l.sku)+' × '+qfmt(l.delta,item(s,l.sku)?.unit)).join(', '),
@@ -9295,7 +9286,7 @@ function purchaseView(id){
       OPEN_PUR.includes(p.status)?small('Cancel',`purchaseStatus(${args},'Cancelled')`):''],p.status==='To approve'||p.approvedBy||p.requestedBy?['Draft','To approve','Ordered','Received']:['Draft','Ordered','Received'],p.status)+
     (p.status==='To approve'?note(`Waiting for a Manager to approve: ${nfmt(purSub(p),2)} AED before VAT is at or above the limit of ${nfmt(poLimit(),2)} AED.`+(p.requestedBy?' Sent by '+p.requestedBy+'.':''),'warn'):'')+
     (p.status==='Draft'&&p.rejectedNote?note('Sent back: '+p.rejectedNote,'warn'):'')+
-    kv([['Status',p.status],['Vendor',label(get(state,'suppliers',p.supplierId))],
+    kv([['Status',p.status],['Vendor',label(get(state,'partners',p.partnerId))],
     ['Vendor site',get(state,'locations',p.supplierSiteId)?.name],
     [isDrop(state,p)?'Deliver to (dropship)':'Receiving location',locName(state,p.location)],
     ['For production order',get(state,'orders',p.orderId)?.no],['Approved by',p.approvedBy?p.approvedBy+' · '+fmtDate(p.approvedAt):''],['Advance terms',p.advance],['LC note',p.lc],['Notes',p.notes]])+
@@ -9303,8 +9294,8 @@ function purchaseView(id){
       const unit=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
-      [isImport(state,p.supplierId)?'VAT (import: reverse charge)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],
-      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.supplierId)?nfmt(round2(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+      [isImport(state,p.partnerId)?'VAT (import: reverse charge)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],
+      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.partnerId)?nfmt(round2(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('purchases',${escapeArg(id)})`),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
@@ -9320,7 +9311,7 @@ function purList(){
   return `<section class="card erp-table" id="pur-list" data-studio="purchases:list"><div class="card-head"><div class="card-title">Purchase requests</div></div>
     <div class="mv-tabs">${tabs}</div>
     ${table(['Date','Request','Vendor','Items ordered','Total (AED)','Received','Receive at','Status',''],rows.map(p=>{
-      const args=escapeArg(p.id), v=get(state,'suppliers',p.supplierId), site=get(state,'locations',p.supplierSiteId);
+      const args=escapeArg(p.id), v=get(state,'partners',p.partnerId), site=get(state,'locations',p.supplierSiteId);
       const ordered=p.lines.reduce((n,l)=>n+l.qty,0), got=p.lines.reduce((n,l)=>n+(l.received||0),0), pct=ordered?Math.min(100,Math.round(got/ordered*100)):0;
       const next=p.status==='Draft'?button(needsApproval(state,p)&&!canApprove()?'Send for approval':'Mark ordered',`purchaseStatus(${args},'Ordered')`,'btn-sm'):
         p.status==='To approve'?(canApprove()?button('Approve',`purchaseApprove(${args})`,'btn-sm btn-primary','check'):'<span class="sub">Waiting for a Manager</span>'):
@@ -9333,7 +9324,7 @@ function purList(){
           `<div class="dsp-qty"><b>${pct}%</b><div class="dsp-bar"><i style="width:${pct}%"></i></div></div>`,
         esc(locName(state,p.location)),chip(purStatus(p)),`<div class="inv-acts">${next}</div>`];
     }),Pur.tab?'No purchase requests here.':'No purchases yet. Click “New purchase request” to order from a vendor.',
-    rows.map(p=>[p.no,p.notes,get(state,'suppliers',p.supplierId)?.name,...p.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
+    rows.map(p=>[p.no,p.notes,get(state,'partners',p.partnerId)?.name,...p.lines.map(l=>labelOf(state,l.sku))].join(' ')))}</section>`;
 }
 /* Containers (round 18): when the vendor ships part of a purchase, "Dispatch container" records the container, BL, booking,
    vessel, ETD and ETA with the quantities inside. Receiving the container fills the receipt with them. What is not shipped yet
@@ -9432,16 +9423,16 @@ function upcomingPanel(){
     <div class="mv-tabs">${tab('list','Containers')}${tab('sheet','Sheet: items × containers')}</div>
     ${ShipV.v==='sheet'?upcomingSheet(rows):table(['ETA','Container','Vendor','Purchase','BL / booking','Vessel','Items',''],rows.map(({p,x})=>[
       shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:`<span class="mv-date">${esc(fmtDate(x.eta))}</span>`,
-      `<b>${esc(x.container||'—')}</b>`,esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(p.no)+openBtn(`purchaseView(${escapeArg(p.id)})`),
+      `<b>${esc(x.container||'—')}</b>`,esc(get(state,'partners',p.partnerId)?.name||'—'),esc(p.no)+openBtn(`purchaseView(${escapeArg(p.id)})`),
       esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),esc(x.vessel||'—'),
       esc(x.lines.map(l=>labelOf(state,p.lines[l.ln]?.sku)+' × '+qfmt(l.qty,item(state,p.lines[l.ln]?.sku)?.unit)).join(', ')),
       button('Receive',`receiptEdit(${escapeArg(p.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','download')]),'',
-      rows.map(({p,x})=>[x.container,x.bl,x.booking,p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`;
+      rows.map(({p,x})=>[x.container,x.bl,x.booking,p.no,get(state,'partners',p.partnerId)?.name].join(' ')))}</section>`;
 }
 function upcomingCSV(){
   csv(['ETA','ETD','Container','BL','Booking','Vessel','Vendor','Purchase','Receive at','Item code','Item','Quantity','Unit','Late'],
     upcomingRows().flatMap(({p,x})=>x.lines.map(l=>{const it=item(state,p.lines[l.ln]?.sku);
-      return [x.eta,x.etd||'',x.container,x.bl,x.booking,x.vessel,get(state,'suppliers',p.supplierId)?.name||'',p.no,locName(state,p.location),it?.code||'',it?.name||'',l.qty,it?.unit||'',shipLate(x)?'yes':''];})),
+      return [x.eta,x.etd||'',x.container,x.bl,x.booking,x.vessel,get(state,'partners',p.partnerId)?.name||'',p.no,locName(state,p.location),it?.code||'',it?.name||'',l.qty,it?.unit||'',shipLate(x)?'yes':''];})),
     'Upcoming_shipments_'+todayISO());
 }
 /* Send by WhatsApp / email (round 18): opens WhatsApp or the mail program with the message filled in, downloads the PDF to
@@ -9457,14 +9448,14 @@ function sentPanel(ref){
    with the opening balance and a running balance. */
 function statementRows(s,type,id){
   const out=[];
-  if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status==='Posted')){
+  if(type==='customers')for(const o of s.sales.filter(o=>o.partnerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status==='Posted')){
     out.push({date:inv.date,doc:inv.no,text:'Invoice · '+o.no+(o.reference?' · '+o.reference:''),debit:invTotal(inv),credit:0,due:inv.due});
     for(const p of inv.payments||[])out.push({date:p.date,doc:inv.no,text:'Payment · '+p.method+(p.ref?' '+p.ref:''),debit:0,credit:p.amount});}
-  if(type==='customers')for(const o of s.sales.filter(o=>o.customerId===id))for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'))out.push({date:c.date,doc:c.no,text:'Credit note · '+o.no,debit:0,credit:invTotal(c)});
-  else for(const p of s.purchases.filter(p=>p.supplierId===id))for(const b of (p.bills||[]).filter(x=>x.status==='Posted')){
+  if(type==='customers')for(const o of s.sales.filter(o=>o.partnerId===id))for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'))out.push({date:c.date,doc:c.no,text:'Credit note · '+o.no,debit:0,credit:invTotal(c)});
+  else for(const p of s.purchases.filter(p=>p.partnerId===id))for(const b of (p.bills||[]).filter(x=>x.status==='Posted')){
     out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
     for(const x of b.payments||[])if(x.method!=='Advance')out.push({date:x.date,doc:b.no,text:'Payment · '+x.method+(x.ref?' '+x.ref:''),debit:x.amount,credit:0});}
-  if(type!=='customers')for(const p of s.purchases.filter(p=>p.supplierId===id))for(const x of p.advances||[])
+  if(type!=='customers')for(const p of s.purchases.filter(p=>p.partnerId===id))for(const x of p.advances||[])
     out.push({date:x.date,doc:p.no,text:(x.type==='Refund'?'Advance refunded · ':'Advance payment · ')+(x.method||'')+(x.ref?' '+x.ref:''),debit:x.type==='Refund'?0:x.amount,credit:x.type==='Refund'?x.amount:0});
   return out.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
 }
@@ -9594,7 +9585,7 @@ function planDemand(s,quotes=true){
   const rows=new Map();
   const add=(sku,col,q)=>{if(!(q>EPS))return;let r=rows.get(sku);if(!r)rows.set(sku,r={sku,cols:new Map(),total:0});r.cols.set(col,(r.cols.get(col)||0)+q);r.total+=q;};
   for(const o of s.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)||quotes&&o.status==='Draft')){
-    const c=get(s,'customers',o.customerId), col=PPlan.by==='month'?(ordMonth(o)||'—'):(c?.short||c?.name||'—');
+    const c=get(s,'partners',o.partnerId), col=PPlan.by==='month'?(ordMonth(o)||'—'):(c?.short||c?.name||'—');
     o.lines.forEach(l=>{const left=Math.max(0,l.qty-l.delivered);if(!(left>EPS))return;
       if(isKit(s,l.sku)){try{for(const p of productParts(s,l.sku,left,l.options||{}))add(p.variantId||p.partId,col,p.qty);}catch{add(l.sku,col,left);}}
       else add(l.sku,col,left);});
@@ -9633,7 +9624,7 @@ function planningPage(){
    purchases) and To order = Need + Promised − On hand − On the way, rounded up to the purchase multiple. Sets in stock and parts
    we make (in stock or being made) cover their share first, so raw material is not bought twice. Confirm freezes the numbers for
    that day; Reset to Draft works them out again. The supplier's confirmed quantities go in Ordered; Create RFQ makes the request. */
-const pplanMonths=(s,vid)=>Math.max(1,Math.min(24,Math.ceil((+get(s,'suppliers',vid)?.leadTime||30)/30)));
+const pplanMonths=(s,vid)=>Math.max(1,Math.min(24,Math.ceil((+get(s,'partners',vid)?.leadTime||30)/30)));
 const ruleOf=(s,sku,k)=>{const it=item(s,sku);return it?.[k]??(it?.partId?get(s,'parts',it.partId)?.[k]:null);};
 function pplanItems(s,vid){
   return [...s.materials,...s.parts.filter(p=>p.source!=='Manufactured'&&!s.variants.some(v=>v.partId===p.id&&v.active!==false)),
@@ -9650,7 +9641,7 @@ function pplanDemand(s){
     const put=(sku,q,depth=0)=>{if(!(q>EPS))return;const it=item(s,sku), part=get(s,'parts',it?.partId||sku);
       if(part?.source==='Manufactured'&&depth<6){const rest=use(sku,q);if(!(rest>EPS))return;
         try{for(const l of expandPart(s,part.id,rest,it?.partId?sku:''))put(l.sku,l.qty,depth+1);return;}catch{}}
-      const r=row(sku);if(o.status==='Draft')r.quotes.set(o.customerId,(r.quotes.get(o.customerId)||0)+q);else r.promised+=q;};
+      const r=row(sku);if(o.status==='Draft')r.quotes.set(o.partnerId,(r.quotes.get(o.partnerId)||0)+q);else r.promised+=q;};
     o.lines.forEach(l=>{let left=Math.max(0,l.qty-l.delivered);if(!(left>EPS))return;
       if(isKit(s,l.sku)){left=use(l.sku,Math.floor(left+EPS));
         if(left>EPS)try{for(const p of productParts(s,l.sku,left,{...(l.options||{}),...(l.multi||{})}))put(p.variantId||p.partId,p.qty);}catch{}}
@@ -9673,7 +9664,7 @@ function pplansPanel(){
   return `<section class="card erp-table" id="pplans"><div class="card-head"><div class="card-title">Supplier plans (long lead times)</div>${button('New plan','pplanNew()','btn-sm btn-primary','plus')}</div>
     <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">One plan per supplier: its items, the expected orders per customer for the months of its lead time, monthly sales and min stock. <b>Confirm</b> freezes the numbers; type what the supplier confirmed in <b>Ordered</b>, then <b>Create RFQ</b>.</div></details>
     ${table(['Plan','Supplier','Date','Months','Items','To order','Status'],list.map(p=>{const rows=p.frozen?p.frozen.rows:pplanCalc(state,p);
-      return [`<b>${esc(p.no)}</b>`+openBtn(`pplanView(${escapeArg(p.id)})`),esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(fmtDate(p.date)),esc(p.months),esc(p.rows.length),
+      return [`<b>${esc(p.no)}</b>`+openBtn(`pplanView(${escapeArg(p.id)})`),esc(get(state,'partners',p.partnerId)?.name||'—'),esc(fmtDate(p.date)),esc(p.months),esc(p.rows.length),
         esc(rows.filter(r=>r.toOrder>EPS).length+' item(s)'),chip(p.status)];}),'No supplier plan yet. Click New plan.')}</section>`;
 }
 function pplanNew(){
@@ -9684,18 +9675,18 @@ function pplanNew(){
     await commit(s=>{const items=pplanItems(s,vid);need(items.length,'No item has this supplier as its 1st vendor. Add the supplier on the items first.');
       const dem=pplanDemand(s), cols=[], used=items.filter(sku=>dem.has(sku)||Number.isFinite(ruleOf(s,sku,'reorderMin')));
       const rows=(used.length?used:items).slice(0,300).map(sku=>{const exp={};
-        for(const [cid,q] of dem.get(sku)?.quotes||[]){if(!cols.some(c=>c.key===cid)){const c=get(s,'customers',cid);cols.push({key:cid,name:String(c?.short||c?.name||'—').slice(0,80),customerId:cid});}exp[cid]=roundMeasured(q);}
+        for(const [cid,q] of dem.get(sku)?.quotes||[]){if(!cols.some(c=>c.key===cid)){const c=get(s,'partners',cid);cols.push({key:cid,name:String(c?.short||c?.name||'—').slice(0,80),partnerId:cid});}exp[cid]=roundMeasured(q);}
         return {sku,exp,perMonth:0,min:+ruleOf(s,sku,'reorderMin')||0};});
-      id=key();add(s.pplans,{id,no:nextDocNo(s.pplans.map(x=>x.no),'PLAN/',4),supplierId:vid,date:todayISO(),months:pplanMonths(s,vid),status:'Draft',cols,rows,at:now(),by:whoami()});});
+      id=key();add(s.pplans,{id,no:nextDocNo(s.pplans.map(x=>x.no),'PLAN/',4),partnerId:vid,date:todayISO(),months:pplanMonths(s,vid),status:'Draft',cols,rows,at:now(),by:whoami()});});
     invReopen(()=>pplanView(id));return 'Plan made.';
   },{text:'New plan'});
 }
 function pplanView(id){
   const p=get(state,'pplans',id);if(!p)return;
-  const v=get(state,'suppliers',p.supplierId), draft=p.status==='Draft', conf=p.status==='Confirmed', calc=p.frozen?p.frozen.rows:pplanCalc(state,p);
+  const v=get(state,'partners',p.partnerId), draft=p.status==='Draft', conf=p.status==='Confirmed', calc=p.frozen?p.frozen.rows:pplanCalc(state,p);
   const box=(n,val,on)=>on?`<input class="inp num" name="${n}" type="number" min="0" step="any" value="${val?esc(String(val)):''}" style="width:84px">`:(val?esc(qfmt(val)):'<span class="sub">·</span>');
   const show=q=>q>EPS?esc(String(round2(q))):'<span class="sub">·</span>', act=(a,l,cls='btn-sm')=>`<button type="submit" class="btn ${cls}" onclick="this.form.elements.act.value='${a}'">${esc(l)}</button>`;
-  const more=draft?pplanItems(state,p.supplierId).filter(sku=>!p.rows.some(r=>r.sku===sku)):[], pr=p.purchaseId&&get(state,'purchases',p.purchaseId);
+  const more=draft?pplanItems(state,p.partnerId).filter(sku=>!p.rows.some(r=>r.sku===sku)):[], pr=p.purchaseId&&get(state,'purchases',p.purchaseId);
   formModal(p.no+' · '+(v?.name||''),
     `<input type="hidden" name="act" value="">`+
     kv([['Supplier',v?.name],['Lead time',v?.leadTime!=null?v.leadTime+' days':'not set (30 days used)'],['Plan date',fmtDate(p.date)],['Status',p.status],
@@ -9728,7 +9719,7 @@ function pplanView(id){
       if(a==='reset'){need(x.status==='Confirmed','Only a confirmed plan goes back to draft.');delete x.frozen;x.rows.forEach(r=>{delete r.ordered;});x.status='Draft';}
       if(a==='rfq'){need(x.status==='Confirmed','Confirm the plan first.');const lines=x.rows.filter(r=>r.ordered>EPS).map(r=>({sku:r.sku,qty:r.ordered,received:0}));
         need(lines.length,'Type the Ordered quantities first.');const home=homeLocation(s);need(home,'Add a stock location first.');
-        const req=draftPurchase(s,{supplierId:x.supplierId,location:home.id,lines,notes:'From supplier plan '+x.no});x.purchaseId=req.id;x.status='Ordered';}
+        const req=draftPurchase(s,{partnerId:x.partnerId,location:home.id,lines,notes:'From supplier plan '+x.no});x.purchaseId=req.id;x.status='Ordered';}
       if(a==='delete'){need(x.status==='Draft','Only a draft plan can be deleted.');s.pplans=s.pplans.filter(y=>y.id!==id);}
     });
     if(a!=='delete')invReopen(()=>pplanView(id));
@@ -9739,15 +9730,15 @@ function pplanCSV(id){
   const p=get(state,'pplans',id);if(!p)return;const calc=p.frozen?p.frozen.rows:pplanCalc(state,p);
   csv(['Code','Item','Unit',...p.cols.map(c=>c.name),'Per month','Months','Min','Need','On hand','Promised','On the way','To order','Ordered'],
     p.rows.map((r,i)=>{const c=calc[i]||{};return [c.code,c.name,c.unit,...p.cols.map(col=>r.exp?.[col.key]||0),r.perMonth||0,p.months,r.min||0,c.need,c.have,c.promised,c.way,c.toOrder,r.ordered??''];}),
-    p.no.replace(/[^A-Za-z0-9]+/g,'_')+'_'+(get(state,'suppliers',p.supplierId)?.name||'').replace(/[^A-Za-z0-9]+/g,'_'));
+    p.no.replace(/[^A-Za-z0-9]+/g,'_')+'_'+(get(state,'partners',p.partnerId)?.name||'').replace(/[^A-Za-z0-9]+/g,'_'));
 }
 function planRFQ(){
   const g=planGrid(), rows=g.rows.filter(r=>r.short>EPS&&!r.make&&r.vendor);
   if(!rows.length)return toast('Nothing bought is short.','ok');
   const by=new Map();for(const r of rows){if(!by.has(r.vendor.id))by.set(r.vendor.id,[]);by.get(r.vendor.id).push(r);}
-  approval('Ordered → RFQ','Put the short items on draft purchase requests (RFQ), one per vendor: '+[...by].map(([v,l])=>get(state,'suppliers',v)?.name+' ('+l.length+' item'+(l.length===1?'':'s')+')').join(', ')+'. Review the quantities and prices there, then Mark ordered.',s=>{
+  approval('Ordered → RFQ','Put the short items on draft purchase requests (RFQ), one per vendor: '+[...by].map(([v,l])=>get(state,'partners',v)?.name+' ('+l.length+' item'+(l.length===1?'':'s')+')').join(', ')+'. Review the quantities and prices there, then Mark ordered.',s=>{
     const home=homeLocation(s).id;
-    for(const [v,l] of by)draftPurchase(s,{supplierId:v,location:home,lines:l.map(r=>({sku:r.sku,qty:get(s,'materials',r.sku)?r.short:Math.ceil(r.short-EPS)})),notes:'From purchase planning '+fmtDate(todayISO())});
+    for(const [v,l] of by)draftPurchase(s,{partnerId:v,location:home,lines:l.map(r=>({sku:r.sku,qty:get(s,'materials',r.sku)?r.short:Math.ceil(r.short-EPS)})),notes:'From purchase planning '+fmtDate(todayISO())});
   },'Create RFQs');
 }
 function planFreeze(){
@@ -9794,7 +9785,7 @@ function waitingData(s=state){
   for(const o of s.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)))o.lines.forEach(l=>{const left=Math.max(0,l.qty-l.delivered);
     if(isKit(s,l.sku)){try{for(const p of productParts(s,l.sku,left,l.options||{}))add(p.variantId||p.partId,p.qty);}catch{add(l.sku,left);}}else add(l.sku,left);});
   const stock=dplanStock(s), sub=new Map(), making=new Map(), way=new Map();
-  const theirs=new Set(s.locations.filter(l=>l.ownerId&&['suppliers','processors'].includes(l.ownerType)).map(l=>l.id));
+  const theirs=new Set(s.locations.filter(l=>l.partnerId&&['suppliers','processors'].includes(l.ownerType)).map(l=>l.id));
   for(const e of s.events)for(const l of e.lines)if(theirs.has(l.location))sub.set(l.sku,(sub.get(l.sku)||0)+l.delta);
   for(const o of s.orders)if(['Draft','Released'].includes(o.status))making.set(o.sku,(making.get(o.sku)||0)+Math.max(0,o.qty-(o.received||0)));
   for(const p of s.purchases)if(OPEN_PUR.includes(p.status))for(const l of p.lines)way.set(l.sku,(way.get(l.sku)||0)+Math.max(0,l.qty-l.received));
@@ -9808,7 +9799,7 @@ function sheetsPage(){
   let body;
   if(Sheet.tab==='plan'){const d=sheetData();
     // the BoM Builder planning sheet: parts down the left, one column per order filled with its status colour
-    const th=({o,st})=>{const c=get(state,'customers',o.customerId), when=o.status==='Draft'?o.expMonth||'':(o.due||o.date||'').slice(0,7);
+    const th=({o,st})=>{const c=get(state,'partners',o.partnerId), when=o.status==='Draft'?o.expMonth||'':(o.due||o.date||'').slice(0,7);
       return `<th class="n sh-col sc-${st}" title="${esc(SHEET_COLORS[st][0])}"><button type="button" class="sh-hb" onclick="salesView(${escapeArg(o.id)})">
         <span title="${esc(c?.name||'')}">${esc(c?.short||c?.name||'—')}</span><small title="${esc(o.no+(o.reference?' · '+o.reference:''))}">${esc(o.no)}</small><small>${esc([o.salesperson,when].filter(Boolean).join(' · '))||'&nbsp;'}</small></button></th>`;};
     const num=x=>x>EPS?esc(qfmt(x)):'';
@@ -9841,7 +9832,7 @@ function sheetsPage(){
 }
 function sheetCSV(){
   if(Sheet.tab==='plan'){const d=sheetData();
-    csv(['Code','Item',...d.orders.map(({o,st})=>(get(state,'customers',o.customerId)?.short||get(state,'customers',o.customerId)?.name||'')+' '+o.no+' ('+SHEET_COLORS[st][0]+')'),'Promised','Expected','On hand','On order','Min','To order'],
+    csv(['Code','Item',...d.orders.map(({o,st})=>(get(state,'partners',o.partnerId)?.short||get(state,'partners',o.partnerId)?.name||'')+' '+o.no+' ('+SHEET_COLORS[st][0]+')'),'Promised','Expected','On hand','On order','Min','To order'],
       d.rows.map(r=>[r.code,r.name,...d.orders.map(({o})=>r.by.get(o.id)||0),r.promised,r.expected,r.have,r.ord,r.min,r.toOrder]),'Planning_sheet_'+todayISO());}
   else csv(['Code','Item','Unit','Needed','In store','Being made','At subcontractors','On the way','Missing'],waitingData().map(r=>[r.code,r.name,r.unit,r.need,r.have,r.mk,r.at,r.ow,r.missing]),'Waiting_deliveries_'+todayISO());
 }
@@ -9901,7 +9892,7 @@ const findBill=(s,pid,bid)=>{const p=get(s,'purchases',pid), b=p?.bills?.find(x=
    the customs value (CIF + duty) as output VAT (box 6) and recovers the same amount as input VAT (box 10), so it nets to 0
    but must be on the return. A bill keeps its own "rc" flag (set from the vendor when the bill is made) and an optional
    customs value. The VAT return adds up confirmed invoices, credit notes and vendor bills dated in the period. */
-const billRC=(s,p,b)=>b.rc!=null?b.rc===true:(!b.vat&&isImport(s,p.supplierId));
+const billRC=(s,p,b)=>b.rc!=null?b.rc===true:(!b.vat&&isImport(s,p.partnerId));
 const rcBase=b=>b.rcBase!=null?b.rcBase:invSub(b);
 const rcVat=(s,p,b)=>billRC(s,p,b)?round2(rcBase(b)*VAT_DEFAULT/100):0;
 const VAT_BOXES=[[1,'Standard-rated supplies (sales at 5%)'],[4,'Zero-rated supplies (sales at 0%)'],[6,'Goods imported into the UAE (reverse charge)'],
@@ -9910,10 +9901,10 @@ function vatQuarter(){const d=new Date(), y=d.getFullYear(), q=Math.floor(d.getM
   return [new Date(Date.UTC(y,q*3,1)).toISOString().slice(0,10),new Date(Date.UTC(y,q*3+3,0)).toISOString().slice(0,10)];}
 function vatRows(s,from,to){
   const inP=d=>!!d&&d>=from&&d<=to, out=[];
-  for(const o of s.sales){const cu=get(s,'customers',o.customerId)?.name||'';
+  for(const o of s.sales){const cu=get(s,'partners',o.partnerId)?.name||'';
     for(const i of (o.invoices||[]).filter(i=>i.status==='Posted'&&inP(i.date)))out.push({date:i.date,doc:i.no,party:cu,box:i.vat?1:4,amount:invSub(i),vat:invVat(i)});
     for(const c of (o.credits||[]).filter(c=>c.status!=='Cancelled'&&c.status!=='Draft'&&inP(c.date)))out.push({date:c.date,doc:c.no,party:cu,box:c.vat?1:4,amount:-invSub(c),vat:-invVat(c)});}
-  for(const p of s.purchases){const v=get(s,'suppliers',p.supplierId)?.name||'';
+  for(const p of s.purchases){const v=get(s,'partners',p.partnerId)?.name||'';
     for(const b of (p.bills||[]).filter(b=>b.status==='Posted'&&inP(b.date))){
       if(billRC(s,p,b)){const x=rcVat(s,p,b);out.push({date:b.date,doc:b.no,party:v,box:6,amount:rcBase(b),vat:x},{date:b.date,doc:b.no,party:v,box:10,amount:rcBase(b),vat:x});}
       else if(b.vat)out.push({date:b.date,doc:b.no,party:v,box:9,amount:invSub(b),vat:invVat(b)});}}
@@ -9974,7 +9965,7 @@ function billCreate(pid){
   if(!toBill(p).length)return toast('Nothing received is waiting to be billed. Receive the goods first.','warn');
   let made;
   commit(s=>{const r=get(s,'purchases',pid), left=toBill(r);need(left.length,'Everything received is already billed.');
-    made={id:key(),no:'',ref:'',status:'Draft',date:todayISO(),due:'',vat:isImport(s,r.supplierId)?0:VAT_DEFAULT,...(isImport(s,r.supplierId)?{rc:true}:{}),lines:left,payments:[],at:now(),by:whoami()};
+    made={id:key(),no:'',ref:'',status:'Draft',date:todayISO(),due:'',vat:isImport(s,r.partnerId)?0:VAT_DEFAULT,...(isImport(s,r.partnerId)?{rc:true}:{}),lines:left,payments:[],at:now(),by:whoami()};
     r.bills=[...(r.bills||[]),made];
   }).then(()=>{if(made)invReopen(()=>billView(pid,made.id));});
 }
@@ -10046,13 +10037,13 @@ function billView(pid,bid){
   const p=get(state,'purchases',pid), b=p?.bills?.find(x=>x.id===bid);
   if(!b)return toast('This bill no longer exists.','warn');
   const a=escapeArg(pid)+','+escapeArg(bid), st=invState(b);
-  infoModal(billName(b)+' · '+(get(state,'suppliers',p.supplierId)?.name||''),formHeader([
+  infoModal(billName(b)+' · '+(get(state,'partners',p.partnerId)?.name||''),formHeader([
       b.status==='Draft'?button('Confirm',`billPost(${a})`,'btn-sm btn-primary'):'',
       b.status==='Posted'&&invDue(b)>0.005?button('Register payment',`billPay(${a})`,'btn-sm btn-primary'):'',
       b.status==='Draft'?small('Edit',`billEdit(${a})`):'',
       b.status!=='Cancelled'&&!(b.payments||[]).length?small(b.status==='Draft'?'Delete':'Cancel bill',`billCancel(${a})`):''],
       ['Draft','Posted','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
-    kv([['Status',st],['Vendor',label(get(state,'suppliers',p.supplierId))],['Purchase',p.no],['Vendor reference',b.ref],
+    kv([['Status',st],['Vendor',label(get(state,'partners',p.partnerId))],['Purchase',p.no],['Vendor reference',b.ref],
       ['Bill date',fmtDate(b.date)],['Due date',b.due?fmtDate(b.due):''],['Untaxed',aed(invSub(b))+' AED'],
       [b.vat?'VAT '+nfmt(b.vat,2)+'%':billRC(state,p,b)?'VAT charged by the vendor (reverse charge)':'VAT 0%',aed(invVat(b))+' AED'],['Total',aed(invTotal(b))+' AED'],
       ['Reverse-charge VAT 5% (on your VAT return)',billRC(state,p,b)?aed(rcVat(state,p,b))+' AED on '+aed(rcBase(b))+' AED'+(b.rcBase!=null?' customs value':'')+' · box 6 due and box 10 recoverable, net 0':''],
@@ -10077,11 +10068,11 @@ function billList(){
     ${table(['Date','Bill','Vendor','Vendor ref.','Purchase','Due date','Total (AED)','Amount due','Status'],rows.map(({p,b})=>{
       const late=b.status==='Posted'&&b.due&&b.due<todayISO()&&invDue(b)>0.005;
       return [`<span class="mv-date">${esc(fmtDate(b.date))}</span>`,`<b>${esc(billName(b))}</b>`+openBtn(`billView(${escapeArg(p.id)},${escapeArg(b.id)})`),
-        esc(get(state,'suppliers',p.supplierId)?.name||'—'),esc(b.ref||'—'),esc(p.no),
+        esc(get(state,'partners',p.partnerId)?.name||'—'),esc(b.ref||'—'),esc(p.no),
         b.due?(late?`<span class="sales-late">${esc(fmtDate(b.due))}<small> late</small></span>`:esc(fmtDate(b.due))):'<span class="sub">—</span>',
         `<b class="num">${esc(aed(invTotal(b)))}</b>`,b.status==='Posted'?esc(aed(invDue(b))):'<span class="sub">—</span>',invChip(invState(b))];
     }),Bill.tab?'No bills here.':'No vendor bills yet. Open a purchase with received goods and click “Create bill”.',
-    rows.map(({p,b})=>[b.no,b.ref,p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`;
+    rows.map(({p,b})=>[b.no,b.ref,p.no,get(state,'partners',p.partnerId)?.name].join(' ')))}</section>`;
 }
 function billsPage(){
   const posted=billsOf(state).filter(x=>x.b.status==='Posted'), due=round2(posted.reduce((n,x)=>n+invDue(x.b),0));
@@ -10229,7 +10220,7 @@ function lcsPage(){
   const adv=state.purchases.filter(p=>(p.advances||[]).length).sort(dateSort);
   const open=lcs.filter(lcOpen), openAmt=round2(open.reduce((n,p)=>n+Math.max(0,(p.lcDoc.amount||0)-lcDrawn(p)),0));
   const left=round2(adv.reduce((n,p)=>n+advLeft(p),0)), soon=open.filter(lcExpiring).length;
-  const vend=p=>esc(get(state,'suppliers',p.supplierId)?.name||'—'), po=p=>`<b>${esc(p.no)}</b>`+openBtn(`purchaseView(${escapeArg(p.id)})`);
+  const vend=p=>esc(get(state,'partners',p.partnerId)?.name||'—'), po=p=>`<b>${esc(p.no)}</b>`+openBtn(`purchaseView(${escapeArg(p.id)})`);
   const dt=(d,late)=>d?(late?`<span class="sales-late">${esc(fmtDate(d))}<small> ${d<todayISO()?'passed':'soon'}</small></span>`:esc(fmtDate(d))):'<span class="sub">—</span>';
   return head('Operations',TITLES.lcs)+
     `<div class="mv-acts"><div class="mv-act"><span class="mv-act-ic">${ic('money')}</span><span><b>${esc(aed(left))} AED advance not used yet</b><small>${adv.filter(p=>advLeft(p)>0.005).length} purchase(s) with advance left; it is used when their bills are paid with the method “Advance”.</small></span></div>
@@ -10238,11 +10229,11 @@ function lcsPage(){
     ${table(['LC number','Bank','Purchase','Vendor','Amount (AED)','Paid by LC','Left','Expiry','Latest shipment','Status'],lcs.map(p=>{const x=p.lcDoc, d=lcDrawn(p);
       return [`<b>${esc(x.no)}</b>`,esc(x.bank||'—'),po(p),vend(p),esc(x.amount?aed(x.amount):'—'),esc(aed(d)),esc(x.amount?aed(round2(x.amount-d)):'—'),
         dt(x.expiry,lcExpiring(p)),dt(x.lastShip,lcShipLate(p)),chip(x.status)];}),'No letters of credit yet. Open a purchase and click “Open LC”.',
-      lcs.map(p=>[p.lcDoc.no,p.lcDoc.bank,p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`+
+      lcs.map(p=>[p.lcDoc.no,p.lcDoc.bank,p.no,get(state,'partners',p.partnerId)?.name].join(' ')))}</section>`+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Advance payments</div></div>
     ${table(['Purchase','Vendor','Purchase total','Advance paid','Used on bills','Left','Purchase status'],adv.map(p=>[po(p),vend(p),esc(purTotal(state,p)?aed(purTotal(state,p)):'—'),
       esc(aed(advPaid(p))),esc(aed(advUsed(p))),advLeft(p)>0.005?`<b class="num">${esc(aed(advLeft(p)))}</b>`+(p.status==='Cancelled'?'<small class="sales-late"> to refund</small>':''):'<span class="sub">0.00</span>',chip(p.status)]),
-      'No advances yet. Open a purchase and click “Pay advance”.',adv.map(p=>[p.no,get(state,'suppliers',p.supplierId)?.name].join(' ')))}</section>`;
+      'No advances yet. Open a purchase and click “Pay advance”.',adv.map(p=>[p.no,get(state,'partners',p.partnerId)?.name].join(' ')))}</section>`;
 }
 
 /* Accounting (general ledger). Nothing is posted by hand for the daily work: the journal is worked out from the documents
@@ -10260,7 +10251,7 @@ function ledgerEntries(s){
   const E=(date,no,text,lines,id='')=>{const d=String(date||'').slice(0,10);
     lines=lines.map(([a,dr,cr])=>[a,round2(dr),round2(cr)]).filter(l=>l[1]||l[2]);
     if(lines.length&&isoDate(d))out.push({date:d,no,text,lines,id});};
-  for(const o of s.sales){const cu=get(s,'customers',o.customerId)?.name||'Customer';
+  for(const o of s.sales){const cu=get(s,'partners',o.partnerId)?.name||'Customer';
     for(const i of (o.invoices||[]).filter(i=>i.status==='Posted')){
       E(i.date,i.no,'Invoice · '+cu,[['1200',invTotal(i),0],['4000',0,invSub(i)],['2200',0,invVat(i)]]);
       for(const p of i.payments||[]){
@@ -10270,7 +10261,7 @@ function ledgerEntries(s){
       }}
     for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'&&c.status!=='Cancelled'))
       E(c.date,c.no,'Credit note · '+cu,[['4100',invSub(c),0],['2200',invVat(c),0],['1200',0,invTotal(c)]]);}
-  for(const p of s.purchases){const v=get(s,'suppliers',p.supplierId)?.name||'Vendor', exp=p.serviceFor?'5100':'5000';
+  for(const p of s.purchases){const v=get(s,'partners',p.partnerId)?.name||'Vendor', exp=p.serviceFor?'5100':'5000';
     for(const b of (p.bills||[]).filter(b=>b.status==='Posted')){const rc=rcVat(s,p,b);
       E(b.date,b.no,'Vendor bill · '+v,[[exp,invSub(b),0],['1300',invVat(b)+rc,0],['2200',0,rc],['2000',0,invTotal(b)]]);
       for(const x of b.payments||[])E(x.date,b.no,'Paid · '+x.method+' · '+v,[['2000',x.amount,0],[x.method==='Advance'?'1250':bank(x.method),0,x.amount]]);}
@@ -10454,8 +10445,8 @@ function dispatchEdit(id){
       const prev=get(s,'jobs',id);
       need(!id||prev?.delivered===0&&sameCloudRecord(prev,old),
         'This job changed or has deliveries. Reopen it before saving.');
-      const customerId=live(s,'customers',valOf(f,'customer')).id, destination=live(s,'locations',valOf(f,'destination'));
-      need(destination.ownerType==='customers'&&destination.ownerId===customerId,'Select a delivery site belonging to this customer.');
+      const partnerId=live(s,'partners',valOf(f,'customer')).id, destination=live(s,'locations',valOf(f,'destination'));
+      need(destination.ownerType==='customers'&&destination.partnerId===partnerId,'Select a delivery site belonging to this customer.');
       const location=loc(s,valOf(f,'location')).id, product=read(s)[0], name=valOf(f,'name');
       need(name,'Enter a dispatch reference.');
       // parts and raw materials always ship as they are, straight from stock
@@ -10465,14 +10456,14 @@ function dispatchEdit(id){
       need(!trackAtDestination||destination.id!==location,'Choose different source and customer-site custody locations.');
       need(!finished||product.parts.every(p=>!p.variantId&&p.qty===p.standard),
         'Pack from component stock when variants or job-specific quantities are selected.');
-      add(s.jobs,{id:id||key(),x:studioX,no:prev?.no||operationNo('DSP'),...product,name,customerId,destination:destination.id,location,finished,
+      add(s.jobs,{id:id||key(),x:studioX,no:prev?.no||operationNo('DSP'),...product,name,partnerId,destination:destination.id,location,finished,
         trackAtDestination,
         destinationSnapshot:{name:destination.name,address:destination.address,city:destination.city,lat:destination.lat,lng:destination.lng,url:destination.url},
         delivered:0,status:prev?.status||'Open',at:prev?.at||now()});
     });
     return old?'Dispatch job updated.':'Dispatch job saved.';
   },{title:old?'Edit Dispatch Job':'New Dispatch Job',description:'Select an AMBS custody location, customer site and product configuration.',saveText:'Save Job',dispatch:true,draft,studio:'jobs',row:old,
-    extra:searchable('Customer','customer',pair(current(state,'customers')),old?.customerId)+select('Project (delivery location)','destination',[])+
+    extra:searchable('Customer','customer',pair(current(state,'customers')),old?.partnerId)+select('Project (delivery location)','destination',[])+
       select('Fulfilment','fulfilment',same(['Pack from parts','Finished stock']),old?.finished?'Finished stock':'Pack from parts')+
       tick('Keep delivered stock tracked at customer site','trackAtDestination',old?.trackAtDestination)+
       `<div class="field full"><div class="hint">Requires the customer site to be enabled as a stock custody location.</div></div>
@@ -10509,7 +10500,7 @@ function dispatchView(id){
       j.delivered===0&&open?small('Edit',`dispatchEdit(${args})`):'',
       button('Print packing list',`packingListPDF('job',${args})`,'btn-sm','pdf'),
       open?small('Cancel job',`cancelJob(${args})`):''],
-      ['Open','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||j.status==='Partially delivered'),j.status)+kv([['Item',labelOf(state,j.productId)],['Customer',label(get(state,'customers',j.customerId))],
+      ['Open','Partially delivered','Delivered'].filter(s=>s!=='Partially delivered'||j.status==='Partially delivered'),j.status)+kv([['Item',labelOf(state,j.productId)],['Customer',label(get(state,'partners',j.partnerId))],
     ['Delivery site',[destination.name,destination.address,destination.city].filter(uniqText).join(' · ')],
     ['Custody location',locName(state,j.location)],['Fulfilment',j.finished?'Finished stock':'Pack from parts'],
     ['Track at customer site',j.trackAtDestination?'Yes':'No'],
@@ -10543,7 +10534,7 @@ function deliveryEdit(id){
         ]);
         event(s,eventId,'Customer delivery',lines,job.no+' · '+ref);
         Object.assign(get(s,'events',eventId),{jobId:id,deliveredQty:count,reference:ref,destination:job.destination,
-          partyType:'customers',partyId:job.customerId,siteId:job.destination});
+          partnerId:job.partnerId,siteId:job.destination});
         job.delivered+=count; job.status=job.delivered===job.qty?'Delivered':'Partially delivered';
       });
       return 'Delivery confirmed.';
@@ -10575,7 +10566,7 @@ const Dsp={
   more(){this.limit+=40;const box=$('#dsp-rows');if(box)box.outerHTML=dspRows();},
   filtered(){
     const f=this.f, q=String(f.q||'').split('|').map(searchKey).filter(Boolean);
-    return state.jobs.filter(j=>(!f.status||j.status===f.status)&&(!q.length||(t=>q.every(w=>t.includes(w)))(searchKey([j.no,j.name,get(state,'customers',j.customerId)?.name,
+    return state.jobs.filter(j=>(!f.status||j.status===f.status)&&(!q.length||(t=>q.every(w=>t.includes(w)))(searchKey([j.no,j.name,get(state,'partners',j.partnerId)?.name,
       j.destinationSnapshot?.name,get(state,'locations',j.destination)?.name,labelOf(state,j.productId),item(state,j.productId)?.code,locName(state,j.location),j.status,
       get(state,'drivers',dspTrip(j)?.driverId)?.name,dspTrip(j)?.no].join(' ')))))
       .sort((a,b)=>(DSP_ORDER[a.status]??9)-(DSP_ORDER[b.status]??9)||dateSort(a,b));
@@ -10586,7 +10577,7 @@ const dspTrip=j=>state.trips.find(t=>t.jobId===j.id&&t.status!=='Cancelled');
 function dspRows(){
   const rows=Dsp.filtered(), shown=rows.slice(0,Dsp.limit);
   const html=shown.map(j=>{
-    const args=escapeArg(j.id), it=item(state,j.productId), customer=get(state,'customers',j.customerId);
+    const args=escapeArg(j.id), it=item(state,j.productId), customer=get(state,'partners',j.partnerId);
     const site=get(state,'locations',j.destination)||j.destinationSnapshot||{}, trip=dspTrip(j), d=trip&&get(state,'drivers',trip.driverId);
     const open=['Open','Partially delivered'].includes(j.status), pct=j.qty?Math.round(j.delivered/j.qty*100):0;
     const drv=trip?`<div class="dl-drv">${d?companyAvatar(d,''):''}<div><b>${esc(d?.name||'No driver')}</b><small>Trip ${esc(trip.no)} · ${esc(trip.status)}</small></div></div>`:
@@ -10632,7 +10623,7 @@ const isoDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v);
 
 /* Confirming a sales order fills what is short, as Odoo does: draft production orders for parts we make and draft
    purchase requests per vendor for raw materials and bought items, all linked to the order (salesId). */
-function homeLocation(s){return custody(s).find(l=>!l.ownerId)||custody(s)[0];}
+function homeLocation(s){return custody(s).find(l=>!l.partnerId)||custody(s)[0];}
 function freeStock(s,sku,salesId){
   const onHand=custody(s).reduce((n,l)=>n+availability(s,sku,l.id),0);
   const left=(o,l)=>Math.max(0,l.qty-(l.received||0));
@@ -10645,24 +10636,24 @@ function freeStock(s,sku,salesId){
 }
 /* Vendor priority: the active vendors that list an item, first choice first. A supply line's rank (1 = first choice) sets
    the order; unranked lines follow in vendor-list order. A part variant uses its own vendors, then the part's. */
-const rankedVendors=(s,sku)=>!sku?[]:s.suppliers.filter(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku))
+const rankedVendors=(s,sku)=>!sku?[]:roleRows(s,'suppliers').filter(v=>v.active!==false&&Array.isArray(v.supplies)&&v.supplies.some(x=>x.sku===sku))
   .map((v,i)=>({v,i,r:+v.supplies.find(x=>x.sku===sku).rank||Infinity})).sort((a,b)=>a.r-b.r||a.i-b.i).map(x=>x.v);
 const vendorsFor=(s,sku)=>{const own=rankedVendors(s,sku);return [...own,...rankedVendors(s,get(s,'variants',sku)?.partId).filter(v=>!own.includes(v))];};
 const vendorFor=(s,sku)=>vendorsFor(s,sku)[0]||
   s.purchases.filter(p=>p.status!=='Cancelled'&&p.lines.some(l=>l.sku===sku)).sort((a,b)=>String(b.at||'').localeCompare(String(a.at||'')))
-    .map(p=>get(s,'suppliers',p.supplierId)).find(v=>v&&v.active!==false);
+    .map(p=>get(s,'partners',p.partnerId)).find(v=>v&&v.active!==false);
 /* Odoo keeps adding lines to an RFQ while it is still an RFQ for the same vendor: a need joins the vendor's open draft
    purchase request for the same store (not a dropship, nothing received) instead of making a new one. The same item adds up
    on one line. A second sales order is remembered in salesIds. Returns the request. */
-function draftPurchase(s,{supplierId,location,lines,notes='',salesId=''}){
-  let p=s.purchases.find(x=>x.status==='Draft'&&!x.example&&!x.orderId&&x.supplierId===supplierId&&x.location===location&&x.lines.every(l=>!l.received));
-  if(!p){p={id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location,notes,lines:[],...(salesId?{salesId}:{}),status:'Draft',at:now()};add(s.purchases,p);}
+function draftPurchase(s,{partnerId,location,lines,notes='',salesId=''}){
+  let p=s.purchases.find(x=>x.status==='Draft'&&!x.example&&!x.orderId&&x.partnerId===partnerId&&x.location===location&&x.lines.every(l=>!l.received));
+  if(!p){p={id:key(),no:operationNo('PR'),partnerId,supplierSiteId:'',location,notes,lines:[],...(salesId?{salesId}:{}),status:'Draft',at:now()};add(s.purchases,p);}
   else{
     if(notes&&!String(p.notes||'').includes(notes))p.notes=[p.notes,notes].filter(Boolean).join(' · ').slice(0,1000);
     if(salesId&&p.salesId!==salesId){if(!p.salesId)p.salesId=salesId;else if(!(p.salesIds||[]).includes(salesId))p.salesIds=[...(p.salesIds||[]),salesId];}
     p.editedBy=whoami();p.editedAt=new Date().toISOString();
   }
-  for(const l of lines){const m=p.lines.find(x=>x.sku===l.sku);if(m)m.qty=roundMeasured(m.qty+l.qty);else p.lines.push({sku:l.sku,qty:l.qty,price:vendorPrice(s,supplierId,l.sku),received:0});}
+  for(const l of lines){const m=p.lines.find(x=>x.sku===l.sku);if(m)m.qty=roundMeasured(m.qty+l.qty);else p.lines.push({sku:l.sku,qty:l.qty,price:vendorPrice(s,partnerId,l.sku),received:0});}
   return p;
 }
 function replenishSale(s,o){
@@ -10698,7 +10689,7 @@ function replenishSale(s,o){
         const steps=orderSteps(s,part.id,variant,count), extras=bomExtras(s,part.id,variant,count);
         const no=operationNo('MO');
         add(s.orders,{id:key(),no,location:home.id,partId:part.id,sku,qty:count,...(steps.length?{steps}:{}),source,materials:aggregate(source),
-          ...extras,...subFields(s,part.id,variant),customerId:o.customerId,customerSiteId:o.siteId||'',notes:'For '+o.no+(o.reference?' · '+o.reference:''),salesId:o.id,status:'Draft',at:now()});
+          ...extras,...subFields(s,part.id,variant),partnerId:o.partnerId,customerSiteId:o.siteId||'',notes:'For '+o.no+(o.reference?' · '+o.reference:''),salesId:o.id,status:'Draft',at:now()});
         made.push(no);
         for(const m of aggregate(source)){
           const c=item(s,m.sku), cp=get(s,'parts',c?.partId||m.sku);
@@ -10719,7 +10710,7 @@ function replenishSale(s,o){
   }
   const pos=[];
   const had=new Set(s.purchases.map(p=>p.id)), added=[];
-  for(const [supplierId,lines] of bought){const p=draftPurchase(s,{supplierId,location:home.id,lines,notes:'For '+o.no+(o.reference?' · '+o.reference:''),salesId:o.id});
+  for(const [partnerId,lines] of bought){const p=draftPurchase(s,{partnerId,location:home.id,lines,notes:'For '+o.no+(o.reference?' · '+o.reference:''),salesId:o.id});
     (had.has(p.id)?added:pos).push(p.no);}
   return {made,pos,added,noVendor:[...noVendor],skip};
 }
@@ -10735,7 +10726,7 @@ function replenishText(r){
 /* What confirming the order created: production orders and purchase requests with their status */
 function linkedDocsPanel(id){
   const rows=[...state.orders.filter(o=>o.salesId===id).map(o=>['Production order',o.no,labelOf(state,o.sku)+' × '+o.qty,orderStatusText(o),`orderView(${escapeArg(o.id)})`]),
-    ...state.purchases.filter(p=>p.salesId===id||p.salesIds?.includes(id)).map(p=>['Purchase request',p.no,(get(state,'suppliers',p.supplierId)?.name||'—')+' · '+p.lines.length+' line'+(p.lines.length===1?'':'s'),p.status,`purchaseView(${escapeArg(p.id)})`])];
+    ...state.purchases.filter(p=>p.salesId===id||p.salesIds?.includes(id)).map(p=>['Purchase request',p.no,(get(state,'partners',p.partnerId)?.name||'—')+' · '+p.lines.length+' line'+(p.lines.length===1?'':'s'),p.status,`purchaseView(${escapeArg(p.id)})`])];
   return rows.length?panel('Created by this order',table(['Document','Number','What','Status'],rows.map(([k,no,what,st,open])=>[esc(k),`<b>${esc(no)}</b>`+openBtn('closeModal();'+open),esc(what),chip(st)]))):'';
 }
 function salesOptionPickers(sku,chosen={},custom={}){
@@ -10748,7 +10739,7 @@ function salesOptionPickers(sku,chosen={},custom={}){
    "Reorder at", order up to "Order up to". Buy for materials and bought parts, make for parts we manufacture. */
 const REORDER_KEYS=['reorderMin','reorderMax','reorderAuto','reorderMultiple','reorderRoute','reorderVendor','reorderSnooze','reorderBom','reorderLocation','reorderFrom'];
 function reorderFields(row,canMake=false,partId=''){
-  const vendors=current(state,'suppliers').map(v=>[v.id,v.name]), alts=partId?altBoms(state,partId):[], stores=custody().filter(l=>!l.ownerId&&!l.parentId).map(l=>[l.id,l.name]);
+  const vendors=current(state,'suppliers').map(v=>[v.id,v.name]), alts=partId?altBoms(state,partId):[], stores=custody().filter(l=>!l.partnerId&&!l.parentId).map(l=>[l.id,l.name]);
   return number('Reorder at (min)','reorderMin',row.reorderMin??'',0,'any',false)+number('Order up to (max)','reorderMax',row.reorderMax??'',0,'any',false)+
     number('Multiple quantity (optional)','reorderMultiple',row.reorderMultiple??'',0,'any',false)+
     select('Trigger','reorderAuto',[['','Manual: wait on Replenishment until Order once'],['1','Auto: make the drafts by itself (once a day)']],row.reorderAuto?'1':'',false)+
@@ -10762,7 +10753,7 @@ function reorderFields(row,canMake=false,partId=''){
 }
 const REMOVAL=[['','First in, first out (FIFO)'],['lifo','Last in, first out (LIFO)'],['fefo','First expiry, first out (FEFO)']];
 function stockRuleFields(row){
-  return select('Putaway location (optional)','putaway',state.locations.filter(l=>!l.ownerId&&l.stock&&l.active!==false&&l.parentId).map(l=>[l.id,locName(state,l.id)]),row.putaway||'',false,'None: where it is received')+
+  return select('Putaway location (optional)','putaway',state.locations.filter(l=>!l.partnerId&&l.stock&&l.active!==false&&l.parentId).map(l=>[l.id,locName(state,l.id)]),row.putaway||'',false,'None: where it is received')+
     select('Removal strategy','removal',REMOVAL,row.removal||'',false);
 }
 function readStockRules(f,data){
@@ -10826,7 +10817,7 @@ function replenishRows(s){
     const gap=max-forecast;
     const mult=+rule.reorderMultiple||0, round=g=>{const b=g<=EPS?0:kind==='materials'?suggestBuy(g,+r.bundle||0):Math.ceil(g-EPS);return b>0&&mult>0?roundMeasured(Math.ceil(b/mult-EPS)*mult):b;};
     const toOrder=forecast>=min-EPS?0:round(gap), toMax=round(gap);
-    const fixed=rule.reorderVendor&&get(s,'suppliers',rule.reorderVendor), vendor=make||route==='resupply'?null:fixed&&fixed.active!==false?fixed:vendorFor(s,r.id);
+    const fixed=rule.reorderVendor&&get(s,'partners',rule.reorderVendor), vendor=make||route==='resupply'?null:fixed&&fixed.active!==false?fixed:vendorFor(s,r.id);
     const onHand=store?[...subtree(s,store)].reduce((n,l)=>n+availability(s,r.id,l),0):custody(s).reduce((n,l)=>n+availability(s,r.id,l.id),0);
     return {r,kind,part,rule,min,max,mult,fromPart,make,resupply,store,auto:!!rule.reorderAuto,snooze:rule.reorderSnooze||'',onHand,forecast,toOrder,toMax,vendor};
   }).sort((a,b)=>(b.toOrder>0)-(a.toOrder>0)||String(a.r.code).localeCompare(String(b.r.code),undefined,{numeric:true}));
@@ -10900,17 +10891,17 @@ function lotGenealogy(s,sku,lot){
    at each vendor / subcontractor site, so material sent out for cutting, welding or coating stays visible until it comes back. */
 const StockLoc={at:'',set(at){this.at=this.at===at?'':at;App.render();}};
 function stockLocPage(){
-  const rows=stockRows(state), order=l=>!l.ownerId?0:l.ownerType==='suppliers'?1:2;
+  const rows=stockRows(state), order=l=>!l.partnerId?0:l.ownerType==='suppliers'?1:2;
   const places=[...new Set(rows.map(r=>r.location))].map(id=>get(state,'locations',id)).filter(Boolean)
     .sort((a,b)=>order(a)-order(b)||locName(state,a.id).localeCompare(locName(state,b.id)));
   const qty=new Map(rows.map(r=>[r.sku+'|'+r.location,r.qty]));
   const skus=[...new Set(rows.map(r=>r.sku))].filter(id=>item(state,id))
     .filter(id=>!StockLoc.at||(StockLoc.at==='sub'?places.some(l=>l.ownerType==='suppliers'&&Math.abs(qty.get(id+'|'+l.id)||0)>EPS):Math.abs(qty.get(id+'|'+StockLoc.at)||0)>EPS))
     .sort((a,b)=>String(item(state,a).code).localeCompare(String(item(state,b).code),undefined,{numeric:true}));
-  const kind=l=>!l.ownerId?'Our store':l.ownerType==='suppliers'?'Vendor / subcontractor':'Customer site';
+  const kind=l=>!l.partnerId?'Our store':l.ownerType==='suppliers'?'Vendor / subcontractor':'Customer site';
   const count=l=>new Set(rows.filter(r=>r.location===l.id&&r.qty>EPS).map(r=>r.sku)).size;
   const atSubs=places.some(l=>l.ownerType==='suppliers');
-  const cards=places.map(l=>`<button type="button" class="mv-act${StockLoc.at===l.id?' on':''}" onclick="StockLoc.set(${escapeArg(l.id)})"><span class="mv-act-ic">${ic(!l.ownerId?'layers':l.ownerType==='suppliers'?'truck':'pin')}</span>
+  const cards=places.map(l=>`<button type="button" class="mv-act${StockLoc.at===l.id?' on':''}" onclick="StockLoc.set(${escapeArg(l.id)})"><span class="mv-act-ic">${ic(!l.partnerId?'layers':l.ownerType==='suppliers'?'truck':'pin')}</span>
       <span><b>${esc(locName(state,l.id))}</b><small>${esc(kind(l))} · ${count(l)} item${count(l)===1?'':'s'}</small></span></button>`).join('');
   return head('Operations',TITLES.stockloc)+
     (places.length?`<div class="mv-acts">${cards}</div>`:'')+
@@ -11061,7 +11052,7 @@ function replenishDrafts(s,pick,why,amount=x=>snoozed(x)?0:x.toOrder){
       if(!buy.has(k))buy.set(k,[]);
       buy.get(k).push({sku:x.r.id,qty:amount(x),received:0});
     }
-    for(const [k,lines] of buy){made++;const [supplierId,location]=k.split('|');draftPurchase(s,{supplierId,location,lines,notes:why});}
+    for(const [k,lines] of buy){made++;const [partnerId,location]=k.split('|');draftPurchase(s,{partnerId,location,lines,notes:why});}
     return made;
 }
 /* Forecast of one item, line by line (Odoo Forecasted report): on hand per store, + being made, + being bought,
@@ -11072,9 +11063,9 @@ function forecastView(sku){
   const open=s.orders.filter(o=>['Draft','Released'].includes(o.status));
   for(const o of open.filter(o=>o.sku===sku)){const n=Math.max(0,o.qty-(o.received||0));if(n>EPS)rows.push(['Being made',o.no+' · '+o.status,'+'+q(n),n,`orderView(${escapeArg(o.id)})`]);}
   for(const p of s.purchases.filter(p=>OPEN_PUR.includes(p.status)))for(const l of p.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-(l.received||0));
-    if(n>EPS)rows.push(['Being bought',p.no+' · '+p.status+' · '+(get(s,'suppliers',p.supplierId)?.name||''),'+'+q(n),n,`purchaseView(${escapeArg(p.id)})`]);}
+    if(n>EPS)rows.push(['Being bought',p.no+' · '+p.status+' · '+(get(s,'partners',p.partnerId)?.name||''),'+'+q(n),n,`purchaseView(${escapeArg(p.id)})`]);}
   for(const o of s.sales.filter(o=>SALES_OPEN.includes(o.status)&&o.status!=='Draft'))for(const l of o.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-l.delivered);
-    if(n>EPS)rows.push(['Sales order',o.no+' · '+(get(s,'customers',o.customerId)?.name||''),'−'+q(n),-n,`salesView(${escapeArg(o.id)})`]);}
+    if(n>EPS)rows.push(['Sales order',o.no+' · '+(get(s,'partners',o.partnerId)?.name||''),'−'+q(n),-n,`salesView(${escapeArg(o.id)})`]);}
   for(const o of open)for(const m of (o.materials||[]).filter(m=>m.sku===sku)){const n=m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1);
     if(n>EPS)rows.push(['Needed for production',o.no+' · '+labelOf(s,o.sku),'−'+q(n),-n,`orderView(${escapeArg(o.id)})`]);}
   const total=rows.reduce((n,r)=>n+r[3],0), x=replenishRows(s).find(r=>r.r.id===sku);
@@ -11158,7 +11149,7 @@ function salesStatus(id,status){
     const o=get(s,'sales',id);
     need(o&&(status==='Confirmed'?o.status==='Draft':SALES_OPEN.includes(o.status)),'This order status has changed.');
     need(status!=='Cancelled'||o.lines.every(l=>l.delivered===0),'Part of this order is delivered, so it cannot be cancelled. Use Close the rest (no backorder) instead.');
-    if(status==='Confirmed'){need(o.lines.length,'Add the items before confirming.');live(s,'customers',o.customerId);o.lines.forEach(l=>stockItem(s,l.sku));}
+    if(status==='Confirmed'){need(o.lines.length,'Add the items before confirming.');live(s,'partners',o.partnerId);o.lines.forEach(l=>stockItem(s,l.sku));}
     if(status==='Cancelled'){
       need(!(o.invoices||[]).some(i=>i.status==='Posted'),'This order has a confirmed invoice. Cancel the invoice first (possible only before any payment).');
       if(o.invoices)o.invoices=o.invoices.filter(i=>i.status!=='Draft');
@@ -11338,7 +11329,7 @@ function salesDeliver(id){
         need(stock.length,'Enter a delivered quantity.');
         const out=Dlv.out(s,r);
         event(s,eventId,'Sales delivery',stock,r.no+' · '+ref);
-        Object.assign(get(s,'events',eventId),{salesId:id,reference:ref,out,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+        Object.assign(get(s,'events',eventId),{salesId:id,reference:ref,out,partnerId:r.partnerId,siteId:r.siteId||''});
         postShipment(s,r,eventId,ship);
         r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
         dplanConsume(r,amounts);
@@ -11374,10 +11365,10 @@ function salesDuplicate(id){
   formModal('Duplicate · '+o0.no,note('Makes a new quotation with the same customer and products. Then choose the project.'),async()=>{
     let nid;
     await commit(s=>{
-      const o=get(s,'sales',id);need(o,'This order no longer exists.');live(s,'customers',o.customerId);nid=key();
-      add(s.sales,{id:nid,...(o.x?{x:structuredClone(o.x)}:{}),no:operationNo('SO'),customerId:o.customerId,siteId:'',reference:o.reference||'',
+      const o=get(s,'sales',id);need(o,'This order no longer exists.');live(s,'partners',o.partnerId);nid=key();
+      add(s.sales,{id:nid,...(o.x?{x:structuredClone(o.x)}:{}),no:operationNo('SO'),partnerId:o.partnerId,siteId:'',reference:o.reference||'',
         ...(o.referenceDate?{referenceDate:o.referenceDate}:{}),date:todayISO(),due:o.due&&o.due>=todayISO()?o.due:'',notes:o.notes||'',
-        ...(o.invoiceAddress?{invoiceAddress:o.invoiceAddress}:{}),
+        ...(o.invoicePartnerId?{invoicePartnerId:o.invoicePartnerId}:{}),...(o.contactPartnerId?{contactPartnerId:o.contactPartnerId}:{}),
         lines:o.lines.map(l=>({sku:l.sku,qty:l.qty,price:l.price||0,delivered:0,...(l.options?{options:structuredClone(l.options)}:{}),
           ...(l.multi?{multi:structuredClone(l.multi)}:{}),...(l.custom?{custom:structuredClone(l.custom)}:{})})),valid:crmPlus(30),...(o.terms?{terms:o.terms}:{}),...(o.heads?{heads:structuredClone(o.heads)}:{}),...Object.fromEntries(SALE_EXTRA.filter(k=>o[k]).map(k=>[k,structuredClone(o[k])])),...(o.salesperson?{salesperson:o.salesperson}:{}),status:'Draft',stage:'Quotation',at:now(),by:whoami()});
     });
@@ -11420,7 +11411,7 @@ function dplanConsume(o,amounts,first=''){
   dplanClamp(o);
 }
 function dplanStock(s){
-  const ours=new Set(s.locations.filter(l=>!l.ownerId&&l.stock&&!l.qcReject&&l.active!==false).map(l=>l.id)), m=new Map();
+  const ours=new Set(s.locations.filter(l=>!l.partnerId&&l.stock&&!l.qcReject&&l.active!==false).map(l=>l.id)), m=new Map();
   for(const e of s.events)for(const l of e.lines)if(ours.has(l.location))m.set(l.sku,(m.get(l.sku)||0)+l.delta);
   return m;
 }
@@ -11483,7 +11474,7 @@ async function dplanPrint(oid,did){
   const rev=!d.printed?0:dplanChanged(d)?d.printed.rev+1:d.printed.rev;
   await commit(s=>{const x=(get(s,'sales',oid).plan||[]).find(y=>y.id===did);x.printed={rev,at:now(),by:whoami(),sig:dplanSig(x)};});
   await PDFR._prepare();
-  const c=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId), short=dplanAllocation().get(oid+'|'+did)||[];
+  const c=get(state,'partners',o.partnerId), site=get(state,'locations',o.siteId), short=dplanAllocation().get(oid+'|'+did)||[];
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Scheduled delivery');header();
   const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('SCHEDULED DELIVERY',40,84);doc.setFontSize(12);doc.text('Rev '+rev,W-40,84,{align:'right'});
@@ -11508,13 +11499,13 @@ function dplanSchedule(){
   const rows=DSched.f==='wait'?all.filter(isShort):DSched.f==='ready'?all.filter(x=>!isShort(x)):all;
   const chip=(v,l,n)=>`<button type="button" class="mv-tab${DSched.f===v?' on':''}" onclick="DSched.set('${v}')">${esc(l)} <b>${n}</b></button>`;
   return `<details class="mv-legacy" open><summary>Delivery schedule (${all.length})${short?' — '+short+' waiting for stock':''}</summary>
-    <section class="card erp-table"><div class="mv-tabs">${chip('all','All',all.length)}${chip('wait','Waiting',short)}${chip('ready','Ready',all.length-short)}</div>${table(['Date','Order','Customer','Items','Stock','Printed',''],rows.map(({o,d,rest})=>{const c=get(state,'customers',o.customerId);
+    <section class="card erp-table"><div class="mv-tabs">${chip('all','All',all.length)}${chip('wait','Waiting',short)}${chip('ready','Ready',all.length-short)}</div>${table(['Date','Order','Customer','Items','Stock','Printed',''],rows.map(({o,d,rest})=>{const c=get(state,'partners',o.partnerId);
       return [rest?`<span class="sub">Not scheduled${d.date?' · '+esc(fmtDate(d.date)):''}</span>`:(d.date<todayISO()?`<span class="sales-late">${esc(fmtDate(d.date))}<small> late</small></span>`:`<b>${esc(fmtDate(d.date))}</b>`),
         esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),esc(c?.short||c?.name||'—'),
         esc(d.lines.map(l=>(item(state,o.lines[l.ln]?.sku)?.code||'')+' × '+qfmt(l.qty)).join(', ')),dplanChip(alloc,o,d),
         rest?'':d.printed?(dplanChanged(d)?statusChip('warn','Changed after printing'):esc('Rev '+d.printed.rev)):'<span class="sub">—</span>',
         rest?small('Change plan',`dplanEdit(${escapeArg(o.id)})`):small('Print',`dplanPrint(${escapeArg(o.id)},${escapeArg(d.id)})`)];}),'No scheduled deliveries in this filter.',
-      rows.map(({o})=>[o.no,o.reference,get(state,'customers',o.customerId)?.name].join(' ')))}</section></details>`;
+      rows.map(({o})=>[o.no,o.reference,get(state,'partners',o.partnerId)?.name].join(' ')))}</section></details>`;
 }
 /* Customer returns (round 17): goods a customer sends back from a delivered order (o.returns: {id, no RET-00001, date, reason,
    location, lines [{ln, sku, qty, condition Good|Repair|Damaged, done}], eventId}). Good goes back to stock, Repair to the
@@ -11547,7 +11538,7 @@ function returnEdit(id){
   const o=get(state,'sales',id), rows=o.lines.map((l,ln)=>({l,ln,max:roundMeasured(l.delivered-returnedQty(o,ln))})).filter(x=>x.max>EPS);
   for(const x of rows)x.parts=retParts(state,o,x.ln,x.max);
   if(!rows.length)return toast('Nothing delivered on this order can be returned.','warn');
-  const stores=custody().filter(l=>!l.ownerId&&!l.parentId);
+  const stores=custody().filter(l=>!l.partnerId&&!l.parentId);
   formModal('Customer return · '+o.no,`<div class="form-grid">${input('Return date','date',todayISO(),{type:'date',required:true})}
     ${select('Receive into (store)','location',stores.map(l=>[l.id,l.name]),homeLocation(state)?.id||stores[0]?.id||'')}
     ${input('Reason / customer return note','reason','',{required:true,full:true,extra:'maxlength="200" placeholder="e.g. Wrong size delivered, RMA 4471"'})}</div>`+
@@ -11569,7 +11560,7 @@ function returnEdit(id){
       const store=loc(s,valOf(f,'location')).id, eid=key();
       no=nextDocNo(s.sales.flatMap(x=>(x.returns||[]).map(y=>y.no)),'RET-');
       event(s,eid,'Customer return',lines.map(l=>({sku:l.sku,location:retLoc(s,store,l.condition),delta:l.qty})),r.no+' · '+no+' · '+reason);
-      Object.assign(get(s,'events',eid),{returnOf:id,reference:no,partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+      Object.assign(get(s,'events',eid),{returnOf:id,reference:no,partnerId:r.partnerId,siteId:r.siteId||''});
       const bad=lines.filter(l=>l.condition==='Damaged');
       if(bad.length){const sp=retScrap(s,bad.map(l=>({sku:l.sku,location:store,delta:-l.qty})),'Damaged on customer return',no);for(const l of bad)l.scrapNo=sp;}
       r.returns=[...(r.returns||[]),{id:key(),no,date,reason,location:store,lines,eventId:eid,at:now(),by:whoami()}];
@@ -11602,7 +11593,7 @@ function creditCreate(id,rid){
 }
 function creditPost(id,cid){
   const o=get(state,'sales',id), c=(o?.credits||[]).find(x=>x.id===cid);if(!c)return;
-  approval('Post '+c.no,'Refund of '+aed(invTotal(c))+' AED to '+(get(state,'customers',o.customerId)?.name||'the customer')+'. Once posted it counts in the customer statement and the VAT return.',s=>{
+  approval('Post '+c.no,'Refund of '+aed(invTotal(c))+' AED to '+(get(state,'partners',o.partnerId)?.name||'the customer')+'. Once posted it counts in the customer statement and the VAT return.',s=>{
     const x=(get(s,'sales',id).credits||[]).find(y=>y.id===cid);need(x&&x.status==='Draft','This credit note is already posted.');
     Object.assign(x,{status:'Posted',date:todayISO(),postedAt:now(),postedBy:whoami()});
   },'Post');
@@ -11610,13 +11601,13 @@ function creditPost(id,cid){
 function creditDrafts(){
   const d=creditsOf(state).filter(x=>x.c.status==='Draft');if(!d.length)return '';
   return `<section class="card erp-table"><div class="card-head"><div class="card-title">Draft credit notes</div></div>
-    ${table(['Date','Credit note','Customer','Sales order','Total (AED)',''],d.map(({o,c})=>[esc(fmtDate(c.date)),`<b>${esc(c.no)}</b>`,esc(get(state,'customers',o.customerId)?.name||'—'),
+    ${table(['Date','Credit note','Customer','Sales order','Total (AED)',''],d.map(({o,c})=>[esc(fmtDate(c.date)),`<b>${esc(c.no)}</b>`,esc(get(state,'partners',o.partnerId)?.name||'—'),
       esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),`<b class="num">${esc(aed(invTotal(c)))}</b>`,button('Post',`creditPost(${escapeArg(o.id)},${escapeArg(c.id)})`,'btn-sm btn-primary')]))}</section>`;
 }
 async function creditPDF(id,cid){
   if(!PDFR._ok())return;await PDFR._prepare();
   const o=get(state,'sales',id), c=(o?.credits||[]).find(x=>x.id===cid);if(!c)return;
-  const cu=get(state,'customers',o.customerId), rt=(o.returns||[]).find(x=>x.id===c.returnId);
+  const cu=get(state,'partners',o.partnerId), rt=(o.returns||[]).find(x=>x.id===c.returnId);
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Credit note');header();const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('TAX CREDIT NOTE',40,84);doc.setFontSize(12);doc.text(c.no,W-40,84,{align:'right'});
   doc.setFontSize(10);doc.setFont('helvetica','normal');
@@ -11663,14 +11654,14 @@ const invTotal=inv=>round2(invSub(inv)+invVat(inv));
 /* Prices on purchases (Odoo: the vendor's price on the item's Purchase tab, else the item's cost). VAT 5% (UAE) on
    quotations, sales orders and purchases; an import vendor (outside the UAE) is reverse charge: no VAT on its purchases,
    it is paid at customs and recovered on the VAT return. Margin = untaxed amount − the cost of what is sold. */
-function vendorPrice(s,supplierId,sku){
-  const x=(get(s,'suppliers',supplierId)?.supplies||[]).find(y=>y.sku===sku);
+function vendorPrice(s,partnerId,sku){
+  const x=(get(s,'partners',partnerId)?.supplies||[]).find(y=>y.sku===sku);
   if(Number.isFinite(x?.price))return x.price;
   const c=unitCost(s,sku);return c==null?0:round2(c);
 }
-const isImport=(s,supplierId)=>get(s,'suppliers',supplierId)?.import===true;
+const isImport=(s,partnerId)=>get(s,'partners',partnerId)?.import===true;
 const purSub=p=>round2(p.lines.reduce((n,l)=>n+l.qty*(+l.price||0),0));
-const purVat=(s,p)=>isImport(s,p.supplierId)?0:round2(purSub(p)*VAT_DEFAULT/100);
+const purVat=(s,p)=>isImport(s,p.partnerId)?0:round2(purSub(p)*VAT_DEFAULT/100);
 const purTotal=(s,p)=>round2(purSub(p)+purVat(s,p));
 const salesVat=o=>round2(salesTotal(o)*VAT_DEFAULT/100);
 function lineCost(s,l){
@@ -11786,12 +11777,12 @@ async function invoicePDF(salesId,invId){
   if(!PDFR._ok())return;
   await PDFR._prepare();
   const o=get(state,'sales',salesId), inv=o?.invoices?.find(i=>i.id===invId);if(!inv)return;
-  const customer=get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
+  const customer=get(state,'partners',o.partnerId), site=get(state,'locations',o.siteId);
   const doc=PDFR._doc(), header=PDFR._hf(doc,inv.status==='Draft'?'Draft invoice':'Tax invoice');header();
   const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(inv.status==='Draft'?'DRAFT INVOICE':inv.status==='Cancelled'?'CANCELLED INVOICE':'TAX INVOICE',40,84);
   doc.setFontSize(12);doc.text(inv.no||'',W-40,84,{align:'right'});
-  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],[o.invoiceAddress?'Invoice to':'Address',o.invoiceAddress||contactForText(customer,'invoice')||customer?.address||[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
+  const meta=[['Customer',customer?.name||'—'],['Invoice date',fmtDate(inv.date)],[invoiceTo(o,customer)?'Invoice to':'Address',invoiceTo(o,customer)||customer?.address||[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||'—'],
     ['Due date',inv.due?fmtDate(inv.due):'—'],['Sales order',o.no],['Customer PO',o.reference||'—'],
     ['Customer TRN',customer?.trn||'—'],['Our TRN',SET.trn||'—']];
   let y=106;const colW=(W-80)/2;doc.setFontSize(9);
@@ -11830,12 +11821,12 @@ function invcList(){
   const rows=all.filter(x=>!Invc.tab||invState(x.inv)===Invc.tab);
   return `<section class="card erp-table" id="invc-list"><div class="card-head"><div class="card-title">Customer invoices</div></div><div class="mv-tabs">${tabs}</div>
     ${table(['Date','Invoice','Customer','Sales order','Due date','Total (AED)','Amount due','Status'],rows.map(({o,inv})=>{
-      const c=get(state,'customers',o.customerId), late=inv.status==='Posted'&&inv.due&&inv.due<todayISO()&&invDue(inv)>0.005;
+      const c=get(state,'partners',o.partnerId), late=inv.status==='Posted'&&inv.due&&inv.due<todayISO()&&invDue(inv)>0.005;
       return [`<span class="mv-date">${esc(fmtDate(inv.date))}</span>`,`<b>${esc(invName(inv))}</b>`+openBtn(`invoiceView(${escapeArg(o.id)},${escapeArg(inv.id)})`),
         esc(c?.name||'—'),esc(o.no),inv.due?(late?`<span class="sales-late">${esc(fmtDate(inv.due))}<small> late</small></span>`:esc(fmtDate(inv.due))):'<span class="sub">—</span>',
         `<b class="num">${esc(aed(invTotal(inv)))}</b>`,inv.status==='Posted'?esc(aed(invDue(inv))):'<span class="sub">—</span>',invChip(invState(inv))];
     }),Invc.tab?'No invoices here.':'No invoices yet. Open a confirmed sales order and click “Create invoice”.',
-    rows.map(({o,inv})=>[inv.no,o.no,o.reference,get(state,'customers',o.customerId)?.name].join(' ')))}</section>`;
+    rows.map(({o,inv})=>[inv.no,o.no,o.reference,get(state,'partners',o.partnerId)?.name].join(' ')))}</section>`;
 }
 function invoicesPage(){
   const posted=invoicesOf(state).filter(x=>x.inv.status==='Posted'), due=round2(posted.reduce((n,x)=>n+invDue(x.inv),0));
@@ -11964,7 +11955,7 @@ async function deliveryNotePDF(kind,id){
   const trip=trip0||row.trip||null, ev=row.ev||null, lines=sale.lines.map((l,i)=>({l,qty:row.amt[i]||0})).filter(x=>x.qty>EPS);
   const rest=dplanOpen(sale)&&row.st?sale.lines.map((l,i)=>({l,qty:roundMeasured(l.qty-l.delivered-(ev?0:row.amt[i]||0))})).filter(x=>x.qty>EPS):[];
   const remarks=ev?(ev.changes||[]):sale.lines.flatMap(l=>(l.changes||[]).map(c=>({...c,line:l.sku})));
-  const customer=get(state,'customers',sale.customerId), site=get(state,'locations',sale.siteId), driver=trip&&get(state,'drivers',trip.driverId);
+  const customer=get(state,'partners',sale.partnerId), site=get(state,'locations',sale.siteId), driver=trip&&get(state,'drivers',trip.driverId);
   const no=row.no;
   /* the company's own delivery note (owner's sample, 18 Dec 2026): logo and our address on top, the customer and the delivery
      address, "Delivery Note No" in red, order / shipping date / customer reference, PRODUCT · DELIVERED between two thick lines,
@@ -11979,7 +11970,7 @@ async function deliveryNotePDF(kind,id){
   font('normal',7.8,[70,70,70]);for(const t of [look.address,look.tagline,[SET.phone&&'Tel : '+SET.phone,SET.email].filter(Boolean).join('   '),SET.trn&&'TRN: '+SET.trn].filter(Boolean)){const l=lines2(t,R-cx);doc.text(l,cx,y);y+=l.length*12;}
   // the customer and where it goes
   y=Math.max(y,130)+28;const ad=[customer?.name,customer?.address,customer?.phone&&'Tel: '+customer.phone,customer?.trn&&'VAT: '+customer.trn].filter(Boolean);
-  const to=[customer?.name,[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'',site?.contactName&&'Site contact: '+site.contactName+(site.contactPhone?', '+site.contactPhone:'')].filter(Boolean);
+  const to=[customer?.name,[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||trip?.location||'',siteName(site)&&'Site contact: '+siteName(site)+(sitePhone(site)?', '+sitePhone(site):'')].filter(Boolean);
   font('normal',8.5);doc.text('Customer Address',L,y);doc.text('Delivery Address:',cx,y);
   let ly=y+14, ry=y+14;font('normal',8,[55,55,55]);
   for(const t of ad){const l=lines2(t,cx-L-30);doc.text(l,L,ly);ly+=l.length*12;}
@@ -12020,7 +12011,7 @@ async function packingListPDF(kind,id){
   const sale=kind==='sale'?get(state,'sales',id):trip?.salesId?get(state,'sales',trip.salesId):null;
   if(!trip)trip=job?activeTrip('jobId',job.id):sale?activeTrip('salesId',sale.id):null;
   const driver=trip&&get(state,'drivers',trip.driverId);
-  const customer=get(state,'customers',job?.customerId||sale?.customerId||trip?.customerId);
+  const customer=get(state,'partners',job?.partnerId||sale?.partnerId||trip?.partnerId);
   const site=job?(job.destinationSnapshot||get(state,'locations',job.destination)):sale?get(state,'locations',sale.siteId):null;
   const from=locName(state,job?.location||trip?.fromLocation||'')||trip?.from||'';
   const {count,lines:packed}=packingContents(trip,job,sale);
@@ -12056,7 +12047,7 @@ async function packingListPDF(kind,id){
   const project=dest?.project?dest:liveProjects.length===1?liveProjects[0]:dest;
   const positions=companyPositions(customer).filter(c=>c.phone);
   const keeper=positions.find(c=>/store\s*keeper|storekeeper/i.test(c.position||''))||positions[0];
-  const contact=project?.contactName||project?.contactPhone?[siteWho(project),project.contactPhone].filter(Boolean).join(' · '):
+  const contact=sitePerson(project)?[siteWho(project),sitePhone(project)].filter(Boolean).join(' · '):
     keeper?[keeper.position,keeper.phone].filter(Boolean).join(' · '):customer?.phone||'—';
   const mapUrl=(project&&project!==dest?mapsLink(project):'')||trip?.mapUrl||(project?mapsLink(project):'')||(site?mapsLink(site):'')||'';
   const left=[['From',DRIVER_FROM],['Location',fromMap?'':'No map link saved',fromMap],['Customer',customer?.name||trip?.customerName||'—'],
@@ -12118,7 +12109,7 @@ async function salesOrderPDF(id,live){
   if(!PDFR._ok())return;
   await PDFR._prepare();
   const o=live?live.o:get(state,'sales',id);if(!o)return;
-  const customer=live?live.customer:get(state,'customers',o.customerId), site=get(state,'locations',o.siteId);
+  const customer=live?live.customer:get(state,'partners',o.partnerId), site=get(state,'locations',o.siteId);
   const deliveries=state.events.filter(e=>id&&e.salesId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
 
   if(o.status==='Draft')return quotationPaper(o,customer,site);   // a quotation is printed in the AM format (send.js)
@@ -12127,8 +12118,8 @@ async function salesOrderPDF(id,live){
   const W=doc.internal.pageSize.getWidth();
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(quote?'QUOTATION':'SALES ORDER',40,84);
   doc.setFontSize(12);doc.text(String(o.no||'')+(quote?' · Rev '+(qStage(o)==='Sent'?qRev(o)-1:qRev(o)):''),W-40,84,{align:'right'});
-  const meta=[['Customer',customer?customer.name+(customer.code?' · '+customer.code:''):''],['Status',qLabel(o)],
-    ['Attention',o.contact||''],['Phone',personOf(customer,o.contact)?.phone||customer?.phone||''],[quote?'Date':'Order date',fmtDate(quote?todayISO():o.date)],
+  const meta=[['Customer',customer?customer.name+(customer.customerCode?' · '+customer.customerCode:''):''],['Status',qLabel(o)],
+    ['Attention',saleContact(o)?.name||''],['Phone',saleContact(o)?.phone||customer?.phone||''],[quote?'Date':'Order date',fmtDate(quote?todayISO():o.date)],
     ['Deliver to',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')||contactForText(customer,'delivery')],['Requested delivery',o.due?fmtDate(o.due):''],
     quote?['Your reference',reqOf(o)?.ref||'']:['Customer PO',o.reference||''],...(quote?[['Valid until',o.valid?fmtDate(o.valid):'']]:[]),['Payment terms',o.terms||''],...[['Prepayment',o.prepay&&salesTotal(o)?nfmt(o.prepay,2)+'% · '+fmt2(round2((salesTotal(o)+salesVat(o))*o.prepay/100))+' AED':''],['Payment method',o.payMethod||''],['Incoterm',[o.incoterm,o.incotermPlace].filter(Boolean).join(' · ')],['Shipping',o.shipPolicy||'']].filter(m=>m[1]),['Map',site?mapsLink(site):'']].filter(m=>!quote||m[1]&&m[0]!=='Status');   // a quotation shows only what is filled in
   const big=quote?2:0;   // a quotation has room: larger text for the customer and for the paper beside the form
@@ -12197,7 +12188,7 @@ async function purchaseOrderPDF(id){
   if(!PDFR._ok())return;
   await PDFR._prepare();
   const o=get(state,'purchases',id);if(!o)return;
-  const vendor=get(state,'suppliers',o.supplierId), site=get(state,'locations',o.supplierSiteId), store=get(state,'locations',o.location);
+  const vendor=get(state,'partners',o.partnerId), site=get(state,'locations',o.supplierSiteId), store=get(state,'locations',o.location);
   const receipts=state.events.filter(e=>e.purchaseId===id).sort((a,b)=>String(a.at).localeCompare(String(b.at)));
 
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Purchase order');
@@ -12206,7 +12197,7 @@ async function purchaseOrderPDF(id){
   doc.setTextColor(30,35,43);doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('PURCHASE ORDER',40,84);
   doc.setFontSize(12);doc.text(String(o.no||''),W-40,84,{align:'right'});
   const partly=o.status==='Ordered'&&o.lines.some(l=>l.received>0);
-  const meta=[['Vendor',vendor?vendor.name+(vendor.code?' · '+vendor.code:''):''],['Status',partly?'Partially received':o.status],
+  const meta=[['Vendor',vendor?vendor.name+(vendor.supplierCode?' · '+vendor.supplierCode:''):''],['Status',partly?'Partially received':o.status],
     ['Phone',vendor?.phone||''],['Request date',fmtDate(String(o.at||'').slice(0,10))],
     ['Vendor site',[site?.name,site?.address,site?.city].filter(uniqText).join(', ')],['Receive into',locName(state,o.location)],
     ['Vendor map',site?mapsLink(site):companyMap('suppliers',vendor)],['Store map',store?mapsLink(store):'']];
@@ -12227,7 +12218,7 @@ async function purchaseOrderPDF(id){
       {content:qfmt(l.qty)+' '+u,styles:{halign:'right',fontStyle:'bold'}},{content:qfmt(l.received)+' '+u,styles:{halign:'right'}},
       {content:qfmt(Math.max(0,l.qty-l.received))+' '+u,styles:{halign:'right'}},
       {content:l.price?nfmt(l.price,2):'',styles:{halign:'right'}},{content:l.price?nfmt(l.price*l.qty,2):'',styles:{halign:'right',fontStyle:'bold'}}];});
-  const sub=purSub(o), imp=isImport(state,o.supplierId);
+  const sub=purSub(o), imp=isImport(state,o.partnerId);
   if(sub){
     const t=(text,val,bold)=>['','',{content:text,styles:bold?{fontStyle:'bold'}:{}},'','','','',{content:val,styles:{halign:'right',...(bold?{fontStyle:'bold',fillColor:[248,240,240],textColor:[155,28,28]}:{})}}];
     rows.push(t('Untaxed amount (AED)',nfmt(sub,2)),t(imp?'VAT: import, reverse charge (5% declared by the buyer)':'VAT 5% (AED)',nfmt(purVat(state,o),2)),t('TOTAL (AED)',nfmt(purTotal(state,o),2),true));
@@ -12271,7 +12262,7 @@ function recordPDF(type,id){
     columns=['Part / SKU','Raw Material','Formula','Wastage %','Required'];
     lines=row.source.map(l=>[labelOf(state,l.partSku),labelOf(state,l.sku),l.formula,l.wastage,qfmt(l.qty,l.unit)]);
     lines.unshift([row.status,locName(state,row.location),'','','']);
-    if(row.customerId)lines.splice(1,0,['Customer',get(state,'customers',row.customerId)?.name,
+    if(row.partnerId)lines.splice(1,0,['Customer',get(state,'partners',row.partnerId)?.name,
       get(state,'locations',row.customerSiteId)?.name||'','','']);
     if(row.processorId)lines.splice(1,0,['Processing vendor',procOf(state,row.processorId)?.name,
       get(state,'locations',row.processorSiteId)?.name||'','','']);
@@ -12291,7 +12282,7 @@ function recordPDF(type,id){
     columns=['Item / SKU','Ordered','Delivered','Outstanding','Unit price (AED)','Line total (AED)'];
     lines=row.lines.map(l=>{const u=item(state,l.sku)?.unit;
       return [labelOf(state,l.sku)+(l.options||l.multi?' · '+optText(state,l):''),qfmt(l.qty,u),qfmt(l.delivered,u),qfmt(l.qty-l.delivered,u),l.price?nfmt(l.price,2):'',l.price?nfmt(l.price*l.qty,2):''];});
-    lines.unshift(['Customer',label(get(state,'customers',row.customerId)),'Project',get(state,'locations',row.siteId)?.name||'—','Status',row.status],
+    lines.unshift(['Customer',label(get(state,'partners',row.partnerId)),'Project',get(state,'locations',row.siteId)?.name||'—','Status',row.status],
       ['Order date',fmtDate(row.date),'Requested delivery',row.due?fmtDate(row.due):'—','Customer PO',row.reference||'—']);
     if(salesTotal(row))lines.push(['Order total','','','','',nfmt(salesTotal(row),2)]);
     lines.push(...state.events.filter(e=>e.salesId===id).map(e=>['Delivery · '+e.reference,stamp(e.at),
@@ -12299,13 +12290,13 @@ function recordPDF(type,id){
   }else if(type==='purchases'){
     columns=['Material / SKU','Ordered','Received','Outstanding'];
     lines=row.lines.map(l=>[labelOf(state,l.sku),l.qty,l.received,l.qty-l.received]);
-    lines.unshift([label(get(state,'suppliers',row.supplierId)),locName(state,row.location),row.status,'']);
+    lines.unshift([label(get(state,'partners',row.partnerId)),locName(state,row.location),row.status,'']);
     if(row.supplierSiteId)lines.splice(1,0,['Vendor site',get(state,'locations',row.supplierSiteId)?.name,'','']);
   }else{
     columns=['Part SKU','Standard','Adjusted','Delivery'];
     lines=row.parts.map(l=>[labelOf(state,l.sku),l.standard,l.qty,'']);
     lines.unshift([labelOf(state,row.productId),row.qty,row.delivered,row.status],
-      [get(state,'customers',row.customerId)?.name,row.destinationSnapshot.name,row.destinationSnapshot.address===row.destinationSnapshot.name?'':row.destinationSnapshot.address,row.destinationSnapshot.city]);
+      [get(state,'partners',row.partnerId)?.name,row.destinationSnapshot.name,row.destinationSnapshot.address===row.destinationSnapshot.name?'':row.destinationSnapshot.address,row.destinationSnapshot.city]);
     lines.splice(2,0,['Stock tracking',row.trackAtDestination?'Customer site custody':'Delivered out','','']);
     lines.push(...state.events.filter(e=>e.jobId===id).map(e=>[e.reference,'','',e.deliveredQty]));
   }
@@ -12468,7 +12459,7 @@ function reviewsSection(){
 function custodyArchive(id){
   const old=get(state,'locations',id), restore=old.active===false;
   approval((restore?'Restore ':'Archive ')+old.name,restore?'Return this location to custody selections.':'Remove this location from new custody selections.',s=>{
-    const l=get(s,'locations',id);need(l&&!l.ownerId,'Edit company locations from their company record.');
+    const l=get(s,'locations',id);need(l&&!l.partnerId,'Edit company locations from their company record.');
     need(restore||!locationUsed(s,id),'Resolve balance and open operations at this location first.');
     l.active=restore;
   });
@@ -12483,7 +12474,7 @@ function deleteLocation(id){
   },'Delete');
 }
 function locationView(id){
-  const location=get(state,'locations',id),owner=location.ownerId&&get(state,location.ownerType,location.ownerId);
+  const location=get(state,'locations',id),owner=location.partnerId&&get(state,location.ownerType,location.partnerId);
   const balances=stockRows(state).filter(row=>row.location===id);
   const movements=state.events.filter(e=>e.siteId===id||e.destination===id||
     e.jobId&&get(state,'jobs',e.jobId)?.destination===id||
@@ -12504,7 +12495,7 @@ function locationView(id){
       esc(type),esc(no),chip(status),small('View',`closeModal();${action}`)
     ]))):'')+
     (movements.length?panel('Recent stock movements',eventsTable(movements.slice(-15))):''),
-    actionGroup(owner?button('Edit company',`masterEdit(${escapeArg(location.ownerType)},${escapeArg(location.ownerId)})`,'btn-sm btn-primary'):
+    actionGroup(owner?button('Edit company',`masterEdit(${escapeArg(location.ownerType)},${escapeArg(location.partnerId)})`,'btn-sm btn-primary'):
         button('Edit',`locationEdit(${escapeArg(id)})`,'btn-sm btn-primary'),
       owner?small('View company',`closeModal();masterView(${escapeArg(location.ownerType)},${escapeArg(owner.id)})`):'',
       owner?'':small(location.active===false?'Restore':'Archive',`custodyArchive(${escapeArg(id)})`),
@@ -12540,29 +12531,41 @@ function validateState(s){
   ensureTables(s);
   for(const name of LIVE)validRows(s[name],name);
   const ids=new Set();
-  for(const t of [...COMPANIES,'materials','parts','products','variants']){
+  for(const t of ['materials','parts','products','variants']){
     for(const r of s[t]){
-      need(typeof r.code==='string'&&typeof r.name==='string'&&!ids.has(r.id),'Invalid SKU or company in '+t+'.');
+      need(typeof r.code==='string'&&typeof r.name==='string'&&!ids.has(r.id),'Invalid SKU in '+t+'.');
       ids.add(r.id);codeCheck(s,t,r);
-      if(!COMPANIES.includes(t)){
-        need(validUnit(r.unit)||(r.active===false&&r.legacy&&typeof r.unit==='string'),'Unknown unit on '+r.code+'.');
-        if(r.image)need(validImage(r.image),'Invalid image on '+r.code+'.');
-      }else{
-        if(r.image)need(validImage(r.image),'Invalid logo on '+r.code+'.');
-        need(r.contacts==null||Array.isArray(r.contacts)&&r.contacts.length<=50&&
-          r.contacts.every(c=>c&&typeof c==='object'&&typeof c.name==='string'&&c.name.trim()),'Invalid contact people on '+r.code+'.');
-        need(r.tags==null||Array.isArray(r.tags)&&r.tags.every(x=>typeof x==='string'),'Invalid tags on '+r.code+'.');
-        need(r.creditLimit==null||Number.isFinite(r.creditLimit)&&r.creditLimit>=0,'Invalid credit limit on '+r.code+'.');
-        need(r.leadTime==null||Number.isSafeInteger(r.leadTime)&&r.leadTime>=0,'Invalid lead time on '+r.code+'.');
-        need(r.import==null||typeof r.import==='boolean','Invalid import flag on '+r.code+'.');
-        need(r.supplies==null||Array.isArray(r.supplies)&&r.supplies.every(x=>x&&(x.price==null||Number.isFinite(x.price)&&x.price>=0)),'Invalid vendor price on '+r.code+'.');
-      }
+      need(validUnit(r.unit)||(r.active===false&&r.legacy&&typeof r.unit==='string'),'Unknown unit on '+r.code+'.');
+      if(r.image)need(validImage(r.image),'Invalid image on '+r.code+'.');
     }
+  }
+  for(const r of s.partners){
+    need(typeof r.name==='string'&&r.name.trim()&&!ids.has(r.id),'Invalid contact or company.');
+    ids.add(r.id);const tag=r.name;
+    need(r.type==null||PTYPES.some(([k])=>k===r.type),'Invalid address type on '+tag+'.');
+    for(const k of ['isCompany','isCustomer','isSupplier','isProcessor'])need(r[k]==null||typeof r[k]==='boolean','Invalid flag on '+tag+'.');
+    if(r.parentId){
+      const up=get(s,'partners',r.parentId);
+      need(up&&up.id!==r.id&&!up.parentId,'A contact must belong to a company that is not itself a contact ('+tag+').');
+      need(!r.isCustomer&&!r.isSupplier&&!r.isProcessor&&!r.isCompany,'A contact person cannot be a company or have its own role ('+tag+').');
+    }
+    for(const k of ['customerCode','supplierCode'])need(r[k]==null||typeof r[k]==='string','Invalid code on '+tag+'.');
+    for(const role of COMPANIES)if(isRole(r,role))codeCheck(s,role,r);
+    if(r.image)need(validImage(r.image),'Invalid logo on '+tag+'.');
+    need(r.tags==null||Array.isArray(r.tags)&&r.tags.every(x=>typeof x==='string'),'Invalid tags on '+tag+'.');
+    need(r.creditLimit==null||Number.isFinite(r.creditLimit)&&r.creditLimit>=0,'Invalid credit limit on '+tag+'.');
+    need(r.leadTime==null||Number.isSafeInteger(r.leadTime)&&r.leadTime>=0,'Invalid lead time on '+tag+'.');
+    need(r.import==null||typeof r.import==='boolean','Invalid import flag on '+tag+'.');
+    need(r.supplies==null||Array.isArray(r.supplies)&&r.supplies.every(x=>x&&(x.price==null||Number.isFinite(x.price)&&x.price>=0)),'Invalid vendor price on '+tag+'.');
   }
   for(const l of s.locations){
     need(typeof l.name==='string'&&typeof l.stock==='boolean','Invalid location.');
-    if(l.ownerId)need(COMPANIES.includes(l.ownerType)&&get(s,l.ownerType,l.ownerId),'Location has an invalid company.');
+    if(l.partnerId)need(COMPANIES.includes(l.ownerType)&&!get(s,'partners',l.partnerId)?.parentId&&!!get(s,'partners',l.partnerId),'Location has an invalid company.');
+    need(!l.contactPartnerId||!!personOf(get(s,'partners',l.partnerId),l.contactPartnerId,s),'A project names a person of another company.');
   }
+  {const n=new Map();for(const r of s.partners)if(r.parentId)n.set(r.parentId,(n.get(r.parentId)||0)+1);need([...n.values()].every(x=>x<=50),'A company can have 50 contacts at most.');}
+  for(const l of s.leads||[])need(!l.contactPartnerId||!!personOf(get(s,'partners',l.partnerId),l.contactPartnerId,s),'An opportunity names a person of another company.');
+  for(const v of s.visits||[])need(!v.contactPartnerId||!v.partnerId||!!personOf(get(s,'partners',v.partnerId),v.contactPartnerId,s),'A visit names a person of another company.');
   for(const v of s.variants)need(get(s,'parts',v.partId)?.unit===v.unit,'Variant has an invalid parent or unit.');
   for(const a of s.attributes)need(typeof a.name==='string'&&a.name.trim()&&Array.isArray(a.values)&&
     a.values.every(v=>v&&typeof v.id==='string'&&typeof v.name==='string'&&v.name.trim()&&(v.custom==null||v.custom===true)),'Invalid attribute '+(a.name||'')+'.');
@@ -12618,7 +12621,7 @@ function validateState(s){
   for(const r of [...s.parts,...s.variants])need(r.cost==null||Number.isFinite(r.cost)&&r.cost>=0,'Invalid cost on '+r.code+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need(((r.reorderMin==null&&r.reorderMax==null)||Number.isFinite(r.reorderMin)&&Number.isFinite(r.reorderMax)&&r.reorderMin>=0&&r.reorderMax>=r.reorderMin)&&
     (r.reorderMultiple==null||Number.isFinite(r.reorderMultiple)&&r.reorderMultiple>0)&&
-    (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'suppliers',r.reorderVendor))&&
+    (r.reorderRoute==null||['buy','make','resupply'].includes(r.reorderRoute))&&(r.reorderVendor==null||!!get(s,'partners',r.reorderVendor))&&
     (r.reorderSnooze==null||/^\d{4}-\d{2}-\d{2}$/.test(r.reorderSnooze)),
     'Invalid reordering rule on '+r.code+'.');
   need(s.settings.roles==null||s.settings.roles&&typeof s.settings.roles==='object'&&!Array.isArray(s.settings.roles)&&Object.keys(s.settings.roles).length<=300&&
@@ -12632,13 +12635,13 @@ function validateState(s){
   need(list(st.actPlans,40,x=>x&&name(x.id,60)&&name(x.name,60)&&Array.isArray(x.steps)&&x.steps.length>0&&x.steps.length<=20&&x.steps.every(y=>y&&name(y.type,30)&&typeof y.text==='string'&&y.text.length<=80&&Number.isInteger(y.days)&&y.days>=0&&y.days<=365)),'Invalid activity plans.');
   need(list(st.teams,40,x=>x&&name(x.id,60)&&name(x.name,60)&&typeof x.lead==='string'&&Array.isArray(x.people)&&x.people.length<=300&&x.people.every(y=>name(y,200))),'Invalid sales teams.');
   need((st.web==null||typeof st.web==='boolean')&&(st.validDays==null||Number.isInteger(st.validDays)&&st.validDays>=1&&st.validDays<=365),'Invalid quotation settings.');
-  for(const t of ['customers','leads'])need((s[t]||[]).every(r=>list(r.acts,20,x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&name(x.w,120))),'Invalid planned activities.');
+  for(const t of ['partners','leads'])need((s[t]||[]).every(r=>list(r.acts,20,x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&name(x.w,120))),'Invalid planned activities.');
   need(s.sales.every(o=>o.web==null||typeof o.web.at==='string'&&Array.isArray(o.web.lines)&&o.web.lines.length<=400&&o.web.lines.every(l=>Array.isArray(l)&&l.length===5&&typeof l[0]==='string'&&l[0].length<=400)),'Invalid online quotation.');}
   need(s.settings.replenishHorizon==null||Number.isSafeInteger(s.settings.replenishHorizon)&&s.settings.replenishHorizon>=0,'Invalid replenishment horizon.');
   const site=id=>get(s,'locations',id);
   const sku=id=>item(s,id);
   const linkedSite=(type,companyId,siteId)=>(!companyId||!!get(s,type,companyId))&&
-    (!siteId||site(siteId)?.ownerType===type&&site(siteId)?.ownerId===companyId);
+    (!siteId||site(siteId)?.ownerType===type&&site(siteId)?.partnerId===companyId);
   const positive=n=>Number.isFinite(n)&&n>=0; // zero or more
   const integral=n=>Number.isSafeInteger(n)&&n>=0;
   const component=(n,unit)=>measured(unit)?positive(n):integral(n);
@@ -12654,7 +12657,7 @@ function validateState(s){
       need((get(s,'parts',r.id)&&r.partId==null&&r.alt==null||get(s,'variants',r.id)&&get(s,'variants',r.id).partId===r.partId&&r.alt==null||
         r.alt===true&&get(s,'parts',r.partId)&&!item(s,r.id))&&
         r.lines.every(l=>sku(l.sku)&&!get(s,'products',l.sku)&&l.sku!==r.id&&(get(s,'variants',l.sku)?.partId||l.sku)!==(r.partId||r.id)&&typeof l.formula==='string')&&
-        (r.subcontractorId==null||!!get(s,'suppliers',r.subcontractorId))&&(r.subPrice==null||positive(r.subPrice)),'Part BOM has invalid references.');
+        (r.subcontractorId==null||!!get(s,'partners',r.subcontractorId))&&(r.subPrice==null||positive(r.subPrice)),'Part BOM has invalid references.');
       if(r.approved)for(const l of r.lines){
         const m=sku(l.sku), f=evalFormula(l.formula);
         need(m.unit===l.unit&&f.ok&&positive(f.value)&&Number.isFinite(l.wastage)&&l.wastage>=0&&l.wastage<=100,'Invalid approved part recipe.');
@@ -12663,45 +12666,45 @@ function validateState(s){
       (!l.variantId||get(s,'variants',l.variantId)?.partId===l.partId)),'Invalid product recipe.');
   }
   const trace=lines=>Array.isArray(lines)&&lines.every(l=>sku(l.sku)&&sku(l.partSku)&&positive(l.qty)&&typeof l.formula==='string');
-  for(const p of s.plans)need(site(p.location)&&linkedSite('customers',p.customerId,p.customerSiteId)&&parts(p.parts)&&stockLines(p.materials)&&trace(p.source)&&
+  for(const p of s.plans)need(site(p.location)&&linkedSite('customers',p.partnerId,p.customerSiteId)&&parts(p.parts)&&stockLines(p.materials)&&trace(p.source)&&
     ['Draft','Reserved','Closed'].includes(p.status)&&Array.isArray(p.products)&&p.products.length&&p.products.every(l=>get(s,'products',l.productId)&&integral(l.qty)&&parts(l.parts)),
     'Invalid production plan.');
-  for(const o of s.orders)need(site(o.location)&&linkedSite('customers',o.customerId,o.customerSiteId)&&
+  for(const o of s.orders)need(site(o.location)&&linkedSite('customers',o.partnerId,o.customerSiteId)&&
     (linkedSite('suppliers',o.processorId,o.processorSiteId)||linkedSite('processors',o.processorId,o.processorSiteId))&&get(s,'parts',o.partId)&&
     (o.sku===o.partId||get(s,'variants',o.sku)?.partId===o.partId)&&integral(o.qty)&&stockLines(o.materials)&&trace(o.source)&&
-    ['Draft','Released','Completed','Cancelled'].includes(o.status)&&(o.subcontract==null||o.subcontract===true&&!!get(s,'suppliers',o.processorId)&&site(o.processorSiteId)?.stock===true),'Invalid production order.');
-  for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.supplierId,p.supplierSiteId)&&get(s,'suppliers',p.supplierId)&&stockLines(p.lines)&&p.lines.length&&
+    ['Draft','Released','Completed','Cancelled'].includes(o.status)&&(o.subcontract==null||o.subcontract===true&&!!get(s,'partners',o.processorId)&&site(o.processorSiteId)?.stock===true),'Invalid production order.');
+  for(const p of s.purchases)need(site(p.location)&&linkedSite('suppliers',p.partnerId,p.supplierSiteId)&&get(s,'partners',p.partnerId)&&stockLines(p.lines)&&p.lines.length&&
      p.lines.every(l=>Number.isFinite(l.received)&&l.received>=0&&l.received<=l.qty+EPS&&(l.price==null||Number.isFinite(l.price)&&l.price>=0))&&
      [p.advance,p.lc].every(x=>x==null||typeof x==='string'&&x.length<=120)&&
      ['Draft','To approve','Ordered','Received','Cancelled'].includes(p.status)&&
      ['approvedBy','approvedAt','requestedBy','requestedAt','rejectedNote'].every(k=>p[k]==null||typeof p[k]==='string'&&p[k].length<=300),'Invalid purchase request.');
-  for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.ownerId===j.customerId&&
-    site(j.destination)?.ownerType==='customers'&&get(s,'customers',j.customerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
+  for(const j of s.jobs)need(site(j.location)&&site(j.destination)?.partnerId===j.partnerId&&
+    site(j.destination)?.ownerType==='customers'&&get(s,'partners',j.partnerId)&&(get(s,'products',j.productId)||j.finished&&sku(j.productId))&&
     parts(j.parts,j.qty===0)&&(j.finished||j.parts.length)&&Number.isSafeInteger(j.qty)&&j.qty>=0&&Number.isSafeInteger(j.delivered)&&j.delivered>=0&&j.delivered<=j.qty&&
     typeof j.destinationSnapshot?.name==='string'&&(j.trackAtDestination==null||typeof j.trackAtDestination==='boolean')&&
     (!j.trackAtDestination||j.location!==j.destination)&&
     ['Open','Partially delivered','Delivered','Cancelled'].includes(j.status),'Invalid dispatch job.');
   for(const d of s.drivers)need(typeof d.name==='string'&&d.name.trim()&&typeof d.hasPapers==='boolean'&&(!d.image||validImage(d.image))&&
     (!d.whatsapp||/^https:\/\/wa\.me\/\d{8,15}$/.test(d.whatsapp)),'Invalid driver.');
-  for(const t of s.trips)need(typeof t.no==='string'&&get(s,'drivers',t.driverId)&&(!t.customerId||get(s,'customers',t.customerId))&&
+  for(const t of s.trips)need(typeof t.no==='string'&&get(s,'drivers',t.driverId)&&(!t.partnerId||get(s,'partners',t.partnerId))&&
     (!t.jobId||get(s,'jobs',t.jobId))&&(!t.salesId||get(s,'sales',t.salesId))&&Number.isFinite(t.km)&&t.km>=0&&
     ['Next','On the way','Delivered','Cancelled'].includes(t.status),'Invalid delivery trip.');
-  for(const o of s.sales)need(typeof o.no==='string'&&get(s,'customers',o.customerId)&&linkedSite('customers',o.customerId,o.siteId)&&
+  for(const o of s.sales)need(typeof o.no==='string'&&get(s,'partners',o.partnerId)&&linkedSite('customers',o.partnerId,o.siteId)&&
     Array.isArray(o.lines)&&(o.lines.length||['Draft','Cancelled'].includes(o.status)&&o.drawings?.length)&&new Set(o.lines.map(l=>JSON.stringify([l.sku,l.options||{},l.multi||{},l.custom||{}]))).size===o.lines.length&&
-    (o.invoiceAddress==null||typeof o.invoiceAddress==='string'&&o.invoiceAddress.length<=400)&&
+    [o.contactPartnerId,o.invoicePartnerId].every(x=>x==null||x===''||personOf(get(s,'partners',o.partnerId),x,s))&&
     o.lines.every(l=>sku(l.sku)&&(component(l.qty,sku(l.sku).unit)||l.qty===0&&l.dropped>0)&&(l.dropped==null||Number.isFinite(l.dropped)&&l.dropped>0)&&Number.isFinite(l.price)&&l.price>=0&&
       Number.isFinite(l.delivered)&&l.delivered>=0&&l.delivered<=l.qty+EPS)&&
     ['Draft','Confirmed','Partially delivered','Delivered','Cancelled'].includes(o.status),'Invalid sales order.');
   // transfers typed by hand: Draft → Ready → Done (Done has its stock event)
   for(const t of s.transfers)need(typeof t.no==='string'&&['Receipt','Delivery','Internal'].includes(t.kind)&&['Draft','Ready','Done','Cancelled'].includes(t.status)&&
     site(t.location)&&(t.kind!=='Internal'||site(t.to)&&t.to!==t.location)&&Array.isArray(t.lines)&&t.lines.length&&t.lines.every(l=>sku(l?.sku)&&positive(l.qty)&&l.qty>0)&&
-    (!t.partyId||COMPANIES.includes(t.partyType)&&get(s,t.partyType,t.partyId))&&(t.status!=='Done'||get(s,'events',t.eventId)),'Invalid transfer '+(t.no||'')+'.');
+    (!t.partnerId||get(s,'partners',t.partnerId))&&(t.status!=='Done'||get(s,'events',t.eventId)),'Invalid transfer '+(t.no||'')+'.');
   // warehouses: sub-locations, store steps, putaway, removal, expiry, flow links, per-store rules
-  const ourLoc=id=>{const l=get(s,'locations',id);return !!l&&!l.ownerId;};
+  const ourLoc=id=>{const l=get(s,'locations',id);return !!l&&!l.partnerId;};
   const topOf=l=>{let x=l,n=0;while(x?.parentId&&n++<20)x=get(s,'locations',x.parentId);return x&&!x.parentId?x:null;};
-  for(const l of s.locations)need((l.parentId==null||!l.ownerId&&ourLoc(l.parentId)&&l.parentId!==l.id&&!!topOf(l))&&
+  for(const l of s.locations)need((l.parentId==null||!l.partnerId&&ourLoc(l.parentId)&&l.parentId!==l.id&&!!topOf(l))&&
     (l.role==null||['input','qc','output','preprod','postprod'].includes(l.role)&&!!l.parentId)&&
-    [['inSteps',3],['outSteps',2],['mfgSteps',3]].every(([k,m])=>l[k]==null||!l.parentId&&!l.ownerId&&Number.isSafeInteger(l[k])&&l[k]>=1&&l[k]<=m),'Invalid location '+(l.name||'')+'.');
+    [['inSteps',3],['outSteps',2],['mfgSteps',3]].every(([k,m])=>l[k]==null||!l.parentId&&!l.partnerId&&Number.isSafeInteger(l[k])&&l[k]>=1&&l[k]<=m),'Invalid location '+(l.name||'')+'.');
   for(const r of [...s.materials,...s.parts,...s.products])need((r.putaway==null||ourLoc(r.putaway)&&!!get(s,'locations',r.putaway).parentId)&&(r.removal==null||['lifo','fefo'].includes(r.removal)),
     'Invalid putaway or removal strategy on '+r.code+'.');
   for(const e of s.events)need(e.lines.every(l=>l.exp==null||typeof l.exp==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.exp)),'A stock line has an invalid expiry date.');
@@ -12733,8 +12736,8 @@ function validateState(s){
   need((s.employees||[]).every(e=>e&&typeof e.id==='string'&&typeof e.name==='string'&&e.name&&e.name.length<=120&&
     ['department','job','phone','email','joined'].every(k=>e[k]==null||typeof e[k]==='string'&&e[k].length<=200)),'Invalid employee.');
   need((s.sendLog||[]).length<=5000&&(s.sendLog||[]).every(x=>x&&typeof x.id==='string'&&['whatsapp','email'].includes(x.channel)&&typeof x.ref==='string'&&typeof x.to==='string'&&x.to.length<=120),'Invalid send log.');
-  for(const r of s.customers)need(r.short==null||typeof r.short==='string'&&r.short.length<=30,'Invalid short name on '+r.code+'.');
-  for(const r of s.customers)need(r.placeId==null||typeof r.placeId==='string'&&/^[\w-]{10,400}$/.test(r.placeId),'Invalid Google Maps link on '+r.code+'.');
+  for(const r of s.partners)need(r.short==null||typeof r.short==='string'&&r.short.length<=30,'Invalid short name on '+r.code+'.');
+  for(const r of s.partners)need(r.placeId==null||typeof r.placeId==='string'&&/^[\w-]{10,400}$/.test(r.placeId),'Invalid Google Maps link on '+r.code+'.');
   for(const o of s.sales)need(o.plan==null||Array.isArray(o.plan)&&o.plan.every(d=>d&&typeof d.id==='string'&&typeof d.date==='string'&&(d.note==null||typeof d.note==='string'&&d.note.length<=120)&&
     Array.isArray(d.lines)&&d.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid delivery plan on '+o.no+'.');
   for(const o of s.sales){
@@ -12746,7 +12749,7 @@ function validateState(s){
       need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
   }
   need((s.planSnaps||[]).length<=50&&(s.planSnaps||[]).every(x=>x&&typeof x.id==='string'&&x.grid&&Array.isArray(x.grid.rows)),'Invalid planning snapshot.');
-  need((s.pplans||[]).every(p=>typeof p.no==='string'&&!!get(s,'suppliers',p.supplierId)&&['Draft','Confirmed','Ordered'].includes(p.status)&&Number.isSafeInteger(p.months)&&p.months>=1&&p.months<=24&&
+  need((s.pplans||[]).every(p=>typeof p.no==='string'&&!!get(s,'partners',p.partnerId)&&['Draft','Confirmed','Ordered'].includes(p.status)&&Number.isSafeInteger(p.months)&&p.months>=1&&p.months<=24&&
     Array.isArray(p.cols)&&p.cols.every(c=>c&&typeof c.key==='string'&&typeof c.name==='string'&&c.name.length<=80)&&Array.isArray(p.rows)&&
     p.rows.every(r=>r&&typeof r.sku==='string'&&r.exp&&typeof r.exp==='object'&&Object.values(r.exp).every(q=>Number.isFinite(q)&&q>=0)&&[r.perMonth,r.min,r.ordered??0].every(q=>Number.isFinite(q)&&q>=0))),'Invalid supplier plan.');
   {const base=new Set(ACC_BASE.map(a=>a[0])), codes=new Set([...base,...(s.accounts||[]).map(a=>a.code)]);
@@ -12775,12 +12778,12 @@ function validateState(s){
   need([...(s.leads||[]),...(s.sales||[])].every(r=>PRIV.pipeOk(r.pipe)),'Invalid place on the pipeline board.');
   need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
   need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
-  for(const t of ['customers','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
+  for(const t of ['partners','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
     (r.hold==null||['Postponed','Cancelled'].includes(r.hold.state)&&typeof r.hold.reason==='string'&&r.hold.reason.length>0&&r.hold.reason.length<=400)&&
     (r.sharedWith==null||Array.isArray(r.sharedWith)&&r.sharedWith.length<=20&&r.sharedWith.every(x=>typeof x==='string'))),'Invalid priority, sharing or reason.');
-  need((s.customers||[]).every(r=>(r.log==null||Array.isArray(r.log)&&r.log.length<=500&&r.log.every(x=>typeof x.at==='string'&&str(x.text,600)))&&(r.next==null||/^\d{4}-\d{2}-\d{2}$/.test(r.next))&&str(r.nextWhat,120)),'Invalid follow-up on a customer.');
+  need((s.partners||[]).every(r=>(r.log==null||Array.isArray(r.log)&&r.log.length<=500&&r.log.every(x=>typeof x.at==='string'&&str(x.text,600)))&&(r.next==null||/^\d{4}-\d{2}-\d{2}$/.test(r.next))&&str(r.nextWhat,120)),'Invalid follow-up on a customer.');
   need((s.crmMail||[]).every(r=>typeof r.by==='string'&&typeof r.subject==='string'&&r.subject.length<=200&&Array.isArray(r.to)&&r.to.length<=3000)&&(s.crmMail||[]).length<=500,'Invalid email campaign.');}
-  for(const t of ['customers','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
+  for(const t of ['partners','sales','leads'])need((s[t]||[]).every(r=>(r.owner==null||typeof r.owner==='string'&&r.owner.length<=200&&r.owner===r.owner.trim().toLowerCase())&&(r.ownedAt==null||typeof r.ownedAt==='string'&&r.ownedAt.length<=40)),'Invalid salesman on a customer, lead or sale.');
   need((s.leads||[]).length<=5000&&(s.leads||[]).every(l=>l&&typeof l.id==='string'&&typeof l.no==='string'&&typeof l.company==='string'&&l.company.trim()&&l.company.length<=120&&
     ['Initial','Ongoing','New','Contacted','Interested','Won','Lost'].includes(l.stage)&&(l.value==null||Number.isFinite(l.value)&&l.value>=0)&&(l.next==null||/^\d{4}-\d{2}-\d{2}$/.test(l.next))&&
     (l.log==null||Array.isArray(l.log)&&l.log.length<=500)&&JSON.stringify(l).length<=60000),'Invalid lead.');
@@ -12825,24 +12828,24 @@ function validateState(s){
   }
   const sums=new Map(), lotSums=new Map(), delivered=new Map(), received=new Map(), shipped=new Map();
   /* a company that was merged into another one: its old stock events count for the one that stayed */
-  const into=new Map(COMPANIES.flatMap(t=>s[t]).filter(r=>r.mergedInto&&r.active===false).map(r=>[r.id,r.mergedInto])), partyNow=e=>{let id=e.partyId, n=0;while(into.has(id)&&n++<50)id=into.get(id);return id;};
+  const into=new Map((s.partners||[]).filter(r=>r.mergedInto&&r.active===false).map(r=>[r.id,r.mergedInto])), partyNow=e=>{let id=e.partnerId, n=0;while(into.has(id)&&n++<50)id=into.get(id);return id;};
   for(const e of s.events){
     need(typeof e.at==='string'&&typeof e.type==='string'&&Array.isArray(e.lines),'Invalid stock event.');
-    if(e.partyType||e.partyId||e.siteId){
-      need(COMPANIES.includes(e.partyType)&&(get(s,e.partyType,e.partyId)||e.partyType==='processors'&&get(s,'suppliers',e.partyId)),'Stock event has an invalid related company.');
+    if(e.partnerId||e.siteId){
+      need(get(s,'partners',e.partnerId),'Stock event has an invalid related company.');
       if(e.siteId){const linked=get(s,'locations',e.siteId);
-        need(asVendor(linked?.ownerType)===asVendor(e.partyType)&&[e.partyId,partyNow(e)].includes(linked.ownerId),'Stock event site must belong to its related company.');}
+        need(!!linked&&[e.partnerId,partyNow(e)].includes(linked.partnerId),'Stock event site must belong to its related company.');}
     }
     if(e.orderId){
       const order=get(s,'orders',e.orderId);
       need(order&&(e.id==='production:'+e.orderId||e.id.startsWith('production:'+e.orderId+':')),'Invalid production event link.');
-      if(e.partyId)need(e.partyType==='customers'&&partyNow(e)===order.customerId&&
+      if(e.partnerId)need(partyNow(e)===order.partnerId&&
         e.siteId===(order.customerSiteId||''),'Production event has an invalid customer or site link.');
     }
     if(e.jobId){
       const job=get(s,'jobs',e.jobId);
       need(job&&integral(e.deliveredQty)&&typeof e.reference==='string','Invalid delivery event.');
-      if(e.partyId)need(e.partyType==='customers'&&partyNow(e)===get(s,'jobs',e.jobId).customerId&&
+      if(e.partnerId)need(partyNow(e)===get(s,'jobs',e.jobId).partnerId&&
         e.siteId===get(s,'jobs',e.jobId).destination,'Delivery event has an invalid customer or site link.');
       if(job.trackAtDestination){
         const totals=new Map();
@@ -12855,12 +12858,12 @@ function validateState(s){
       delivered.set(e.jobId,(delivered.get(e.jobId)||0)+e.deliveredQty);
     }
     if(e.purchaseId)need(get(s,'purchases',e.purchaseId)&&typeof e.reference==='string','Invalid receipt event.');
-    if(e.purchaseId&&e.partyId)need(e.partyType==='suppliers'&&partyNow(e)===get(s,'purchases',e.purchaseId).supplierId&&
+    if(e.purchaseId&&e.partnerId)need(partyNow(e)===get(s,'purchases',e.purchaseId).partnerId&&
       e.siteId===(get(s,'purchases',e.purchaseId).supplierSiteId||''),
       'Receipt event has an invalid supplier link.');
     if(e.salesId){
       const sale=get(s,'sales',e.salesId);
-      need(sale&&typeof e.reference==='string'&&e.partyType==='customers'&&partyNow(e)===sale.customerId&&
+      need(sale&&typeof e.reference==='string'&&partyNow(e)===sale.partnerId&&
         (e.siteId||'')===(sale.siteId||'')&&e.lines.every(line=>line.delta<0),'Invalid sales delivery event.');
     }
     if(e.salesId&&e.kitSets!=null){   // a set delivered as its parts counts as the set
@@ -12908,7 +12911,7 @@ function validateState(s){
 }
 function nativeBackup(d){
   need(d?._app==='AMBS_MRP'&&[1,3].includes(d._version),'Choose a valid AMBS JSON backup.');
-  if(d._version===3)validateState(d.state);
+  if(d._version===3){const was=AMBS_PRIVACY.upgrade(d.state);if(was.length)console.info('Older backup converted to partners:\n'+was.join('\n'));validateState(d.state);}
   const rows=d._version===3?d.legacy:{...Object.fromEntries(LEGACY.map(n=>[n,d[n]??[]])),
     meta:[{id:'settings',data:d.settings||{}},{id:'counters',data:d.counters||{}}]};
   need(rows&&typeof rows==='object','Legacy archive is missing.');
@@ -12944,7 +12947,7 @@ function nativeBackup(d){
    example: Remove example deletes them all and the stock goes back to exactly what it was. */
 const Example={
   NAME:'DEMO Example Contracting (fictional)',
-  loaded(s=state){return s.customers.some(c=>c.example&&!c.guide&&!c.demo);},
+  loaded(s=state){return roleRows(s,'customers').some(c=>c.example&&!c.guide&&!c.demo);},
   product(s=state){return s.products.find(p=>p.active!==false&&/SAFETY NET SYSTEM/i.test(p.name)&&isKit(s,p.id)&&configCombos(s,p).length);},
   allowed:()=>isAdmin(),
   button(){
@@ -12973,7 +12976,7 @@ const Example={
         if(!(part&&part.source==='Manufactured')){bump(raw,sku,q);continue;}
         const count=Math.ceil(q-EPS), variant=row.partId?sku:'', source=expandPart(s,part.id,count,variant), steps=orderSteps(s,part.id,variant,count);
         const mo={id:key(),no:operationNo('MO'),location:home.id,partId:part.id,sku,qty:count,...(steps.length?{steps}:{}),source,materials:aggregate(source),
-          ...subFields(s,part.id,variant),customerId:o.customerId,customerSiteId:o.siteId||'',notes:'For '+o.no+' · '+o.reference,salesId:o.id,status:'Draft',example:true,at:now()};
+          ...subFields(s,part.id,variant),partnerId:o.partnerId,customerSiteId:o.siteId||'',notes:'For '+o.no+' · '+o.reference,salesId:o.id,status:'Draft',example:true,at:now()};
         add(s.orders,mo);mos.push({mo,level});
         for(const m of mo.materials){const c=item(s,m.sku), cp=get(s,'parts',c?.partId||m.sku);
           if(cp&&cp.source==='Manufactured')bump(next,m.sku,m.qty);else bump(raw,m.sku,m.qty);}
@@ -12983,7 +12986,7 @@ const Example={
     const buy=new Map();
     for(const [sku,q] of raw){const v=vendorFor(s,sku);need(v,'No vendor lists '+labelOf(s,sku)+'. Add it to a vendor first.');
       if(!buy.has(v.id))buy.set(v.id,[]);buy.get(v.id).push({sku,qty:get(s,'materials',sku)?roundMeasured(q):Math.ceil(q-EPS),price:vendorPrice(s,v.id,sku),received:0});}
-    const pos=[...buy].map(([supplierId,lines])=>{const p={id:key(),no:operationNo('PR'),supplierId,supplierSiteId:'',location:home.id,notes:'For '+o.no+' · '+o.reference,lines,salesId:o.id,status:'Draft',example:true,at:now()};add(s.purchases,p);return p;});
+    const pos=[...buy].map(([partnerId,lines])=>{const p={id:key(),no:operationNo('PR'),partnerId,supplierSiteId:'',location:home.id,notes:'For '+o.no+' · '+o.reference,lines,salesId:o.id,status:'Draft',example:true,at:now()};add(s.purchases,p);return p;});
     return {mos,pos};
   },
   tag(s,id){get(s,'events',id).example=true;},
@@ -12992,7 +12995,7 @@ const Example={
   run(s,{mos,pos}){
     for(const p of pos){p.status='Ordered';const eid=key();
       event(s,eid,'Supplier receipt',p.lines.map(l=>({sku:l.sku,location:p.location,delta:l.qty})),p.no+' · DEMO-GRN');
-      Object.assign(get(s,'events',eid),{purchaseId:p.id,reference:'DEMO-GRN',partyType:'suppliers',partyId:p.supplierId,siteId:'',transport:'vendor'});this.tag(s,eid);
+      Object.assign(get(s,'events',eid),{purchaseId:p.id,reference:'DEMO-GRN',partnerId:p.partnerId,siteId:'',transport:'vendor'});this.tag(s,eid);
       p.lines.forEach(l=>{l.received=l.qty;});p.status='Received';}
     for(const {mo:r} of mos.slice().sort((a,b)=>b.level-a.level)){
       r.status='Released';
@@ -13002,12 +13005,12 @@ const Example={
         Object.assign(get(s,'events',sid),{orderId:r.id});this.tag(s,sid);
         const rid='production:'+r.id+':1';
         event(s,rid,'Production completion',[...r.materials.map(l=>({sku:l.sku,location:site.id,delta:-l.qty})),{sku:r.sku,location:r.location,delta:r.qty}],r.no+' · '+r.qty+' of '+r.qty+' pcs');
-        Object.assign(get(s,'events',rid),{orderId:r.id,partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''});this.tag(s,rid);
+        Object.assign(get(s,'events',rid),{orderId:r.id,partnerId:r.partnerId,siteId:r.customerSiteId||''});this.tag(s,rid);
         r.received=r.qty;
       }else{
         const pid='production:'+r.id;
         event(s,pid,'Production completion',[...r.materials.map(l=>({sku:l.sku,location:r.location,delta:-l.qty})),{sku:r.sku,location:r.location,delta:r.qty}],r.no);
-        Object.assign(get(s,'events',pid),{orderId:r.id,partyType:'customers',partyId:r.customerId,siteId:r.customerSiteId||''});this.tag(s,pid);
+        Object.assign(get(s,'events',pid),{orderId:r.id,partnerId:r.partnerId,siteId:r.customerSiteId||''});this.tag(s,pid);
         (r.steps||[]).forEach(st=>{st.status='Done';});
       }
       r.status='Completed';r.completedAt=now();
@@ -13017,10 +13020,10 @@ const Example={
     const p=this.product(s);need(p,'The worked example needs the AM Safety Net System set with its BOM (load the sample data first).');
     need(!this.loaded(s),'The worked example is already loaded.');
     const home=homeLocation(s);need(home,'Add a stock location in Settings › Locations first.');
-    const c={id:key(),name:this.NAME,code:'DEMO-EX',phone:'',active:true,address:'Dubai',notes:'Fictional customer of the worked example',example:true,at:now()};add(s.customers,c);
-    const site={id:key(),name:'DEMO Example Tower',city:'Dubai',address:'Business Bay, Dubai',url:'',notes:'',lat:null,lng:null,stock:false,contactName:'',contactPhone:'',
-      project:true,active:true,delivery:true,ownerType:'customers',ownerId:c.id,example:true,at:now()};add(s.locations,site);
-    const order=(ref,lines,no)=>{const o={id:key(),no,customerId:c.id,siteId:site.id,reference:ref,date:todayISO(),due:'',notes:'Worked example',
+    const c={id:key(),name:this.NAME,customerCode:'DEMO-EX',isCompany:true,isCustomer:true,phone:'',active:true,address:'Dubai',notes:'Fictional customer of the worked example',example:true,at:now()};add(s.partners,c);
+    const site={id:key(),name:'DEMO Example Tower',city:'Dubai',address:'Business Bay, Dubai',url:'',notes:'',lat:null,lng:null,stock:false,
+      project:true,active:true,delivery:true,ownerType:'customers',partnerId:c.id,example:true,at:now()};add(s.locations,site);
+    const order=(ref,lines,no)=>{const o={id:key(),no,partnerId:c.id,siteId:site.id,reference:ref,date:todayISO(),due:'',notes:'Worked example',
       lines:lines.map(([names,q])=>{const options=this.combo(s,p,names);return {sku:p.id,qty:q,price:salesPriceOf(s,p.id,options)||0,delivered:0,options};}),
       status:'Confirmed',example:true,at:now()};add(s.sales,o);return o;};
     const all=['Red','Blue','Yellow'].flatMap(col=>['PC','HD'].map(fin=>[{'colou?r':col,finish:fin,support:'Extension leg'},10]));
@@ -13030,7 +13033,7 @@ const Example={
     // S00001: one trip with a hired 12 M TRAILER, delivered, signed note back
     const d=s.drivers.find(x=>x.active!==false&&x.transporterId)||s.drivers.find(x=>x.active!==false);
     if(d){const info=deliveryInfo('sale',o1,s), carrier=transporterOf(s,d), t={id:key(),no:nextTripNo(s,todayISO()),date:todayISO(),driverId:d.id,vehicleCat:'12 M TRAILER',
-        transporterId:carrier?.id||'',vehicle:d.plateNo||'',km:0,price:0,toLocation:site.id,priority:'Normal',salesId:o1.id,customerId:c.id,customerName:c.name,project:info.project,
+        transporterId:carrier?.id||'',vehicle:d.plateNo||'',km:0,price:0,toLocation:site.id,priority:'Normal',salesId:o1.id,partnerId:c.id,customerName:c.name,project:info.project,
         from:locName(s,home.id),fromLocation:home.id,location:info.location,mapUrl:info.mapUrl,system:'',description:info.description,status:'Delivered',deliveredAt:todayISO(),
         deliveredTime:now(),paperStatus:'Signed & returned',papersAt:now(),papersBy:whoami(),by:whoami(),example:true,at:now(),updated:now()};
       add(s.trips,t);postSalesDelivery(s,o1,home.id,t.no);}
@@ -13106,11 +13109,12 @@ const Sample={
         if(this.empty(cur))return {...sample,settings:{...cur.settings,sample:todayISO()}};
         // next to real data: DEMO- codes and numbers, its own store, so nothing clashes and it is easy to spot
         const demo=v=>v&&!String(v).startsWith('DEMO-')?'DEMO-'+v:v, next={...cur,settings:{...cur.settings,sample:todayISO()}};
-        for(const n of LIVE){
+        for(const n of LIVE.includes('leads')?LIVE:[...LIVE,'leads']){
           const rows=(sample[n]||[]).map(r=>{const x={...r};
-            if('code' in x)x.code=demo(x.code);
+            for(const k of ['code','customerCode','supplierCode'])if(k in x)x[k]=demo(x[k]);
+            if(n==='leads'&&x.no)x.no=demo(x.no);
             if(['sales','purchases','orders','plans','jobs','trips'].includes(n)&&x.no)x.no=demo(x.no);
-            if(n==='locations'&&!x.ownerId)x.name='Sample store';
+            if(n==='locations'&&!x.partnerId)x.name='Sample store';
             return x;});
           next[n]=[...(cur[n]||[]),...rows];
         }
@@ -13280,10 +13284,10 @@ const VEHICLE_TYPES=['1-ton truck','3-ton truck','5-ton truck','7-ton truck','10
 const vehicleLabel=d=>d?String(d.plateNo||''):'';
 /* Transport: vehicle categories, hired transporters (vendors with a rate per category) and their drivers. */
 const VEHICLE_CATS=['1 TON','3 TON','5 TON','7 TON','10 TON','12 M TRAILER','15 M TRAILER','LOWBED TRAILER'];
-const vehicleCats=(s=state)=>[...new Set([...VEHICLE_CATS,...s.suppliers.flatMap(v=>(v.rates||[]).map(r=>r.category)),...s.drivers.map(d=>d.vehicleCat),...s.trips.map(t=>t.vehicleCat)].filter(Boolean))];
-const transporterOf=(s,d)=>d?.transporterId?get(s,'suppliers',d.transporterId):null;
-const rateFor=(s,vendorId,cat)=>+((get(s,'suppliers',vendorId)?.rates||[]).find(r=>r.category===cat)?.rate)||0;
-const tripCarrier=(s,t)=>get(s,'suppliers',t.transporterId)||null;
+const vehicleCats=(s=state)=>[...new Set([...VEHICLE_CATS,...roleRows(s,'suppliers').flatMap(v=>(v.rates||[]).map(r=>r.category)),...s.drivers.map(d=>d.vehicleCat),...s.trips.map(t=>t.vehicleCat)].filter(Boolean))];
+const transporterOf=(s,d)=>d?.transporterId?get(s,'partners',d.transporterId):null;
+const rateFor=(s,vendorId,cat)=>+((get(s,'partners',vendorId)?.rates||[]).find(r=>r.category===cat)?.rate)||0;
+const tripCarrier=(s,t)=>get(s,'partners',t.transporterId)||null;
 /* trips sharing one truck (same batch): the cost is split between them */
 const batchTrips=(s,t)=>t.batch?s.trips.filter(x=>x.batch===t.batch&&x.status!=='Cancelled'):[t];
 function splitBatch(s,batch,total){
@@ -13474,10 +13478,10 @@ function tripEdit(id,preset={}){
   const jobs=state.jobs.filter(j=>['Open','Partially delivered'].includes(j.status)||j.id===t.jobId);
   // "From" is one of our stores (so the GPS knows where the trip starts); an old trip typed by hand keeps its text
   const stores=custody(), fromId=t.fromLocation||(stores.find(l=>[locName(state,l.id),l.name].some(n=>n.toLowerCase()===String(t.from||'').toLowerCase()))||
-    (String(t.from||'').toLowerCase()==='ambs store'||!t.from?stores.find(l=>!l.ownerId):null))?.id||'';
+    (String(t.from||'').toLowerCase()==='ambs store'||!t.from?stores.find(l=>!l.partnerId):null))?.id||'';
   const form=formModal(old?'Edit trip '+old.no:'New delivery trip',`<div class="inv-form trip-form">
     ${formSection('users','Customer & where to','Pick the customer and the project — the address and map fill in by themselves',
-      searchable('Customer','customer',pair(current(state,'customers').concat(t.customerId&&!current(state,'customers').some(c=>c.id===t.customerId)?[get(state,'customers',t.customerId)].filter(Boolean):[]),c=>c.name+(c.code?' · '+c.code:'')),t.customerId||'')+
+      searchable('Customer','customer',pair(current(state,'customers').concat(t.partnerId&&!current(state,'customers').some(c=>c.id===t.partnerId)?[get(state,'partners',t.partnerId)].filter(Boolean):[]),c=>c.name+(c.customerCode?' · '+c.customerCode:'')),t.partnerId||'')+
       select('Project','toLocation',[],'',false,'Choose the customer first')+
       input('Project (not in the list)','project',t.project,{extra:'placeholder="e.g. Skyflame 2"'})+
       input('Delivery address','location',t.location,{full:true,extra:'placeholder="e.g. Dubai Hills, Building 3, Gate 2"'})+
@@ -13495,7 +13499,7 @@ function tripEdit(id,preset={}){
     ${formSection('box','What is delivered','',
       suggestedInput('System','system',t.system||'',TRIP_SYSTEMS)+
       input('Short description','description',t.description,{extra:'placeholder="e.g. Full safety net system, 13 sets"'})+
-      (jobs.length?select('Dispatch job (optional)','jobId',jobs.map(j=>[j.id,j.no+' · '+(get(state,'customers',j.customerId)?.name||'')]),t.jobId||'',false,'Not linked'):'')+
+      (jobs.length?select('Dispatch job (optional)','jobId',jobs.map(j=>[j.id,j.no+' · '+(get(state,'partners',j.partnerId)?.name||'')]),t.jobId||'',false,'Not linked'):'')+
       area('Notes','notes',t.notes))}
     ${old?formSection('check','Status & paperwork','',
       select('Status','status',same(TRIP_STATUS),t.status||'Next',false)+
@@ -13504,13 +13508,13 @@ function tripEdit(id,preset={}){
       input('Packing no.','no',t.no,{extra:'placeholder="e.g. PL2026-11-001"'})):
       `<input type="hidden" name="no" value="${esc(nextTripNo(state,t.date))}">`}
     </div>${studioSlot('trips',old||{},'more','grid')}`,async f=>{
-    const customerId=valOf(f,'customer'), driverId=valOf(f,'driverId'), status=valOf(f,'status')||'Next', send=!old||old.driverId!==driverId||!old.offerToken&&!old.linkSentAt;
+    const partnerId=valOf(f,'customer'), driverId=valOf(f,'driverId'), status=valOf(f,'status')||'Next', send=!old||old.driverId!==driverId||!old.offerToken&&!old.linkSentAt;
     const kmRaw=valOf(f,'km'), km=kmRaw===''?0:qty(kmRaw,'Distance',true);
     const priceRaw=valOf(f,'price'), price=priceRaw===''?0:Number(priceRaw);
     need(Number.isFinite(price)&&price>=0,'Enter a price of 0 or more (AED).');
     const data={...old,id:id||key(),no:valOf(f,'no'),price:Math.round(price*100)/100,date:valOf(f,'date')||todayISO(),driverId,vehicle:valOf(f,'vehicle'),
       vehicleCat:valOf(f,'vehicleCat'),transporterId:transporterOf(state,get(state,'drivers',driverId))?.id||'',
-      customerId,customerName:customerId?get(state,'customers',customerId)?.name||'':valOf(f,'customerSearch'),
+      partnerId,customerName:partnerId?get(state,'partners',partnerId)?.name||'':valOf(f,'customerSearch'),
       toLocation:valOf(f,'toLocation'),project:get(state,'locations',valOf(f,'toLocation'))?.name||valOf(f,'project'),
       fromLocation:valOf(f,'fromLocation'),from:valOf(f,'fromLocation')?locName(state,valOf(f,'fromLocation')):valOf(f,'from'),location:valOf(f,'location'),mapUrl:readMapUrl(f,'mapUrl'),km,priority:valOf(f,'priority')||'Normal',
       system:valOf(f,'system'),description:valOf(f,'description'),status,deliveredAt:valOf(f,'deliveredAt'),
@@ -13525,9 +13529,9 @@ function tripEdit(id,preset={}){
       checkTripDriver(driver,status,old?.status);
       if(!data.no)data.no=nextTripNo(s,data.date);
       need(!s.trips.some(x=>x.id!==data.id&&x.no===data.no),'This packing number is already used by another trip.');
-      if(data.customerId)need(get(s,'customers',data.customerId),'Choose a customer from the list.');
+      if(data.partnerId)need(get(s,'partners',data.partnerId),'Choose a customer from the list.');
       if(data.toLocation){const l=get(s,'locations',data.toLocation);
-        need(l&&l.ownerType==='customers'&&l.ownerId===data.customerId,'Choose a project of this customer.');}
+        need(l&&l.ownerType==='customers'&&l.partnerId===data.partnerId,'Choose a project of this customer.');}
       if(data.jobId)need(get(s,'jobs',data.jobId),'Choose a valid dispatch job.');
       add(s.trips,{...data,at:old?.at||now(),updated:now()});
     });
@@ -13546,7 +13550,7 @@ function tripEdit(id,preset={}){
   form.elements.driverId.addEventListener('change',showPapers);showPapers();wireTripCost(form);
   form.elements.vehicle.addEventListener('input',e=>delete e.target.dataset.auto);
   form.elements.customer.addEventListener('change',e=>{
-    const c=get(state,'customers',e.target.value), place=form.elements.location;
+    const c=get(state,'partners',e.target.value), place=form.elements.location;
     if(c&&!place.value)place.value=c.address||deliverySite(state,'customers',c.id)?.address||'';
     if(c&&!form.elements.mapUrl.value)form.elements.mapUrl.value=companyMap('customers',c);
   });
@@ -13554,8 +13558,8 @@ function tripEdit(id,preset={}){
   if(!old&&preset.jobId)setTimeout(()=>form.elements.jobId?.dispatchEvent(new Event('change')));
   form.elements.jobId?.addEventListener('change',e=>{
     const j=get(state,'jobs',e.target.value);if(!j)return;
-    const c=get(state,'customers',j.customerId);
-    if(c){form.elements.customer.value=c.id;form.elements.customerSearch.value=c.name+(c.code?' · '+c.code:'');}
+    const c=get(state,'partners',j.partnerId);
+    if(c){form.elements.customer.value=c.id;form.elements.customerSearch.value=c.name+(c.customerCode?' · '+c.customerCode:'');}
     if(!form.elements.location.value)form.elements.location.value=[j.destinationSnapshot?.name,j.destinationSnapshot?.address].filter(uniqText).join(', ');
     if(!form.elements.mapUrl.value)form.elements.mapUrl.value=mapsLink(get(state,'locations',j.destination)||{})||companyMap('customers',c);
     if(!form.elements.description.value)form.elements.description.value=labelOf(state,j.productId)+' × '+j.qty;
@@ -13569,7 +13573,7 @@ function tripEdit(id,preset={}){
     if(!text)return null;
     const all=current(state,'locations');
     return all.find(l=>locName(state,l.id).toLowerCase()===text||l.name.toLowerCase()===text)||
-      (text==='ambs store'?custody().find(l=>!l.ownerId):null)||(coordsFromUrl(text)?{url:text}:null);
+      (text==='ambs store'?custody().find(l=>!l.partnerId):null)||(coordsFromUrl(text)?{url:text}:null);
   };
   const fromText=form.elements.from.closest('.field');
   function syncFrom(){fromText.style.display=valOf(form,'fromLocation')?'none':'';}
@@ -13686,7 +13690,7 @@ function deleteTrip(id){
 function tripBody(t,d){
   const row=(k,v)=>v&&v!=='—'?`<div class="tv-row"><span>${esc(k)}</span><div>${v}</div></div>`:'';
   const card=(icon,title,rows)=>{const body=rows.join('');return body?`<section class="tv-card"><h4>${ic(icon)} ${esc(title)}</h4>${body}</section>`:'';};
-  const vendor=!!t.receiptId, party=t.customerName||get(state,'customers',t.customerId)?.name||'';
+  const vendor=!!t.receiptId, party=t.customerName||get(state,'partners',t.partnerId)?.name||'';
   const status=t.status==='Next'?'Open':t.status==='On the way'?'In progress':t.status;
   const paper=t.paperStatus==='Signed & returned'?statusChip('ok','Signed & returned'):t.paperStatus==='Missing'?statusChip('bad','Missing'):statusChip('warn',t.paperStatus||'Pending');
   const phone=d?.phone?`<a href="tel:${esc(String(d.phone).replace(/[^\d+]/g,''))}">${esc(d.phone)}</a>`+
@@ -13875,7 +13879,7 @@ function photoDeny(id){
 const TRIP_EXPORT_COLUMNS=['Customer','Project','Packing No.','Date','Status','Priority','System','Short description','Driver name','Driver phone',
   'Vehicle','From','Delivery location','Google Maps link','Distance (km)','Delivery date','Signed delivery note','Driver papers'];
 function tripExportRows(trips){
-  return trips.map(t=>{const d=get(state,'drivers',t.driverId);return [t.customerName||get(state,'customers',t.customerId)?.name||'',t.project||'',t.no,
+  return trips.map(t=>{const d=get(state,'drivers',t.driverId);return [t.customerName||get(state,'partners',t.partnerId)?.name||'',t.project||'',t.no,
     t.date||'',t.status,t.priority||'',t.system||'',t.description||'',d?.name||'',d?.phone||'',t.vehicle||'',t.from||'',t.location||'',t.mapUrl||'',
     Number(t.km)||0,t.deliveredAt||'',t.paperStatus||'',d?(papersIssues(d).join('; ')||'OK'):''];});
 }
@@ -14170,16 +14174,16 @@ function deliveryQueue(){
   return [...jobs,...sales];
 }
 function deliveryInfo(kind,d,s=state){
-  const customer=get(s,'customers',d.customerId);
+  const customer=get(s,'partners',d.partnerId);
   if(kind==='job'){
     const site=get(s,'locations',d.destination)||d.destinationSnapshot||{};
-    return {customerId:d.customerId,customerName:customer?.name||'',project:site.project?site.name:d.name||'',fromLocation:d.location,
+    return {partnerId:d.partnerId,customerName:customer?.name||'',project:site.project?site.name:d.name||'',fromLocation:d.location,
       location:[site.name==='Delivery address'?'':site.name,site.address,site.city].filter(uniqText).join(', '),mapUrl:mapsLink(site)||companyMap('customers',customer),
       description:labelOf(s,d.productId)+' × '+(d.qty-d.delivered),items:(d.finished?[{sku:d.productId,qty:d.qty-d.delivered}]:d.parts.map(p=>({sku:p.sku,qty:p.qty*(d.qty-d.delivered)/d.qty})))};
   }
-  const site=get(s,'locations',d.siteId)||deliverySite(s,'customers',d.customerId);
+  const site=get(s,'locations',d.siteId)||deliverySite(s,'customers',d.partnerId);
   const open=d.lines.filter(l=>l.qty-l.delivered>EPS);
-  return {customerId:d.customerId,customerName:customer?.name||'',project:site?.project?site.name:d.reference||d.no,fromLocation:'',
+  return {partnerId:d.partnerId,customerName:customer?.name||'',project:site?.project?site.name:d.reference||d.no,fromLocation:'',
     location:site?[site.name==='Delivery address'?'':site.name,site.address,site.city].filter(uniqText).join(', '):customer?.address||'',
     mapUrl:(site&&mapsLink(site))||companyMap('customers',customer),
     description:open.map(l=>item(s,l.sku)?.name+' × '+qfmt(l.qty-l.delivered)).join(', '),items:open.map(l=>({sku:l.sku,qty:l.qty-l.delivered}))};
@@ -14245,7 +14249,7 @@ function assignDelivery(kind,docId,tripId='',planKey=''){
         ...(b?{batch:b.batch||b.id}:{}),
         ...(old&&old.driverId!==driverId?{linkSentAt:'',linkSentBy:'',offerToken:'',acceptedAt:''}:{}),vehicle:b?b.vehicle:valOf(f,'vehicle'),km:kmRaw===''?0:qty(kmRaw,'Distance',true),
         price:Math.round(price*100)/100,toLocation:kind==='job'?d.destination:(d.siteId||''),
-        priority:valOf(f,'priority')||'Normal',[kind==='job'?'jobId':'salesId']:docId,customerId:i.customerId,customerName:i.customerName,
+        priority:valOf(f,'priority')||'Normal',[kind==='job'?'jobId':'salesId']:docId,partnerId:i.partnerId,customerName:i.customerName,
         project:old?.project||i.project,from:locName(s,fromLocation),fromLocation,location:old?.location||i.location,mapUrl:old?.mapUrl||i.mapUrl,
         system:old?.system||'',description:truckText||old?.description||i.description,...(qtys?{qtys}:{}),...(truck.length?{planId:valOf(f,'planId')||''}:{}),status:old?.status||'Next',
         paperStatus:valOf(f,'paperStatus')||old?.paperStatus||'Pending',by:old?.by||whoami(),at:old?.at||now(),updated:now()});
@@ -14310,7 +14314,7 @@ function postJobDelivery(s,job,ref){
   const eventId=key();
   event(s,eventId,'Customer delivery',lines,job.no+' · '+ref);
   Object.assign(get(s,'events',eventId),{jobId:job.id,deliveredQty:count,reference:ref,destination:job.destination,
-    partyType:'customers',partyId:job.customerId,siteId:job.destination});
+    partnerId:job.partnerId,siteId:job.destination});
   job.delivered+=count;job.status='Delivered';
 }
 function postSalesDelivery(s,r,location,ref,qtys=null,planId='',by={}){
@@ -14323,7 +14327,7 @@ function postSalesDelivery(s,r,location,ref,qtys=null,planId='',by={}){
   if(!stock.length)return;
   const eventId=key(), out=Dlv.out(s,r,by.k||(by.trip?'t:'+by.trip:planId||'rest'));
   event(s,eventId,'Sales delivery',stock,r.no+' · '+ref);
-  Object.assign(get(s,'events',eventId),{salesId:r.id,reference:ref,out,...(by.trip?{tripId:by.trip}:{}),partyType:'customers',partyId:r.customerId,siteId:r.siteId||''});
+  Object.assign(get(s,'events',eventId),{salesId:r.id,reference:ref,out,...(by.trip?{tripId:by.trip}:{}),partnerId:r.partnerId,siteId:r.siteId||''});
   postShipment(s,r,eventId,ship);
   r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
   dplanConsume(r,amounts,planId);
@@ -14372,7 +14376,7 @@ const ACT_TABLES=[['customers','customer',r=>r.name,'masterView'],['suppliers','
   ['orders','production order',r=>r.no,'orderView'],['plans','production plan',r=>r.no,'planView'],['trips','delivery trip',r=>r.no,'tripView']];
 function activity(){
   const out=[], op=(view,t,id)=>!view?'':view==='masterView'?`masterView(${escapeArg(t)},${escapeArg(id)})`:`${view}(${escapeArg(id)})`;
-  for(const [t,kind,name,view] of ACT_TABLES)for(const r of state[t]||[]){
+  for(const [t,kind,name,view] of ACT_TABLES)for(const r of rowsOf(state,t)){
     const open=op(view,t,r.id), ref=String(name(r)||'—');
     if(r.createdAt)out.push({at:r.createdAt,by:r.createdBy,what:'Created '+kind,ref,open,kind:'create'});
     else if(r.at)out.push({at:r.at,by:r.by,what:(['sales','purchases','jobs','orders','plans','trips'].includes(t)?'Created ':'Saved ')+kind,ref,open,kind:'create'});
@@ -14525,14 +14529,14 @@ function pendingDeliveries(sku=''){
     const trip=state.trips.find(t=>t.jobId===j.id&&t.status!=='Cancelled');
     const items=j.finished?[{sku:j.productId,qty:left}]:j.parts.map(p=>({sku:p.sku,qty:j.qty?p.qty*left/j.qty:0}));
     for(const x of items)if(!sku||x.sku===sku)rows.push({doc:j.no,kind:'Dispatch job',open:`dispatchView(${escapeArg(j.id)})`,sku:x.sku,qty:x.qty,
-      from:locName(state,j.location),to:[get(state,'customers',j.customerId)?.name,j.destinationSnapshot?.name].filter(Boolean).join(' · '),
+      from:locName(state,j.location),to:[get(state,'partners',j.partnerId)?.name,j.destinationSnapshot?.name].filter(Boolean).join(' · '),
       map:trip?.mapUrl||mapsLink(site||j.destinationSnapshot||{}),trip,jobId:j.id});
   }
   for(const o of state.sales.filter(o=>SALES_OPEN.includes(o.status))){
     const site=get(state,'locations',o.siteId), sTrip=activeTrip('salesId',o.id);
     for(const l of o.lines.filter(l=>l.qty-l.delivered>EPS))if(!sku||l.sku===sku)rows.push({doc:o.no,kind:'Sales order',open:`salesView(${escapeArg(o.id)})`,
-      sku:l.sku,qty:l.qty-l.delivered,from:'Chosen when delivering',salesId:o.id,to:[get(state,'customers',o.customerId)?.name,site?.name].filter(Boolean).join(' · '),
-      map:site?mapsLink(site):companyMap('customers',get(state,'customers',o.customerId)),trip:sTrip||null});
+      sku:l.sku,qty:l.qty-l.delivered,from:'Chosen when delivering',salesId:o.id,to:[get(state,'partners',o.partnerId)?.name,site?.name].filter(Boolean).join(' · '),
+      map:site?mapsLink(site):companyMap('customers',get(state,'partners',o.partnerId)),trip:sTrip||null});
   }
   return rows;
 }
@@ -14815,8 +14819,8 @@ function itemActivity(rows,unit){
    (purchase, dispatch, sale, production order) counts as leaving AMBS to them or arriving from them. */
 function companyLines(type,id,siteIds){
   const linked=e=>partyIs(e,type)&&partyOf(e)===id||
-    type==='customers'&&(get(state,'jobs',e.jobId||'')?.customerId===id||get(state,'sales',e.salesId||'')?.customerId===id)||
-    type==='suppliers'&&(get(state,'purchases',e.purchaseId||'')?.supplierId===id||eventLinks(state,e).order?.processorId===id)||
+    type==='customers'&&(get(state,'jobs',e.jobId||'')?.partnerId===id||get(state,'sales',e.salesId||'')?.partnerId===id)||
+    type==='suppliers'&&(get(state,'purchases',e.purchaseId||'')?.partnerId===id||eventLinks(state,e).order?.processorId===id)||
     type==='processors'&&eventLinks(state,e).order?.processorId===id;
   return ledger().filter(r=>{
     if(siteIds.has(r.l.location))return true;
@@ -15197,15 +15201,15 @@ function tripEnds(t){
       return {kind:'AMBS',name:locName(state,loc.id)};}
     return fallback;
   };
-  const vendorTrip=!!t.receiptId, customerTrip=!!(t.jobId||t.salesId||t.customerId&&!vendorTrip);
+  const vendorTrip=!!t.receiptId, customerTrip=!!(t.jobId||t.salesId||t.partnerId&&!vendorTrip);
   const from=side(fromLoc,vendorTrip?{kind:'Vendor',name:t.customerName||t.from||'Vendor'}:{kind:'AMBS',name:t.from||'AMBS store'});
   const to=side(toLoc,customerTrip?{kind:'Customer',name:t.customerName||t.location||'Customer'}:{kind:'AMBS',name:t.location||'—'});
   const fromAddr=[fromLoc?.address,fromLoc?.city].filter(uniqText).join(', ')||(t.from&&t.from!==from.name?t.from:'');
   const toAddr=t.location&&t.location!==to.name?t.location:[toLoc?.address,toLoc?.city].filter(uniqText).join(', ');
   // who to call at the delivery: the site's contact person, else the customer's own phone
   const toCo=toLoc?locationCompany(state,toLoc):null;
-  const cust=to.kind==='AMBS'?null:toCo?.row||(t.customerId?get(state,'customers',t.customerId):null);
-  const phone=toLoc?.contactPhone||cust?.phone||'', contact=toLoc?.contactPhone?siteWho(toLoc):'';
+  const cust=to.kind==='AMBS'?null:toCo?.row||(t.partnerId?get(state,'partners',t.partnerId):null);
+  const phone=sitePhone(toLoc)||cust?.phone||'', contact=sitePhone(toLoc)?siteWho(toLoc):'';
   return {from:{...from,address:fromAddr,map:t.fromMapUrl||(fromLoc?mapsLink(fromLoc):'')},
     to:{...to,address:toAddr,map:t.mapUrl||(toLoc?mapsLink(toLoc):''),phone,contact}};
 }
@@ -15302,12 +15306,12 @@ function pageSuggest(q,kinds){
       .map(t=>({title:t.no+' · '+(t.customerName||''),sub:[t.status,get(state,'drivers',t.driverId)?.name,fmtDate(t.date)].filter(Boolean).join(' · '),pic:ic('truck'),el:go(()=>tripView(t.id))}))),
     order:()=>{const seen=new Set();add('Waiting',pendingDeliveries().filter(p=>!seen.has(p.doc)&&m([p.doc,p.kind,p.to,p.from,labelOf(state,p.sku),item(state,p.sku)?.name].join(' '))&&seen.add(p.doc))
       .map(p=>({title:p.doc,sub:[p.kind,p.to].filter(Boolean).join(' · '),pic:ic('alert'),el:go(()=>{const b=document.createElement('div');b.innerHTML=`<button onclick="${p.open}"></button>`;b.firstChild.click();})})));},
-    job:()=>add('Dispatch job',state.jobs.filter(j=>m([j.no,j.name,get(state,'customers',j.customerId)?.name,labelOf(state,j.productId),j.status].join(' '))).sort(dateSort)
-      .map(j=>({title:j.no+' · '+(get(state,'customers',j.customerId)?.name||''),sub:[j.status,labelOf(state,j.productId),j.delivered+' / '+j.qty].join(' · '),pic:ic('box'),el:go(()=>dispatchView(j.id))}))),
+    job:()=>add('Dispatch job',state.jobs.filter(j=>m([j.no,j.name,get(state,'partners',j.partnerId)?.name,labelOf(state,j.productId),j.status].join(' '))).sort(dateSort)
+      .map(j=>({title:j.no+' · '+(get(state,'partners',j.partnerId)?.name||''),sub:[j.status,labelOf(state,j.productId),j.delivered+' / '+j.qty].join(' · '),pic:ic('box'),el:go(()=>dispatchView(j.id))}))),
     driver:()=>add('Driver',current(state,'drivers').filter(d=>m([d.name,d.phone,vehicleLabel(d)].join(' ')))
       .map(d=>({title:d.name,sub:vehicleLabel(d)||d.phone||'',pic:companyAvatar(d,''),el:go(()=>driverView(d.id))}))),
-    customer:()=>add('Customer',current(state,'customers').filter(c=>m([c.name,c.code].join(' ')))
-      .map(c=>({title:c.name,sub:c.code||'',pic:companyAvatar(c,''),el:go(()=>companyView('customers',c.id))}))),
+    customer:()=>add('Customer',current(state,'customers').filter(c=>m([c.name,c.customerCode].join(' ')))
+      .map(c=>({title:c.name,sub:c.customerCode||'',pic:companyAvatar(c,''),el:go(()=>companyView('customers',c.id))}))),
     move:()=>add('Movement',state.events.slice().sort(dateSort).filter(e=>m(mvText(e)))
       .map(e=>{const [,icon,title]=FEED_KIND[e.type]||['','pulse',evType(e.type)];
         return {title:title+' · '+fmtDate(e.at),pic:ic(icon),sub:e.lines.map(l=>(item(state,l.sku)?.name||labelOf(state,l.sku))+' '+(l.delta>0?'+':'')+qfmt(l.delta)).slice(0,2).join(', '),el:go(()=>eventView(e.id))};}))

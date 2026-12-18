@@ -40,7 +40,7 @@ const Acts={flt:'',who:'',
   rows(){
     const out=[], put=(t,r,name,owner)=>{if(r.next)out.push({t,id:r.id,name,owner,d:r.next,w:r.nextWhat||'',first:true});for(const x of r.acts||[])out.push({t,id:r.id,name,owner,d:x.d,w:x.w});};
     for(const l of seen(state.leads))if(leadOpen(l))put('leads',l,oppName(l),PRIV.lc(l.owner));
-    for(const c of seen(state.customers))if(c.active!==false)put('customers',c,c.name,PRIV.lc(c.owner));
+    for(const c of seen(roleRows(state,'customers')))if(c.active!==false)put('customers',c,c.name,PRIV.lc(c.owner));
     return out.sort((a,b)=>a.d.localeCompare(b.d));},
   page(){
     const all=this.rows().filter(x=>!this.who||x.owner===(this.who==='-'?'':this.who)), n=s=>all.filter(x=>actState(x.d)===s).length, list=this.flt?all.filter(x=>actState(x.d)===this.flt):all;
@@ -72,7 +72,7 @@ const RepQ={from:'',to:'',cat:'',col:'',
         out.push({o,who,won,sku:l.sku,name,qty:+l.qty,unit:it?.unit||'',value:(l.price||0)*l.qty,cat:this.catOf(it),col:this.colour(it,name)});}}
     return out;},
   open(who,col){const rows=(this.shown||[]).filter(x=>(who===null||x.who===who)&&(!col||x.col===col));
-    infoModal((who===null?'Everybody':who?ownerLabel(who):'Office')+(col?' · '+col:''),table(['Quotation','Date','Customer','Item','Quantity','Status'],rows.map(x=>[`<b>${esc(x.o.no)}</b>`+openBtn(`closeModal();App.go('sales');salesView(${escapeArg(x.o.id)})`),esc(fmtDate(x.o.date)),esc(get(state,'customers',x.o.customerId)?.name||'—'),esc(x.name),esc(nfmt(x.qty,0)+(x.unit?' '+x.unit:'')),x.won?statusChip('ok','Won'):x.o.status==='Cancelled'?statusChip('bad','Lost'):statusChip('info','Quoted')]),'Nothing here.'));},
+    infoModal((who===null?'Everybody':who?ownerLabel(who):'Office')+(col?' · '+col:''),table(['Quotation','Date','Customer','Item','Quantity','Status'],rows.map(x=>[`<b>${esc(x.o.no)}</b>`+openBtn(`closeModal();App.go('sales');salesView(${escapeArg(x.o.id)})`),esc(fmtDate(x.o.date)),esc(get(state,'partners',x.o.partnerId)?.name||'—'),esc(x.name),esc(nfmt(x.qty,0)+(x.unit?' '+x.unit:'')),x.won?statusChip('ok','Won'):x.o.status==='Cancelled'?statusChip('bad','Lost'):statusChip('info','Quoted')]),'Nothing here.'));},
   page(tabs){
     const [a,b]=this.range(), all=this.lines(), cats=[...new Set(all.map(x=>x.cat))].sort();
     if(this.cat===''&&cats.some(c=>/safety net/i.test(c)))this.cat=cats.find(c=>/safety net/i.test(c));
@@ -112,9 +112,9 @@ const Rep={tab:'forecast',sum:{pipeline:'value',leads:'count',acts:'count'},by:{
   acts(){
     const out=Acts.rows().map(x=>({t:x.t,id:x.id,name:x.name,owner:x.owner,type:Act.split(x.w).type,month:x.d.slice(0,7),state:{late:'Overdue',today:'Today',next:'Planned'}[actState(x.d)]}));
     const types=[...actTypes(),...ACT_BASE].map(t=>t.name), byName=new Map(salesmen().flatMap(k=>[[k,k],[ownerLabel(k).toLowerCase(),k]]));
-    for(const t of ['leads','customers'])for(const r of seen(state[t]))for(const l of r.log||[]){const s=String(l.text||'').replace(/^\([^)]*\) /,''), type=types.find(n=>s.startsWith(n+' done'));
+    for(const t of ['leads','customers'])for(const r of seen(rowsOf(state,t)))for(const l of r.log||[]){const s=String(l.text||'').replace(/^\([^)]*\) /,''), type=types.find(n=>s.startsWith(n+' done'));
       if(type)out.push({t,id:r.id,name:t==='leads'?oppName(r):r.name,owner:byName.get(String(l.by||'').toLowerCase())||PRIV.lc(r.owner),type,month:String(l.at).slice(0,7),state:'Done'});}
-    for(const v of state.visits||[])if(v.status==='Done')out.push({t:v.leadId?'leads':'customers',id:v.leadId||v.customerId,name:v.company,owner:PRIV.lc(v.by),type:'Visit',month:v.date.slice(0,7),state:'Done'});
+    for(const v of state.visits||[])if(v.status==='Done')out.push({t:v.leadId?'leads':'customers',id:v.leadId||v.partnerId,name:v.company,owner:PRIV.lc(v.by),type:'Visit',month:v.date.slice(0,7),state:'Done'});
     return out;},
   groups(){
     const t=this.tab, rows=t==='acts'?this.acts():this.deals(t==='leads'), by=this.by[t], val=REP_SUM[this.sum[t]][1], m=new Map();
@@ -189,7 +189,7 @@ const Cfg={tab:'settings',
       const name=valOf(f,'name'), days=Number(valOf(f,'days')||0);need(name,'Enter the name.');need(!name.includes(':'),'The name cannot have a “:”.');need(!T.some((t,n)=>n!==i&&t.name.toLowerCase()===name.toLowerCase()),'This type is already there.');need(Number.isInteger(days)&&days>=0&&days<=365,'Between 0 and 365 days.');
       const row={name,days,text:valOf(f,'text').slice(0,80)}, list=old?T.map((t,n)=>n===i?row:t):[...T,row], was=old?.name;
       await this.save('actTypes',list,s=>{if(!was||was===name)return;const to=w=>w===was?name:w?.startsWith(was+': ')?(name+w.slice(was.length)).slice(0,120):w;
-        for(const t of ['customers','leads'])for(const r of s[t]||[]){if(r.nextWhat)r.nextWhat=to(r.nextWhat);if(r.acts)r.acts=r.acts.map(x=>({...x,w:to(x.w)}));}
+        for(const t of ['customers','leads'])for(const r of rowsOf(s,t)){if(r.nextWhat)r.nextWhat=to(r.nextWhat);if(r.acts)r.acts=r.acts.map(x=>({...x,w:to(x.w)}));}
         if(s.settings.actPlans)s.settings.actPlans=s.settings.actPlans.map(p=>({...p,steps:p.steps.map(x=>x.type===was?{...x,type:name}:x)}));});
       return 'Saved.';},{page:false,size:'md'});
     this.del(form,()=>this.now('actTypes',T.filter((_,n)=>n!==i),'Deleted.'));},
@@ -213,7 +213,7 @@ const Cfg={tab:'settings',
     this.del(form,()=>this.now('stages',L.filter(x=>x.k!==k),'Stage deleted. Its cards are back in the stage they had before.'));},
 
   /* ---- Tags and Lost Reasons: one word, changed everywhere it is used ---- */
-  WORD:{tags:{key:'tags',one:'tag',max:60,eg:'e.g. Safety nets',rows:s=>[...(s.customers||[]),...(s.leads||[])],has:(r,w)=>(r.interests||[]).includes(w),put(r,a,b){if(!r.interests?.includes(a))return;r.interests=[...new Set(r.interests.flatMap(x=>x===a?b?[b]:[]:[x]))];if(!r.interests.length)delete r.interests;}},
+  WORD:{tags:{key:'tags',one:'tag',max:60,eg:'e.g. Safety nets',rows:s=>[...(roleRows(s,'customers')||[]),...(s.leads||[])],has:(r,w)=>(r.interests||[]).includes(w),put(r,a,b){if(!r.interests?.includes(a))return;r.interests=[...new Set(r.interests.flatMap(x=>x===a?b?[b]:[]:[x]))];if(!r.interests.length)delete r.interests;}},
     lost:{key:'lostWhy',one:'lost reason',max:80,eg:'e.g. Delivery too late',rows:s=>[...(s.leads||[]),...(s.sales||[])],has:(r,w)=>r.lost?.reason===w,put(r,a,b){if(b&&r.lost?.reason===a)r.lost.reason=b;}}},
   wordTab(k,columns){const W=this.WORD[k], L=this.list(W.key), rows=W.rows(state).filter(r=>!r.masked);return table(columns,L.map((w,i)=>[`<b>${esc(w)}</b>`+openBtn(`Cfg.word('${k}',${escapeArg(w)})`),esc(rows.filter(r=>W.has(r,w)).length),...(k==='lost'?[this.arrows(W.key,i,L.length)]:[])]));},
   tagsTab(){return this.wordTab('tags',['Tag','Used on']);},

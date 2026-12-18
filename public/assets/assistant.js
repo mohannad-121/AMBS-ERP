@@ -220,7 +220,7 @@
      Live workspace knowledge
      ------------------------------------------------------------------ */
   const hasState=()=>typeof state!=='undefined'&&state;
-  const live=t=>hasState()&&Array.isArray(state[t])?state[t].filter(r=>r.active!==false):[];
+  const live=t=>hasState()&&typeof rowsOf==='function'?rowsOf(state,t).filter(r=>r.active!==false&&!r.parentId):[];
   const custodyList=()=>{try{return typeof custody==='function'?custody():[];}catch{return [];}};
   const pageName=r=>(typeof TITLES!=='undefined'&&TITLES[r])||r;
   const ENTITIES=[

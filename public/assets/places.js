@@ -11,8 +11,8 @@ const Places={
   own(q,skip){
     const words=searchKey(q).split(' ').filter(Boolean), digits=q.replace(/\D/g,'').replace(/^(00)?971|^0/,'');
     if(!words.length)return [];
-    return (state.customers||[]).filter(c=>!c.masked&&c.id!==skip&&c.active!==false).map(c=>{
-      const name=searchKey(c.name), all=searchKey([c.name,c.short,c.code,c.address].filter(Boolean).join(' ')), first=name.startsWith(words.join(' '));
+    return (roleRows(state,'customers')||[]).filter(c=>!c.masked&&c.id!==skip&&c.active!==false).map(c=>{
+      const name=searchKey(c.name), all=searchKey([c.name,c.short,c.customerCode,c.address].filter(Boolean).join(' ')), first=name.startsWith(words.join(' '));
       return words.every(w=>all.includes(w))||digits.length>6&&String(c.phone||'').replace(/\D/g,'').endsWith(digits)?{c,n:first?0:name.includes(words[0])?1:2}:null;}).filter(Boolean)
       .sort((a,b)=>a.n-b.n||a.c.name.localeCompare(b.c.name)).slice(0,5).map(x=>x.c);
   },
@@ -30,7 +30,7 @@ const Places={
       const q=name.value.trim(), own=this.own(q,id);rows=[...own.map(c=>({c})),...google.map(g=>({g}))];if(on>=rows.length)on=-1;
       const li=(i,ic2,t,s,e='')=>`<button type="button" tabindex="-1" role="option" id="pl-${i}" aria-selected="${i===on}" class="pl-r${i===on?' on':''}" data-i="${i}"><span class="pl-i">${ic(ic2)}</span><span class="pl-t"><b>${esc(t)}</b>${s?`<small>${esc(s)}</small>`:''}</span>${e}</button>`;
       box.innerHTML=(own.length?`<h6>Already in AMBS</h6>${own.map((c,i)=>li(i,'users',c.name,[c.address,c.phone].filter(Boolean).join(' · '),(pop?.done?'<em class="pl-pick" data-pick>Choose</em>':'')+'<em>Open</em>')).join('')}`:'')+
-        (google.length?`<h6>Companies on <span class="pl-g" translate="no">Google Maps</span></h6>${google.map((g,i)=>{const have=state.customers.find(c=>!c.masked&&c.placeId&&c.placeId===g.id&&c.id!==id);return li(own.length+i,'pin',g.name,g.address,have?'<em>Already a customer</em>':'');}).join('')}`:'')+
+        (google.length?`<h6>Companies on <span class="pl-g" translate="no">Google Maps</span></h6>${google.map((g,i)=>{const have=roleRows(state,'customers').find(c=>!c.masked&&c.placeId&&c.placeId===g.id&&c.id!==id);return li(own.length+i,'pin',g.name,g.address,have?'<em>Already a customer</em>':'');}).join('')}`:'')+
         (busy?'<p class="pl-n">Searching companies…</p>':note?`<p class="pl-n">${esc(note)}</p>`:'')+'<p class="pl-n pl-m">Not in the list? Type the details yourself.</p>';
       box.hidden=q.length<2||!rows.length&&!busy&&!note;name.setAttribute('aria-expanded',String(!box.hidden));
       if(on>=0){name.setAttribute('aria-activedescendant','pl-'+on);box.querySelector('.pl-r.on')?.scrollIntoView({block:'nearest'});}else name.removeAttribute('aria-activedescendant');
@@ -48,7 +48,7 @@ const Places={
     const pick=async i=>{
       const r=rows[i];if(!r)return;
       if(r.c){shut();App.leaveForm();return masterView('customers',r.c.id);}
-      const have=state.customers.find(c=>!c.masked&&c.placeId===r.g.id&&c.id!==id);if(have){shut();toast(have.name+' is already a customer.','warn');App.leaveForm();return masterView('customers',have.id);}
+      const have=roleRows(state,'customers').find(c=>!c.masked&&c.placeId===r.g.id&&c.id!==id);if(have){shut();toast(have.name+' is already a customer.','warn');App.leaveForm();return masterView('customers',have.id);}
       shut();if(name.readOnly)return toast('This contact is locked. Ask to edit it first.','warn');
       const n=seq;tag.innerHTML='<span>Reading the company’s details…</span>';
       try{

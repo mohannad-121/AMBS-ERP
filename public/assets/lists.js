@@ -28,9 +28,9 @@ const Lists={
   rows(){return this.quotes();},
   step:o=>o.status==='Cancelled'?'off':o.status!=='Draft'?'won':qStage(o)==='Sent'?'sent':'open',
   quotes(){
-    return seen(state.sales).map(o=>{const c=get(state,'customers',o.customerId), s=get(state,'locations',o.siteId), p=c?crmPerson(c):{name:'',phone:''}, total=round2(salesTotal(o)+salesVat(o)), own=crmOwnerOf(o), h=o.status==='Draft'?Act.home('sales',o.id):null, by=ownerLabel(own)||o.salesperson||'Office';
-      const who=o.contact||s?.contactName||p.name, site=s&&!s.masked&&s.name!==c?.name?s:null;
-      return {o,c,site,who,total,owner:own,cust:o.customerId,from:this.step(o),h,open:`salesView(${escapeArg(o.id)})`,inv:salesInvoiceStatus(o),
+    return seen(state.sales).map(o=>{const c=get(state,'partners',o.partnerId), s=get(state,'locations',o.siteId), p=c?crmPerson(c):{name:'',phone:''}, total=round2(salesTotal(o)+salesVat(o)), own=crmOwnerOf(o), h=o.status==='Draft'?Act.home('sales',o.id):null, by=ownerLabel(own)||o.salesperson||'Office';
+      const who=saleContact(o)?.name||siteName(s)||p.name, site=s&&!s.masked&&s.name!==c?.name?s:null;
+      return {o,c,site,who,total,owner:own,cust:o.partnerId,from:this.step(o),h,open:`salesView(${escapeArg(o.id)})`,inv:salesInvoiceStatus(o),
         sort:{due:String(o.due||'9999'),ref:o.reference||'\uffff',inv:['To invoice','','Fully invoiced'].indexOf(salesInvoiceStatus(o)),no:o.no,date:String(o.date||'')+o.no,company:c?.name||'\uffff',name:who||'\uffff',project:site?.name||'\uffff',owner:by,next:h?.r.next||'9999',total,status:['open','sent','won','off'].indexOf(this.step(o))},
         text:[o.no,o.reference,c?.name,who,site?.name,by,...o.lines.map(l=>labelOf(state,l.sku))].join(' ').toLowerCase()};});
   },
@@ -83,7 +83,7 @@ const Lists={
   inner(r){
     const z=this[r], {all}=this.pick(r), off=(k,t)=>`<button type="button" data-ok class="ls-f" aria-label="Remove the filter ${esc(t)}" onclick="Lists.set('${r}','${k}','')">${esc(t)} <span aria-hidden="true">×</span></button>`;
     return `<div class="zl-bar ls-bar"><div class="mv-tabs">${this.tabs(r,all).map(([k,l])=>`<button type="button" data-ok class="mv-tab${k==='late'?' mv-tab-bad':''}${z.tab===k?' on':''}" onclick="Lists.set('${r}','tab','${k}')">${l} <b>${k?all.filter(x=>this.hit(x,k)).length:all.length}</b></button>`).join('')}</div>
-      ${z.cust?off('cust',get(state,'customers',z.cust)?.name||'Customer'):''}${z.who&&!isOwner()?off('who',z.who==='-'?'Office':ownerLabel(z.who)):''}
+      ${z.cust?off('cust',get(state,'partners',z.cust)?.name||'Customer'):''}${z.who&&!isOwner()?off('who',z.who==='-'?'Office':ownerLabel(z.who)):''}
       <span class="zl-gap"></span><label class="od-find ls-q">${ic('search')}<input class="inp" type="search" placeholder="Number, customer, project…" aria-label="Search the list" value="${esc(z.q)}" oninput="Lists.find('${r}',this)"></label><span class="oc-pg" id="ls-pg">${this.pager(r)}</span></div><div id="ls-body">${this.table(r)}</div>`;
   },
   page(r){

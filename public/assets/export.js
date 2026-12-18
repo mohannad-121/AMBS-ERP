@@ -38,9 +38,9 @@ say(t){this.busy=t;const e=document.getElementById('ex-say');if(e)e.textContent=
 
 /* ---------------- helpers ---------------- */
 real:r=>!r.demo&&!r.example&&!r.guide,
-rows(t){return (state[t]||[]).filter(r=>this.demo||this.real(r));},
+rows(t){return rowsOf(state,t).filter(r=>this.demo||this.real(r));},
 /* the External ID: the same record always gets the same one, so a second import updates instead of adding again */
-xid:(kind,id)=>'ambs_'+kind+'_'+String(id).replace(/[^A-Za-z0-9]+/g,'_'),
+xid:(kind,id)=>'ambs_'+(['customer','vendor'].includes(kind)?'partner':kind)+'_'+String(id).replace(/[^A-Za-z0-9]+/g,'_'),   // a company that is customer and vendor is one contact
 slug(t){t=String(t||'').trim().toLowerCase().replace(/\s+/g,' ');let h=5381,g=52711;for(const c of t){const n=c.codePointAt(0);h=(Math.imul(h,33)^n)>>>0;g=(Math.imul(g,31)+n)>>>0;}return h.toString(36)+g.toString(36);},
 day:v=>String(v||'').slice(0,10),
 when(v){v=String(v||'');return v.length>10?new Date(v).toISOString().slice(0,19).replace('T',' '):v?v+' 08:00:00':'';},
@@ -50,54 +50,50 @@ html:list=>list.filter(Boolean).map(x=>esc(x).replace(/\n/g,'<br>')).join('<br>'
 people(){
   const out=[], made=new Set(), byName=new Map(), visits=new Map(), X=this.xid, home=c=>c||HOME_LAND;
   for(const c of this.rows('customers'))byName.set(contactLow(c.name),c);
-  for(const v of this.rows('visits'))if(v.customerId)visits.set(v.customerId,[...(visits.get(v.customerId)||[]),v]);
+  for(const v of this.rows('visits'))if(v.partnerId)visits.set(v.partnerId,[...(visits.get(v.partnerId)||[]),v]);
   const put=x=>{out.push({parent:'',company:false,co:'',type:'contact',job:'',email:'',phone:'',mobile:'',street:'',street2:'',city:'',state:'',zip:'',country:'',website:'',trn:'',tags:[],owner:'',ref:'',notes:[],active:true,level:1,...x});};
   const log=r=>(r.log||[]).map(l=>[fmtDate(this.day(l.at)),ownerLabel(l.by),l.text].filter(Boolean).join(' · '));
   const own=p=>p.mobile?'Personal number: '+p.mobile:'';
   const person=(p,boss,kind)=>{
-    const typed=p.type&&p.type!=='contact', name=String(p.name||'').trim();if(!name)return;
-    const x=X('p',boss.id)+'_'+this.slug(name+(typed?p.type:''));if(made.has(x))return;made.add(x);
+    const typed=p.type&&p.type!=='contact', name=String(p.name||'').trim();if(!name||!this.demo&&!this.real(p))return;
+    const x=X('partner',p.id);if(made.has(x))return;made.add(x);
     put({x,parent:boss.x,kind,co:boss.name,name,type:typed?p.type:'contact',job:p.job||'',email:p.email||'',phone:p.phone||'',mobile:p.mobile||'',
       ...(typed||p.street?{street:p.street||'',street2:p.street2||'',city:p.city||'',state:p.state||'',zip:p.zip||'',country:home(p.country)}:{}),
       owner:boss.owner||'',notes:[own(p),p.notes],cust:boss.cust,vend:boss.vend,at:boss.at,level:boss.level+1});
   };
   for(const c of this.rows('customers')){
-    const a=addressParts(c), x=X('customer',c.id), emp=c.employer&&contactLow(c.employer)!==contactLow(c.name)?c.employer.trim():'', known=emp&&byName.get(contactLow(emp));
-    let parent=known?X('customer',known.id):'';
-    if(emp&&!known){parent='ambs_company_'+this.slug(emp);if(!made.has(parent)){made.add(parent);put({x:parent,kind:'Customer',company:true,name:emp,tags:['Customer'],cust:1,level:0});}}
-    const boss={x,id:c.id,name:c.name,owner:c.owner,cust:1,at:c.addedAt||c.at,level:parent?1:0};
-    put({x,parent,kind:emp?'Contact':'Customer',company:!emp,co:emp,name:c.name,job:c.job||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',
+    const a=addressParts(c), x=X('customer',c.id), boss={x,id:c.id,name:c.name,owner:c.owner,cust:1,vend:c.isSupplier?1:0,at:c.addedAt||c.at,level:0};made.add(x);
+    put({x,parent:'',kind:'Customer',company:c.isCompany!==false,co:'',name:c.name,job:c.job||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',
       street:a.street||'',street2:a.street2||'',city:a.city||'',state:a.state||'',zip:a.zip||'',country:home(c.country),website:c.website||'',trn:c.trn||'',
-      tags:['Customer',...(c.interests||[])],owner:c.owner||'',ref:c.code||'',cust:1,active:c.active!==false,at:boss.at,level:boss.level,
+      tags:['Customer',...(c.isSupplier?['Vendor']:[]),...(c.interests||[])],owner:c.owner||'',ref:codeOf(c,'customers'),cust:1,vend:boss.vend,active:c.active!==false,at:boss.at,level:boss.level,
       notes:[c.notes,own(c),c.priority?'Priority: '+c.priority:'',c.paymentTerms?'Payment terms: '+c.paymentTerms:'',c.creditLimit?'Credit limit: '+c.creditLimit+' AED':'',c.mapUrl?'Map: '+c.mapUrl:'',
         c.next?'Next activity: '+fmtDate(c.next)+(c.nextWhat?' · '+c.nextWhat:''):'',...log(c),
         ...(visits.get(c.id)||[]).sort((p,q)=>String(p.date).localeCompare(String(q.date))).map(v=>['Visit '+fmtDate(v.date),ownerLabel(v.by),v.purpose,v.result||v.reason,v.status].filter(Boolean).join(' · '))]});
-    const had=new Set();
-    for(const p of contactPeople(c)){had.add(contactLow(p.name));person(p,boss,'Contact');}
-    for(const l of state.locations)if(l.ownerType==='customers'&&l.ownerId===c.id){
-      const k=contactLow(l.contactName);if(k&&!had.has(k)){had.add(k);person({name:l.contactName,phone:l.contactPhone,job:l.name},boss,'Contact');}
-      put({x:X('site',l.id),parent:x,kind:'Project',co:c.name,name:l.name,type:'delivery',phone:l.contactPhone||'',street:l.address||'',city:l.city||'',country:HOME_LAND,owner:l.owner||c.owner||'',cust:1,active:l.active!==false,at:l.addedAt||l.at,level:boss.level+1,
-        notes:[l.contactName?'Contact on site: '+l.contactName:'',l.consultant?'Consultant: '+l.consultant:'',l.url||mapsLink(l)?'Map: '+(l.url||mapsLink(l)):'',l.notes]});
+    for(const p of contactPeople(c,state,true))person(p,boss,'Contact');
+    for(const l of state.locations)if(l.ownerType==='customers'&&l.partnerId===c.id){
+      put({x:X('site',l.id),parent:x,kind:'Project',co:c.name,name:l.name,type:'delivery',phone:sitePhone(l),street:l.address||'',city:l.city||'',country:HOME_LAND,owner:l.owner||c.owner||'',cust:1,active:l.active!==false,at:l.addedAt||l.at,level:boss.level+1,
+        notes:[siteName(l)?'Contact on site: '+siteWho(l):'',l.consultant?'Consultant: '+l.consultant:'',l.url||mapsLink(l)?'Map: '+(l.url||mapsLink(l)):'',l.notes]});
     }
   }
   for(const v of this.rows('suppliers')){
     const a=addressParts(v), x=X('vendor',v.id), land=v.country||(v.import?'':HOME_LAND), boss={x,id:v.id,name:v.name,vend:1,at:v.at,level:0};
+    if(made.has(x))continue;made.add(x);   // also a customer: it is there already, with both tags
     put({x,kind:'Vendor',company:true,name:v.name,email:v.email||'',phone:v.phone||'',mobile:v.mobile||'',street:a.street||'',street2:a.street2||'',city:a.city||'',state:a.state||'',zip:a.zip||'',country:land,website:v.website||'',trn:v.trn||'',
-      tags:['Vendor',...(v.tags||[])],ref:v.code||'',vend:1,active:v.active!==false,at:v.at,level:0,
+      tags:['Vendor',...(v.tags||[])],ref:codeOf(v,'suppliers'),vend:1,active:v.active!==false,at:v.at,level:0,
       notes:[v.details,v.notes,v.work,v.import?'Import vendor: no VAT, reverse charge':'',v.paymentTerms?'Payment terms: '+v.paymentTerms:'',v.leadTime?'Lead time: '+v.leadTime+' days':'',v.mapUrl?'Map: '+v.mapUrl:'']});
-    for(const p of contactPeople(v))person(p,boss,'Vendor contact');
-    for(const l of state.locations)if(l.ownerType==='suppliers'&&l.ownerId===v.id)
-      put({x:X('site',l.id),parent:x,kind:'Vendor site',co:v.name,name:l.name,type:'other',phone:l.contactPhone||'',street:l.address||'',city:l.city||'',country:land,vend:1,active:l.active!==false,at:l.at,level:1,notes:[l.contactName?'Contact on site: '+l.contactName:'',l.url?'Map: '+l.url:'',l.notes]});
+    for(const p of contactPeople(v,state,true))person(p,boss,'Vendor contact');
+    for(const l of state.locations)if(l.ownerType==='suppliers'&&l.partnerId===v.id)
+      put({x:X('site',l.id),parent:x,kind:'Vendor site',co:v.name,name:l.name,type:'other',phone:sitePhone(l),street:l.address||'',city:l.city||'',country:land,vend:1,active:l.active!==false,at:l.at,level:1,notes:[siteName(l)?'Contact on site: '+siteWho(l):'',l.url?'Map: '+l.url:'',l.notes]});
   }
   for(const d of this.rows('drivers')){
-    const v=d.transporterId&&get(state,'suppliers',d.transporterId);
+    const v=d.transporterId&&get(state,'partners',d.transporterId);
     put({x:X('driver',d.id),parent:v&&(this.demo||this.real(v))?X('vendor',v.id):'',kind:'Driver',co:v?.name||'',name:d.name,job:'Driver',phone:d.phone||'',mobile:d.whatsapp||'',tags:['Driver'],ref:d.code||'',active:d.active!==false,at:d.at,level:v?1:0,
       notes:[[d.kind,d.vehicleCat||d.vehicleType,d.plateNo].filter(Boolean).join(' · '),d.notes]});
   }
   return out.sort((a,b)=>a.level-b.level);   // a company always comes before its people
 },
 /* opportunities of companies that are not a customer yet are contacts too */
-newLeads(){return this.rows('leads').filter(l=>!l.customerId||!get(state,'customers',l.customerId));},
+newLeads(){return this.rows('leads').filter(l=>!l.partnerId||!get(state,'partners',l.partnerId));},
 contactSheet(){
   const split=n=>{const w=String(n).trim().split(/\s+/);return [w[0]||'',w.slice(1).join(' ')];};
   const rows=this.people().sort((a,b)=>(a.co||a.name).localeCompare(b.co||b.name)||a.level-b.level).map(p=>{
@@ -188,7 +184,7 @@ odoo(){
   add('Opportunities','CRM › Pipeline',['id','name','type','partner_id/id','partner_name','contact_name','email_from','phone','mobile','expected_revenue','probability','stage_id','priority','date_deadline','user_id','active','description'],
     this.rows('leads').map(l=>{
       const col=this.stage(l), lost=col==='Lost', m=leadMobile(l);
-      return [X('lead',l.id),oppName(l),'opportunity',who('customer',l.customerId),l.company,l.contact||'',l.email||'',l.phone||m,m,+l.value||0,this.chance(l,col),lost?'New':col,stars[l.priority]||'0',month(l.expMonth),mail(l.owner),yes(!lost),
+      return [X('lead',l.id),oppName(l),'opportunity',who('customer',l.partnerId),l.company,l.contact||'',l.email||'',l.phone||m,m,+l.value||0,this.chance(l,col),lost?'New':col,stars[l.priority]||'0',month(l.expMonth),mail(l.owner),yes(!lost),
         this.html([l.no,l.interest?'Looking for: '+l.interest:'',(l.interests||[]).length?'Interested in: '+l.interests.join(', '):'',m?'Personal number: '+m:'',l.source?'Source: '+l.source:'',lost&&l.lost?'Lost: '+l.lost.reason+(l.lost.note?' · '+l.lost.note:''):'',
           l.next?'Next activity: '+fmtDate(l.next)+(l.nextWhat?' · '+l.nextWhat:''):'',l.notes,...(l.log||[]).map(x=>[fmtDate(this.day(x.at)),ownerLabel(x.by),x.text].filter(Boolean).join(' · '))])];
     }));
@@ -196,15 +192,15 @@ odoo(){
   /* open documents carry only what is still to deliver or receive: the stock that already moved is in Stock on hand */
   const SO=['id','name','partner_id/id','partner_shipping_id/id','client_order_ref','date_order','validity_date','commitment_date','user_id','note','order_line/product_id/id','order_line/name','order_line/product_uom_qty','order_line/price_unit'];
   const left=(lines,k,on)=>lines.map(l=>({l,n:on?+(l.qty-(l[k]||0)).toFixed(4):l.qty})).filter(x=>x.n>0);
-  const sale=(o,open)=>lined([X('sale',o.id),o.no,who('customer',o.customerId),who('site',o.siteId),o.reference||'',this.when(o.date||o.at),o.valid||'',this.when(o.due),mail(crmOwnerOf(o)),
-    this.html([o.contact?'Contact: '+o.contact:'',o.terms,o.notes,o.prepay?'Prepayment: '+o.prepay+'%':'',o.payMethod,[o.incoterm,o.incotermPlace].filter(Boolean).join(' ')])],
+  const sale=(o,open)=>lined([X('sale',o.id),o.no,who('customer',o.partnerId),who('site',o.siteId),o.reference||'',this.when(o.date||o.at),o.valid||'',this.when(o.due),mail(crmOwnerOf(o)),
+    this.html([saleContact(o)?'Contact: '+saleContact(o).name:'',o.terms,o.notes,o.prepay?'Prepayment: '+o.prepay+'%':'',o.payMethod,[o.incoterm,o.incotermPlace].filter(Boolean).join(' ')])],
     left(o.lines,'delivered',open).map(({l,n})=>[this.ref(l),this.text(l)+(open&&l.delivered?'\n('+l.delivered+' of '+l.qty+' already delivered)':''),n,+l.price||0]));
-  const sales=this.rows('sales').filter(o=>who('customer',o.customerId)), pick=(...st)=>sales.filter(o=>st.includes(o.status));
+  const sales=this.rows('sales').filter(o=>who('customer',o.partnerId)), pick=(...st)=>sales.filter(o=>st.includes(o.status));
   add('Quotations','Sales › Orders › Quotations',SO,pick('Draft').flatMap(o=>sale(o)));
   add('Orders still to deliver','Sales › Orders › Quotations',SO,pick('Confirmed','Partially delivered').flatMap(o=>sale(o,true)),'They come in as quotations. Select them, then Confirm. Only the quantity that is still to be delivered.');
   const PO=['id','name','partner_id/id','partner_ref','date_order','note','order_line/product_id/id','order_line/name','order_line/product_qty','order_line/price_unit'];
-  const buy=(p,open)=>lined([X('purchase',p.id),p.no,X('vendor',p.supplierId),p.reference||'',this.when(p.at),this.html([p.notes,'AMBS: '+p.status])],left(p.lines,'received',open).map(({l,n})=>[this.ref(l),this.text(l),n,+l.price||0]));
-  const pur=this.rows('purchases').filter(p=>who('vendor',p.supplierId));
+  const buy=(p,open)=>lined([X('purchase',p.id),p.no,X('vendor',p.partnerId),p.reference||'',this.when(p.at),this.html([p.notes,'AMBS: '+p.status])],left(p.lines,'received',open).map(({l,n})=>[this.ref(l),this.text(l),n,+l.price||0]));
+  const pur=this.rows('purchases').filter(p=>who('vendor',p.partnerId));
   add('Purchases still to receive','Purchase › Orders › Requests for Quotation',PO,pur.filter(p=>['Draft','To approve','Ordered'].includes(p.status)).flatMap(p=>buy(p,true)),'They come in as requests for quotation. Confirm the ones that are ordered (it is written in the terms).');
 
   const IN=['id','name','move_type','partner_id/id','ref','invoice_date','invoice_date_due','invoice_origin','narration','invoice_line_ids/product_id/id','invoice_line_ids/name','invoice_line_ids/quantity','invoice_line_ids/price_unit'];
@@ -212,18 +208,18 @@ odoo(){
     this.html(['VAT '+(i.vat||0)+'% · total '+aed(invTotal(i))+' AED',invPaid(i)?'Paid '+aed(invPaid(i))+' AED · still to pay '+aed(invDue(i))+' AED':'',...(i.payments||[]).map(p=>['Payment',fmtDate(p.date),aed(p.amount)+' AED',p.method,p.ref].filter(Boolean).join(' · '))])],
     i.lines.map(l=>[this.ref(l),this.text(l),l.qty,+l.price||0]));
   const off=i=>i.status==='Cancelled', open=i=>!off(i)&&(i.status!=='Posted'||invDue(i)>0.005), shut=i=>!off(i)&&!open(i);
-  const cust=f=>sales.flatMap(o=>(o.invoices||[]).filter(f).flatMap(i=>doc('invoice','out_invoice',i,X('customer',o.customerId),o.no))), vend=f=>pur.flatMap(p=>(p.bills||[]).filter(f).flatMap(i=>doc('bill','in_invoice',i,X('vendor',p.supplierId),p.no)));
+  const cust=f=>sales.flatMap(o=>(o.invoices||[]).filter(f).flatMap(i=>doc('invoice','out_invoice',i,X('customer',o.partnerId),o.no))), vend=f=>pur.flatMap(p=>(p.bills||[]).filter(f).flatMap(i=>doc('bill','in_invoice',i,X('vendor',p.partnerId),p.no)));
   add('Unpaid customer invoices','Accounting › Customers › Invoices',IN,cust(open),'They come in as drafts. Confirm them, then register what was already paid (it is in the terms of the invoice).');
   add('Unpaid vendor bills','Accounting › Vendors › Bills',IN,vend(open),'They come in as drafts. Confirm them.');
   const stock=stockRows(s).filter(r=>r.qty>EPS&&names.has(X('item',r.sku))&&get(s,'locations',r.location)), locs=[...new Set(stock.map(r=>r.location))].map(id=>get(s,'locations',id));
-  add('Stock locations','Inventory › Configuration › Locations',['id','name','location_id/id','usage'],locs.map(l=>[X('loc',l.id),l.ownerId?(get(s,l.ownerType,l.ownerId)?.name||'')+' · '+l.name:l.name,'stock.stock_location_stock','internal']),'Switch on Settings › Inventory › Storage Locations first.');
+  add('Stock locations','Inventory › Configuration › Locations',['id','name','location_id/id','usage'],locs.map(l=>[X('loc',l.id),l.partnerId?(get(s,l.ownerType,l.partnerId)?.name||'')+' · '+l.name:l.name,'stock.stock_location_stock','internal']),'Switch on Settings › Inventory › Storage Locations first.');
   add('Stock on hand','Inventory › Operations › Physical Inventory',['product_id/id','location_id/id','inventory_quantity'],stock.map(r=>[X('item',r.sku),X('loc',r.location),+r.qty.toFixed(4)]),'After the import click Apply All. Import it once only.');
   add('Employees','Employees',['id','name','job_title','work_email','work_phone','mobile_phone'],this.rows('employees').map(e=>[X('employee',e.id),e.name,e.job||e.department||'',e.email||'',e.phone||'',e.mobile||'']));
 
   add('Delivered orders','Sales › Orders › Quotations',SO,pick('Delivered').flatMap(o=>sale(o)),'',true);
   add('Received purchases','Purchase › Orders › Requests for Quotation',PO,pur.filter(p=>p.status==='Received').flatMap(p=>buy(p)),'',true);
   add('Paid customer invoices','Accounting › Customers › Invoices',IN,cust(shut),'',true);
-  add('Credit notes','Accounting › Customers › Credit Notes',IN,sales.flatMap(o=>(o.credits||[]).filter(c=>!off(c)).flatMap(c=>doc('credit','out_refund',c,X('customer',o.customerId),o.no))),'',true);
+  add('Credit notes','Accounting › Customers › Credit Notes',IN,sales.flatMap(o=>(o.credits||[]).filter(c=>!off(c)).flatMap(c=>doc('credit','out_refund',c,X('customer',o.partnerId),o.no))),'',true);
   add('Paid vendor bills','Accounting › Vendors › Bills',IN,vend(shut),'',true);
   let a=0,b=0;for(const f of files){f.file=String(f.old?++b:++a).padStart(2,'0')+' '+f.name+'.xlsx';f.n=f.columns[0]==='id'?f.rows.filter(r=>r[0]).length:f.rows.length;}
   return files;
@@ -232,7 +228,7 @@ stage:l=>l.stage==='Won'?'Won':leadOpen(l)?pipeRow('leads',l)?.col||'New':'Lost'
 chance:(l,col)=>col==='Won'?100:col==='Lost'?0:oppPct(l,col),
 
 /* ---------------- every table as a readable sheet; pictures and papers become files ---------------- */
-NAMES:{customers:'Customers',leads:'Opportunities',visits:'Visits',locations:'Locations and projects',suppliers:'Vendors',sales:'Quotations and orders',purchases:'Purchases',trips:'Deliveries',drivers:'Drivers',materials:'Raw materials',parts:'Parts',variants:'Part variants',products:'Products',attributes:'Attributes',recipes:'Bills of materials',workcenters:'Work centers',plans:'Production plans',orders:'Production orders',jobs:'Dispatch jobs',events:'Stock movements',transfers:'Transfers',certs:'Certificates',employees:'Employees',shifts:'Time clock',accounts:'Accounts',journals:'Journal entries',pplans:'Purchase plans',sendLog:'Sent documents',waCards:'WhatsApp cards',waAsks:'WhatsApp requests',crmReqs:'Permission requests',crmMsgs:'Messages',crmMail:'Emails',crmLog:'CRM log'},
+NAMES:{partners:'Contacts',leads:'Opportunities',visits:'Visits',locations:'Locations and projects',sales:'Quotations and orders',purchases:'Purchases',trips:'Deliveries',drivers:'Drivers',materials:'Raw materials',parts:'Parts',variants:'Part variants',products:'Products',attributes:'Attributes',recipes:'Bills of materials',workcenters:'Work centers',plans:'Production plans',orders:'Production orders',jobs:'Dispatch jobs',events:'Stock movements',transfers:'Transfers',certs:'Certificates',employees:'Employees',shifts:'Time clock',accounts:'Accounts',journals:'Journal entries',pplans:'Purchase plans',sendLog:'Sent documents',waCards:'WhatsApp cards',waAsks:'WhatsApp requests',crmReqs:'Permission requests',crmMsgs:'Messages',crmMail:'Emails',crmLog:'CRM log'},
 /* short names for the sheets that come out of a document (Excel allows 31 letters) */
 SUB:{'Quotations and orders · lines':'Order lines','Quotations and orders · talks':'Quotation history','Quotations and orders · invoices':'Customer invoices','Customer invoices · lines':'Customer invoice lines','Customer invoices · payments':'Customer payments','Quotations and orders · credits':'Credit notes','Quotations and orders · returns':'Returns','Quotations and orders · drawings':'Order drawings','Purchases · bills':'Vendor bills','Purchases · lines':'Purchase lines','Purchases · shipments':'Shipments','Purchases · landed':'Landed costs','Purchases · advances':'Vendor advances','Locations and projects · drawings':'Project drawings','Locations and projects · proposals':'Project proposals','Production orders · materials':'Production materials'},
 sheets(files){
@@ -320,8 +316,8 @@ async all(){
       {name:'2 Any other CRM/Deals.csv',data:this.csv(['Deal name','Company','Contact','Email','Phone','Mobile (personal)','Amount (AED)','Stage','Probability %','Expected close','Priority','Salesperson','Salesperson email','Source','Created','Notes'],deals)},
       {name:'2 Any other CRM/Products.csv',data:this.csv(['Code','Name','Category','Type','Unit','Sales price (AED)','Cost (AED)','Active','Description'],this.goods().map(g=>[g.code,g.name,g.cat,g.kind,g.unit,g.price??'',g.cost==null?'':round2(g.cost),g.active?'Yes':'No',g.notes]))});
     this.say('Preparing the Excel file and the pictures…');await pause();
-    const sheets=this.sheets(files), info=await this.server(files), live=Object.fromEntries(['customers','leads','locations'].map(t=>[t,new Set((state[t]||[]).map(r=>r.id))]));
-    if(info.vault.length)sheets.push({name:'Protected contacts',columns:['Kind','Name','Contact','Phone','Email','Salesman','Last change','Still in AMBS'],rows:info.vault.map(x=>{const d=x.data||{};return [{customers:'Customer',leads:'Lead',locations:'Project'}[x.kind]||x.kind,d.name||d.company||'',d.contact||d.contactName||'',d.phone||d.contactPhone||'',d.email||'',ownerLabel(d.owner),String(x.at).slice(0,16).replace('T',' '),live[x.kind]?.has(x.id)?'Yes':'No'];})});
+    const sheets=this.sheets(files), info=await this.server(files), live=Object.fromEntries(['customers','leads','locations'].map(t=>[t,new Set((state[tableOf(t)]||[]).map(r=>r.id))]));
+    if(info.vault.length)sheets.push({name:'Protected contacts',columns:['Kind','Name','Contact','Phone','Email','Salesman','Last change','Still in AMBS'],rows:info.vault.map(x=>{const d=x.data||{};return [d.parentId?'Contact person':{customers:'Customer',leads:'Lead',locations:'Project'}[x.kind]||x.kind,d.name||d.company||'',d.contact||d.contactName||'',d.phone||d.contactPhone||'',d.email||'',ownerLabel(d.owner),String(x.at).slice(0,16).replace('T',' '),live[x.kind]?.has(x.id)?'Yes':'No'];})});
     files.push({name:'3 Everything in Excel.xlsx',data:await book(sheets)},{name:'5 AMBS backup.json',data:JSON.stringify(await backupFile())});
     files.unshift({name:'START HERE.txt',data:'﻿'+this.readme(odoo,info)});
     this.say('Packing '+files.length+' files…');await pause();

@@ -17,22 +17,20 @@ const actLine=(t,id,next,what)=>{if(!next)return actButton(t,id,'','');const s=a
   return `<button type="button" class="ac-l" title="${esc(tip)}" aria-label="${esc(tip)}" onclick="event.stopPropagation();Act.plan('${t}',${escapeArg(id)})"><i class="is-${s}"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ACT_SIGN[kind]}"/></svg></i><span>${esc(w.text||w.type)}</span><small class="is-${s}">${esc(dayShort(next))}</small></button>`;};
 /* 17 Dec; the year only when it is another one */
 const dayShort=d=>{const x=new Date(String(d).slice(0,10)+'T00:00:00');return isNaN(x)?'':x.toLocaleDateString('en-GB',{day:'numeric',month:'short',...(x.getFullYear()===new Date().getFullYear()?{}:{year:'numeric'})});};
-/* every contact: the companies first, each with its people. A customer with a company written on it is a person of that company. */
+/* every contact: the companies first, each with its people and addresses (partners whose parentId is the company) */
 function contactRows({archived=false,only='',pick=false}={}){
-  const out=[], ix=crmIndex(), sites=new Map(), names=new Map();
-  for(const c of seen(state.customers))names.set(contactLow(c.name),c);
-  for(const c of seen(state.customers)){
-    if((c.active===false)!==archived||pick&&c.partial)continue;
-    const boss=c.employer&&contactLow(c.employer)!==contactLow(c.name)?names.get(contactLow(c.employer))?.name||c.employer:'', group=boss||c.name;
-    const base={cust:c.id,c,group,owner:PRIV.lc(c.owner),tags:c.interests||[],country:c.country||'',city:c.city||'',state:c.state||'',street:c.street||c.address||''};
-    out.push({...base,id:c.id,isCompany:!boss,parent:boss,short:c.name,name:boss?boss+', '+c.name:c.name,job:c.job||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',ref:[c.code,c.trn,c.short].filter(Boolean).join(' '),trn:c.trn||'',main:true,depth:boss?1:0});
+  const out=[];
+  for(const c of seen(roleRows(state,'customers'))){
+    if(c.parentId||pick&&c.partial)continue;
+    const base={cust:c.id,c,group:c.name,owner:PRIV.lc(c.owner),tags:c.interests||[],country:c.country||'',city:c.city||'',state:c.state||'',street:c.street||c.address||''};
+    if((c.active===false)===archived)out.push({...base,id:c.id,isCompany:c.isCompany!==false,parent:'',short:c.name,name:c.name,job:c.job||'',email:c.email||'',phone:c.phone||'',mobile:c.mobile||'',ref:[c.customerCode,c.trn,c.short].filter(Boolean).join(' '),trn:c.trn||'',main:true,depth:0});
     if(only==='company')continue;
-    const had=new Set(), put=(p,i)=>{const n=contactLow(p.name);if(!n||typeof i==='string'&&had.has(n))return;had.add(n);const own=p.type&&p.type!=='contact'?p:null;
-      out.push({...base,id:c.id+'/'+i,isCompany:false,parent:c.name,short:p.name.trim(),name:c.name+', '+p.name.trim(),job:p.job||'',email:p.email||'',phone:p.phone||'',mobile:p.mobile||'',ref:'',trn:'',...(own?{country:own.country||base.country,city:own.city||'',state:own.state||'',street:own.street||''}:{}),type:own?own.type:'',depth:boss?2:1,at:i,person:{name:ctNamed(p)?p.name.trim():'',label:p.name.trim(),email:p.email||'',phone:p.phone||'',mobile:p.mobile||''}});};
-    contactPeople(c).forEach((p,i)=>put(p,i));
-    (ix.sites.get(c.id)||[]).forEach((l,i)=>{if(!l.masked&&l.active!==false&&l.contactName)put({name:l.contactName,phone:l.contactPhone,job:l.name},'s'+i);});
+    for(const p of contactPeople(c,state,true)){
+      if((p.active===false||c.active===false)!==archived)continue;const own=p.type&&p.type!=='contact'?p:null;
+      out.push({...base,id:p.id,isCompany:false,parent:c.name,short:p.name.trim(),name:c.name+', '+p.name.trim(),job:p.job||'',email:p.email||'',phone:p.phone||'',mobile:p.mobile||'',ref:'',trn:'',...(own?{country:own.country||base.country,city:own.city||'',state:own.state||'',street:own.street||''}:{}),type:own?own.type:'',depth:1,person:p});
+    }
   }
-  return only==='company'?out.filter(x=>x.isCompany):out;
+  return out;
 }
 /* the company, then its people by name; companies by name */
 const contactOrder=(a,b)=>a.group.localeCompare(b.group,undefined,{sensitivity:'base',numeric:true})||(a.parent?contactLow(a.name.slice(a.group.length)):'').localeCompare(b.parent?contactLow(b.name.slice(b.group.length)):'')||a.depth-b.depth;
@@ -183,7 +181,8 @@ class ContactList{
   openRow(id,cust){
     const x=contactRows({archived:this.z.filters.includes('archived'),only:this.only}).find(r=>r.id===id);if(!x)return;
     if(this.pickOne)return this.pickOne(x.c,x.person||null);
-    masterView('customers',cust);if(x.person)setTimeout(()=>{const c=document.querySelector(`#co-people [data-ct="${x.at}"]`);c?.scrollIntoView({block:'center'});c?.classList.add('is-here');},120);
+    if(x.person)return Cust.contact(cust,x.id);   // a person or an address opens as its own record
+    masterView('customers',cust);
   }
   wire(){
     const h=this.host, i=this.inp;
@@ -244,5 +243,5 @@ const Contacts={keep:null,who:'',
   mount(){const h=document.querySelector('#ls[data-k=contacts]');if(!h||h.dataset.on)return;h.dataset.on='1';const first=!this.keep, l=new ContactList(h,{keep:this.keep,who:this.who});this.keep=l.z;this.now=l;if(l.z.q){l.inp.value=l.z.q;l.inp.focus({preventScroll:true});l.suggest();}else if(first&&!matchMedia('(hover:none)').matches&&!document.querySelector('.modal-back'))l.inp.focus({preventScroll:true});},
   /* from the search on Home: the customers that miss something */
   missing(k){this.show('');this.keep={facets:[],filters:[k],groups:[],open:{},sort:'name',dir:1,page:1,view:'list'};App.render();},
-  of(cust){const c=get(state,'customers',cust);App.go('contacts');this.keep={facets:c?[{k:'company',vals:[{v:c.name,exact:true}]}]:[],filters:[],groups:[],open:{},sort:'name',dir:1,page:1,view:'list'};const h=document.querySelector('#ls[data-k=contacts]');if(h){h.replaceWith(Object.assign(document.createElement('section'),{className:'card ls',id:'ls'}));const n=document.getElementById('ls');n.dataset.k='contacts';this.mount();}}
+  of(cust){const c=get(state,'partners',cust);App.go('contacts');this.keep={facets:c?[{k:'company',vals:[{v:c.name,exact:true}]}]:[],filters:[],groups:[],open:{},sort:'name',dir:1,page:1,view:'list'};const h=document.querySelector('#ls[data-k=contacts]');if(h){h.replaceWith(Object.assign(document.createElement('section'),{className:'card ls',id:'ls'}));const n=document.getElementById('ls');n.dataset.k='contacts';this.mount();}}
 };
