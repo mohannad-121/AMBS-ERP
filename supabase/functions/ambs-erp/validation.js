@@ -513,6 +513,7 @@ function nativeBackup(d){
 }
 
 
+export const TABLES=LIVE;
 export function validateSnapshot(snapshot) {
   need(snapshot?.state&&snapshot.legacy,'Invalid AMBS workspace.');
   nativeBackup({_app:'AMBS_MRP',_version:3,...snapshot});

@@ -1,4 +1,4 @@
-import { validateSnapshot } from './validation.js';
+import { validateSnapshot, TABLES } from './validation.js';
 import './demo.js';
 import './privacy.js';
 const PRIVACY = globalThis.AMBS_PRIVACY;
@@ -258,7 +258,7 @@ async function quoteWeb(request) {
   if (tooOften('quote ' + k.id, 60)) return answer({ message: 'Please wait a minute and try again.' }, 429);
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await rpc('read', { p_email: k.email }), state = current?.snapshot?.state, stamp = new Date().toISOString(), today = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
-    const show = state && PRIVACY.webShow(state, k.id, today); if (!show) return gone();
+    const show = state && !PRIVACY.OLD_SHAPE(state) && PRIVACY.webShow(state, k.id, today); if (!show) return gone();
     const save = next => rpc('write', { p_email: k.email, p_actor: k.uid, p_expected: current.revision, p_snapshot: { ...current.snapshot, state: next } });
     if (body.op === 'file') {
       const id = show.pdf && state.sales.find(o => o.id === k.id).web.file, found = id && await rpc('pictures_get', { p_email: k.email, p_ids: [id] });
@@ -363,8 +363,16 @@ async function crm(request, path, user, email) {
     try {
       if (body.op === 'now') { if (!await rpc('backup_now', { p_email: email })) return no(); }
       if (body.op === 'restore') {
-        const revision = await rpc('backup_restore', { p_email: email, p_actor: user.id, p_id: body.id });
+        let revision = await rpc('backup_restore', { p_email: email, p_actor: user.id, p_id: body.id });
         if (revision === null) return answer({ message: 'This copy is not there any more.' }, 404);
+        // a copy from before the contacts update (Dec 2026) is converted at once, so the restored data is kept, not started again
+        const back = await rpc('read', { p_email: email });
+        if (back?.revision === revision && PRIVACY.OLD_SHAPE(back.snapshot?.state)) {
+          const state = structuredClone(back.snapshot.state); PRIVACY.upgrade(state);
+          for (const k of TABLES) if (!Array.isArray(state[k])) state[k] = [];
+          const snapshot = { ...back.snapshot, state }; validateSnapshot(snapshot);
+          revision = await rpc('write', { p_email: email, p_actor: user.id, p_expected: revision, p_snapshot: snapshot }) || revision;
+        }
         later(shout('sales'));
         return answer({ revision });
       }
@@ -383,6 +391,7 @@ async function crm(request, path, user, email) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const current = await rpc('read', { p_email: email });
     if (!current?.snapshot) return answer({ message: 'This account does not have AMBS access.' }, 403);
+    if (PRIVACY.OLD_SHAPE(current.snapshot.state)) return answer({ message: 'AMBS is being updated. Reload in a minute.' }, 503);
     const stamp = new Date().toISOString(), today = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
     let done;
     try {
@@ -631,6 +640,17 @@ async function handle(request) {
     }
     const current = await rpc('read', { p_email: email });
     if (!current) return answer({ message: 'This account does not have AMBS access.' }, 403);
+    // Dec 2026: contacts became one partners list and the owner chose to start the business records again (see startAgain
+    // in privacy.js). The first owner or administrator who opens AMBS does it once, after a backup; nobody else can save before.
+    if (PRIVACY.OLD_SHAPE(current.snapshot?.state)) {
+      if (!['admin', 'owner'].includes(current.role)) return answer({ message: 'AMBS is being updated. Ask the owner or an administrator to open AMBS once, then reload.' }, 503);
+      if (!await rpc('backup_now', { p_email: email })) return answer({ message: 'The backup before the update could not be taken, so nothing was changed. Reload to try again.' }, 500);
+      const snapshot = { ...current.snapshot, state: PRIVACY.startAgain(current.snapshot.state, TABLES) };
+      validateSnapshot(snapshot);
+      const revision = await rpc('write', { p_email: email, p_actor: user.id, p_expected: current.revision, p_snapshot: snapshot });
+      if (!revision) return answer({ message: 'AMBS is being updated. Reload in a moment.' }, 409);
+      current.revision = revision; current.snapshot = snapshot;
+    }
     // A salesman (business role Sales) receives the other salesmen's customers, leads and sales masked, and his saves
     // are merged back over the full workspace (see privacy.js). Dates are counted in UAE time.
     const salesman = current.role === 'staff' && !!current.snapshot?.state && PRIVACY.isSalesman(current.snapshot.state.settings, email);

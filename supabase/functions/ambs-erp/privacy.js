@@ -973,5 +973,24 @@
     s.partners = parts;
     return report;
   };
-  root.AMBS_PRIVACY = { upgrade, TB, isCust, isVend, usedId, hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, firm, digits, alike, nameBook, pairKey, lc, ownStage, stageName, webState, webShow, webAnswer };
+
+  /* Dec 2026, chosen by the owner: the older workspace (customers, suppliers, processors) is not converted but started
+     again. Kept: settings (roles, sales targets, Document layout, company details), items and BOMs, own stores, drivers,
+     staff, time clock, chart of accounts and the security log. Every other business record goes (a backup is taken first). */
+  const OLD_SHAPE = s => !!s && ['customers', 'suppliers', 'processors'].some(k => Array.isArray(s[k])) && !Array.isArray(s.partners);
+  const START_KEEP = ['materials', 'parts', 'products', 'variants', 'recipes', 'attributes', 'workcenters', 'accounts', 'drivers', 'employees', 'shifts', 'certs'];
+  function startAgain(s, tables) {
+    const next = {};
+    for (const [k, v] of Object.entries(s)) if (!Array.isArray(v)) next[k] = v;
+    for (const k of new Set([...tables, ...Object.keys(s).filter(k => Array.isArray(s[k]))])) next[k] = START_KEEP.includes(k) && Array.isArray(s[k]) ? s[k] : [];
+    next.locations = (s.locations || []).filter(l => !l.ownerType && !l.ownerId && !l.partnerId);
+    next.crmLog = (s.crmLog || []).filter(l => l.kind === 'security');
+    /* a kept record that points at a removed company or site forgets it (e.g. the vendor to reorder from, a BOM's subcontractor) */
+    const gone = new Set([...['customers', 'suppliers', 'processors'].flatMap(k => (s[k] || []).map(r => r.id)), ...(s.locations || []).filter(l => !next.locations.includes(l)).map(l => l.id)]);
+    for (const k of START_KEEP) for (const r of next[k] || []) for (const [f, v] of Object.entries(r)) if (typeof v === 'string' && gone.has(v)) delete r[f];
+    for (const k of ['customers', 'suppliers', 'processors']) delete next[k];
+    next.partners = [];
+    return next;
+  }
+  root.AMBS_PRIVACY = { upgrade, OLD_SHAPE, startAgain, TB, isCust, isVend, usedId, hours, atTime, workDay, offOn, lateBy, worked, span, news, KEPT, LEVELS, DEFAULTS, times, ages, quoteIdle, BOARD, board, pipeOk, view, staffView, merge, finish, act, mayEdit, granted, contactChanges, isSalesman, isOps, opsView, opsMerge, taken, firm, digits, alike, nameBook, pairKey, lc, ownStage, stageName, webState, webShow, webAnswer };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
