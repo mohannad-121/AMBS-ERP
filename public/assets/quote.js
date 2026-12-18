@@ -22,13 +22,33 @@ function saleActs(o){
   return out;
 }
 
+/* One quotation line's paper extras (Dec 2026, owner's samples): a description that prints under the product (*word* prints red),
+   a photo (the product's picture, or one uploaded for this line) and FOC (the price stays on the paper, the line counts 0). */
+const QL={
+  text(sku){const it=sku&&item(state,sku), p=it?.productId&&get(state,'products',it.productId);return [it?.dimensions||p?.dimensions,it?.notes||p?.notes].filter(Boolean).join('\n');},
+  pic(sku){const it=sku&&item(state,sku);if(!it)return '';return [it.image,it.productId&&get(state,'products',it.productId)?.image,it.partId&&get(state,'parts',it.partId)?.image].find(validImage)||'';},
+  html(n,l){const own=l.photo&&l.photo!=='item'?l.photo:'', has=!!l.photo;
+    return `<div class="ql" data-ql${l.sku?'':' hidden'}><textarea class="inp ql-d" name="${n}_desc" rows="${Math.min(6,Math.max(1,String(l.desc||'').split('\n').length))}" maxlength="1500" aria-label="Description on the paper" placeholder="Description on the paper (*word* prints red)">${esc(l.desc||'')}</textarea>
+      <div class="ql-b"><label class="ql-ck"><input type="checkbox" name="${n}_photo"${has?' checked':''}> Photo</label><label class="ql-up">${own?`<img src="${own}" alt="">`:''}<span>${own?'Other photo':'Upload a photo'}</span><input type="file" name="${n}_pic" data-qlpic accept="image/png,image/jpeg,image/webp" aria-label="Photo for this line"></label><label class="ql-ck"><input type="checkbox" name="${n}_foc"${l.foc?' checked':''}> FOC</label></div><input type="hidden" name="${n}_own" value="${esc(own)}"></div>`;},
+  read(tr){const ph=tr.querySelector('[name$=_photo]'), own=tr.querySelector('[name$=_own]')?.value||'';return {desc:tr.querySelector('[name$=_desc]')?.value.trim()||'',photo:ph?.checked?own||'item':'',foc:!!tr.querySelector('[name$=_foc]')?.checked};},
+  foc(tr){return !!tr.querySelector('[name$=_foc]')?.checked;},
+  show(tr){const q=tr.querySelector('[data-ql]');if(q)q.hidden=!fieldValue(tr,'sku');},
+  fill(tr,sku){const d=tr.querySelector('[name$=_desc]');if(d&&(!d.value.trim()||d.value===d.dataset.auto)){d.value=d.dataset.auto=this.text(sku);d.rows=Math.min(6,Math.max(1,d.value.split('\n').length));}const o=tr.querySelector('[name$=_own]'), ph=tr.querySelector('[name$=_photo]');if(o&&!o.value&&ph&&!this.pic(sku))ph.checked=false;this.show(tr);},
+  /* a photo for this line only: made small (640 px) so the quotation stays light */
+  async upload(inp){const f=inp.files?.[0], tr=inp.closest('tr');inp.value='';if(!f||!tr)return;
+    try{need(/^image\/(png|jpeg|webp)$/.test(f.type),'Use a PNG, JPEG or WebP picture.');const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(f);});
+      const img=new Image();img.src=src;await img.decode();const k=Math.min(1,640/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
+      const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);let url=c.toDataURL('image/webp',.78);if(!url.startsWith('data:image/webp'))url=c.toDataURL('image/jpeg',.8);
+      tr.querySelector('[name$=_own]').value=url;tr.querySelector('[name$=_photo]').checked=true;const lab=inp.closest('.ql-up');lab.querySelector('img')?.remove();lab.insertAdjacentHTML('afterbegin',`<img src="${url}" alt="">`);lab.querySelector('span').textContent='Other photo';
+      Quo.touch();Quo.count();}catch(e){toast(e.message||'The picture could not be read.','bad');}}
+};
 const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stash:null,
   /* ---- the quotation as plain values ---- */
-  from(o){const r=reqOf(o), free=o.lines.length>0&&o.lines.every(l=>!l.price)&&qStage(o)!=='Request';
+  from(o){const r=reqOf(o), free=o.lines.length>0&&o.lines.every(l=>!l.price&&!l.foc)&&qStage(o)!=='Request';
     return {customer:o.customerId,site:o.siteId||'',date:o.date||todayISO(),valid:o.valid||'',terms:o.terms||'',due:o.due||'',expMonth:o.expMonth||'',via:r?.via||'Email',ref:r?.ref||'',invoiceAddress:o.invoiceAddress||'',
       salesperson:o.salesperson||'',reference:o.reference||'',referenceDate:o.referenceDate||'',notes:o.notes||'',noPrice:free&&o.status==='Draft',x:o.x||{},leadId:saleLead(o)?.id||'',
       contact:o.contact||'',prepay:o.prepay?String(o.prepay):'',payMethod:o.payMethod||'',tags:(o.tags||[]).join(', '),incoterm:o.incoterm||'',incotermPlace:o.incotermPlace||'',shipPolicy:o.shipPolicy||'',heads:(o.heads||[]).map(h=>({...h})),
-      lines:o.lines.map(l=>({sku:l.sku,qty:String(l.qty),price:l.price?String(l.price):qStage(o)==='Request'||free?'':'0',options:{...(l.options||{})},multi:{...(l.multi||{})},custom:{...(l.custom||{})}}))};},
+      lines:o.lines.map(l=>({sku:l.sku,qty:String(l.qty),price:l.foc?String(l.list||''):l.price?String(l.price):qStage(o)==='Request'||free?'':'0',options:{...(l.options||{})},multi:{...(l.multi||{})},custom:{...(l.custom||{})},desc:'desc' in l?l.desc:QL.text(l.sku),photo:l.photo||'',foc:!!l.foc}))};},
   blank(p={}){const l=p.leadId&&crmRow('leads',p.leadId), c=get(state,'customers',p.customerId)||l&&(get(state,'customers',l.customerId)||oppCustomer(l.company));
     return {customer:c?.id||'',newCust:c||!l?'':l.company,newPhone:l?.phone||'',newEmail:l?.email||'',site:p.siteId||'',date:todayISO(),valid:crmPlus(SET.validDays||30),terms:c?.paymentTerms||'',due:'',expMonth:'',via:'Email',ref:'',
       invoiceAddress:contactForText(c,'invoice'),salesperson:p.salesperson||l?.salesperson||mySalesName(),reference:'',referenceDate:'',notes:'',noPrice:false,x:{},leadId:l?.id||'',contact:personOf(c,l?.contact)?.name||'',prepay:'',payMethod:'',tags:'',incoterm:'',incotermPlace:'',shipPolicy:'',heads:[],lines:[{}]};},
@@ -40,7 +60,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const box=f.querySelector('[data-pick=customer]');if(box)d.newCust=!d.customer&&box.dataset.made&&box.dataset.made===valOf(f,'customerSearch')?box.dataset.made:'';
     d.typed=d.customer||d.newCust?'':valOf(f,'customerSearch');
     if(at('noPrice'))d.noPrice=checked(f,'noPrice');
-    d.lines=this.rows(f).map(tr=>({sku:fieldValue(tr,'sku'),qty:fieldValue(tr,'qty'),price:fieldValue(tr,'price'),...readOptionControls(tr,'sopt'),
+    d.lines=this.rows(f).map(tr=>({sku:fieldValue(tr,'sku'),qty:fieldValue(tr,'qty'),price:fieldValue(tr,'price'),...readOptionControls(tr,'sopt'),...QL.read(tr),
       custom:Object.fromEntries([...tr.querySelectorAll('[data-custom-for]:not([hidden]) [data-scustom]')].map(x=>[x.dataset.scustom,x.value.trim()]))}));
     {let i=0;d.heads=[];for(const tr of f.querySelectorAll('.od-lines tbody tr')){if(tr.dataset.line!=null)i++;else if(tr.dataset.head)d.heads.push({at:i,kind:tr.dataset.head,text:tr.querySelector('input').value.trim()});}}
     try{d.x=studioRead(f,'sales',{x:this.d.x});delete d.xBad;}catch(e){d.xBad=e.message;}
@@ -78,7 +98,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     return {customer:get(state,'customers',d.customer)||(d.newCust||d.typed?{name:d.newCust||d.typed,phone:d.newPhone||'',code:''}:null),
       o:{...(o||{}),id:this.id,no:o?.no||'New',status:o?.status||'Draft',customerId:d.customer,siteId:d.site||'',date:d.date,valid:isoDate(d.valid)?d.valid:'',due:isoDate(d.due)?d.due:'',terms:d.terms||'',reference:d.reference||'',referenceDate:d.referenceDate||'',notes:d.notes||'',
         contact:d.contact||'',prepay:num(d.prepay),payMethod:d.payMethod||'',incoterm:d.incoterm||'',incotermPlace:d.incotermPlace||'',shipPolicy:d.shipPolicy||'',invoiceAddress:d.invoiceAddress||'',talks:[{kind:'request',ref:d.ref||''},...talks],
-        heads:(d.heads||[]).filter(h=>h.text).map(h=>({...h,at:items.filter(l=>l.ln<h.at).length})),lines:items.map(l=>({sku:l.sku,qty:num(l.qty),price:d.noPrice?0:num(l.price),delivered:0,options:l.options,multi:l.multi,custom:l.custom}))}};},
+        heads:(d.heads||[]).filter(h=>h.text).map(h=>({...h,at:items.filter(l=>l.ln<h.at).length})),lines:items.map(l=>({sku:l.sku,qty:num(l.qty),price:d.noPrice||l.foc?0:num(l.price),delivered:0,options:l.options,multi:l.multi,custom:l.custom,desc:l.desc,photo:l.photo,...(l.foc&&!d.noPrice?{foc:true,list:num(l.price)}:{})}))}};},
   side(o,chat){const t=this.sideTab(o);return `<div class="qp-t" role="tablist" aria-label="Beside the quotation">${[['paper','Paper'],['msg','Messages']].map(([k,l])=>`<button type="button" data-ok role="tab" data-k="${k}" aria-selected="${k===t}" onclick="Quo.sideGo('${k}')">${l}</button>`).join('')}</div>
     <div class="qp" data-side="paper" role="button" tabindex="0" title="Click to open it large" onclick="Quo.large()" onkeydown="if(event.key==='Enter'){event.preventDefault();Quo.large()}"${t==='paper'?'':' hidden'}></div><div class="qp-m" data-side="msg"${t==='msg'?'':' hidden'}>${chat}</div>`;},
   /* the paper for a quotation, the messages for an order, or what was opened last */
@@ -145,7 +165,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     for(const l of items){
       if(!l.sku)lineFail('Choose the product.',l.ln,'sku');
       if(!l.qty)lineFail('Type the quantity.',l.ln,'qty');
-      if(!asRequest&&!closed&&!d.noPrice&&l.price==='')lineFail('Type the price.',l.ln,'price');
+      if(!asRequest&&!closed&&!d.noPrice&&!l.foc&&l.price==='')lineFail('Type the price.',l.ln,'price');
+      if(l.photo)need(l.photo==='item'||validImage(l.photo)&&l.photo.length<400000,'The photo of line '+(l.ln+1)+' is too large. Choose a smaller one.');
       if(d.noPrice)l.price='';
       if(!Object.values(l.options).every(Boolean))lineFail('Choose every option of this product.',l.ln,'sku');
       const bad=excludedPick(state,get(state,'products',l.sku),{...l.options,...l.multi});if(bad)lineFail(excludeText(state,bad)+' cannot go together.',l.ln,'sku');
@@ -166,11 +187,12 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
         add(s.customers,{id:customerId,name:d.newCust.slice(0,120),code:nextCode(s,'customers'),phone,email:d.newEmail||'',active:true,address:'',mapUrl:'',at:now(),...(isSalesman()?{owner:meKey(),ownedAt:now()}:{})});}
       else customerId=live(s,'customers',d.customer).id;
       checkedCompanySite(s,'customers',customerId,siteId);
-      const lines=items.map(l=>{const row=stockItem(s,l.sku);return {sku:l.sku,qty:componentQty(l.qty,row.unit,'Ordered quantity'),price:l.price===''?0:qty(l.price,'Unit price',true),delivered:0,
+      const lines=items.map(l=>{const row=stockItem(s,l.sku), list=l.price===''?0:qty(l.price,'Unit price',true), foc=!!l.foc&&!d.noPrice;return {sku:l.sku,qty:componentQty(l.qty,row.unit,'Ordered quantity'),price:foc?0:list,delivered:0,
+        ...(foc?{foc:true,list}:{}),desc:String(l.desc||'').slice(0,1500),...(l.photo?{photo:l.photo}:{}),
         ...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{}),...(Object.keys(l.custom).length?{custom:l.custom}:{})};});
       const cust=get(s,'customers',customerId), own=prev?prev.owner:isSalesman()?meKey():cust?.owner;
       if(!prev&&isSalesman()&&!mineRow(cust)&&!cust.partial){cust.owner=meKey();cust.ownedAt=now();}   // a quotation for a floating customer makes him yours
-      const sig=(ls,h)=>JSON.stringify([ls.map(l=>[l.sku,l.qty,l.price||0,l.options||{},l.multi||{},l.custom||{}]),(h||[]).map(x=>[x.at,x.kind,x.text])]), moved=!prev||sig(prev.lines,prev.heads)!==sig(lines,heads);
+      const sig=(ls,h)=>JSON.stringify([ls.map(l=>[l.sku,l.qty,l.price||0,l.options||{},l.multi||{},l.custom||{},l.desc||'',String(l.photo||'').length+String(l.photo||'').slice(-24),!!l.foc,l.list||0]),(h||[]).map(x=>[x.at,x.kind,x.text])]), moved=!prev||sig(prev.lines,prev.heads)!==sig(lines,heads);
       const row={...(prev||{}),id:nid,no:prev?.no||operationNo('SO'),customerId,siteId,reference:d.reference,referenceDate:d.referenceDate,date:d.date,valid:d.valid,terms:d.terms.slice(0,120),due:d.due,notes:d.notes,salesperson:d.salesperson.slice(0,80),
         expMonth:d.expMonth,invoiceAddress:d.invoiceAddress.slice(0,400),leadId:d.leadId||prev?.leadId,x:d.x,heads,contact:(d.contact||'').slice(0,80),prepay,payMethod:d.payMethod||'',tags:crmTags(d.tags),incoterm:d.incoterm||'',incotermPlace:(d.incotermPlace||'').slice(0,80),shipPolicy:d.shipPolicy||'',lines:moved?lines:prev.lines,status:prev?.status||'Draft',at:prev?.at||now(),by:prev?.by||whoami(),...(own?{owner:own}:{}),...(drawings.length?{drawings:[...(prev?.drawings||[]),...drawings].slice(0,40)}:{})};
       if(moved){delete row.bareOk;if(row.plan&&!(prev.lines.length===lines.length&&prev.lines.every((l,i)=>l.sku===lines[i].sku)))delete row.plan;}
@@ -247,18 +269,18 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     if(edit)return `<table class="od-lines is-edit"><thead><tr><th>Product</th><th class="num">Quantity</th><th>Unit</th><th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th><th></th></tr></thead><tbody>${this.mix(d.lines.length?d.lines:[{}],d.heads,l=>this.row(l),h=>this.head(h))}</tbody></table>
       <div class="od-addl"><button type="button" class="link-btn" onclick="Quo.add()">Add Line</button><button type="button" class="link-btn" onclick="Quo.catalog()">Catalog</button><details class="od-more" onclick="if(event.target.closest('button'))this.open=false"><summary>More</summary><div><button type="button" class="link-btn" onclick="Quo.addHead('section')">Add Section</button><button type="button" class="link-btn" onclick="Quo.addHead('note')">Add Note</button></div></details>${tax}</div>${total}`;
     return `<table class="od-lines"><thead><tr><th>Product</th><th class="num">Quantity</th>${draft?'':'<th class="num">Delivered</th>'}<th class="num">Unit price</th><th>Taxes</th><th class="num">Amount</th></tr></thead><tbody>${this.mix(o.lines,o.heads,l=>{const u=item(state,l.sku)?.unit;
-      const more=[l.options||l.multi?optText(state,l):'',(l.changes||[]).map(x=>changeText(state,x)).join('; '),l.dropped?'No backorder: '+qfmt(l.dropped,u)+' not delivered':''].filter(Boolean).join(' · ');
+      const more=[l.options||l.multi?optText(state,l):'',String(l.desc||'').replace(/\*/g,''),l.foc?'FOC (free of charge)':'',(l.changes||[]).map(x=>changeText(state,x)).join('; '),l.dropped?'No backorder: '+qfmt(l.dropped,u)+' not delivered':''].filter(Boolean).join(' · ');
       return `<tr><td class="od-p"><b>${esc(labelOf(state,l.sku))}</b>${more?`<small>${esc(more)}</small>`:''}</td><td class="num" data-h="Quantity">${esc(qfmt(l.qty,u))}</td>${draft?'':`<td class="num" data-h="Delivered">${esc(qfmt(l.delivered,u))}</td>`}<td class="num" data-h="Unit price">${l.price?fmt2(l.price):'—'}</td><td data-h="Taxes">${l.price?'5%':''}</td><td class="num" data-h="Amount">${l.price?this.amount(l.price*l.qty):'—'}</td></tr>`;},h=>`<tr class="od-h is-${h.kind}"><td colspan="${draft?5:6}">${esc(h.text)}</td></tr>`)||'<tr><td colspan="6" class="od-new">No products yet.</td></tr>'}</tbody></table><div class="od-addl">${tax}</div>${total}`;
   },
   row(l={}){const n='l'+(this.n++), it=l.sku&&item(state,l.sku);this.items=this.items||pair(skus());
-    return `<tr data-line><td class="od-p"><i class="od-grip" title="Pull to move"></i>${searchable('Product',n+'_sku',this.items,l.sku||'')}<small data-stock>${esc(this.stock(l.sku))}</small><div data-sopts>${l.sku?salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom):''}</div></td>
+    return `<tr data-line><td class="od-p"><i class="od-grip" title="Pull to move"></i>${searchable('Product',n+'_sku',this.items,l.sku||'')}<small data-stock>${esc(this.stock(l.sku))}</small><div data-sopts>${l.sku?salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom):''}</div>${QL.html(n,l)}</td>
       <td class="num" data-h="Quantity"><input class="inp" name="${n}_qty" aria-label="Quantity" type="number" min="0" step="any" inputmode="decimal" value="${esc(l.qty??'')}"></td><td data-h="Unit" data-unit>${esc(it?.unit||'')}</td>
       <td class="num" data-h="Unit price"><input class="inp" name="${n}_price" aria-label="Unit price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(l.price??'')}"${l.price?' data-auto="0"':''}></td><td data-h="Taxes" data-tax></td><td class="num" data-h="Amount"><output data-lt></output></td>
       <td class="od-del"><button type="button" class="od-x" aria-label="Remove this product" title="Remove" onclick="Quo.remove(this)">${ic('trash')}</button></td></tr>`;},
   stock(sku){if(!sku)return '';if(isKit(state,sku))return '';const u=item(state,sku)?.unit, n=physical(state,sku);return n>EPS?qfmt(n,u)+' in stock':'Not in stock';},
   total(lines,off,o){
-    const sum=off?0:round2(lines.reduce((n,l)=>n+(Number(l.qty)||0)*(Number(l.price)||0),0)), vat=round2(sum*VAT_DEFAULT/100);
-    let m='';if(sum&&!isSalesman()){const rows=lines.filter(l=>l.sku&&Number(l.qty)>0).map(l=>({...l,qty:Number(l.qty),price:Number(l.price)||0}));try{const x=salesMargin(state,{lines:rows});if(!x.missing)m=`<div class="od-margin"><dt>Margin</dt><dd>${fmt2(x.margin)} (${nfmt(x.margin/sum*100,1)}%)</dd></div>`;}catch{}}
+    const sum=off?0:round2(lines.reduce((n,l)=>n+(l.foc?0:(Number(l.qty)||0)*(Number(l.price)||0)),0)), vat=round2(sum*VAT_DEFAULT/100);
+    let m='';if(sum&&!isSalesman()){const rows=lines.filter(l=>l.sku&&Number(l.qty)>0).map(l=>({...l,qty:Number(l.qty),price:l.foc?0:Number(l.price)||0}));try{const x=salesMargin(state,{lines:rows});if(!x.missing)m=`<div class="od-margin"><dt>Margin</dt><dd>${fmt2(x.margin)} (${nfmt(x.margin/sum*100,1)}%)</dd></div>`;}catch{}}
     return off?'<div><dt>Materials only</dt><dd>no prices</dd></div>':`<div><dt>Untaxed amount</dt><dd>${fmt2(sum)} AED</dd></div><div><dt>VAT 5%</dt><dd>${fmt2(vat)} AED</dd></div><div class="sum"><dt>Total</dt><dd>${fmt2(round2(sum+vat))} AED</dd></div>${m}`;},
 
   /* ---- typing on it ---- */
@@ -276,9 +298,11 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     f.addEventListener('input',e=>{const n=e.target.name||'';if(n.endsWith('_price'))e.target.dataset.auto=e.target.value===''?'':'0';if(['terms','invoiceAddress'].includes(n))delete e.target.dataset.auto;
       e.target.closest('.is-bad,td')?.querySelectorAll('.field-err').forEach(x=>x.remove());if(e.isTrusted||n)this.touch();this.count(f);});
     f.addEventListener('change',e=>{const n=e.target.name||'', tr=e.target.closest('tr[data-line]');
+      if(e.target.matches('[data-qlpic]')){QL.upload(e.target);return;}
       if(e.target.matches('[data-files]')){this.files=[...this.files,...e.target.files];$('[data-filenames]',f).textContent=this.files.map(x=>x.name).join(', ');e.target.value='';}
       if(n.endsWith('_sku')){tr.querySelector('[data-sopts]').innerHTML=salesOptionPickers(e.target.value);tr.querySelector('[data-unit]').textContent=item(state,e.target.value)?.unit||'';tr.querySelector('[data-stock]').textContent=this.stock(e.target.value);const q=tr.querySelector('[name$=_qty]');if(e.target.value&&!q.value)q.value=1;
         // a product is chosen: go to its quantity, and the next empty line is already there
+        QL.fill(tr,e.target.value);
         if(e.target.value&&!_modalStack&&!Mobile.on()){if(tr===tr.parentNode.lastElementChild)this.add({},true);setTimeout(()=>{if(q.isConnected&&!_modalStack){q.focus();q.select();}});}}
       const opt=e.target.closest('[data-sopt]');if(opt){const b=opt.closest('[data-sopts]').querySelector(`[data-custom-for="${opt.dataset.sopt}"]`);if(b){const v=opt.tagName==='SELECT'?opt.value:opt.querySelector('input:checked')?.value;b.hidden=!b.dataset.customIds.split(' ').includes(v);}}
       if(tr){const p=tr.querySelector('[name$=_price]');if(e.target!==p&&p.dataset.auto!=='0'&&(p.value===''||p.dataset.auto==='1')){const sku=fieldValue(tr,'sku'), o=readOptionControls(tr,'sopt'), v=sku?salesPriceOf(state,sku,o.options,o.multi):null;if(v!=null){p.value=v;p.dataset.auto='1';}}}
@@ -292,9 +316,9 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     g.onpointermove=m=>{const over=[...body.children].find(x=>{const r=x.getBoundingClientRect();return x!==tr&&m.clientY>r.top&&m.clientY<r.bottom;});if(!over)return;const r=over.getBoundingClientRect(), after=m.clientY>r.top+r.height/2, at=after?over.nextSibling:over;if(at!==tr&&at!==tr.nextSibling){body.insertBefore(tr,at);moved=true;}};
     g.onpointerup=g.onpointercancel=()=>{g.onpointermove=g.onpointerup=g.onpointercancel=null;tr.classList.remove('is-drag');if(moved){this.touch();this.count();}};});},
   count(f=this.form()){const off=checked(f,'noPrice');
-    for(const tr of this.rows(f)){const p=tr.querySelector('[name$=_price]'), v=round2((Number(fieldValue(tr,'qty'))||0)*(Number(p.value)||0));p.disabled=off;tr.querySelector('[data-lt]').textContent=off||!fieldValue(tr,'sku')?'':this.amount(v);tr.querySelector('[data-tax]').textContent=off||!fieldValue(tr,'sku')?'':'5%';}
-    {const p=$('[data-pre]',f), n=Number(valOf(f,'prepay'))||0;if(p)p.textContent=n&&!off?fmt2(this.rows(f).reduce((s,tr)=>s+(Number(fieldValue(tr,'qty'))||0)*(Number(fieldValue(tr,'price'))||0),0)*(1+VAT_DEFAULT/100)*n/100)+' AED':'';}
-    $('[data-total]',f).innerHTML=this.total(this.rows(f).map(tr=>({sku:fieldValue(tr,'sku'),qty:fieldValue(tr,'qty'),price:fieldValue(tr,'price'),...readOptionControls(tr,'sopt')})),off);},
+    for(const tr of this.rows(f)){const p=tr.querySelector('[name$=_price]'), foc=QL.foc(tr), v=round2((Number(fieldValue(tr,'qty'))||0)*(Number(p.value)||0));p.disabled=off;tr.querySelector('[data-lt]').textContent=off||!fieldValue(tr,'sku')?'':foc?'FOC':this.amount(v);QL.show(tr);tr.querySelector('[data-tax]').textContent=off||!fieldValue(tr,'sku')?'':'5%';}
+    {const p=$('[data-pre]',f), n=Number(valOf(f,'prepay'))||0;if(p)p.textContent=n&&!off?fmt2(this.rows(f).reduce((s,tr)=>s+(QL.foc(tr)?0:(Number(fieldValue(tr,'qty'))||0)*(Number(fieldValue(tr,'price'))||0)),0)*(1+VAT_DEFAULT/100)*n/100)+' AED':'';}
+    $('[data-total]',f).innerHTML=this.total(this.rows(f).map(tr=>({sku:fieldValue(tr,'sku'),qty:fieldValue(tr,'qty'),price:fieldValue(tr,'price'),foc:QL.foc(tr),...readOptionControls(tr,'sopt')})),off);},
   add(l,quiet){const f=this.form(), body=f.querySelector('.od-lines tbody'), last=body.lastElementChild;
     if(!l&&last?.dataset.line!=null&&!fieldValue(last,'sku')){last.querySelector('input').focus();return last;}
     body.insertAdjacentHTML('beforeend',this.row(l));const tr=body.lastElementChild;wirePicks(tr);if(!quiet)tr.querySelector('input').focus();this.count(f);return tr;},

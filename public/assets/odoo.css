@@ -332,3 +332,16 @@ html[data-theme=dark] .os-link{color:#5ed3b8}html[data-theme=dark] .os-tick{acce
   .os-apps button{flex:none;padding:7px 10px;font-size:13px}.os-apps svg{width:20px;height:20px}
   .os-app>h2{padding:14px 16px 8px}.os-sec h3{padding:7px 16px}.os-grid{padding:10px 16px 14px}.os-f{grid-template-columns:minmax(0,1fr);gap:2px}
 }
+
+/* quotation line: description, photo and FOC for the paper (QL in quote.js) */
+.ql{display:grid;gap:3px;margin-top:4px;max-width:540px}
+.ql[hidden]{display:none}
+#view#view .od-form .od-lines .ql textarea.ql-d{field-sizing:content;max-height:160px;min-height:26px;padding:3px 2px!important;font-size:12.5px!important;line-height:1.4;color:var(--od-mut);resize:vertical}
+#view#view .od-form .od-lines .ql textarea.ql-d:focus{color:var(--o-text)}
+.ql-b{display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:12px;color:var(--od-mut)}
+.ql-ck{display:inline-flex;align-items:center;gap:4px;margin:0;cursor:pointer;white-space:nowrap;font-weight:500}
+.ql-ck input{margin:0;accent-color:var(--od-acc)}
+.ql-up{position:relative;display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;color:var(--od-acc);white-space:nowrap;font-weight:500}
+.ql-up:hover span{text-decoration:underline}
+.ql-up input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.ql-up img{width:24px;height:24px;object-fit:cover;border-radius:4px;border:1px solid var(--od-line)}
