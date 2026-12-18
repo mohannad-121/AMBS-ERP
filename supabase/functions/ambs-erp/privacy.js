@@ -712,7 +712,7 @@
       case 'hold': { const t = op.table; must(['customers', 'locations', 'leads'].includes(t), 'Choose a customer or a project.');
         const r = visible(t, op.id); must(!seller || !p.part.has(r.id), 'This contact belongs to another salesman.');
         const st = op.state; must(['Postponed', 'Cancelled', ''].includes(st), 'Choose postponed or cancelled.');
-        const why = st ? reason(op.reason) : '', until = st === 'Postponed' ? op.until : '';
+        const why = st ? (boss ? txt(op.reason, 400) : reason(op.reason)) : '', until = st === 'Postponed' ? op.until : '';
         if (until) must(isDay(until) && day(until) > day(today) && day(until) - day(today) <= 366 * DAY, 'Choose a date within the next year.');
         edit(t, r.id, x => { if (st) x.hold = { state: st, reason: why, ...(until ? { until } : {}), at: stamp, by: me }; else delete x.hold; });
         log(s, me, stamp, 'hold', (r.name || r.company) + ': ' + (st ? st + (until ? ' until ' + until : '') + ' · ' + why : 'active again'), [t, r.id]);
@@ -801,7 +801,7 @@
         const v = { ...s.visits[i] }, at = point(op);
         if (op.op === 'visitStart') { v.status = 'There'; v.startAt = stamp; if (at) v.startPoint = at; log(s, me, stamp, 'visit', 'Arrived at ' + v.company + (at ? '' : ' (no location)'), ['visits', v.id]); }
         else if (op.op === 'visitDone') visited(v, at);
-        else { v.reason = reason(op.reason); v.status = op.kind === 'Postponed' ? 'Postponed' : 'Cancelled'; v.doneAt = stamp;
+        else { v.reason = boss ? txt(op.reason, 400) : reason(op.reason); v.status = op.kind === 'Postponed' ? 'Postponed' : 'Cancelled'; v.doneAt = stamp;
           if (v.status === 'Postponed') { must(isDay(op.date) && day(op.date) > day(today), 'Choose the new day.');
             const n = { ...v, id: newId(), date: op.date, status: 'Planned', at: stamp, from: v.id }; for (const k of ['reason', 'doneAt', 'startAt', 'startPoint']) delete n[k]; s.visits.push(n); v.moved = op.date; }
           log(s, me, stamp, 'visit', v.status + ' the visit to ' + v.company + (v.moved ? ' to ' + v.moved : '') + ': ' + v.reason, ['visits', v.id]); }

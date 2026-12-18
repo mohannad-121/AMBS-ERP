@@ -358,7 +358,7 @@ function validateState(s){
   need((s.visits||[]).every(r=>typeof r.by==='string'&&str(r.company,120)&&['Planned','There','Done','Postponed','Cancelled'].includes(r.status)&&lvl(r.level)),'Invalid visit.');
   need((s.crmLog||[]).every(r=>typeof r.at==='string'&&str(r.text,400)),'Invalid log.');
   for(const t of ['partners','leads','locations'])need((s[t]||[]).every(r=>lvl(r.priority)&&(r.interests==null||Array.isArray(r.interests)&&r.interests.length<=20&&r.interests.every(x=>typeof x==='string'&&x.length<=60))&&
-    (r.hold==null||['Postponed','Cancelled'].includes(r.hold.state)&&typeof r.hold.reason==='string'&&r.hold.reason.length>0&&r.hold.reason.length<=400)&&
+    (r.hold==null||['Postponed','Cancelled'].includes(r.hold.state)&&typeof r.hold.reason==='string'&&r.hold.reason.length<=400)&&
     (r.sharedWith==null||Array.isArray(r.sharedWith)&&r.sharedWith.length<=20&&r.sharedWith.every(x=>typeof x==='string'))),'Invalid priority, sharing or reason.');
   need((s.partners||[]).every(r=>(r.log==null||Array.isArray(r.log)&&r.log.length<=500&&r.log.every(x=>typeof x.at==='string'&&str(x.text,600)))&&(r.next==null||/^\d{4}-\d{2}-\d{2}$/.test(r.next))&&str(r.nextWhat,120)),'Invalid follow-up on a customer.');
   need((s.crmMail||[]).every(r=>typeof r.by==='string'&&typeof r.subject==='string'&&r.subject.length<=200&&Array.isArray(r.to)&&r.to.length<=3000)&&(s.crmMail||[]).length<=500,'Invalid email campaign.');}
