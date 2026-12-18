@@ -358,3 +358,15 @@ html[data-theme=dark] .os-link{color:#5ed3b8}html[data-theme=dark] .os-tick{acce
 #view [data-pj-new] .erp-line,.modal [data-pj-new] .erp-line,[data-pj-new] .erp-line{border:0!important;margin:0;padding:0!important;background:none!important;box-shadow:none!important}[data-pj-new] .erp-line>legend,[data-pj-new] .erp-remove{display:none!important}
 .pj-list{display:grid;gap:6px;max-height:340px;overflow:auto;margin:10px 0}.pj-opt{display:grid;gap:2px;text-align:left;padding:9px 12px;border:1px solid var(--od-line);border-radius:8px;background:transparent;color:var(--o-text);cursor:pointer;font:inherit}
 .pj-opt small{color:var(--od-mut);font-size:12.5px}.pj-opt:hover,.pj-opt:focus-visible{border-color:var(--od-acc);outline:0}.pj-opt.on{border-color:var(--od-acc);background:color-mix(in srgb,var(--od-acc) 12%,transparent)}
+/* product form like Odoo (product.js): name, Sales / Purchase, photo on the right, tabs */
+:is(#view,.cm) .ct.pf .cf-top,.ct.pf .cf-top{flex-direction:row;justify-content:space-between}.pf .cf-main{flex:1;min-width:0}
+.pf-ok{display:flex;gap:18px;margin-top:4px}.pf-ok label,.pf-radios label,.pf-tick{display:inline-flex;align-items:center;gap:6px;font-size:14px;cursor:pointer}
+.pf-ok input,.pf-radios input,.pf-tick input{width:16px!important;height:16px;accent-color:var(--od-acc)}
+.pf-radios{display:flex;flex-wrap:wrap;gap:6px 16px}
+.pf-price{display:flex;align-items:center;gap:8px;width:100%}.pf-price input{max-width:130px}.pf-cur{color:var(--od-mut);font-size:13px}.pf-per{margin-left:auto;font-size:13.5px;color:var(--od-mut)}
+.pf-taxes{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.pf-chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border:1px solid var(--od-line);border-radius:12px;font-size:12.5px;font-weight:600}
+.pf select{font:inherit;background:transparent;border:0;border-bottom:1px solid transparent;color:inherit;padding:4px 2px;width:100%}.pf select:hover{border-bottom-color:#ced4da}
+.pf-notes{margin-top:22px;display:grid;gap:6px}.pf-notes>b{font-size:12.5px;letter-spacing:.04em;color:var(--od-mut);border-bottom:1px solid var(--od-line);padding-bottom:6px}
+.pf-pane{display:grid;gap:10px;padding-top:4px}.pf-big{font-weight:650;font-size:14px}.pf-h{margin:14px 0 4px;font-size:14px}
+.pf .od-tab[hidden]{display:none}
+@media(max-width:760px){:is(#view,.cm) .ct.pf .cf-top{flex-direction:row}.pf-per{margin-left:0}}
