@@ -30,6 +30,8 @@
     tree:['Contact tree and demo data (Dec 2026)','Locked contacts, Ask to edit and Sales Control (Dec 2026)'],
     clock:['Time Clock, live route and the AMBS Sales app (Dec 2026)'],
     visits:['Daily visits, check in and check out (Dec 2026)'],
+    teamday:['Visits & check-ins, project contact, assign a project, Sales orders for Operations (Dec 2026)','Daily visits, check in and check out (Dec 2026)','Time Clock, live route and the AMBS Sales app (Dec 2026)'],
+    sos:['Visits & check-ins, project contact, assign a project, Sales orders for Operations (Dec 2026)','Assign a driver to an order (create the trip)'],
     pipeline:['Pipeline, quotation colours, shared projects (Dec 2026)'],
     marketing:['Marketing: email to many contacts (Dec 2026)'],
     requests:['Pipeline, quotation colours, shared projects (Dec 2026)','Locked contacts, Ask to edit and Sales Control (Dec 2026)'],

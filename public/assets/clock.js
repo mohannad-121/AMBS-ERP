@@ -109,19 +109,19 @@ async function ckShrink(f){
 }
 
 /* ---------------- Time Clock page ---------------- */
-const Clk={tab:'today',day:'',who:'',f:'',week:0,hide:new Set(),routes:{},rday:'',err:'',busy:false,map:null,
+const Clk={tab:'visits',day:'',who:'',f:'',week:0,hide:new Set(),routes:{},rday:'',err:'',busy:false,map:null,
   set(k,v){this[k]=v;App.render();},
   by(n){const d=new Date(Date.parse(this.day||todayISO())+n*864e5).toISOString().slice(0,10);this.day=d>=todayISO()?'':d;App.render();},
-  go(d){this.day=d>=todayISO()?'':d;App.render();},
+  go(d){this.day=d>=todayISO()?'':d;Vis.day=this.day;App.render();},
   pick(k){this.who=this.who===k?'':k;App.render();},eye(k){this.hide.has(k)?this.hide.delete(k):this.hide.add(k);App.render();},
   async load(force){const d=this.day||todayISO();if(this.busy||!force&&this.rday===d)return;this.busy=true;
     try{this.routes=(await CLOUD.raw('GET',null,'/staff-route?day='+d)).routes||{};this.err='';}catch(e){if(this.rday!==d)this.routes={};this.err=e.message;}finally{this.busy=false;this.rday=d;}
-    if(App.route==='clock')ckMap(true);if(d!==(this.day||todayISO()))this.load();},
-  moved(){if(App.route==='clock'&&crmBoss()&&!this.day&&this.tab==='today'&&document.visibilityState==='visible'){clearTimeout(this.t);this.t=setTimeout(()=>this.load(true),300);}}};
+    if(['clock','teamday'].includes(App.route))ckMap(true);if(d!==(this.day||todayISO()))this.load();},
+  moved(){if(['clock','teamday'].includes(App.route)&&crmBoss()&&!this.day&&this.tab==='today'&&document.visibilityState==='visible'){clearTimeout(this.t);this.t=setTimeout(()=>this.load(true),300);}}};
 /* the map of today follows the salesmen the moment their phones send (Clk.moved, see sync.js); this is the backup */
-setInterval(()=>{if(typeof App!=='undefined'&&App.route==='clock'&&crmBoss()&&Clk.tab==='today'&&!Clk.day&&document.visibilityState==='visible')Clk.load(true);},60000);
+setInterval(()=>{if(typeof App!=='undefined'&&['clock','teamday'].includes(App.route)&&crmBoss()&&Clk.tab==='today'&&!Clk.day&&document.visibilityState==='visible')Clk.load(true);},60000);
 
-function clockPage(){return isSalesman()?ckMine():crmBoss()?ckTeam():note('Only the salesmen and the owner use this page.');}
+function clockPage(){return isSalesman()?ckMine():bossDay()?teamDayPage():note('Only the salesmen and the owner use this page.');}
 /* two columns that start and end on the same lines; nothing for the right: one after the other */
 const ckTwo=(l,r)=>r?`<div class="ck-my"><div class="ck-my-l">${l}</div><div class="ck-my-l">${r}</div></div>`:l;
 function ckAskTime(){
@@ -133,11 +133,13 @@ function ckAskOff(){
 
 /* ---------------- the owner: today, routes, timesheets, requests ---------------- */
 const ckWaiting=()=>(state.crmReqs||[]).filter(r=>r.status==='Waiting'&&['time','off'].includes(r.type));
-function ckTeam(){
+/* the owner (Dec 2026): he does not check in or log visits, he sees the day of the whole team on one page:
+   their visits, their check-ins and check-outs, the timesheets and what they ask for */
+function teamDayPage(){
   const tab=(k,l,n)=>`<button type="button" data-ok class="mv-tab${Clk.tab===k?' on':''}" onclick="Clk.set('tab','${k}')">${l}${n?` <b>${n}</b>`:''}</button>`, wait=ckWaiting();
-  if(!salesmen().length)return head('Sales',TITLES.clock)+note('No salesmen yet. Give a person the role Sales in Settings → Users & sign-ins.');
-  return head('Sales',TITLES.clock)+`<div class="mv-tabs ck-tabs">${tab('today','Today')}${tab('sheets','Timesheets')}${tab('requests','Requests',wait.length)}</div>`+
-    (Clk.tab==='sheets'?ckSheets():Clk.tab==='requests'?panel('Waiting for your answer',crmReqCards(wait))+panel('Answered',crmReqTable((state.crmReqs||[]).filter(r=>r.status!=='Waiting'&&['time','off'].includes(r.type)))):ckToday());
+  if(!salesmen().length)return head('CRM',TITLES.teamday)+note('No salesmen yet. Give a person the role Sales in Settings → Users & sign-ins.');
+  return head('CRM',TITLES.teamday)+`<div class="mv-tabs ck-tabs">${tab('visits','Visits')}${tab('today','Check in & out')}${tab('sheets','Timesheets')}${tab('requests','Requests',wait.length)}</div>`+
+    (Clk.tab==='visits'?crmTeamDay(true):Clk.tab==='sheets'?ckSheets():Clk.tab==='requests'?panel('Waiting for your answer',crmReqCards(wait))+panel('Answered',crmReqTable((state.crmReqs||[]).filter(r=>r.status!=='Waiting'&&['time','off'].includes(r.type)))):ckToday());
 }
 /* where one person stands on a day */
 function ckState(k,d){

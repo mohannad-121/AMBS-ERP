@@ -358,7 +358,7 @@ const CRMR={cur:null,
       let gear=cp.querySelector('details.o-gear');if(!gear&&more.length){gear=document.createElement('details');gear.className='o-gear';gear.innerHTML=`<summary class="btn btn-sm" title="More actions">${ic('gear')}Actions</summary><div class="o-gear-menu" role="menu"></div>`;gear.addEventListener('click',e=>{if(e.target.closest('.o-gear-item'))gear.open=false;});cp.prepend(gear);}
       const menu=gear?.querySelector('.o-gear-menu');more.reverse().forEach(([l,a])=>menu.insertAdjacentHTML('afterbegin',okBtn(l,a).replace('class="btn btn-sm"','class="o-gear-item" role="menuitem"')));
       cp.querySelectorAll('button:not(.o-gear-item)').forEach(b=>{const t=b.textContent.trim();if(/^Statement of account/.test(t)&&menu){b.className='o-gear-item';menu.querySelector('.o-gear-sep')?menu.querySelector('.o-gear-sep').before(b):menu.append(b);}else if(t==='Edit')b.classList.remove('btn-primary');});
-      cp.insertAdjacentHTML('afterbegin',button('New Quotation',`salesEdit('','',{customerId:${A}})`,'btn-sm btn-primary')+button('Log a visit',`crmVisitEdit({customerId:${A}})`,'btn-sm'));
+      cp.insertAdjacentHTML('afterbegin',button('New Quotation',`salesEdit('','',{customerId:${A}})`,'btn-sm btn-primary')+(isSalesman()?button('Log a visit',`crmVisitEdit({customerId:${A}})`,'btn-sm'):''));
     }
     if(!boss)view.querySelectorAll('button').forEach(b=>{if(/^Delete$/.test(b.textContent.trim())&&!r.guide){b.previousElementSibling?.matches('.o-gear-sep')&&b.previousElementSibling.remove();b.remove();}});   // contacts are never deleted by the team
     view.querySelectorAll('details.o-gear').forEach(g=>{if(!g.querySelector('.o-gear-item'))g.remove();});
@@ -392,7 +392,7 @@ function crmAskProject(to=''){
 function crmProjectTop(l){return crmHoldNote('locations',l)+((l.sharedWith||[]).length?`<div class="crm-chips"><span class="sub">Shared with</span>${l.sharedWith.map(k=>`<span class="o-tag">${crmWho(k)}</span>`).join('')}</div>`:'');}
 function crmProjectActs(l){
   const c=get(state,'customers',l.ownerId), A=escapeArg(l.id);if(!c||c.partial||isOps())return '';
-  return (c.owner&&(crmBoss()||isSalesman()&&mineRow(c))&&salesmen().length>1?okBtn('Assign',`crmShare(${A})`):'')+button('Log a visit',`closeModal();crmVisitEdit({customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+button('New Quotation',`closeModal();salesEdit('','',{customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+
+  return (c.owner&&(crmBoss()||isSalesman()&&mineRow(c))&&salesmen().length>1?okBtn('Assign',`crmShare(${A})`):'')+(isSalesman()?button('Log a visit',`closeModal();crmVisitEdit({customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm'):'')+button('New Quotation',`closeModal();salesEdit('','',{customerId:${escapeArg(c.id)},siteId:${A}})`,'btn-sm')+
     (l.hold?'':okBtn('Postpone or cancel',`crmHoldAsk('locations',${A})`));
 }
 /* ---- requests ---- */
@@ -419,7 +419,7 @@ function crmRequestsPage(){
 
 /* ================= Daily visits and check-in ================= */
 const crmShift=(who=meKey())=>(state.shifts||[]).find(x=>x.by===who&&!x.out&&x.day===todayISO());
-const Vis={day:'',go(d){this.day=d;App.render();},by(n){this.go(new Date(Date.parse(this.day||todayISO())+n*864e5).toISOString().slice(0,10));}};
+const Vis={day:'',go(d){this.day=d;if(typeof Clk!=='undefined')Clk.day=d>=todayISO()?'':d;App.render();},by(n){this.go(new Date(Date.parse(this.day||todayISO())+n*864e5).toISOString().slice(0,10));}};
 /* The result of a visit is one tap; the note is optional. A result also fills what comes after it: [name, days until the next activity, what to do, potential] */
 const VISIT_RESULTS=[['Wants a quotation'],['Interested'],['Follow up later',7,'Call back'],['Nobody there',1,'Visit again'],['Not interested',0,'','Low']];
 const visitResult=hint=>`<div class="full vr" data-done><div class="field full"><label>Result</label><div><div class="cw-types vr-list" role="radiogroup" aria-label="Result">${VISIT_RESULTS.map(([t])=>`<label><input type="radio" name="outcome" value="${t}"><span>${t}</span></label>`).join('')}</div>
@@ -660,7 +660,7 @@ function crmTreePage(){
 function crmOwnerPanel(){
   const people=salesmen();if(!people.length)return '';const T=todayISO();
   const line=(go,html,act)=>`<button type="button" data-ok class="ow-line" onclick="${go}"><span>${html}</span><em>${act}</em></button>`;
-  return `<section class="card"><div class="card-head"><div class="card-title">Sales today</div><button type="button" data-ok class="link-btn" onclick="App.go('clock')">Time Clock →</button></div><div class="ow-list">${people.map(k=>{const s=(state.shifts||[]).filter(x=>x.by===k&&x.day===T), v=(state.visits||[]).filter(x=>x.by===k&&x.date===T);return line("App.go('clock')",`<span class="ow-who"><b>${crmWho(k)}</b> ${ckMissing(k)?ckLate(ckMissing(k))+' ':ckLate(s[0]?.late)+' '}${s.length?(s.some(x=>!x.out)?'at work since '+crmTime(s[0].in):'checked out at '+crmTime(s[s.length-1].out)):'not checked in'} · ${v.filter(x=>x.status==='Done').length} of ${crmN(v.length,'visit')} done</span>`,'Open →');}).join('')}</div></section>`;
+  return `<section class="card"><div class="card-head"><div class="card-title">Sales today</div><button type="button" data-ok class="link-btn" onclick="App.go('teamday')">Visits &amp; check-ins →</button></div><div class="ow-list">${people.map(k=>{const s=(state.shifts||[]).filter(x=>x.by===k&&x.day===T), v=(state.visits||[]).filter(x=>x.by===k&&x.date===T);return line("App.go('teamday')",`<span class="ow-who"><b>${crmWho(k)}</b> ${ckMissing(k)?ckLate(ckMissing(k))+' ':ckLate(s[0]?.late)+' '}${s.length?(s.some(x=>!x.out)?'at work since '+crmTime(s[0].in):'checked out at '+crmTime(s[s.length-1].out)):'not checked in'} · ${v.filter(x=>x.status==='Done').length} of ${crmN(v.length,'visit')} done</span>`,'Open →');}).join('')}</div></section>`;
 }
 /* [count, text, route, action, key] like attentionItems() */
 function crmAttention(){
