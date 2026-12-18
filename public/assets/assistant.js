@@ -16,7 +16,7 @@
   ];
   /* Chips for the page the user is on — each is a guide section title, so it always finds the right answer. */
   const PAGE_TIPS={
-    dashboard:['📋 What is waiting for me?','Planning sheets and Today at a glance (Dec 2026)','Stock alerts and warnings'],
+    dashboard:['📋 What is waiting for me?','The Dashboard: one clear order (Dec 2026)','Planning sheets and Today at a glance (Dec 2026)','Stock alerts and warnings'],
     tracking:['Live Tracking: where every item is and where it went','Delivery and driver reports (PDF / Excel)'],
     customers:['Contact lists: filters, sort, board, priority and interests (Dec 2026)','Locked contacts, Ask to edit and Sales Control (Dec 2026)','Add a customer or vendor','Contacts and documents (Dec 2026)','Customer and vendor page (smart buttons)'],
     suppliers:['Add a customer or vendor','Prices on purchases, VAT 5% and margin (Dec 2026)','Contacts and documents (Dec 2026)','Reverse-charge VAT and the VAT return (Dec 2026)'],
