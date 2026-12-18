@@ -345,3 +345,11 @@ html[data-theme=dark] .os-link{color:#5ed3b8}html[data-theme=dark] .os-tick{acce
 .ql-up:hover span{text-decoration:underline}
 .ql-up input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .ql-up img{width:24px;height:24px;object-fit:cover;border-radius:4px;border:1px solid var(--od-line)}
+
+/* New / Edit project: the Create Customer layout (projectEdit in app.js) */
+.pj .pj-pic{width:96px;height:96px;cursor:default;color:var(--od-mut)}
+.pj .pj-pic svg{width:46px;height:46px;opacity:.7}
+.pj .pj-tel{display:flex;align-items:center;gap:6px}
+.pj .pj-tel .cf-cc{flex:0 0 auto;font-size:14px;color:var(--od-mut)}
+.pj .cf-line .ct-txt{font-size:14px;color:var(--od-mut)}
+.pj .od-pane .sub{margin-top:6px;font-size:12.5px;color:var(--od-mut)}

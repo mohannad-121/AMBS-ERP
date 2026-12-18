@@ -1468,6 +1468,11 @@ Keywords: delivery note, delivery note pdf, delivery note format, dn, received d
 
 The **delivery note** (Delivery page, trip, Print) is printed like the company's own: the logo and our name, address, Tel and TRN on top; **Customer Address** (name, address, phone, VAT/TRN) and **Delivery Address** (the project and its site contact); **Delivery Note No** in red; **Order**, **Shipping Date**, **Customer Reference** (the customer's PO) and the driver; **PRODUCT · DELIVERED** between two thick lines; remarks, lots and what is still to come; then **Received Date, Name, Signature, Contact Number**, left empty for the customer's store keeper to fill by hand. The address, phone and TRN come from Settings › Companies; the tagline of Document layout prints as an extra address line (for example the Operation office).
 
+## New project window like Create Customer (Dec 2026) 🏗️
+Keywords: new project, add project, create project, edit project, project form, project window, delivery address, google maps, contact person, consultant, drawings
+
+**New project** (and Edit project) looks like the Create Customer window, as in Odoo: the **project name** in large letters on top, under it the **delivery address**, the **Google Maps link** and the customer; then two columns, **Contact person / Job position** and **Phone / Personal number**; then tabs: **Other Info** (Consultant, Assign to), **Notes** and **Drawings** (new projects only). The name and the delivery address are required; everything else can wait.
+
 ## Quotation lines: description, photo, red words, FOC (Dec 2026) 🖼️
 Keywords: long description, line description, description on the paper, product photo, picture on quotation, photo on a line, upload photo, red words, red text, highlight, foc, free of charge, free item, product code
 

@@ -24,7 +24,7 @@ const odIn=(label,name,value='',o={})=>`<input class="inp" name="${name}" aria-l
 const odSel=(label,name,rows,value='',empty)=>`<select class="sel" name="${name}" aria-label="${esc(label)}">${empty!==undefined?`<option value="">${esc(empty)}</option>`:''}${rows.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
 const odTabs=tabs=>{const t=tabs.filter(Boolean);return `<div class="od-tabs" role="tablist">${t.map(([k,l],i)=>`<button type="button" data-ok role="tab" class="od-tab${i?'':' on'}" data-p="${k}" aria-selected="${!i}" onclick="odTab(this)">${l}</button>`).join('')}</div>${t.map(([k,,html],i)=>`<div class="od-pane" data-p="${k}"${i?' hidden':''}>${html}</div>`).join('')}`;};
 let _odTab='';
-function odTab(b){const box=b.closest('.o-sheet'), k=b.dataset.p;_odTab=k;
+function odTab(b){const box=b.closest('.o-sheet,.cf,form'), k=b.dataset.p;_odTab=k;
   box.querySelectorAll('.od-tab').forEach(x=>{x.classList.toggle('on',x.dataset.p===k);x.setAttribute('aria-selected',x.dataset.p===k);});box.querySelectorAll('.od-pane').forEach(x=>{x.hidden=x.dataset.p!==k;});}
 /* the stages, on the right of the buttons; with act they can be clicked */
 const odSteps=(steps,cur,act)=>`<div class="o-statusbar od-steps">${steps.map(([k,l,t],i)=>{const at=steps.findIndex(s=>s[0]===cur), cls=i===at?'on':i<at?'done':'', in2=esc(l)+(t?` <small>${esc(t)}</small>`:'');

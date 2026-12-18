@@ -3677,7 +3677,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-1605';
+const AMBS_VERSION='2026.12.18-1614';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -5466,18 +5466,37 @@ const canAssign=c=>!!c?.owner&&!c.partial&&(crmBoss()||isSalesman()&&mineRow(c))
 function projectEdit(customerId,siteId='',pop=null){
   const c=get(state,'customers',customerId);if(!c)return;
   const old=siteId?get(state,'locations',siteId):null, ph=x=>`placeholder="${esc(x)}"`, known=contactPeople(c).filter(ctNamed), give=canAssign(c)?salesmen().filter(k=>k!==PRIV.lc(c.owner)&&!(old?.sharedWith||[]).includes(k)):[];
-  const form=formModal((old?'Edit project · ':'New project · ')+c.name,`<div class="form-grid">
-    ${input('Project Name','name',old?.name||pop?.name||'',{full:true,required:true,extra:ph('e.g. Dubai Hills Tower B')})}
-    ${input('Location (Delivery address)','address',old?.address||(pop?c.address:'')||'',{full:true,required:true,extra:ph('e.g. Dubai Hills Estate, Building 3, Gate 2')})}
-    ${input('Google Maps URL','url',old?.url||'',{full:true,extra:ph('e.g. https://maps.app.goo.gl/…')})}
-    ${input('Contact person name','contactName',siteName(old),{extra:'maxlength="80" list="pj-people" autocomplete="off" '+ph('e.g. Ahmed Hassan')})}
-    ${input('Job position','contactJob',siteJob(old),{extra:'maxlength="80" '+ph('e.g. Store Keeper')})}<datalist id="pj-people">${known.map(p=>`<option value="${esc(p.name)}">${esc(p.job||'')}</option>`).join('')}</datalist>
-    ${phoneField('Phone number','contactPhone',old?.contactPhone||'')}
-    ${phoneField('Personal number','mobile',old?siteMobile(old):'')}
-    ${input('Consultant name (optional)','consultant',old?.consultant||'',{full:true,extra:'maxlength="120" '+ph('e.g. the consultant company or engineer on this project')})}
-    ${give.length?select('Assign to (optional)','assign',[['','Nobody, only me'],...give.map(k=>[k,ownerLabel(k)])],'',true):''}
-    ${area('Notes (optional)','notes',old?.notes||'')}
-    ${old?'':`<div class="field full"><label>Project drawings (optional)</label><input class="inp" name="files" type="file" multiple accept="${DRAW_ACCEPT}" aria-label="Project drawings"><div class="sub">PDF or picture, up to 6 MB each. You can add more later on the project.</div></div>`}</div>${mapHelp()}`,async f=>{
+  /* laid out like the Create Customer window (Odoo): big name on top, lines with icons, two columns, then tabs */
+  const pin=(n,v,p,o='')=>`<input name="${n}" aria-label="${esc(p)}" value="${esc(v??'')}" ${ph(p)} autocomplete="off" ${o}>`, tel=(n,v,t)=>`<span class="pj-tel"><span class="cf-cc">+971</span><input id="pj-${n}" name="${n}" type="tel" inputmode="tel" value="${esc(uaeLocal(v))}" placeholder="50 123 4567" autocomplete="off" aria-label="${esc(t)}"></span>`;
+  const form=formModal((old?'Edit project · ':'New project · ')+c.name,`<div class="cf ct pj">
+    <div class="cf-top">
+      <div class="cf-avatar"><span class="cf-pic pj-pic" aria-hidden="true">${ic('warehouse')}</span></div>
+      <div class="cf-main">
+        <input class="cf-name" name="name" value="${esc(old?.name||pop?.name||'')}" maxlength="90" ${ph('Project name, e.g. Dubai Hills Tower B')} autocomplete="off" aria-label="Project Name" required>
+        <label class="cf-line" title="Location (delivery address)">${ic('pin')}${pin('address',old?.address||(pop?c.address:'')||'','Delivery address, e.g. Dubai Hills Estate, Building 3, Gate 2','maxlength="300" required')}</label>
+        <label class="cf-line" title="Google Maps: open the place, Share, Copy link, then paste. Coordinates like 25.2048, 55.2708 also work.">${ic('route')}${pin('url',old?.url||'','Google Maps link (Share → Copy link)')}</label>
+        <div class="cf-line" title="Customer">${ic('users')}<span class="ct-txt">${esc(c.name)}</span></div>
+      </div>
+    </div>
+    <div class="cf-groups">
+      <div class="cf-group">
+        ${cfRow('Contact person','pj-cn',`<input id="pj-cn" name="contactName" value="${esc(siteName(old))}" maxlength="80" list="pj-people" ${ph('e.g. Ahmed Hassan')} aria-label="Contact person name"><datalist id="pj-people">${known.map(p=>`<option value="${esc(p.name)}">${esc(p.job||'')}</option>`).join('')}</datalist>`)}
+        ${cfRow('Job position','pj-job',`<input id="pj-job" name="contactJob" value="${esc(siteJob(old))}" maxlength="80" ${ph('e.g. Store Keeper')} aria-label="Job position">`)}
+      </div>
+      <div class="cf-group">
+        ${cfRow('Phone','pj-contactPhone',tel('contactPhone',old?.contactPhone||'','Phone number'))}
+        ${cfRow('Personal number','pj-mobile',tel('mobile',old?siteMobile(old):'','Personal number'))}
+      </div>
+    </div>
+    ${odTabs([
+      ['more','Other Info',`<div class="cf-groups"><div class="cf-group">
+        ${cfRow('Consultant','pj-cons',`<input id="pj-cons" name="consultant" value="${esc(old?.consultant||'')}" maxlength="120" ${ph('consultant company or engineer')} aria-label="Consultant name">`)}
+      </div><div class="cf-group">
+        ${give.length?cfRow('Assign to','pj-as',`<select id="pj-as" name="assign" aria-label="Assign to"><option value="">Nobody, only me</option>${give.map(k=>`<option value="${esc(k)}">${esc(ownerLabel(k))}</option>`).join('')}</select>`):''}
+      </div></div>`],
+      ['notes','Notes',`<textarea class="inp od-area" name="notes" rows="4" maxlength="4000" aria-label="Notes" placeholder="e.g. Deliveries only on weekdays before 3 pm">${esc(old?.notes||'')}</textarea>`],
+      old?null:['draw','Drawings',`<input class="inp" name="files" type="file" multiple accept="${DRAW_ACCEPT}" aria-label="Project drawings"><div class="sub">PDF or picture, up to 6 MB each. You can add more later on the project.</div>`]])}
+  </div>`,async f=>{
     const name=valOf(f,'name').slice(0,90), address=valOf(f,'address');
     need(name,'Enter the project name.');need(address,'Enter the delivery address.');
     let url=valOf(f,'url');try{url=mapText(url);}catch(e){need(false,e.message);}
@@ -5501,7 +5520,7 @@ function projectEdit(customerId,siteId='',pop=null){
     if(assign)await crmAct({op:'share',siteId:newId,to:assign,on:true});
     if(pop)setTimeout(()=>pop.done(get(state,'locations',newId)));
     return (old?'Project saved':'Project added')+(assign?' and assigned to '+ownerLabel(assign):'')+'.';
-  },{text:old?'Save project':'Add project',page:false,quiet:!!pop});
+  },{text:old?'Save project':'Add project',page:false,quiet:!!pop,size:'xl cm'});
   crmLock(form,'locations',old,['contactName','contactPhone']);
   // the name of a contact we know brings his numbers
   const box=form.elements.mobile, lockOwn=()=>{box.readOnly=!!box.value&&!crmMay('customers',c);box.classList.toggle('crm-locked',box.readOnly);};lockOwn();
