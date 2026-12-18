@@ -3677,7 +3677,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-1409';
+const AMBS_VERSION='2026.12.18-1416';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -14374,16 +14374,6 @@ function activitySentence(r){
   return r.kind==='stock'?`${who} recorded a ${r.what.toLowerCase()}${r.ref?' — '+r.ref:''}`:`${who} ${r.what.charAt(0).toLowerCase()+r.what.slice(1)} ${r.ref}`;
 }
 /* The owner's part of the Dashboard: sales targets, sales today, who worked today, what happened last */
-function ownerCards(){
-  const rows=activity(), day=todayISO(), people=teamSummary(rows.filter(r=>String(r.at).slice(0,10)===day&&r.by!=='—'));
-  return Goal.card()+`<div class="ow-grid">${crmOwnerPanel()}<section class="card"><div class="card-head"><div class="card-title">Who worked today</div></div>
-      <div class="ow-list">${people.length?people.map(p=>`<button type="button" class="ow-line" onclick="Team.f.who=${escapeArg(p.name)};Team.f.days='1';App.go('team')">
-        <span><span class="ow-who"><b>${esc(p.name)}</b> · ${p.today} thing${p.today===1?'':'s'} today</span><small>Last: ${esc(activitySentence(p.last).replace(p.name+' ',''))} · ${esc(agoText(p.last.at))}</small></span><em>See all →</em></button>`).join(''):
-        '<div class="ow-ok">Nobody has saved anything today yet.</div>'}</div></section></div>
-    <section class="card"><div class="card-head"><div class="card-title">What happened last</div><button type="button" class="link-btn" onclick="App.go('team')">See everything →</button></div>
-      <div class="ow-list">${rows.slice(0,8).map(r=>`<button type="button" class="ow-line" ${r.open?`onclick="${r.open}"`:'disabled'}><span>${esc(activitySentence(r))}</span><em>${esc(agoText(r.at))}</em></button>`).join('')||
-        '<div class="ow-ok">Nothing has happened yet.</div>'}</div></section>`;
-}
 const Team={f:{who:'',days:'7',q:''}};
 function teamPage(){
   const all=activity(), f=Team.f, since=f.days?Date.now()-Number(f.days)*864e5:0;
@@ -15044,7 +15034,7 @@ function dashboard(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>
     <span><b>${esc(title)}</b><small>${esc(text)}</small></span></button>`;
   const kpi=(icon,value,label,go)=>`<button type="button" class="db-kpi" onclick="App.go('${go}')"><span class="db-kpi-ic db-art">${kpiArt(icon)}</span><b>${esc(value)}</b><span>${esc(label)}</span></button>`;
-  const todoRow=([n,text,go,actText,,,bad])=>{const t=Notify.plain(text).replace(/^\d+\s+/,'').replace(/^./,c=>c.toUpperCase());
+  const todoRow=([n,text,go,actText,,,bad])=>{const t=Notify.plain(text).replace(/^[^\p{L}\d]*\d+\s+/u,'').replace(/^./,c=>c.toUpperCase());
     return `<button type="button" class="db-todo${bad?' bad':''}" onclick="App.go('${go}')${go==='sales'?`;Sal.set('${{'Add prices':'Request',Send:'Quotation',Open:'Sent'}[actText]||''}')`:''}">${APP_ART[go]?`<span class="db-todo-ic">${APP_ART[go]}</span>`:''}<b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(actText)} →</span></button>`;};
   const urgent=todo.filter(x=>x[6]), rest=todo.filter(x=>!x[6]), sorted=[...urgent,...rest], SHOW=7;
   const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,6);
@@ -15055,34 +15045,47 @@ function dashboard(){
   const bars=`<div class="db-bars" role="img" aria-label="Deliveries per day, last 7 days: ${days.map(d=>d.day+' '+d.n).join(', ')}">${days.map((d,i)=>
     `<div class="db-bar${i===6?' today':''}" title="${esc(fmtDate(d.iso))}: ${d.n} deliver${d.n===1?'y':'ies'}"><span class="db-bar-v">${d.n||''}</span><i style="height:${d.n?Math.max(8,Math.round(d.n/dMax*100)):3}%"${d.n?'':' class="zero"'}></i><small>${i===6?'Today':esc(d.day)}</small></div>`).join('')}</div>`;
   const bits=[queue&&`${queue} order${queue===1?'':'s'} waiting for a driver`,moving.length&&`${moving.length} truck${moving.length===1?'':'s'} on the road`,urgent.length&&`${urgent.length} urgent`].filter(Boolean);
-  const qa=(icon,title,action,main)=>`<button type="button" class="db-qa${main?' main':''}" onclick="${action}"><span class="db-qa-ic">${kpiArt(icon)}</span><span>${esc(title)}</span></button>`;
-  return head('Overview','Dashboard',liveChip())+
-    `<section class="db-hero"><div class="db-hero-t"><small>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}))}</small>
-      <h2 class="ow-hello">${hello}${esc(who)}.</h2><p>${bits.length?esc(bits.join(' · ')):'Everything is on track. Nothing urgent is waiting.'}</p></div>
-      <div class="db-hero-acts">${isOps()?qa('cart','Buy something','purchaseEdit()',true)+qa('users','Add a customer',"App.go('customers');masterEdit('customers')"):qa('invoice','Make a quotation','salesEdit()',true)+qa('cart','Buy something','purchaseEdit()')}${qa('swap','Move stock',"inventoryForm('transfer')")}${qa('wrench','Make parts','orderEdit()')}</div></section>`+
-    (state.reviews.some(r=>!r.resolved)&&isAdmin()?note('Legacy data is available under Settings for review.','warn'):'')+
-    // four plain numbers about today
-    `<div class="db-kpis">${kpi('route',moving.length,'Trucks on the road','deliveries')}${kpi('truck',queue,'Orders waiting for a driver','deliveries')}
-      ${kpi('ok',month.length,'Delivered this month','deliveries')}${kpi('layers',held,'Items in stock','inventory')}</div>`+
-    // 3. one list of what needs you (urgent first), next to the trucks
-    `<div class="ow-grid"><section class="card db-todos no-sbox"><div class="card-head"><div class="card-title">Needs your attention${todo.length?` <span class="db-count">${todo.length}</span>`:''}</div></div>
-      ${todo.length?`<div class="db-todo-list">${sorted.slice(0,SHOW).map(todoRow).join('')}</div>`+
-        (sorted.length>SHOW?`<details class="db-more"><summary>Show ${sorted.length-SHOW} more</summary><div class="db-todo-list">${sorted.slice(SHOW).map(todoRow).join('')}</div></details>`:''):
-        '<div class="ow-ok">All done. Nothing is waiting for you.</div>'}</section>
-    <div class="db-side"><section class="card db-week no-sbox"><div class="card-head"><div class="card-title">Deliveries · last 7 days</div><b class="db-week-n">${dSum}</b></div>${bars}</section>
-    <section class="card erp-table no-sbox"><div class="card-head"><div class="card-title">Trucks out and waiting</div><button type="button" class="link-btn" onclick="App.go('deliveries')">All deliveries →</button></div>
-      ${road.length?table(['Trip','Driver','Customer','Status'],road.map(t=>{const d=get(state,'drivers',t.driverId);
-        return [one(t.no)+openBtn(`tripView(${escapeArg(t.id)})`),d?`<div class="dsp-item">${companyAvatar(d,'')}<span class="one">${esc(d.name)}</span></div>`:'<span class="sub">No driver</span>',
-          one(t.customerName||'—'),tripChip(t)];})):'<div class="ow-ok">No trucks are out or waiting.</div>'}</section></div></div>`+
-    // 4. the owner: targets, sales, the team; everybody else: latest stock movements
-    (isOwner()?ownerCards():`<section class="card erp-table mv-card db-moves no-sbox"><div class="card-head"><div class="card-title">Latest stock movements</div><button type="button" class="link-btn" onclick="App.go('movement')">All movements →</button></div>
-      ${events.length?table(['Date','What happened','Items & quantities','Where'],events.map(e=>{
+  const qa=(icon,title,action,main)=>`<button type="button" class="dsh-qa${main?' main':''}" onclick="${action}"><span class="dsh-qa-ic">${kpiArt(icon)}</span><span>${esc(title)}</span></button>`;
+  /* one card shape for the whole page: title (+ count) and a link on top, the body, all cards of a row equally high (dash.css) */
+  const card=(title,body,{n='',link='',go='',cls=''}={})=>`<section class="card dsh-card no-sbox${cls?' '+cls:''}"><div class="card-head"><div class="card-title">${esc(title)}${n!==''?` <span class="db-count">${esc(n)}</span>`:''}</div>${link?`<button type="button" data-ok class="link-btn" onclick="${go}">${esc(link)} →</button>`:''}</div><div class="dsh-cb">${body}</div></section>`;
+  const sec=(title,cards)=>{const l=cards.filter(Boolean);return l.length?`<section class="dsh-sec"><h2 class="dsh-h">${esc(title)}</h2><div class="dsh-row${l.length===1?' is-one':''}">${l.join('')}</div></section>`:'';};
+  const empty=t=>`<div class="dsh-empty">${esc(t)}</div>`;
+  const owner=isOwner(), m=thisMonth();
+  // 1. four numbers: the owner reads sales first, everybody else the trucks and the stock
+  let kpis;
+  if(owner){const won=seen(state.sales).filter(o=>['Confirmed','Partially delivered','Delivered'].includes(o.status)&&!o.guide&&Goal.wonMonth(o)===m), sent=seen(state.sales).filter(o=>qStage(o)==='Sent').length;
+    kpis=[kpi('invoice',nfmt(won.reduce((n,o)=>n+salesTotal(o),0),0),'AED sold this month, without VAT','quotations'),kpi('chart',sent,'Quotations waiting for an answer','quotations'),
+      kpi('truck',queue,'Orders waiting for a driver','deliveries'),kpi('route',moving.length,'Trucks on the road','deliveries')];}
+  else kpis=[kpi('truck',queue,'Orders waiting for a driver','deliveries'),kpi('route',moving.length,'Trucks on the road','deliveries'),kpi('ok',month.length,'Delivered this month','deliveries'),kpi('layers',held,'Items in stock','inventory')];
+  // 2. today: what needs you, and the deliveries (7-day chart + the trucks out and waiting) in one card
+  const SHOW2=6;
+  const todoCard=card('Needs your attention',todo.length?`<div class="db-todo-list">${sorted.slice(0,SHOW2).map(todoRow).join('')}</div>`+
+      (sorted.length>SHOW2?`<details class="dsh-more"><summary>Show ${sorted.length-SHOW2} more</summary><div class="db-todo-list">${sorted.slice(SHOW2).map(todoRow).join('')}</div></details>`:''):empty('All done. Nothing is waiting for you.'),{n:todo.length||''});
+  const roadRows=road.slice(0,5).map(t=>{const d=get(state,'drivers',t.driverId);
+    return `<button type="button" data-ok class="dsh-trip" onclick="tripView(${escapeArg(t.id)})"><span class="dsh-trip-no">${esc(t.no)}</span><span class="dsh-trip-who">${d?companyAvatar(d,'')+`<span>${esc(d.name)}</span>`:'<span class="sub">No driver</span>'}</span><span class="dsh-trip-cu">${esc(t.customerName||'—')}</span>${tripChip(t)}</button>`;}).join('');
+  const roadCard=card('Deliveries',`<div class="dsh-week"><div class="dsh-week-t"><b>${dSum}</b><span>delivered, last 7 days</span></div>${bars}</div>
+      <div class="dsh-sub">Trucks out and waiting</div>${roadRows||empty('No trucks are out or waiting.')}`,{link:'All deliveries',go:"App.go('deliveries')"});
+  // 3. the owner: sales (targets, the salesmen today) and the team (who worked, what happened); everybody else: the stock
+  let below='';
+  if(owner){
+    const rows=activity(), day=todayISO(), people=teamSummary(rows.filter(r=>String(r.at).slice(0,10)===day&&r.by!=='—'));
+    const line=(on,main,sub,right)=>`<button type="button" data-ok class="dsh-line" ${on?`onclick="${on}"`:'disabled'}><span><b>${main}</b>${sub?`<small>${sub}</small>`:''}</span>${right?`<em>${right}</em>`:''}</button>`;
+    below=sec('Sales',[Goal.card(),crmOwnerPanel()])+
+      sec('Team',[card('Who worked today',people.length?people.map(p=>line(`Team.f.who=${escapeArg(p.name)};Team.f.days='1';App.go('team')`,esc(p.name),esc(p.today+' thing'+(p.today===1?'':'s')+' today · last: '+activitySentence(p.last).replace(p.name+' ','')),esc(agoText(p.last.at)))).join(''):empty('Nobody has saved anything today yet.'),{link:'Team activity',go:"App.go('team')"}),
+        card('What happened last',rows.slice(0,6).map(r=>line(r.open,esc(activitySentence(r)),'',esc(agoText(r.at)))).join('')||empty('Nothing has happened yet.'),{link:'See everything',go:"App.go('team')"})]);
+  }else below=sec('Stock',[card('Latest stock movements',events.length?table(['Date','What happened','Items & quantities','Where'],events.map(e=>{
         const [kind,icon,title]=FEED_KIND[e.type]||['fix','pulse',evType(e.type)], time=stamp(e.at).slice(fmtDate(e.at).length).trim();
         return [one(fmtDate(e.at)+(time?' · '+time:''))+openBtn(`eventView(${escapeArg(e.id)})`),
           `<span class="mv-what mv-k-${kind}" title="${esc(title+(e.by?' · by '+e.by:''))}">${ic(icon)}<span class="one">${esc(title)}</span></span>`,
           itemLinesCell(e.lines.map(l=>({sku:l.sku,qty:l.delta,signed:true})),`eventView(${escapeArg(e.id)})`,2),
           one([...new Set(e.lines.map(l=>locName(state,l.location)))].join(', '))];
-      })):'<div class="ow-ok">No stock has moved yet.</div>'}</section>`);
+      })):empty('No stock has moved yet.'),{link:'All movements',go:"App.go('movement')",cls:'erp-table mv-card'})]);
+  return head('Overview','Dashboard',liveChip())+`<div class="dsh">
+    <div class="dsh-top"><p class="dsh-hi"><b>${hello}${esc(who)}.</b> <span>${esc(new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}))} · ${bits.length?esc(bits.join(' · ')):'Everything is on track.'}</span></p>
+      <div class="dsh-acts">${isOps()?qa('cart','Buy something','purchaseEdit()',true)+qa('users','Add a customer',"App.go('customers');masterEdit('customers')"):qa('invoice','Make a quotation','salesEdit()',true)+qa('cart','Buy something','purchaseEdit()')}${qa('swap','Move stock',"inventoryForm('transfer')")}${qa('wrench','Make parts','orderEdit()')}</div></div>`+
+    (state.reviews.some(r=>!r.resolved)&&isAdmin()?note('Legacy data is available under Settings for review.','warn'):'')+
+    `<div class="db-kpis dsh-kpis">${kpis.join('')}</div>`+
+    sec('Today',[todoCard,roadCard])+below+`</div>`;
 }
 
 /* the words of a search, shown in bold in its results (the search itself is in find.js) */

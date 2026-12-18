@@ -1458,6 +1458,15 @@ Keywords: products quoted, how much quoted, quantity quoted, safety nets quoted,
 
 **CRM › Forecast & Reports › Products quoted** (owner). Choose the dates (From / To, or **This month** / **Last month**), the **Product group** (for example *Safety net*) and the **Colour** (Red, Yellow, Blue …). The table shows per salesman how many of it were on his quotations, split by colour, with the number of quotations, how many became an order (**Won**) and the value. **Per item** shows each net size. Click any number to see the quotations behind it. A quotation counts on its quotation date, won, lost or still open; a request without a price is not counted. The colour comes from the item's Color field or the colour word in its name.
 
+## The Dashboard: one clear order (Dec 2026) 🧭
+Keywords: dashboard, home page, overview, cards, sorted, layout, sold this month, quotations waiting, needs your attention, deliveries, trucks, sales targets, sales today, who worked today, what happened last
+
+The **Dashboard** reads from top to bottom: a greeting line with the quick buttons, **four numbers**, then sections, each a row of two cards of the same height:
+- **Today**: *Needs your attention* (urgent first, *Show more* for the rest) and *Deliveries* (deliveries of the last 7 days, then the trucks out and waiting).
+- **Sales** (owner): *Sales targets* of the month and *Sales today* (check-ins and visits of each salesman).
+- **Team** (owner): *Who worked today* and *What happened last*. Other users see **Stock** (latest stock movements) instead.
+The owner's four numbers are AED sold this month (without VAT), quotations waiting for an answer, orders waiting for a driver and trucks on the road. Click a number or a line to open it.
+
 ## Settings like Odoo, and the quotation beside its paper (Dec 2026) ⚙️
 Keywords: settings, odoo settings, general settings, company settings, settings search, save settings, discard, purchase approval, document layout, users, import, split screen, half half, quotation and pdf side by side, see the pdf, back and save, quotation paper
 
