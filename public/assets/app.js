@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-1727';
+const AMBS_VERSION='2026.12.19-1800';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -4172,6 +4172,7 @@ function formModal(title,body,save,{text='Save',intro='',danger=false,page,studi
   const inline=(page??(PAGE_FORM.test(title)&&!danger))&&!_modalStack&&typeof App!=='undefined'&&!!$('#view');
   let back=null, form;
   if(inline){
+    if(Drafts.current)Drafts.leave(true);
     const view=$('#view');
     const crumbs=[`<button type="button" class="o-bc-link" onclick="App.leaveForm()">${esc(TITLES[App.route]||'Back')}</button>`];
     if(App.record&&App.recordTitle)crumbs.push(`<button type="button" class="o-bc-link" onclick="App.leaveForm()">${esc(App.recordTitle)}</button>`);
@@ -16219,12 +16220,14 @@ Mobile.query.addEventListener?.('change',()=>{if(typeof state!=='undefined'&&sta
    or refreshing the page keeps it: after a refresh the form comes back by itself, and the list page shows
    "Unsaved draft — Continue". Only Save or Discard clears a draft. (A chosen photo file cannot be kept — pick it again.) */
 const DRAFT_EDITORS=['locationEdit','simpleCompanyEdit','companyEdit','masterEdit','variantEdit','recipeEdit','planEdit','orderEdit',
-  'purchaseEdit','receiptEdit','dispatchEdit','deliveryEdit','profileEdit','driverEdit','tripEdit'];
+  'purchaseEdit','receiptEdit','dispatchEdit','deliveryEdit','profileEdit','driverEdit','tripEdit',
+  'customerEdit','companyContactEdit','vendorEdit','projectEdit','companySiteEdit','attributeEdit','workcenterEdit','employeeEdit','transferEdit',
+  'certEdit','shipmentEdit','billEdit','journalEdit','accountEdit','lcEdit','returnEdit','invoiceEdit','waCardEdit','dplanEdit'];
 const Drafts={
   current:null,lastForm:null,booted:false,
   store(){return 'ambs-drafts:'+((typeof CLOUD!=='undefined'&&CLOUD.email)||'local');},
   all(){try{return JSON.parse(localStorage.getItem(this.store())||'{}')||{};}catch{return {};}},
-  put(all){try{localStorage.setItem(this.store(),JSON.stringify(all));}catch{}},
+  put(all){try{localStorage.setItem(this.store(),JSON.stringify(all));this.warned=false;}catch{if(!this.warned)toast('Cannot store drafts. Check browser storage before leaving this form.','warn');this.warned=true;}},
   get(id){const d=this.all()[id];return d&&!d.deleted?d:null;},
   /* a deleted draft leaves a small marker so other devices delete it too when they sync */
   drop(id){const all=this.all();if(all[id]&&!all[id].deleted){all[id]={deleted:true,at:new Date().toISOString()};this.put(all);this.push();}},
@@ -16261,7 +16264,7 @@ const Drafts={
   idOf(fn,args){const a=[...args];while(a.length&&(a[a.length-1]==null||a[a.length-1]===''))a.pop();return fn+':'+JSON.stringify(a);},
   setOpen(id){try{id?sessionStorage.setItem('ambs-open-form',id):sessionStorage.removeItem('ambs-open-form');}catch{}},
   getOpen(){try{return sessionStorage.getItem('ambs-open-form')||'';}catch{return '';}},
-  skip:el=>!el.name||['file','submit','button','reset'].includes(el.type),
+  skip:el=>!el.name||['password','file','submit','button','reset'].includes(el.type),
   keyOf(el,form){
     const line=el.closest('.erp-line,.plus-row');
     if(!line)return el.name;
@@ -16296,7 +16299,7 @@ const Drafts={
         if(this.skip(el))continue;
         const k=this.keyOf(el,form), i=seen[k]=(seen[k]??-1)+1, v=snap.fields?.[k]?.[i];
         if(v===undefined)continue;
-        if(el.type==='checkbox'||el.type==='radio'){if(el.checked===v)continue;el.checked=v;}
+        if(el.type==='checkbox'||el.type==='radio'){if(el.checked===v||(el.type==='radio'&&!v))continue;el.checked=v;}
         else{if(el.value===v)continue;el.value=v;}
         el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
       }
@@ -16305,8 +16308,10 @@ const Drafts={
   },
   attach(form,fn,args){
     if(!form||form._draft||!form.isConnected||!form.classList.contains('o-form-page'))return;
-    const id=this.idOf(fn,args);
-    const cur={id,form,fn,args,title:form.querySelector('.o-bc-cur')?.textContent||'Form',route:App.route,initial:this.sig(this.snapshot(form))};
+    const title=form.querySelector('.o-bc-cur')?.textContent||'Form';
+    const id=this.reopening||this.idOf(fn,args)+(/^(New|Add|Create)\b/i.test(title)?'#'+key():'');
+    const cur={id,form,fn,args,title,route:App.route,initial:this.sig(this.snapshot(form))};
+    form.querySelector('.o-cp-actions')?.insertAdjacentHTML('beforeend','<button type="button" class="btn" data-ok onclick="Drafts.pause()">Keep draft</button>');
     form._draft=cur;this.current=cur;this.setOpen(id);
     const saved=this.get(id);
     if(saved?.snap){
@@ -16315,10 +16320,14 @@ const Drafts={
         <button type="button" class="btn btn-sm btn-ghost" onclick="Drafts.startOver()">Start over</button></div>`);
     }
     let timer=null;
-    cur.flush=()=>{clearTimeout(timer);timer=null;this.save(cur);};
+    cur.flush=()=>{clearTimeout(timer);timer=null;if(form._draft===cur)this.save(cur);};
     const later=()=>{clearTimeout(timer);timer=setTimeout(cur.flush,200);};
     form.addEventListener('input',later);form.addEventListener('change',later);
     form.addEventListener('click',e=>{if(e.target.closest('.plus-btn,.erp-remove,.btn-sm'))later();});
+  },
+  pause(){
+    this.current?.flush();
+    if(!this.warned)App.leaveForm();
   },
   save(cur){
     if(!cur.form.isConnected)return;
@@ -16333,22 +16342,42 @@ const Drafts={
   leave(keep=true){
     const c=this.current;if(!c)return;
     this.current=null;this.setOpen('');
-    if(!keep){this.drop(c.id);return;}
+    if(!keep){c.form._draft=null;this.drop(c.id);return;}
     if(c.form.isConnected)c.flush();
     if(this.get(c.id))setTimeout(()=>toast('“'+c.title+'” is kept as a draft — open it again any time to continue.','ok'),0);
   },
   finish(form){if(form?._draft&&this.current===form._draft)this.leave(false);else if(form?._draft)this.drop(form._draft.id);},
   when(at){const d=new Date(at);return isNaN(d)?'earlier':d.toDateString()===new Date().toDateString()?
     'today '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):fmtDate(at.slice(0,10));},
+  entries(){
+    const rows=this.live().map(([id,d])=>{
+      const fields=d.snap?.fields||{};
+      const label=['name','code','title','email','phone','reference','description'].map(k=>fields[k]?.[0]).find(v=>typeof v==='string'&&v.trim());
+      return [id,{...d,title:[d.title,label?.slice(0,90)].filter(Boolean).join(' \u00b7 ')}];
+    });
+    if(!isOps())for(const [k,e] of Quo.all()){
+      if(!e?.d||e.saving)continue;
+      const customer=get(state,'partners',e.d.customer)?.name||e.d.newCust||e.d.typed;
+      const sku=e.d.lines?.find(l=>l.sku)?.sku;
+      const title=[e.id?get(state,'sales',e.id)?.no||'Quotation':'New quotation',customer,sku&&item(state,sku)?.name].filter(Boolean).join(' \u00b7 ');
+      rows.push(['quote:'+k,{title,route:'quotations',at:e.at}]);
+    }
+    return rows.sort((a,b)=>String(b[1].at).localeCompare(String(a[1].at)));
+  },
   open(id){
-    const d=this.get(id);if(!d||typeof window[d.fn]!=='function')return this.forget(id);
-    if(App.route!==d.route)App.go(d.route);
-    window[d.fn](...d.args);
+    if(id.startsWith('quote:'))return Quo.open(id.slice(6));
+    if(this.current?.id===id)return;
+    const d=this.get(id);
+    if(!d||!DRAFT_EDITORS.includes(d.fn)||typeof window[d.fn]!=='function')return toast('This draft cannot be opened.','warn');
+    if(App.route!==d.route||this.current||App.record)App.go(d.route);
+    this.reopening=id;
+    try{window[d.fn](...d.args);}finally{this.reopening=null;}
   },
   forget(id){
-    const d=this.get(id);
-    confirmModal({title:'Delete this draft?',message:'What was typed into “'+esc(d?.title||'this form')+'” will be deleted.',confirmText:'Delete draft',danger:true,
-      onConfirm:()=>{this.drop(id);App.render();}});
+    const d=this.entries().find(([k])=>k===id)?.[1];
+    if(!d)return;
+    confirmModal({title:'Discard draft?',message:'Delete the unfinished changes to '+esc(d.title)+'?',confirmText:'Discard',danger:true,
+      onConfirm:()=>{if(id.startsWith('quote:'))Quo.drop(id.slice(6));else this.drop(id);App.render();}});
   },
   startOver(){
     const c=this.current;if(!c)return;
@@ -16357,18 +16386,21 @@ const Drafts={
   },
   /* the list page shows its drafts at the top */
   bar(route){
-    const rows=this.live().filter(([,d])=>d.route===route).sort((a,b)=>String(b[1].at).localeCompare(String(a[1].at)));
-    return rows.map(([id,d])=>`<div class="draft-bar">${ic('save')}<span><b>Unsaved draft:</b> ${esc(d.title)} <small>· saved ${esc(this.when(d.at))}</small></span>
-      <button type="button" class="btn btn-sm btn-primary" onclick="Drafts.open(${escapeArg(id)})">Continue</button>
-      <button type="button" class="btn btn-sm btn-ghost" onclick="Drafts.forget(${escapeArg(id)})">Discard</button></div>`).join('');
+    const home=route==='home';
+    const rows=this.entries().filter(([,d])=>home||d.route===route||
+      (route==='sales'&&d.route==='quotations')||(['customers','contacts'].includes(route)&&['customers','contacts'].includes(d.route)));
+    if(!rows.length)return '';
+    const list=rows.map(([id,d])=>`<div class="draft-bar">${ic('save')}<span><b>Not saved yet:</b> ${esc(d.title)} <small>\u00b7 ${esc(this.when(d.at))}</small></span>
+      <button type="button" data-ok class="btn btn-sm btn-primary" onclick="Drafts.open(${escapeArg(id)})">Continue</button>
+      <button type="button" data-ok class="btn btn-sm btn-ghost" onclick="Drafts.forget(${escapeArg(id)})">Discard</button></div>`).join('');
+    return `<details class="draft-stack" ${home?'':'open'}><summary>Unsaved drafts (${rows.length})</summary><div>${list}</div></details>`;
   },
   /* after a refresh: reopen the form that was open */
   resume(){
     const id=this.getOpen(), d=id&&this.get(id);
     if(!d){this.setOpen('');return;}
-    if(typeof window[d.fn]!=='function')return;
-    if(App.route!==d.route)App.go(d.route);
-    try{window[d.fn](...d.args);}catch(e){toast(e.message,'bad');}
+    if(this.current||App.editing)return;
+    try{this.open(id);}catch(e){toast(e.message,'bad');}
   }
 };
 for(const fn of DRAFT_EDITORS){
@@ -16404,7 +16436,7 @@ var Notify={
   on(){return typeof state!=='undefined'&&!!state;},
   drafts(skipOpen=false){
     const open=skipOpen&&Drafts.dirty()?Drafts.current?.id:'';
-    return Drafts.live().filter(([id])=>id!==open).sort((a,b)=>String(b[1].at).localeCompare(String(a[1].at)));
+    return Drafts.entries().filter(([id])=>id!==open&&!(skipOpen&&Quo.dirty&&id==='quote:'+Quo.key));
   },
   items(){try{return attentionItems();}catch{return [];}},
   plain:t=>String(t).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu,'').replace(/\s+/g,' ').trim(),

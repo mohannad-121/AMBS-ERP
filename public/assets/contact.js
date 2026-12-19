@@ -98,7 +98,7 @@ const contactForText=(c,type)=>{const p=contactFor(c,type), a=p&&ctAddress(p);re
 const ctCard=(p,i)=>{const t=ctType(p), a=t[0]==='contact'?'':ctAddress(p);return `<div class="ct-card" role="button" tabindex="0" data-ct="${esc(p.id||i)}" aria-label="Open ${esc(p.name)}"><span class="pk-av${t[0]==='contact'?'':' is-ic'}">${t[0]==='contact'?esc(initials(p.name)):ctIcon(t)}</span><div><b>${esc(p.name)}</b>${ctNamed(p)&&t[0]!=='contact'?`<small>${t[3]}</small>`:''}${p.job?`<small>${esc(p.job)}</small>`:''}${p.email?`<a class="co-link" href="mailto:${esc(p.email)}">${esc(p.email)}</a>`:''}${telLink(p.phone)}${p.mobile?`<span class="ct-own"><small>Personal</small>${Lists.tel(p.mobile)}</span>`:''}${a?`<small>${esc(a)}</small>`:''}</div></div>`;};
 const ctClick=(box,open)=>{box.addEventListener('click',e=>{const k=e.target.closest('[data-ct]');if(k&&!e.target.closest('a'))open(k.dataset.ct);});box.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[data-ct]')){e.preventDefault();open(e.target.dataset.ct);}});};
 /* the window. p: the contact to open (nothing = a new one); home: the address of the company; save(contact) and remove() give it back */
-function contactWindow({p=null,home='',lock=false,co='',save,remove,type='contact',name='',used=false}){
+function contactWindow({draftArgs,p=null,home='',lock=false,co='',save,remove,type='contact',name='',used=false}){
   const x=p||{type,name,country:HOME_LAND}, ph=t=>`placeholder="${esc(t)}" autocomplete="off"`, v=k=>esc(x[k]||''), box=(label,n,o='')=>`<input name="${n}" aria-label="${label}" value="${v(n)}" maxlength="120" ${ph(label)} ${o}>`;
   const b=openModal(`<form autocomplete="off"><div class="modal-head"><h3>${p?'Open: Related Contacts':'Create Related Contacts'}</h3><button type="button" data-ok class="x" aria-label="Close" onclick="closeModal()">${ic('x')}</button></div>
     <div class="modal-body erp-modal-body"><div class="erp-error" role="alert"></div><fieldset class="cf ct cw">
@@ -128,18 +128,36 @@ function contactWindow({p=null,home='',lock=false,co='',save,remove,type='contac
     for(const k of ['notes','street',...ADDR_PARTS,'country'])if(!out[k])delete out[k];if(t[0]==='contact')delete out.type;
     return out;
   };
+  // Standalone contacts have a saved parent. Inline contacts stay with their customer form.
+  let draftId;
+  if(draftArgs&&!lock){
+    const fn='companyContactEdit', title=(p?'Edit':'New')+' contact - '+co;
+    draftId=Drafts.reopening||Drafts.idOf(fn,draftArgs)+(p?'':'#'+key());
+    const cur={id:draftId,form:f,fn,args:draftArgs,title,route:'contacts',initial:Drafts.sig(Drafts.snapshot(f))};
+    const saved=Drafts.get(draftId);
+    if(saved?.snap)Drafts.restore(f,saved.snap);
+    const discard=f.querySelector('.cw-foot [onclick]');
+    discard.insertAdjacentHTML('beforebegin','<button type="button" class="btn" data-keep>Keep draft</button>');
+    f.querySelector('[data-keep]').onclick=()=>{
+      if(f.dataset.busy)return;
+      Drafts.save(cur);
+      if(Drafts.warned)return;
+      closeModal(b);App.render();
+    };
+    discard.onclick=()=>{Drafts.drop(draftId);closeModal(b);App.render();};
+  }
   const go=async again=>{if(f.dataset.busy)return;clearFieldErrors(f);f.querySelector('.erp-error').textContent='';f.dataset.busy='1';
-    try{await save(read());const t=kind()[0];closeModal(b);if(again)contactWindow({home,save,type:t});}
+    try{await save(read());const t=kind()[0];closeModal(b);if(draftId&&Drafts.get(draftId)){Drafts.drop(draftId);App.render();}if(again)contactWindow({home,save,type:t,draftArgs,co});}
     catch(e){delete f.dataset.busy;if(e.at){showFieldError(e.at,e.message);e.at.focus();}else f.querySelector('.erp-error').textContent=e.message;}};
   f.onsubmit=e=>{e.preventDefault();go(false);};const n=f.querySelector('[data-new]'), d=f.querySelector('[data-del]');if(n)n.onclick=()=>go(true);
-  if(d)d.onclick=async()=>{try{await remove();closeModal(b);}catch(e){f.querySelector('.erp-error').textContent=e.message;}};
+  if(d)d.onclick=async()=>{try{await remove();closeModal(b);if(draftId&&Drafts.get(draftId)){Drafts.drop(draftId);App.render();}}catch(e){f.querySelector('.erp-error').textContent=e.message;}};
   if(!p)f.elements.name.focus();
   return b;
 }
 /* the same window on the customer's page: saved at once */
 Cust.contact=(id,pid='')=>{
   const r=get(state,'partners',id), p=pid?personOf(r,pid):null, used=!!p&&recordIsUsed(state,'partners',p.id);
-  return contactWindow({p,home:r.address||'',co:r.name,used,lock:!!p&&!crmMay('customers',r),
+  return contactWindow({draftArgs:['customers',id,pid],p,home:r.address||'',co:r.name,used,lock:!!p&&!crmMay('customers',r),
     save:async x=>{await commit(s=>{if(p){const cur=get(s,'partners',p.id);need(cur&&sameCloudRecord(p,cur),'This contact changed. Close the window and open it again.');kidSet(s,p.id,x);}else kidAdd(s,id,x);});App.render();toast(p?'Contact saved.':kidClean(x).name+' added.','ok');},
     remove:async()=>{let how='';await commit(s=>{how=kidDrop(s,p.id);});App.render();toast(how==='archived'?p.name+' is used on documents, so it was archived.':p.name+' removed.','ok');}});
 };

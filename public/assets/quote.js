@@ -144,8 +144,33 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   full:d=>!!((d.heads||[]).some(h=>h.text)||d.customer||d.newCust||d.typed||d.notes||d.lines.some(l=>l.sku||l.qty||l.price)),
 
   /* ---- kept while typing, also when the browser is closed ---- */
-  all(){if(!this.stash){this.stash=new Map();try{for(const [k,v] of JSON.parse(localStorage.getItem('ambs-quo-'+meKey())||'[]'))this.stash.set(k,v);}catch{}}return this.stash;},
-  persist(){try{const list=[...this.all()].map(([k,v])=>[k,{...v,files:undefined}]);list.length?localStorage.setItem('ambs-quo-'+meKey(),JSON.stringify(list)):localStorage.removeItem('ambs-quo-'+meKey());}catch{}},
+  all(){
+    const user=meKey();
+    if(!this.stash||this.stashUser!==user){
+      this.stashUser=user;this.stash=new Map();this.stored=null;this.storageWarned=false;
+    }
+    // Refresh drafts from other tabs without losing files held only in this tab.
+    try{
+      const raw=localStorage.getItem('ambs-quo-'+user);
+      if(raw!==this.stored&&!this.storageWarned){
+        const next=new Map(JSON.parse(raw||'[]'));
+        for(const [k,v] of this.stash)if(v.saving||next.get(k)?.at===v.at)next.set(k,v);
+        this.stash=next;this.stored=raw;
+      }
+    }catch{}
+    return this.stash;
+  },
+  persist(){
+    try{
+      const list=[...this.stash].map(([k,v])=>[k,{...v,files:undefined,saving:undefined}]);
+      const raw=list.length?JSON.stringify(list):null, storageKey='ambs-quo-'+this.stashUser;
+      if(raw)localStorage.setItem(storageKey,raw);else localStorage.removeItem(storageKey);
+      this.stored=raw;this.storageWarned=false;
+    }catch{
+      if(!this.storageWarned)toast('Quotation drafts only fit in this tab. Save your work before closing it.','warn');
+      this.storageWarned=true;
+    }
+  },
   drop(k){this.all().delete(k);this.persist();},
   keep(){const f=this.form();if(!f||!this.dirty)return;this.d=this.read(f);this.all().set(this.key,{d:this.d,id:this.id,base:this.base,files:this.files,at:now()});this.persist();},
   touch(){this.soon();if(!this.dirty){this.dirty=true;App.editing=true;this.mark();}clearTimeout(this.t);this.t=setTimeout(()=>this.keep(),500);},
@@ -160,11 +185,18 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     if(here)return;
     const k=this.key;this.dirty=false;App.editing=false;setTimeout(()=>this.away(k));
   },
-  async away(k){const e=this.all().get(k);if(!e)return;
+  async away(k){const e=this.all().get(k);if(!e||this.key===k&&this.form())return;
+    e.saving=true;
     try{const id=await this.write(e.d,e.id,e.base,e.files||[]);this.drop(k);toast((get(state,'sales',id)?.no||'Quotation')+' saved.','ok');}
-    catch(err){if(!e.id&&!this.full(e.d)){this.drop(k);return;}toast('Not saved yet: '+err.message+' It waits under '+TITLES.sales+'.','warn');}
+    catch(err){delete e.saving;if(!e.id&&!this.full(e.d)){this.drop(k);return;}toast('Not saved yet: '+err.message+' It waits under '+TITLES.sales+'.','warn');}
     if(!App.editing&&!_modalStack&&!this.dirty)crmDraw();},
-  newKey:p=>'new'+(p?.leadId?':'+p.leadId:p?.partnerId?':'+p.partnerId:''),
+  newKey:p=>p?.draftKey,
+  pause(){
+    if(this.busy||!this.form())return;
+    if(!this.dirty&&!this.id&&this.full(this.read(this.form())))this.dirty=true;
+    clearTimeout(this.t);this.keep();this.dirty=false;App.editing=false;
+    App.go(oneList()?'quotations':'sales');
+  },
 
   /* ---- the paper next to it: the real PDF, drawn again while you type ---- */
   live(){
@@ -327,9 +359,9 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     view.querySelector('.od-wrap').classList.toggle('has-paper',this.sideTab(o)==='paper');setTimeout(()=>this.paper());
     if(this.splitOff&&this.splitOff!=='pending'&&this.splitOff!==k)this.splitOff='';
     if(edit&&this.sideTab(o)==='paper'&&!this.splitOff){document.body.classList.add('q-split');
-      view.querySelector('.o-cp')?.insertAdjacentHTML('afterbegin',`<div class="qs-bar"><button type="button" class="btn btn-sm" data-ok onclick="App.back()">${ic('back')}Back</button><button type="button" class="btn btn-sm btn-primary" data-ok onclick="Quo.splitSave()">Save</button><b class="qs-no">${esc(o?.no||'New quotation')}</b></div>`);
+      view.querySelector('.o-cp')?.insertAdjacentHTML('afterbegin',`<div class="qs-bar"><button type="button" class="btn btn-sm" data-ok onclick="App.back()">${ic('back')}Back</button><button type="button" class="btn btn-sm btn-primary" data-ok onclick="Quo.splitSave()">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.pause()">Keep draft</button><b class="qs-no">${esc(o?.no||'New quotation')}</b></div>`);
       {const cp=view.querySelector('.o-cp'), fh=view.querySelector('.o-form-header');if(cp&&fh)cp.querySelector('.o-cp-actions')?cp.insertBefore(fh,cp.querySelector('.o-cp-actions')):cp.append(fh);}}   // Send, Confirm, Preview and the steps sit small in the middle of the top bar
-    if(edit){view.querySelector('.o-bc').insertAdjacentHTML('afterend',`<span id="od-dirty" class="od-dirty"><button type="button" class="btn btn-sm btn-primary" onclick="Quo.save().catch(()=>{})">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.discard()">Discard</button></span>`);this.wire(view.querySelector('form.od-so'));}
+    if(edit){view.querySelector('.o-bc').insertAdjacentHTML('afterend',`<span id="od-dirty" class="od-dirty"><button type="button" class="btn btn-sm btn-primary" onclick="Quo.save().catch(()=>{})">Save</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.pause()">Keep draft</button><button type="button" class="btn btn-sm" data-ok onclick="Quo.discard()">Discard</button></span>`);this.wire(view.querySelector('form.od-so'));}
     if(use)App.editing=true;this.mark();studioApply(view.querySelector('form.od-so'));
     return view;
   },
@@ -423,14 +455,16 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     box.oninput=draw;draw();if(!matchMedia('(hover:none)').matches)box.focus();
   },
   /* quotations that could not be saved yet */
-  bar(){const l=[...this.all()];return l.length?`<div class="od-keep">${l.map(([k,e])=>{const A=escapeArg(k), c=get(state,'partners',e.d.customer)?.name||e.d.newCust||e.d.typed||'', o=e.id&&get(state,'sales',e.id);
-    return `<div><span><b>Not saved yet:</b> ${esc([o?o.no:'New quotation',c].filter(Boolean).join(' · '))}</span><button type="button" class="btn btn-sm btn-primary" onclick="Quo.open(${A})">Continue</button><button type="button" class="btn btn-sm" onclick="Quo.drop(${A});App.render()">Discard</button></div>`;}).join('')}</div>`:'';},
-  open(k){const e=this.all().get(k);if(e?.id&&get(state,'sales',e.id))return salesView(e.id);const at=k.split(':')[1], l=at&&crmRow('leads',at);salesNew(at?l?{leadId:at}:{partnerId:at}:null);}
+  open(k){
+    const e=this.all().get(k);if(!e||e.saving)return toast('This quotation is being saved or is no longer available.','warn');
+    if(e.id)return salesView(e.id);
+    salesNew({draftKey:k,leadId:e.d.leadId,partnerId:e.d.customer});
+  }
 };
 for(const e of ['pagehide','visibilitychange'])addEventListener(e,()=>{if(e==='pagehide'||document.hidden)Quo.keep();},true);
 /* a new quotation (the first argument is an existing one, kept for older callers) */
 function salesEdit(id,mode,preset){if(id)return pipeOpen('sales',id);
-  document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));App.show('sales','salesNew',preset||null);App.render();scrollTo(0,0);}
+  document.querySelectorAll('.modal-back').forEach(b=>closeModal(b));App.show('sales','salesNew',{...preset,draftKey:preset?.draftKey||'new:'+key()});App.render();scrollTo(0,0);}
 function salesNew(preset){if(!App.recordRendering)return salesEdit('','',preset);_odTab='';return Quo.page(null,preset||{});}
 function salesView(id){const o=get(state,'sales',id);
   if(!o||o.masked){if(!App.recordRendering)return toast('This quotation no longer exists.','warn');throw Error('gone');}
@@ -457,6 +491,6 @@ function salList(){
 }
 function salesPage(){
   const deliveries=isSalesman()?[]:state.events.filter(e=>e.type==='Sales delivery'), ord=Sal.tab==='ord'&&!isSalesman();
-  return head('Sales',TITLES.sales,Example.button(),button('New','salesEdit()','btn-primary','plus'))+Quo.bar()+salList()+(ord?dplanSchedule():'')+
+  return head('Sales',TITLES.sales,Example.button(),button('New','salesEdit()','btn-primary','plus'))+salList()+(ord?dplanSchedule():'')+
     (ord&&deliveries.length?`<details class="mv-legacy"><summary>Deliveries made for sales orders (${deliveries.length})</summary>${panel('Sales deliveries',eventsTable(deliveries))}</details>`:'');
 }

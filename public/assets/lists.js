@@ -88,6 +88,6 @@ const Lists={
   },
   page(r){
     const l=this.lists(), me=l.find(x=>x[0]===this[r].who);
-    return head('Lists',TITLES[r]+(me?' · '+me[1]:''),button('New quotation','salesEdit()','btn-primary','plus'))+Owners.pills('Lists',l)+Quo.bar()+`<section class="card ls" id="ls" data-k="${r}">${this.inner(r)}</section>`;
+    return head('Lists',TITLES[r]+(me?' · '+me[1]:''),button('New quotation','salesEdit()','btn-primary','plus'))+Owners.pills('Lists',l)+`<section class="card ls" id="ls" data-k="${r}">${this.inner(r)}</section>`;
   }
 };
