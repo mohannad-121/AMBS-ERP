@@ -82,7 +82,27 @@ const QL={
     if(!src)img?.remove();
     else if(img?.getAttribute('src')!==src){const thumb=new Image();thumb.alt='';thumb.src=src;img?img.replaceWith(thumb):lab.prepend(thumb);}
     lab.querySelector('span').textContent=src?'Replace picture':'Upload a photo';}},
-  fill(tr,sku){const d=tr.querySelector('[name$=_desc]');if(d&&(!d.value.trim()||d.value===d.dataset.auto)){d.value=d.dataset.auto=this.text(sku);d.rows=Math.min(6,Math.max(1,d.value.split('\n').length));}const o=tr.querySelector('[name$=_own]'), ph=tr.querySelector('[name$=_photo]');if(o&&!o.value&&ph)ph.checked=!!this.pic(sku);this.show(tr);},
+  // The next empty row can exist before the previous picture is resized.
+  // Copy the height when a product is selected, once per new line.
+  inheritHeight(tr){
+    for(let prev=tr.previousElementSibling;prev;prev=prev.previousElementSibling){
+      if(!prev.querySelector('[name$=_photo]')?.checked||!fieldValue(prev,'sku'))continue;
+      const source=prev.querySelector('[data-auto-height]');
+      if(source?.dataset.autoHeight==='0'){
+        const slider=tr.querySelector('[data-auto-height]');
+        slider.value=source.value;
+        slider.dataset.autoHeight='0';
+        slider.closest('label').querySelector('output').textContent=slider.value+' px';
+      }
+      break;
+    }
+  },
+  fill(tr,sku){
+    if(sku&&tr.hasAttribute('data-new-line')){
+      this.inheritHeight(tr);
+      tr.removeAttribute('data-new-line');
+    }
+    const d=tr.querySelector('[name$=_desc]');if(d&&(!d.value.trim()||d.value===d.dataset.auto)){d.value=d.dataset.auto=this.text(sku);d.rows=Math.min(6,Math.max(1,d.value.split('\n').length));}const o=tr.querySelector('[name$=_own]'), ph=tr.querySelector('[name$=_photo]');if(o&&!o.value&&ph)ph.checked=!!this.pic(sku);this.show(tr);},
   /* a photo for this line only: made small (640 px) so the quotation stays light */
   async upload(inp){const f=inp.files?.[0], tr=inp.closest('tr');inp.value='';if(!f||!tr)return;
     try{need(/^image\/(png|jpeg|webp)$/.test(f.type),'Use a PNG, JPEG or WebP picture.');const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(f);});
@@ -334,7 +354,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       return `<tr><td class="od-p"><b>${esc(labelOf(state,l.sku))}</b>${more?`<small>${esc(more)}</small>`:''}</td><td class="num" data-h="Quantity">${esc(qfmt(l.qty,u))}</td>${draft?'':`<td class="num" data-h="Delivered">${esc(qfmt(l.delivered,u))}</td>`}<td class="num" data-h="Unit price">${l.price?fmt2(l.price):'—'}</td><td data-h="Taxes">${l.price?'5%':''}</td><td class="num" data-h="Amount">${l.price?this.amount(l.price*l.qty):'—'}</td></tr>`;},h=>`<tr class="od-h is-${h.kind}"><td colspan="${draft?5:6}">${esc(h.text)}</td></tr>`)||'<tr><td colspan="6" class="od-new">No products yet.</td></tr>'}</tbody></table><div class="od-addl">${tax}</div>${total}`;
   },
   row(l={}){const n='l'+(this.n++), it=l.sku&&item(state,l.sku);this.items=this.items||pair(skus().filter(sellOk));const items=l.sku&&!this.items.some(x=>x[0]===l.sku)?[...this.items,[l.sku,labelOf(state,l.sku)]]:this.items;
-    return `<tr data-line><td class="od-p"><i class="od-grip" title="Pull to move"></i>${searchable('Product',n+'_sku',items,l.sku||'')}<small data-stock>${esc(this.stock(l.sku))}</small><div data-sopts>${l.sku?salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom):''}</div>${QL.html(n,l)}</td>
+    return `<tr data-line${l.sku?'':' data-new-line'}><td class="od-p"><i class="od-grip" title="Pull to move"></i>${searchable('Product',n+'_sku',items,l.sku||'')}<small data-stock>${esc(this.stock(l.sku))}</small><div data-sopts>${l.sku?salesOptionPickers(l.sku,{...(l.options||{}),...(l.multi||{})},l.custom):''}</div>${QL.html(n,l)}</td>
       <td class="num" data-h="Quantity"><input class="inp" name="${n}_qty" aria-label="Quantity" type="number" min="0" step="any" inputmode="decimal" value="${esc(l.qty??'')}"></td><td data-h="Unit" data-unit>${esc(it?.unit||'')}</td>
       <td class="num" data-h="Unit price"><input class="inp" name="${n}_price" aria-label="Unit price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(l.price??'')}"${l.price?' data-auto="0"':''}></td><td data-h="Taxes" data-tax></td><td class="num" data-h="Amount"><output data-lt></output></td>
       <td class="od-del"><button type="button" class="od-x" aria-label="Remove this product" title="Remove" onclick="Quo.remove(this)">${ic('trash')}</button></td></tr>`;},
@@ -397,7 +417,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const draw=()=>{const w=box.value.toLowerCase().split(/\s+/).filter(Boolean), hit=ids.filter(r=>w.every(x=>label(r).toLowerCase().includes(x))).slice(0,80);
       grid.innerHTML=hit.map(r=>{const p=salesPriceOf(state,r.id);return `<div class="od-ci" data-sku="${esc(r.id)}">${recordPicture(item(state,r.id),'')}<div><b>${esc(r.name)}</b><small>${esc(r.code||'')}</small><span>${p!=null?fmt2(p)+' AED':'No price'}</span><small>${esc(this.stock(r.id))}</small></div><footer>${foot(r.id)}</footer></div>`;}).join('')||'<p class="od-new">Nothing found.</p>';};
     grid.onclick=e=>{const x=e.target.closest('[data-n]');if(!x)return;const card=x.closest('.od-ci'), sku=card.dataset.sku;let tr=of(sku);
-      if(!tr){const free=this.rows().find(t=>!fieldValue(t,'sku')&&!fieldValue(t,'qty'));free?.remove();tr=this.add({sku,qty:1},true);const h=tr.querySelector('input[type=hidden]');h.dispatchEvent(new Event('change',{bubbles:true}));}
+      if(!tr){const free=this.rows().find(t=>!fieldValue(t,'sku')&&!fieldValue(t,'qty'));free?.remove();tr=this.add({sku,qty:1},true);tr.setAttribute('data-new-line','');const h=tr.querySelector('input[type=hidden]');h.dispatchEvent(new Event('change',{bubbles:true}));}
       else{const q=tr.querySelector('[name$=_qty]'), v=(Number(q.value)||0)+Number(x.dataset.n);if(v<=0){tr.remove();if(!this.rows().length)this.add(undefined,true);}else q.value=String(roundMeasured(v));this.touch();this.count();}
       $('footer',card).innerHTML=foot(sku);};
     box.oninput=draw;draw();if(!matchMedia('(hover:none)').matches)box.focus();

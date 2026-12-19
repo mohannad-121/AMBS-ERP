@@ -1479,7 +1479,7 @@ Keywords: long description, line description, description on the paper, product 
 
 On a quotation, under each product line:
 - **Description**: a box with the text that prints under the product name on the paper. It is filled with the product's Sales Description (or dimensions if empty) when you choose the product; change it for this quotation as you like. Put a word between stars, like *UV protected*, to print it in **red**.
-- **Photo**: choosing an item with a picture turns Photo on. Replace or remove it for this quotation only. Drag **Picture height**, choose left, right, above or below the text, or use **Auto size** to restore automatic sizing. **Format default** restores the original placement.
+- **Photo**: choosing an item with a picture turns Photo on. Replace or remove it for this quotation only. Drag **Picture height**, choose left, right, above or below the text, or use **Auto size** to restore automatic sizing. **Format default** restores the original placement. New product lines start with the height of the previous enabled photo in this quotation. You can resize each one independently.
 - Expand **Product details & extra pictures** to add a customer explanation and up to three more pictures. **Print product details** includes them after the quotation. Click an extra thumbnail to remove it.
 - **FOC**: tick it for a free line. The unit price still shows on the paper, the total says **FOC**, and the line is not counted in the total (or in the invoice).
 The product **code** prints in bold before the name.
