@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.18-2123';
+const AMBS_VERSION='2026.12.19-1643';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -15894,8 +15894,7 @@ function homePage(){
       placeholder="${matchMedia('(max-width:760px)').matches?'Search anything…':'Search a customer, '+(isOps()?'a driver':'a quotation')+', a page…'}" aria-label="Search everything"><button type="button" class="hs-x" aria-label="Clear" hidden>${ic('x')}</button><kbd>/</kbd></div>
       <div class="hs-drop" id="home-drop" role="listbox" aria-label="Results" hidden></div></div>
     <div class="hm-jobs">${homeJobs().map(([icon,t,s,act])=>`<button type="button" class="hm-job" title="${esc(s)}" onclick="${act}">${appArt(icon,'plus')}<span>${esc(t)}</span></button>`).join('')}</div></div>
-    <details class="hm-all"${homeAll()?' open':''} ontoggle="homeAll(this.open)"><summary>All pages</summary>
-    <div id="o-apps">${homeGroups().filter(([,rows])=>rows.length).map(([g,rows])=>`<section class="hm-grp"><h2>${esc(g)}</h2><div class="o-apps">${rows.map(([r,i])=>tile(r,i,g)).join('')}</div></section>`).join('')}</div></details>
+    <div class="hm-all is-open"><div id="o-apps">${homeGroups().filter(([,rows])=>rows.length).map(([g,rows])=>`<section class="hm-grp"><h2>${esc(g)}</h2><div class="o-apps">${rows.map(([r,i])=>tile(r,i,g)).join('')}</div></section>`).join('')}</div></div>
     <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
 }
 const wireHome=()=>Find.wire({input:$('#home-search'),drop:$('#home-drop'),clear:document.querySelector('.hs-x'),id:'hs'});
@@ -15959,7 +15958,7 @@ const Trail={
     this.moving=this.swap=false;this.hash=location.hash;this.paint();
   },
   paint(){
-    const b=$('#o-back');if(!b)return;const form=!!$('#view form.o-form-page'), to=form?'the page':this.at>0?this.places[this.at-1].title:App.record?TITLES[App.route]:'';
+    const b=$('#o-back');if(!b)return;const form=!!$('#view form.o-form-page'), to=form?'the page':this.at>0?this.places[this.at-1].title:App.record?TITLES[App.route]:App.route!=='home'?'Home (all apps)':'';
     b.disabled=!to;b.title=to?'Back to '+to:'This is the first page';
   },
   restore(i){
@@ -15971,7 +15970,7 @@ const Trail={
   },
   back(){
     if($('#view form.o-form-page'))return App.leaveForm();
-    if(this.at<1)return App.record?App.toList():undefined;
+    if(this.at<1)return App.record?App.toList():App.route!=='home'?App.go('home'):undefined;
     if(!Mobile.on()&&history.state?.run===this.run&&history.state.t===this.at)return history.back();
     this.restore(this.at-1);
   }
@@ -16022,7 +16021,7 @@ const App={
       <div class="m-title" id="m-title" aria-live="polite">${esc(TITLES[this.route]||'AMBS')}</div>
       <button type="button" class="m-icon m-search-btn" aria-label="Search" onclick="Mobile.search(true)">${APP_ART.search}</button>
       <button type="button" class="o-back" id="o-back" data-ok onclick="App.back()">${ic('back')}<span>Back</span></button>
-      <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('${isOwner()?'dashboard':'home'}')">${APP_ART.apps}</button>
+      <button type="button" class="o-apps-btn" title="Home · all apps" aria-label="Home, all apps" onclick="App.go('home')">${APP_ART.apps}</button>
       <button type="button" id="nav-toggle" class="o-nav-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"
         onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${APP_ART.menu}</button>
       <div class="o-gsearch" role="search"><div class="o-gs-field">${APP_ART.search}<input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-autocomplete="list"
