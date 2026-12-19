@@ -1478,8 +1478,9 @@ Keywords: new project, add project, create project, edit project, project form, 
 Keywords: long description, line description, description on the paper, product photo, picture on quotation, photo on a line, upload photo, red words, red text, highlight, foc, free of charge, free item, product code
 
 On a quotation, under each product line:
-- **Description**: a box with the text that prints under the product name on the paper. It is filled with the product's own text (dimensions and notes) when you choose the product; change it for this quotation as you like. Put a word between stars, like *UV protected*, to print it in **red**.
-- **Photo**: tick it to print the product's picture under the description. **Upload a photo** prints another picture for this line only (it is made small by itself).
+- **Description**: a box with the text that prints under the product name on the paper. It is filled with the product's Sales Description (or dimensions if empty) when you choose the product; change it for this quotation as you like. Put a word between stars, like *UV protected*, to print it in **red**.
+- **Photo**: choosing an item with a picture turns Photo on. Replace or remove it for this quotation only. Drag **Picture height**, choose left, right, above or below the text, or use **Auto size** to restore automatic sizing. **Format default** restores the original placement.
+- Expand **Product details & extra pictures** to add a customer explanation and up to three more pictures. **Print product details** includes them after the quotation. Click an extra thumbnail to remove it.
 - **FOC**: tick it for a free line. The unit price still shows on the paper, the total says **FOC**, and the line is not counted in the total (or in the invoice).
 The product **code** prints in bold before the name.
 
@@ -2211,7 +2212,7 @@ Keywords: contacts and addresses, contact person, related contacts, invoice addr
 Keywords: format, paper format, quotation format, layout, boxed table, clean list, system specs, amount in words, no stamp, Q902, Q905, Q918, Q923
 
 Every quotation has a **Paper format** box (under Project). It changes only how the PDF looks; the live paper next to the form changes at once. The next new quotation starts with the format you used last.
-There are six formats, one per kind of sample quotation:
+The AM ONE formats include **Executive**, **Visual catalogue** (two cards per row), **Tender BOQ** (itemized rates), **Project proposal**, **Trade quote**, **AM Classic** and **Executive · company** (company contact header). The six original sample papers are also available.
 - **Shaft Gate (Q904)**: boxed table, the photo inside the item's box, Sub Total, VAT and Total with the amount in words, stamp and signature.
 - **Loading Platform (Q903, Q906)**: boxed table, each line's photo in its own big row under that line.
 - **Safety Net (Q902, Q916)**: boxed table plus a **System Specs** block after the priced lines (FOC lines such as Training or Transportation stay under it). Type the specs in the box that appears under the lines, one per line as `Label: text`, e.g. `Adjustment: High adjustment up to 4.2m height`. A line without a label continues the one above.

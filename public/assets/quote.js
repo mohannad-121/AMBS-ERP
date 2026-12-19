@@ -12,9 +12,10 @@ const TERMS=['Immediate payment','50% advance, 50% on delivery','Cash on deliver
 const PAY_WAYS=['Bank transfer','Cash','Cheque','Post-dated cheque'], INCOTERMS=['EXW','FCA','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'], SHIP_POLICY=['As soon as possible','When all products are ready'];
 const SALE_EXTRA=['contactPartnerId','prepay','payMethod','tags','incoterm','incotermPlace','shipPolicy','paper','specs'];
 /* the look of the quotation paper, copied from the owner's sample quotations (Quotations format folder) */
-/* the six quotation papers, one per kind of the owner's sample quotations (Quotations format folder) */
+/* AM ONE layouts supplement the six sample papers. */
+const Q_DESIGNS=[['executive','Executive'],['catalogue','Visual catalogue'],['boq','Tender BOQ'],['proposal','Project proposal'],['trade','Trade quote'],['classic','AM Classic'],['company','Executive \u00b7 company']];
 const Q_PAPERS=[['grid','Shaft Gate (Q904): boxed, photo inside the item'],['photo','Loading Platform (Q903, Q906): boxed, big photo row'],['specs','Safety Net (Q902, Q916): boxed + System Specs'],
-  ['open','Vertical Netting (Q905): clean list'],['words','ALBA Shaft Gate (Q918): clean list, photo, total in words'],['innovo','Innovo Safety Net (Q923): compact list, warranty line, total in words']];
+  ['open','Vertical Netting (Q905): clean list'],['words','ALBA Shaft Gate (Q918): clean list, photo, total in words'],['innovo','Innovo Safety Net (Q923): compact list, warranty line, total in words'],...Q_DESIGNS];
 const Q_EXTRA={specs:['System specs on the paper','System specs for the paper, one line each as  label: text&#10;Adjustment: High adjustment up to 4.2m height&#10;Net Size: 6.5m x 3.1m / 4.3m x 3.1m&#10;Warranty: 3 years letter for the safety net'],
   innovo:['Line above the total','e.g. AM Warranty (3 Years for Safety Net), (5 Years for Aluminum and Steel Parts)']};
 const qPaperLast=()=>{try{const v=localStorage.getItem('ambs-qpaper');return Q_PAPERS.some(p=>p[0]===v)?v:'grid';}catch{return 'grid';}};
@@ -34,20 +35,66 @@ function saleActs(o){
 const QL={
   text(sku){return salesDescOf(sku);},   // the product's Sales Description (product form › Sales tab)
   pic(sku){const it=sku&&item(state,sku);if(!it)return '';return [it.image,it.productId&&get(state,'products',it.productId)?.image,it.partId&&get(state,'parts',it.partId)?.image].find(validImage)||'';},
-  html(n,l){const own=l.photo&&l.photo!=='item'?l.photo:'', has=!!l.photo;
-    return `<div class="ql" data-ql${l.sku?'':' hidden'}><textarea class="inp ql-d" name="${n}_desc" rows="${Math.min(6,Math.max(1,String(l.desc||'').split('\n').length))}" maxlength="1500" aria-label="Description on the paper" placeholder="Description on the paper (*word* prints red)">${esc(l.desc||'')}</textarea>
-      <div class="ql-b"><label class="ql-ck"><input type="checkbox" name="${n}_photo"${has?' checked':''}> Photo</label><label class="ql-up">${own?`<img src="${own}" alt="">`:''}<span>${own?'Other photo':'Upload a photo'}</span><input type="file" name="${n}_pic" data-qlpic accept="image/png,image/jpeg,image/webp" aria-label="Photo for this line"></label><label class="ql-ck"><input type="checkbox" name="${n}_foc"${l.foc?' checked':''}> FOC</label></div><input type="hidden" name="${n}_own" value="${esc(own)}"></div>`;},
-  read(tr){const ph=tr.querySelector('[name$=_photo]'), own=tr.querySelector('[name$=_own]')?.value||'';return {desc:tr.querySelector('[name$=_desc]')?.value.trim()||'',photo:ph?.checked?own||'item':'',foc:!!tr.querySelector('[name$=_foc]')?.checked};},
+  layout(l){
+    const h=Number(l.picHeight), pos=l.picPosition;
+    return {...(h>0?{picHeight:Math.min(320,Math.max(24,Math.round(h)))}:{}),
+      ...(['left','right','above','below'].includes(pos)?{picPosition:pos}:{})};
+  },
+  details(l){
+    const explanation=String(l.explanation||'').trim().slice(0,1500);
+    const extraPics=Array.isArray(l.extraPics)?l.extraPics.filter(v=>validImage(v)&&v.length<400000).slice(0,3):[];
+    return {...(explanation?{explanation}:{}),...(extraPics.length?{extraPics}:{}),...(l.printDetails?{printDetails:true}:{})};
+  },
+  extra(src){return `<button type="button" class="ql-extra" aria-label="Remove extra picture" onclick="this.remove();Quo.touch()"><img alt="" src="${esc(src)}"> &times;</button>`;},
+  controls(n,l){
+    const {picHeight:h,picPosition:pos}=this.layout(l);
+    return `<div class="ql-layout" ${l.photo?'':'hidden'}>
+      <label>Picture height <output>${h?h+' px':'Auto'}</output>
+        <input type="range" name="${n}_height" min="24" max="320" step="1" value="${h||120}" data-auto-height="${h?'0':'1'}"></label>
+      <label>Picture position<select class="sel" name="${n}_position">${[['','Format default'],['left','Left of text'],['right','Right of text'],['above','Above text'],['below','Below text']].map(([v,t])=>`<option value="${v}"${pos===v?' selected':''}>${t}</option>`).join('')}</select></label>
+      <button type="button" class="btn btn-sm" onclick="QL.reset(this)">Auto size</button>
+      <button type="button" class="btn btn-sm" onclick="QL.removePhoto(this)">Remove picture</button>
+    </div>
+    <details class="ql-details"><summary>Product details &amp; extra pictures</summary>
+      <textarea class="inp" name="${n}_explain" aria-label="Explanation for the customer" placeholder="Explanation for the customer" rows="3" maxlength="1500">${esc(l.explanation||'')}</textarea>
+      <div class="ql-b"><span class="ql-extras">${(this.details(l).extraPics||[]).map(p=>this.extra(p)).join('')}</span>
+        <label class="ql-up">Add picture (up to 3)<input type="file" data-qlpic data-extra accept="image/png,image/jpeg,image/webp" aria-label="Add extra picture"></label></div>
+      <label class="ql-ck"><input type="checkbox" name="${n}_details" ${l.printDetails?'checked':''}> Print product details</label>
+    </details>`;
+  },
+  reset(b){const box=b.closest('.ql-layout'), slider=box.querySelector('input');
+    slider.dataset.autoHeight='1';slider.value=120;box.querySelector('output').textContent='Auto';Quo.touch();},
+  removePhoto(b){const tr=b.closest('tr'), q=tr.querySelector('[data-ql]');
+    q.querySelector('[name$=_own]').value='';q.querySelector('[name$=_photo]').checked=false;
+    q.querySelector('.ql-up img')?.remove();q.querySelector('.ql-up span').textContent='Upload a photo';
+    q.querySelector('select').value='';this.reset(b);this.show(tr);},
+  html(n,l){const own=l.photo&&l.photo!=='item'?l.photo:'', has=!!l.photo, preview=own||(has&&this.pic(l.sku));
+    return `<div class="ql" data-ql${l.sku?'':' hidden'}><textarea class="inp ql-d" name="${n}_desc" data-auto="${esc(this.text(l.sku))}" rows="${Math.min(6,Math.max(1,String(l.desc||'').split('\n').length))}" maxlength="1500" aria-label="Description on the paper" placeholder="Description on the paper (*word* prints red)">${esc(l.desc??this.text(l.sku))}</textarea>
+      <div class="ql-b"><label class="ql-ck"><input type="checkbox" name="${n}_photo"${has?' checked':''}> Photo</label><label class="ql-up">${preview?`<img src="${esc(preview)}" alt="">`:''}<span>${preview?'Replace picture':'Upload a photo'}</span><input type="file" name="${n}_pic" data-qlpic accept="image/png,image/jpeg,image/webp" aria-label="Photo for this line"></label><label class="ql-ck"><input type="checkbox" name="${n}_foc"${l.foc?' checked':''}> FOC</label></div><input type="hidden" name="${n}_own" value="${esc(own)}">${this.controls(n,l)}</div>`;},
+  read(tr){const ph=tr.querySelector('[name$=_photo]'), own=tr.querySelector('[name$=_own]')?.value||'';const slider=tr.querySelector('[data-auto-height]');
+    return {...this.details({explanation:tr.querySelector('[name$=_explain]')?.value,printDetails:tr.querySelector('[name$=_details]')?.checked,
+      extraPics:Array.from(tr.querySelectorAll('.ql-extra img'),img=>img.getAttribute('src'))}),...this.layout({picHeight:slider?.dataset.autoHeight==='0'?slider.value:0,picPosition:tr.querySelector('[name$=_position]')?.value}),desc:tr.querySelector('[name$=_desc]')?.value.trim()||'',photo:ph?.checked?own||'item':'',foc:!!tr.querySelector('[name$=_foc]')?.checked};},
   foc(tr){return !!tr.querySelector('[name$=_foc]')?.checked;},
-  show(tr){const q=tr.querySelector('[data-ql]');if(q)q.hidden=!fieldValue(tr,'sku');},
-  fill(tr,sku){const d=tr.querySelector('[name$=_desc]');if(d&&(!d.value.trim()||d.value===d.dataset.auto)){d.value=d.dataset.auto=this.text(sku);d.rows=Math.min(6,Math.max(1,d.value.split('\n').length));}const o=tr.querySelector('[name$=_own]'), ph=tr.querySelector('[name$=_photo]');if(o&&!o.value&&ph&&!this.pic(sku))ph.checked=false;this.show(tr);},
+  show(tr){const q=tr.querySelector('[data-ql]');if(q){q.hidden=!fieldValue(tr,'sku');const enabled=q.querySelector('[name$=_photo]').checked;
+    q.querySelector('.ql-layout').hidden=!enabled;
+    const lab=q.querySelector('.ql-up'), src=enabled&&(q.querySelector('[name$=_own]').value||this.pic(fieldValue(tr,'sku')));
+    const img=lab.querySelector('img');
+    if(!src)img?.remove();
+    else if(img?.getAttribute('src')!==src){const thumb=new Image();thumb.alt='';thumb.src=src;img?img.replaceWith(thumb):lab.prepend(thumb);}
+    lab.querySelector('span').textContent=src?'Replace picture':'Upload a photo';}},
+  fill(tr,sku){const d=tr.querySelector('[name$=_desc]');if(d&&(!d.value.trim()||d.value===d.dataset.auto)){d.value=d.dataset.auto=this.text(sku);d.rows=Math.min(6,Math.max(1,d.value.split('\n').length));}const o=tr.querySelector('[name$=_own]'), ph=tr.querySelector('[name$=_photo]');if(o&&!o.value&&ph)ph.checked=!!this.pic(sku);this.show(tr);},
   /* a photo for this line only: made small (640 px) so the quotation stays light */
   async upload(inp){const f=inp.files?.[0], tr=inp.closest('tr');inp.value='';if(!f||!tr)return;
     try{need(/^image\/(png|jpeg|webp)$/.test(f.type),'Use a PNG, JPEG or WebP picture.');const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(f);});
       const img=new Image();img.src=src;await img.decode();const k=Math.min(1,640/Math.max(img.naturalWidth,img.naturalHeight)), c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);
       const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(img,0,0,c.width,c.height);let url=c.toDataURL('image/webp',.78);if(!url.startsWith('data:image/webp'))url=c.toDataURL('image/jpeg',.8);
-      tr.querySelector('[name$=_own]').value=url;tr.querySelector('[name$=_photo]').checked=true;const lab=inp.closest('.ql-up');lab.querySelector('img')?.remove();lab.insertAdjacentHTML('afterbegin',`<img src="${url}" alt="">`);lab.querySelector('span').textContent='Other photo';
-      Quo.touch();Quo.count();}catch(e){toast(e.message||'The picture could not be read.','bad');}}
+      need(url.length<400000,'Choose a smaller picture.');
+      if(inp.hasAttribute('data-extra')){
+        const box=tr.querySelector('.ql-extras');need(box.children.length<3,'Remove an extra picture before adding another.');
+        box.insertAdjacentHTML('beforeend',this.extra(url));tr.querySelector('[name$=_details]').checked=true;Quo.touch();return;
+      }
+      tr.querySelector('[name$=_own]').value=url;tr.querySelector('[name$=_photo]').checked=true;
+      this.show(tr);Quo.touch();Quo.count();}catch(e){toast(e.message||'The picture could not be read.','bad');}}
 };
 const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stash:null,
   /* ---- the quotation as plain values ---- */
@@ -55,7 +102,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     return {customer:o.partnerId,site:o.siteId||'',date:o.date||todayISO(),valid:o.valid||'',terms:o.terms||'',due:o.due||'',expMonth:o.expMonth||'',via:r?.via||'Email',ref:r?.ref||'',invoicePartnerId:o.invoicePartnerId||'',
       salesperson:o.salesperson||'',reference:o.reference||'',referenceDate:o.referenceDate||'',notes:o.notes||'',noPrice:free&&o.status==='Draft',x:o.x||{},leadId:saleLead(o)?.id||'',
       contactPartnerId:o.contactPartnerId||'',prepay:o.prepay?String(o.prepay):'',payMethod:o.payMethod||'',tags:(o.tags||[]).join(', '),incoterm:o.incoterm||'',incotermPlace:o.incotermPlace||'',shipPolicy:o.shipPolicy||'',paper:o.paper||'grid',specs:o.specs||'',heads:(o.heads||[]).map(h=>({...h})),
-      lines:o.lines.map(l=>({sku:l.sku,qty:String(l.qty),price:l.foc?String(l.list||''):l.price?String(l.price):qStage(o)==='Request'||free?'':'0',options:{...(l.options||{})},multi:{...(l.multi||{})},custom:{...(l.custom||{})},desc:'desc' in l?l.desc:QL.text(l.sku),photo:l.photo||'',foc:!!l.foc}))};},
+      lines:o.lines.map(l=>({sku:l.sku,qty:String(l.qty),price:l.foc?String(l.list||''):l.price?String(l.price):qStage(o)==='Request'||free?'':'0',options:{...(l.options||{})},multi:{...(l.multi||{})},custom:{...(l.custom||{})},desc:'desc' in l?l.desc:QL.text(l.sku),photo:l.photo||'',...QL.layout(l),...QL.details(l),foc:!!l.foc}))};},
   blank(p={}){const l=p.leadId&&crmRow('leads',p.leadId), c=get(state,'partners',p.partnerId)||l&&(get(state,'partners',l.partnerId)||oppCustomer(l.company));
     return {customer:c?.id||'',newCust:c||!l?'':l.company,newPhone:l?.phone||'',newEmail:l?.email||'',site:p.siteId||'',date:todayISO(),valid:crmPlus(SET.validDays||30),terms:c?.paymentTerms||'',due:'',expMonth:'',via:'Email',ref:'',
       invoicePartnerId:contactFor(c,'invoice')?.id||'',salesperson:p.salesperson||l?.salesperson||mySalesName(),reference:'',referenceDate:'',notes:'',noPrice:false,x:{},leadId:l?.id||'',contactPartnerId:personOf(c,l?.contactPartnerId)?.id||'',paper:qPaperLast(),specs:'',prepay:'',payMethod:'',tags:'',incoterm:'',incotermPlace:'',shipPolicy:'',heads:[],lines:[{}]};},
@@ -105,8 +152,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const d=this.read(f), num=v=>Math.max(0,Number(v)||0), items=d.lines.map((l,ln)=>({...l,ln})).filter(l=>l.sku&&item(state,l.sku)), talks=(o?.talks||[]).filter(t=>t.kind!=='request');
     return {customer:get(state,'partners',d.customer)||(d.newCust||d.typed?{name:d.newCust||d.typed,phone:d.newPhone||'',code:''}:null),
       o:{...(o||{}),id:this.id,no:o?.no||'New',status:o?.status||'Draft',partnerId:d.customer,siteId:d.site||'',date:d.date,valid:isoDate(d.valid)?d.valid:'',due:isoDate(d.due)?d.due:'',terms:d.terms||'',reference:d.reference||'',referenceDate:d.referenceDate||'',notes:d.notes||'',
-        contactPartnerId:d.contactPartnerId||'',prepay:num(d.prepay),payMethod:d.payMethod||'',incoterm:d.incoterm||'',incotermPlace:d.incotermPlace||'',shipPolicy:d.shipPolicy||'',paper:d.paper||'grid',specs:d.specs||'',invoicePartnerId:d.invoicePartnerId||'',talks:[{kind:'request',ref:d.ref||''},...talks],
-        heads:(d.heads||[]).filter(h=>h.text).map(h=>({...h,at:items.filter(l=>l.ln<h.at).length})),lines:items.map(l=>({sku:l.sku,qty:num(l.qty),price:d.noPrice||l.foc?0:num(l.price),delivered:0,options:l.options,multi:l.multi,custom:l.custom,desc:l.desc,photo:l.photo,...(l.foc&&!d.noPrice?{foc:true,list:num(l.price)}:{})}))}};},
+        salesperson:d.salesperson,contactPartnerId:d.contactPartnerId||'',prepay:num(d.prepay),payMethod:d.payMethod||'',incoterm:d.incoterm||'',incotermPlace:d.incotermPlace||'',shipPolicy:d.shipPolicy||'',paper:d.paper||'grid',specs:d.specs||'',invoicePartnerId:d.invoicePartnerId||'',talks:[{kind:'request',ref:d.ref||''},...talks],
+        heads:(d.heads||[]).filter(h=>h.text).map(h=>({...h,at:items.filter(l=>l.ln<h.at).length})),lines:items.map(l=>({sku:l.sku,qty:num(l.qty),price:d.noPrice||l.foc?0:num(l.price),delivered:0,options:l.options,multi:l.multi,custom:l.custom,desc:l.desc,photo:l.photo,...QL.layout(l),...QL.details(l),...(l.foc&&!d.noPrice?{foc:true,list:num(l.price)}:{})}))}};},
   side(o,chat){const t=this.sideTab(o);return `<div class="qp-t" role="tablist" aria-label="Beside the quotation">${[['paper','Paper'],['msg','Messages']].map(([k,l])=>`<button type="button" data-ok role="tab" data-k="${k}" aria-selected="${k===t}" onclick="Quo.sideGo('${k}')">${l}</button>`).join('')}</div>
     <div class="qp" data-side="paper" role="button" tabindex="0" title="Click to open it large" onclick="Quo.large()" onkeydown="if(event.key==='Enter'){event.preventDefault();Quo.large()}"${t==='paper'?'':' hidden'}></div><div class="qp-m" data-side="msg"${t==='msg'?'':' hidden'}>${chat}</div>`;},
   /* the paper for a quotation, the messages for an order, or what was opened last */
@@ -196,11 +243,11 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       else partnerId=live(s,'partners',d.customer).id;
       checkedCompanySite(s,'customers',partnerId,siteId);
       const lines=items.map(l=>{const row=stockItem(s,l.sku), list=l.price===''?0:qty(l.price,'Unit price',true), foc=!!l.foc&&!d.noPrice;return {sku:l.sku,qty:componentQty(l.qty,row.unit,'Ordered quantity'),price:foc?0:list,delivered:0,
-        ...(foc?{foc:true,list}:{}),desc:String(l.desc||'').slice(0,1500),...(l.photo?{photo:l.photo}:{}),
+        ...(foc?{foc:true,list}:{}),desc:String(l.desc||'').slice(0,1500),...QL.details(l),...(l.photo?{photo:l.photo,...QL.layout(l)}:{}),
         ...(Object.keys(l.options).length?{options:l.options}:{}),...(Object.keys(l.multi).length?{multi:l.multi}:{}),...(Object.keys(l.custom).length?{custom:l.custom}:{})};});
       const cust=get(s,'partners',partnerId), own=prev?prev.owner:isSalesman()?meKey():cust?.owner;
       if(!prev&&isSalesman()&&!mineRow(cust)&&!cust.partial){cust.owner=meKey();cust.ownedAt=now();}   // a quotation for a floating customer makes him yours
-      const sig=(ls,h)=>JSON.stringify([ls.map(l=>[l.sku,l.qty,l.price||0,l.options||{},l.multi||{},l.custom||{},l.desc||'',String(l.photo||'').length+String(l.photo||'').slice(-24),!!l.foc,l.list||0]),(h||[]).map(x=>[x.at,x.kind,x.text])]), moved=!prev||sig(prev.lines,prev.heads)!==sig(lines,heads);
+      const sig=(ls,h)=>JSON.stringify([ls.map(l=>[l.sku,l.qty,l.price||0,l.options||{},l.multi||{},l.custom||{},l.desc||'',String(l.photo||'').length+String(l.photo||'').slice(-24),!!l.foc,l.list||0,l.picHeight,l.picPosition,QL.details(l)]),(h||[]).map(x=>[x.at,x.kind,x.text])]), moved=!prev||sig(prev.lines,prev.heads)!==sig(lines,heads);
       const row={...(prev||{}),id:nid,no:prev?.no||operationNo('SO'),partnerId,siteId,reference:d.reference,referenceDate:d.referenceDate,date:d.date,valid:d.valid,terms:d.terms.slice(0,120),due:d.due,notes:d.notes,salesperson:d.salesperson.slice(0,80),
         expMonth:d.expMonth,invoicePartnerId:d.invoicePartnerId||'',leadId:d.leadId||prev?.leadId,x:d.x,heads,contactPartnerId:d.contactPartnerId||'',prepay,payMethod:d.payMethod||'',tags:crmTags(d.tags),incoterm:d.incoterm||'',incotermPlace:(d.incotermPlace||'').slice(0,80),paper:Q_PAPERS.some(p=>p[0]===d.paper)&&d.paper!=='grid'?d.paper:'',specs:String(d.specs||'').slice(0,3000),shipPolicy:d.shipPolicy||'',lines:moved?lines:prev.lines,status:prev?.status||'Draft',at:prev?.at||now(),by:prev?.by||whoami(),...(own?{owner:own}:{}),...(drawings.length?{drawings:[...(prev?.drawings||[]),...drawings].slice(0,40)}:{})};
       if(moved){delete row.bareOk;if(row.plan&&!(prev.lines.length===lines.length&&prev.lines.every((l,i)=>l.sku===lines[i].sku)))delete row.plan;}
@@ -311,7 +358,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       $('[data-addr]',f).textContent=this.addr(id,man?.value);if(!c)return;const t=f.elements.terms, last=state.sales.filter(o=>o.partnerId===id&&!o.masked).sort(dateSort)[0], v=c.paymentTerms||last?.terms||'';if(t&&(!t.value||t.dataset.auto)){t.value=v;t.dataset.auto='1';}
       const sites=[...f.elements.site.options].filter(o=>o.value);if(sites.length===1)f.elements.site.value=sites[0].value;addr();});
     const addr=()=>{$('[data-addr]',f).textContent=this.addr(f.elements.customer.value,f.elements.contactPartnerId?.value,f.elements.site.value);};f.elements.site.addEventListener('change',addr);f.elements.contactPartnerId?.addEventListener('change',addr);
-    f.addEventListener('input',e=>{const n=e.target.name||'';if(n.endsWith('_price'))e.target.dataset.auto=e.target.value===''?'':'0';if(n==='terms')delete e.target.dataset.auto;
+    f.addEventListener('input',e=>{const n=e.target.name||'';if(e.target.matches('[data-auto-height]')){e.target.dataset.autoHeight='0';e.target.closest('label').querySelector('output').textContent=e.target.value+' px';this.touch();return;}
+      if(n.endsWith('_price'))e.target.dataset.auto=e.target.value===''?'':'0';if(n==='terms')delete e.target.dataset.auto;
       e.target.closest('.is-bad,td')?.querySelectorAll('.field-err').forEach(x=>x.remove());if(e.isTrusted||n)this.touch();this.count(f);});
     f.addEventListener('change',e=>{const n=e.target.name||'', tr=e.target.closest('tr[data-line]');
       if(e.target.matches('[data-qlpic]')){QL.upload(e.target);return;}
