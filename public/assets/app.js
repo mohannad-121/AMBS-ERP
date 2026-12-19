@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-1643';
+const AMBS_VERSION='2026.12.19-1647';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -15889,12 +15889,13 @@ function homeJobs(){
 const homeAll=on=>{try{if(on===undefined)return localStorage.getItem('ambs-home-all')==='1';localStorage.setItem('ambs-home-all',on?'1':'0');}catch{}return false;};
 function homePage(){
   const tile=(r,i,g)=>`<a href="#/${r}" class="o-app" data-r="${r}" data-g="${esc(g)}" onclick="event.preventDefault();App.go('${r}')"><span class="o-app-ic">${appArt(r,i)}${navBadge(r)}</span><span class="o-app-name">${esc(TITLES[r])}</span></a>`;
-  return `<div class="o-home"><div class="hm-top"><h1 class="hm-q">What do you want to do?</h1>
+  const seen=new Set(), apps=homeGroups().flatMap(([g,rows])=>rows.filter(([r])=>!seen.has(r)&&seen.add(r)).map(([r,i])=>tile(r,i,g)));
+  return `<div class="o-home hm-grid"><div class="hm-top">
     <div class="hs"><div class="hs-box">${APP_ART.search}<input id="home-search" type="text" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="home-drop" aria-autocomplete="list"
       placeholder="${matchMedia('(max-width:760px)').matches?'Search anything…':'Search a customer, '+(isOps()?'a driver':'a quotation')+', a page…'}" aria-label="Search everything"><button type="button" class="hs-x" aria-label="Clear" hidden>${ic('x')}</button><kbd>/</kbd></div>
       <div class="hs-drop" id="home-drop" role="listbox" aria-label="Results" hidden></div></div>
-    <div class="hm-jobs">${homeJobs().map(([icon,t,s,act])=>`<button type="button" class="hm-job" title="${esc(s)}" onclick="${act}">${appArt(icon,'plus')}<span>${esc(t)}</span></button>`).join('')}</div></div>
-    <div class="hm-all is-open"><div id="o-apps">${homeGroups().filter(([,rows])=>rows.length).map(([g,rows])=>`<section class="hm-grp"><h2>${esc(g)}</h2><div class="o-apps">${rows.map(([r,i])=>tile(r,i,g)).join('')}</div></section>`).join('')}</div></div>
+    </div>
+    <div id="o-apps" class="hm-flat">${apps.join('')}</div>
     <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
 }
 const wireHome=()=>Find.wire({input:$('#home-search'),drop:$('#home-drop'),clear:document.querySelector('.hs-x'),id:'hs'});
