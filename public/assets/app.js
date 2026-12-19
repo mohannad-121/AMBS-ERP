@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-1840';
+const AMBS_VERSION='2026.12.19-1900';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -15929,6 +15929,14 @@ document.addEventListener('keydown',e=>{
 
 /* The side menu's groups are folders: a click opens or closes one, and this device remembers it. The folder of the open page stays open. */
 const SideNav={
+  compact:(()=>{try{return localStorage.getItem('ambs-sidebar-compact')==='1';}catch{return false;}})(),
+  toggleWidth(button){
+    this.compact=!this.compact;
+    document.body.classList.toggle('sidebar-compact',this.compact);
+    button.setAttribute('aria-expanded',String(!this.compact));
+    button.title=button.ariaLabel=this.compact?'Expand sidebar':'Collapse sidebar';
+    try{localStorage.setItem('ambs-sidebar-compact',this.compact?'1':'0');}catch{}
+  },
   /* every folder has its own colour and its own drawing */
   art:{
     CRM:'<svg class="fo" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6.5" fill="#0d9488"/><path d="M12 18.4S5.200 14.600 5.200 10A3.600 3.600 0 0 1 12 8.300 3.600 3.600 0 0 1 18.800 10c0 4.600-6.800 8.400-6.800 8.400z" fill="#fff"/></svg>',
@@ -16012,11 +16020,14 @@ const App={
     const ownerMenu=isOwner();
     /* Settings stands by itself at the bottom of the menu for the super admin and the administrators */
     const pin=isAdmin()&&!isSalesman(), groups=navGroups().map(([g,rows,flat])=>[g,pin?rows.filter(([r])=>r!=='settings'):rows,flat]), setOn=['settings','users','places'].includes(selected);
-    return `<div class="o-side"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'dashboard':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
-      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>flat&&ownerMenu&&group==='Lists'?rows.map(([r,i])=>Owners.folder(r,i,selected)).join(''):`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.art[group]||''}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
-        <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
+    document.body.classList.toggle('sidebar-compact',SideNav.compact);
+    const toggleLabel=SideNav.compact?'Expand sidebar':'Collapse sidebar';
+    return `<div class="o-side"><div class="side-heading"><button type="button" class="o-brand o-side-brand" title="Home · all apps" onclick="App.go('${ownerMenu?'dashboard':'home'}')"><span class="o-brand-mark">AM</span><span>AMBS</span></button>
+        <button type="button" class="side-width-toggle" data-ok title="${toggleLabel}" aria-label="${toggleLabel}" aria-expanded="${!SideNav.compact}" aria-controls="sidebar" onclick="SideNav.toggleWidth(this)"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 5v14m7-10-3 3 3 3"/></svg></button></div>
+      <nav class="o-side-nav" aria-label="Main navigation">${groups.map(([group,rows,flat])=>flat&&ownerMenu&&group==='Lists'?rows.map(([r,i])=>Owners.folder(r,i,selected)).join(''):`${flat?`<div class="o-side-flat">`:`<div class="o-side-group${SideNav.shut(group,rows,selected)?' shut':''}" data-g="${esc(group)}"><button type="button" class="o-side-folder" title="${esc(group)}" aria-label="${esc(group)}" aria-expanded="${!SideNav.shut(group,rows,selected)}" onclick="SideNav.toggle(this)">${SideNav.art[group]||''}<span>${esc(group)}</span>${SideNav.count(rows)}${SideNav.chev}</button>`}
+        <div class="o-side-rows"><div>${rows.map(([r,i])=>`<a href="#/${r}" title="${esc(TITLES[r])}" aria-label="${esc(TITLES[r])}" class="o-side-link${selected===r?' on':''}"${selected===r?' aria-current="page"':''}
           onclick="event.preventDefault();App.go('${r}')">${appArt(r,i)}<span>${esc(TITLES[r])}</span>${navBadge(r)}</a>`).join('')}</div></div></div>`).join('')}</nav>
-      ${pin?`<a href="#/settings" class="o-side-link o-side-set${setOn?' on':''}"${setOn?' aria-current="page"':''} onclick="event.preventDefault();App.go('settings')">${appArt('settings','gear')}<span>Settings</span></a>`:''}<div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
+      ${pin?`<a href="#/settings" title="Settings" aria-label="Settings" class="o-side-link o-side-set${setOn?' on':''}"${setOn?' aria-current="page"':''} onclick="event.preventDefault();App.go('settings')">${appArt('settings','gear')}<span>Settings</span></a>`:''}<div class="o-side-foot">${esc(SET.company)}${isOwner()?'<br><b class="o-owner-tag">Owner · super admin</b>':''}<br><span class="o-version">Version ${esc(AMBS_VERSION)}</span></div></div>`;
   },
   toggleNavigation(open){
     document.body.classList.toggle('nav-open',open);

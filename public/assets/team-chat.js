@@ -32,46 +32,78 @@ const TeamChat = {
   },
   status(s){if(this.panel?.isConnected)this.panel.querySelector('[role=status]').textContent=s;},
   people(){
-    const select=this.panel.querySelector('[name=peer]');
-    select.innerHTML='<option value="">Choose a teammate</option>'+this.peers.map(p=>'<option value="'+esc(p.email)+'">'+esc(p.name)+(this.unread(p)?' • New':'')+'</option>').join('');
-    select.value=this.peer;
+    const box=this.panel.querySelector('[data-peers]');
+    const html=this.peers.map(p=>this.choice('peer',p.email,p.name+(this.unread(p)?' ? New':''),p.email===this.peer)).join('');
+    if(box._choices!==html){box.innerHTML=html;box._choices=html;}
+  },
+  choice(type,value,label,selected){
+    return '<button type="button" class="chat-choice" data-'+type+'="'+esc(value)+'" aria-pressed="'+selected+'">'+esc(label)+'</button>';
   },
   records(kind){
     if(kind==='sales'&&isOps()||['products','parts'].includes(kind)&&isSalesman())return [];
     return (kind==='customers'?roleRows(state,'customers'):state[kind]||[]).filter(r=>!r.masked);},
   links(id=''){
     const form=this.panel.querySelector('form'), kind=form.kind.value;
-    form.record.hidden=!kind;
-    form.record.innerHTML='<option value="">Choose a record</option>'+this.records(kind).map(r=>'<option value="'+esc(r.id)+'">'+esc(r.no||r.name||r.code||r.id)+'</option>').join('');
     form.record.value=id;
+    form.querySelector('[data-picker]').hidden=!kind;
+    for(const button of form.querySelectorAll('[data-kind]'))button.setAttribute('aria-pressed',String(button.dataset.kind===kind));
+    form.querySelector('[data-search]').value='';
+    this.recordChoices(form);
+  },
+  recordChoices(form){
+    const kind=form.kind.value, id=form.record.value;
+    const query=form.querySelector('[data-search]').value.trim().toLowerCase();
+    const records=kind?this.records(kind):[];
+    const label=r=>String(r.no||r.name||r.code||r.id);
+    const options=records.filter(r=>id?r.id===id:label(r).toLowerCase().includes(query));
+    form.querySelector('[data-search]').hidden=!!id;
+    form.querySelector('[data-records]').innerHTML=options.map(r=>this.choice('record',r.id,label(r)+(id?' ?':''),!!id)).join('')||(kind?'No matching records':'');
   },
   async open(){
     if(this.panel?.isConnected)return;
     if(this.owner!==meKey()){this.owner=meKey();this.drafts.clear();this.peers=[];}
     this.peer='';this.rows=[];
-    const panel=this.panel=openModal('<div class="modal-head"><h3>Team messages</h3><button class="x" aria-label="Close" onclick="closeModal()">×</button></div><div class="modal-body chat-body"><label>Conversation <select class="inp" name="peer"></select></label><button class="btn btn-sm" data-older hidden>Earlier messages</button><div class="chat-thread" role="log"></div><form hidden><textarea class="inp" name="message" aria-label="Message" placeholder="Write a message" required maxlength="3000"></textarea><div class="chat-actions"><select class="inp" name="kind" aria-label="Attach record"><option value="">Attach a record…</option>'+Object.entries(this.kinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select><select class="inp" name="record" aria-label="Record" hidden></select><button class="btn btn-primary" type="submit">Send</button></div></form><small role="status"></small></div>','lg');
-    const form=panel.querySelector('form'), selector=panel.querySelector('[name=peer]');
+    const panel=this.panel=openModal(`<div class="modal-head"><h3>Team messages</h3><button class="x" aria-label="Close" onclick="closeModal()">?</button></div>
+      <div class="modal-body chat-body"><fieldset class="chat-options"><legend>Conversation</legend><div class="chat-boxes" data-peers></div></fieldset>
+      <button class="btn btn-sm" data-older hidden>Earlier messages</button><div class="chat-thread" role="log"></div>
+      <form hidden><textarea class="inp" name="message" aria-label="Message" placeholder="Write a message" required maxlength="3000"></textarea>
+      <input type="hidden" name="kind"><input type="hidden" name="record">
+      <div class="chat-actions"><fieldset class="chat-options"><legend>Attach a record</legend><div class="chat-boxes">${Object.entries(this.kinds).map(([k,v])=>this.choice('kind',k,v,false)).join('')}</div>
+      <div data-picker hidden><input type="search" class="inp" data-search aria-label="Find a record" placeholder="Find a record"><div class="chat-boxes" data-records></div></div></fieldset>
+      <button class="btn btn-primary" type="submit">Send</button></div></form><small role="status"></small></div>`,'lg');
+    const form=panel.querySelector('form'), selector=panel.querySelector('.chat-options');
     const remember=()=>{if(this.peer)this.drafts.set(this.peer,{msg:form.message.value,kind:form.kind.value,id:form.record.value});};
-    form.oninput=remember;form.kind.onchange=()=>{this.links();remember();};
-    selector.onchange=()=>{
-      this.peer=selector.value;this.rows=[];this.epoch++;this.status('');this.draw();
-      form.hidden=!this.peer;const draft=this.drafts.get(this.peer)||{};
+    form.oninput=e=>{if(e.target.matches('[data-search]'))this.recordChoices(form);else remember();};
+    form.onclick=e=>{
+      const button=e.target.closest('[data-kind],[data-record]');
+      if(!button)return;
+      if(button.hasAttribute('data-kind')){
+        form.kind.value=form.kind.value===button.dataset.kind?'':button.dataset.kind;
+        this.links();
+      }else this.links(form.record.value===button.dataset.record?'':button.dataset.record);
+      remember();
+    };
+    selector.onclick=e=>{
+      const button=e.target.closest('[data-peer]');
+      if(!button||this.peer===button.dataset.peer)return;
+      this.peer=button.dataset.peer;this.rows=[];this.epoch++;this.status('');this.draw();this.people();
+      form.hidden=false;const draft=this.drafts.get(this.peer)||{};
       form.message.value=draft.msg||'';form.kind.value=draft.kind||'';this.links(draft.id);
-      if(this.peer)this.load();
+      this.load();form.message.focus();
     };
     panel.querySelector('[data-older]').onclick=()=>this.load(true);
     form.onsubmit=async e=>{
       e.preventDefault();const peer=this.peer,msg=form.message.value.trim();if(!peer||!msg)return;
       if(form.kind.value&&!form.record.value)return this.status('Choose a record to attach.');
       const button=form.querySelector('[type=submit]');if(button.disabled)return;
-      button.disabled=true;selector.disabled=true;form.message.readOnly=true;form.kind.disabled=form.record.disabled=true;
+      button.disabled=true;selector.disabled=true;form.message.readOnly=true;form.querySelector('.chat-options').disabled=true;
       const args={peer,msg,link_kind:form.kind.value||null,link_id:form.record.value||null};
       const signature=JSON.stringify(args), nonce=this.pending?.signature===signature?this.pending.nonce:key();
       this.pending={signature,nonce};
       try{await this.rpc({...args,nonce});this.pending=null;this.drafts.delete(peer);
         if(this.panel===panel){form.reset();this.links();await this.load();}
       }catch(err){this.status(err.message);}
-      finally{button.disabled=selector.disabled=form.message.readOnly=form.kind.disabled=form.record.disabled=false;}
+      finally{button.disabled=selector.disabled=form.message.readOnly=form.querySelector('.chat-options').disabled=false;}
     };
     this.people();await this.refresh();
   },
