@@ -109,3 +109,15 @@ html:root:root body .o-gs-results{padding:6px;border-radius:16px;background:var(
 .hs-path{display:block;font-size:14px;line-height:1.35;color:var(--o-muted)}.hs-path i{font-style:normal;opacity:.6}.hs-path b{display:inline!important;font-size:inherit!important;font-weight:700;color:var(--o-accent,#9b1c1c)}.hs-path .hs-last{font-weight:600;color:var(--o-text)}
 .is-word .hs-t{flex:1;font-size:14px}.is-word .hs-t b{display:inline}.is-word .hs-t small{display:inline;margin-left:8px}.is-word kbd{position:static!important;display:block!important;flex:none;padding:2px 8px;border:0;border-radius:6px;background:var(--ez-line);color:var(--o-muted);font:inherit;font-size:12px}
 @media(max-width:760px){.hs-tags{max-width:56%}.hs-box .hs-tag{height:30px;font-size:14px}.hs-box .hs-tag button{height:30px}body.m-searching .hs-tag{height:28px;font-size:13.5px}body.m-searching .hs-tag button{height:28px}.is-word .hs-t small{display:block;margin:0}}
+/* Home like the owner's AM ONE sample (19 Dec 2026): search on top, then one flat grid of apps, big icon over its name */
+.hm-grid .hm-top{padding-top:28px}.hm-grid .hs{margin-bottom:34px}
+.hm-flat{display:grid;grid-template-columns:repeat(auto-fill,120px);justify-content:center;gap:30px 32px;max-width:1080px;margin:0 auto;padding:0 12px 30px}
+.hm-flat .o-app{display:flex;flex-direction:column;align-items:center;gap:10px;padding:6px 2px;border:0;background:none;box-shadow:none;text-align:center;text-decoration:none;border-radius:14px}
+.hm-flat .o-app:hover,.hm-flat .o-app:focus-visible{background:color-mix(in srgb,var(--o-accent,#9b1c1c) 7%,transparent);outline:0}
+.hm-flat .o-app-ic{position:relative;width:78px;height:78px;display:grid;place-items:center;border-radius:20px;background:var(--o-card,#fff);box-shadow:0 6px 16px rgba(15,23,42,.10);border:1px solid rgba(15,23,42,.06)}
+.hm-flat .o-app-ic>svg,.hm-flat .o-app-ic>img{width:44px!important;height:44px!important}
+.hm-flat .o-app-name{font-size:14px;font-weight:600;line-height:1.25;color:var(--o-text,#1f2937)}
+.hm-flat .o-app-ic .badge,.hm-flat .o-app-ic [class*=badge]{position:absolute;top:-6px;right:-6px}
+html[data-theme=dark] .hm-flat .o-app-ic{background:#262b33;border-color:#353b45;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+html[data-theme=dark] .hm-flat .o-app-name{color:#e5e7eb}
+@media(max-width:760px){.hm-flat{grid-template-columns:repeat(4,minmax(0,1fr));gap:20px 8px}.hm-flat .o-app-ic{width:60px;height:60px;border-radius:16px}.hm-flat .o-app-ic>svg,.hm-flat .o-app-ic>img{width:34px!important;height:34px!important}.hm-flat .o-app-name{font-size:12px}}
