@@ -1,6 +1,6 @@
 const TeamChat = {
   peers: [], panel: null, peer: '', rows: [], epoch: 0, drafts: new Map(),
-  kinds: {customers:'Customer',sales:'Quotation',parts:'Part',products:'Product'},
+  kinds: {customers:'Customer',sales:'Quotation',projects:'Project',contacts:'Contact',leads:'Lead',lpo:'LPO',so:'SO',po:'PO'},
   async rpc(args) {
     const response = await fetch(CLOUD_CONFIG.url+'/rest/v1/rpc/ambs_team_chat',{
       method:'POST', headers:{apikey:CLOUD_CONFIG.key,Authorization:'Bearer '+CLOUD.session.access_token,'Content-Type':'application/json'},
@@ -39,9 +39,26 @@ const TeamChat = {
   choice(type,value,label,selected){
     return '<button type="button" class="chat-choice" data-'+type+'="'+esc(value)+'" aria-pressed="'+selected+'">'+esc(label)+'</button>';
   },
-  records(kind){
-    if(kind==='sales'&&isOps()||['products','parts'].includes(kind)&&isSalesman())return [];
-    return (kind==='customers'?roleRows(state,'customers'):state[kind]||[]).filter(r=>!r.masked);},
+  legacyKinds:{parts:'Part',products:'Product'},
+  records(kind,picking=false){
+    switch(kind){
+      case 'customers':return seen(roleRows(state,'customers'));
+      case 'projects':return seen(state.locations).filter(r=>r.ownerType==='customers');
+      case 'contacts':return seen(state.partners).filter(r=>r.parentId&&(!r.type||r.type==='contact')&&get(state,'partners',r.parentId)&&!get(state,'partners',r.parentId).masked);
+      case 'leads':return isOps()?[]:seen(state.leads);
+      case 'sales':return isOps()?[]:seen(state.sales).filter(r=>!picking||r.status==='Draft'&&qStage(r)!=='Request');
+      case 'lpo':case 'so':return Sos.list().filter(r=>kind==='so'||r.reference?.trim());
+      case 'po':return isSalesman()?[]:seen(state.purchases).filter(r=>!picking||['Ordered','Received'].includes(r.status));
+      case 'products':case 'parts':return isSalesman()?[]:seen(state[kind]);
+      default:return [];
+    }
+  },
+  recordLabel(kind,r){
+    if(kind==='lpo')return [r.reference,r.no].filter(Boolean).join(' / ');
+    if(kind==='leads')return [r.company,r.title,r.no].filter(Boolean).join(' / ')||r.id;
+    if(kind==='contacts'||kind==='projects')return [r.name,get(state,'partners',r.parentId||r.partnerId)?.name].filter(Boolean).join(' / ');
+    return String(r.no||r.name||r.code||r.id);
+  },
   links(id=''){
     const form=this.panel.querySelector('form'), kind=form.kind.value;
     form.record.value=id;
@@ -53,11 +70,11 @@ const TeamChat = {
   recordChoices(form){
     const kind=form.kind.value, id=form.record.value;
     const query=form.querySelector('[data-search]').value.trim().toLowerCase();
-    const records=kind?this.records(kind):[];
-    const label=r=>String(r.no||r.name||r.code||r.id);
+    const records=kind?this.records(kind,true):[];
+    const label=r=>this.recordLabel(kind,r);
     const options=records.filter(r=>id?r.id===id:label(r).toLowerCase().includes(query));
     form.querySelector('[data-search]').hidden=!!id;
-    form.querySelector('[data-records]').innerHTML=options.map(r=>this.choice('record',r.id,label(r)+(id?' ?':''),!!id)).join('')||(kind?'No matching records':'');
+    form.querySelector('[data-records]').innerHTML=options.map(r=>this.choice('record',r.id,label(r)+(id?' \u00d7':''),!!id)).join('')||(kind?'No matching records':'');
   },
   async open(){
     if(this.panel?.isConnected)return;
@@ -137,7 +154,14 @@ const TeamChat = {
       return;
     }
     closeModal(panel);
-    if(row.kind==='sales')return salesView(record.id);
+    switch(row.kind){
+      case 'sales':return salesView(record.id);
+      case 'so':case 'lpo':return isOps()?Sos.open(record.id):salesView(record.id);
+      case 'po':App.go('purchase');return purchaseView(record.id);
+      case 'projects':App.go('contacts');return projectView(record.id);
+      case 'contacts':return Cust.contact(record.parentId,record.id);
+      case 'leads':return leadView(record.id);
+    }
     App.go(row.kind==='customers'?'contacts':row.kind);
     masterView(row.kind,record.id);
     if(!edit)return;
@@ -164,9 +188,9 @@ const TeamChat = {
       el.className=mine?'chat-mine':'';
       const name=mine?'You':this.peers.find(p=>p.email===this.peer)?.name||this.peer;
       el.innerHTML='<small>'+esc(name)+' · '+esc(new Date(row.sent_at).toLocaleString())+'</small><p>'+esc(row.body)+'</p>';
-      if(Object.hasOwn(this.kinds,row.kind)){
+      if(Object.hasOwn(this.kinds,row.kind)||Object.hasOwn(this.legacyKinds,row.kind)){
         const r=this.records(row.kind).find(x=>x.id===row.record_id),btn=document.createElement('button');
-        btn.className='btn btn-sm';btn.textContent='Open '+this.kinds[row.kind]+(r?' ? '+(r.no||r.name||r.code):'');
+        btn.className='btn btn-sm';btn.textContent='Open '+(this.kinds[row.kind]||this.legacyKinds[row.kind])+(r?' / '+this.recordLabel(row.kind,r):'');
         btn.onclick=()=>this.follow(row);
         el.append(btn);
         if(mine&&r&&row.kind==='customers'&&crmBoss()&&salesmen().includes(this.peer)&&PRIV.lc(r.owner)!==this.peer){
@@ -175,7 +199,7 @@ const TeamChat = {
           assign.onclick=()=>this.assignCustomer(r,peer);
           el.append(assign);
         }
-        if(r&&row.kind!=='sales'){
+        if(r&&['customers','parts','products'].includes(row.kind)){
           const edit=document.createElement('button');
           edit.className='btn btn-sm';edit.textContent='Edit';
           edit.onclick=()=>this.follow(row,true);
