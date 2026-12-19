@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-2203';
+const AMBS_VERSION='2026.12.19-2206';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -14671,6 +14671,19 @@ const Trk={
     return [f.q&&'"'+f.q.split('|').filter(Boolean).join(' + ')+'"',f.kind,f.location&&locName(state,f.location),f.type,(f.from||f.to)&&(f.from||'start')+' to '+(f.to||'today')].filter(Boolean).join(' · ');
   },
   results(){
+    if(this.view==='delivered'){
+      const words=this.words(), when=t=>t.deliveredTime||t.deliveredAt||t.date||'';
+      const trips=state.trips.filter(t=>{
+        if(t.status!=='Delivered')return false;
+        if(!words.length)return true;
+        const text=searchKey([t.no,t.customerName,t.project,t.location,get(state,'drivers',t.driverId)?.name,
+          get(state,'sales',t.salesId)?.no,get(state,'jobs',t.jobId)?.no,t.description,
+          ...tripLines(t).map(l=>labelOf(state,l.sku))].join(' '));
+        return words.every(w=>text.includes(w));
+      }).sort((a,b)=>when(b).localeCompare(when(a)));
+      return `<section class="card dl-card"><div class="dl-head"><h3>${ic('ok')} Delivered trips <span class="dl-count">${trips.length}</span></h3></div>
+        ${trips.length?`<div class="dl-list">${trips.map(dlvTripRow).join('')}</div>`:`<div class="dl-empty">${words.length?'No delivered trips match your search.':'No trips have been marked delivered yet.'}</div>`}</section>`;
+    }
     const f=this.f, qs=this.words(), all=ledger(), match=r=>this.match(r);
     const feed=all.filter(match).reverse();
     const ids=[...new Set(feed.map(r=>r.l.sku))];
@@ -14708,13 +14721,14 @@ function trackingPage(){
   const waiting=pendingDeliveries(), docs=new Set(waiting.map(p=>p.doc)).size;
   const inStock=new Set(stockRows(state).filter(b=>b.qty>EPS).map(b=>b.sku)).size;
   const view=Trk.view||(moving.length?'road':'history');
-  /* four views on top; only the chosen one shows below */
+  /* Only the selected tracking view is shown below. */
   const step=(no,key,title,sub,count,tone='')=>`<button type="button" class="dl-step${view===key?' on':''}${tone?' '+tone:''}" onclick="Trk.show('${key}')">
       <span class="dl-step-no">${no}</span><span class="dl-step-txt"><b>${esc(title)}</b><small>${esc(sub)}</small></span><span class="dl-step-n">${count}</span></button>`;
   const steps=`<div class="dl-steps trk-steps">${step(1,'road','On the road','Drivers driving to customers now',moving.length,moving.length?'live':'')}
     ${step(2,'waiting','Waiting to be delivered','Orders not delivered yet',docs,docs?'warn':'')}
-    ${step(3,'items','Where items are now','Stock in each store and site',inStock)}
-    ${step(4,'history','Movement history','Every stock in / out · '+todayMoves.length+' today',state.events.length)}</div>`;
+    ${step(3,'delivered','Delivered','Completed trips',state.trips.filter(t=>t.status==='Delivered').length)}
+    ${step(4,'items','Where items are now','Stock in each store and site',inStock)}
+    ${step(5,'history','Movement history','Every stock in / out · '+todayMoves.length+' today',state.events.length)}</div>`;
   const list=view==='items'||view==='history';
   const search=`<div class="card trk-filters"><div class="toolbar">
       <div class="search">${ic('search')}<input class="inp" aria-label="Search items" placeholder="Search item, trip, driver, customer, order…" value="${esc(f.q)}" data-suggest="item,trip,order,driver,customer,move" oninput="Trk.set('q',this.value)"></div>

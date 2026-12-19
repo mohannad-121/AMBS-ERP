@@ -2528,7 +2528,7 @@ body.studio-on{padding-right:360px}
   .dl-filters,.dl-filters .search{width:100%}
 }
 /* Live tracking: 4 views, same look as Deliveries */
-.trk-steps{grid-template-columns:repeat(4,minmax(0,1fr))}
+.trk-steps{grid-template-columns:repeat(5,minmax(0,1fr))}
 .dl-step.live .dl-step-no{background:#d7f3e3;color:#17663d}
 .dl-step.on.live .dl-step-no{background:var(--o-primary,#a4161a);color:#fff}
 .dl-count-live{background:#d7f3e3;color:#17663d}
