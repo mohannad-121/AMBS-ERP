@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-1930';
+const AMBS_VERSION='2026.12.19-1940';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -6046,6 +6046,7 @@ function masterView(type,id){
   const locations=COMPANIES.includes(type)?companyLocations(state,type,id,false):[];
   const packing=type==='products'?productPacking(state,r,get(state,'recipes',id)):null;
   infoModal(label(r),(STUDIO_SCOPES[type]?`<div data-studio="${type}:details">`:'')+(!COMPANIES.includes(type)?`<div class="record-detail-image">${recordPicture(r,'thumb-detail')}</div>`:'')+
+    (type==='products'?productDescription(r):'')+
     (type==='materials'?(()=>{const on=physical(state,r.id), ord=state.purchases.filter(p=>p.status==='Ordered').reduce((t,p)=>t+
         p.lines.filter(l=>l.sku===r.id).reduce((s,l)=>s+Math.max(0,l.qty-l.received),0),0);
       return kv([['On hand',qfmt(on,r.unit)],['On order',ord>EPS?qfmt(ord,r.unit):''],['Opening stock',qfmt(materialOpening(state,r.id),r.unit)],
@@ -6083,7 +6084,7 @@ function masterView(type,id){
     (type==='products'&&r.configCodes&&Object.keys(r.configCodes).length?panel('Configuration codes',textTable(['Code','Configuration'],
       configCombos(state,r).filter(c=>r.configCodes[comboKey(c)]).map(c=>[r.configCodes[comboKey(c)],comboText(state,c)]))):'')+
     connectedPanels(type,r),
-    actionGroup(button('Edit',`masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
+    actionGroup(type==='products'?okBtn('View',`productDetails(${escapeArg(id)})`):'',button('Edit',`masterEdit(${escapeArg(type)},${escapeArg(id)})`,'btn-sm btn-primary'),
       type==='parts'?button('Stock adjustment',`quickAdjust(${escapeArg(id)})`,'btn-sm','plus'):'',
       type==='parts'?small('Variants',`variantsView(${escapeArg(id)})`):'',
       type==='products'&&configCombos(state,r).length?small('Configuration codes',`configCodesEdit(${escapeArg(id)})`):'',
@@ -6894,15 +6895,16 @@ function prodList(){
     ${table(['Product','On hand','Where it is','BOM',''],rows.map(({r,here,onHand,recipe})=>{
       const id=escapeArg(r.id), main=escapeArg(here[0]?.[0]||'');
       const sub=[r.code,r.category,r.size,r.color,r.dimensions].filter(Boolean).join(' · ');
-      return [`<div class="bom-item">${recordPicture(r,'thumb-sm')}<div><b>${esc(r.name)}</b><small>${esc(sub)}</small></div></div>`+openBtn(`masterView('products',${id})`),
+      const description=String(r.salesDesc||'').trim()||r.dimensions||'';
+      return [`<div class="bom-item">${recordPicture(r,'thumb-sm')}<div><b>${esc(r.name)}</b><small>${esc(sub)}</small>${description?`<small class="product-desc-preview">${esc(description)}</small>`:''}</div></div>`+openBtn(`masterView('products',${id})`),
         `<span class="inv-total${onHand<=EPS?' low':''}">${esc(qfmt(onHand))}<small>${esc(r.unit)}</small></span>`,
         whereCell('r:'+r.id,r.name,r.unit,here),
         recipe?`${chip(recipe.approved?'Approved':'Review required')}<div class="sub">${recipe.lines.length} part${recipe.lines.length===1?'':'s'}</div>`:
           `<button type="button" class="btn btn-sm" onclick="recipeEdit('products',${id})">${ic('plus')}Create</button>`,
-        r.active===false?'<span class="sub">Archived</span>':`<div class="inv-acts">${button('Pack',`App.go('dispatch');dispatchEdit()`,'btn-sm','box')}
-          ${button('Correct',`inventoryForm('adjust',{sku:${id},location:${main}})`,'btn-sm','plus')}</div>`];
+        okBtn('View',`productDetails(${id})`)+(r.active===false?'<span class="sub">Archived</span>':`<div class="inv-acts">${button('Pack',`App.go('dispatch');dispatchEdit()`,'btn-sm','box')}
+          ${button('Correct',`inventoryForm('adjust',{sku:${id},location:${main}})`,'btn-sm','plus')}</div>`)];
     }),Pdt.tab||Pdt.cat?'No products match.':'No products yet. Click “New product” to add one.',
-    rows.map(({r})=>[r.code,r.name,r.category,r.size,r.color].filter(Boolean).join(' ')))}</section>`;
+    rows.map(({r})=>[r.code,r.name,r.category,r.size,r.color,r.salesDesc,r.dimensions].filter(Boolean).join(' ')))}</section>`;
 }
 function productsPage(){
   const act=(icon,title,text,action)=>`<button type="button" class="mv-act${/^New /.test(title)?' mv-act-new':''}" onclick="${action}"><span class="mv-act-ic">${ic(icon)}</span>

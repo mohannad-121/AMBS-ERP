@@ -12,6 +12,42 @@ function salesDescOf(sku){const it=sku&&item(state,sku);if(!it)return '';
 const sellOk=r=>r&&r.saleOk!==false&&(!r.partId||get(state,'parts',r.partId)?.saleOk!==false);
 const isService=sku=>{const it=sku&&item(state,sku);return !!it&&[it,it.partId&&get(state,'parts',it.partId)].some(r=>r?.ptype==='service');};
 
+function productDescription(row){
+  const description=salesDescOf(row.id);
+  return description?`<section class="product-description"><h3>Sales description</h3><p>${esc(description)}</p></section>`:'';
+}
+
+function productDetails(id){
+  const row=get(state,'products',id);
+  if(!row||row.masked||isSalesman())return;
+  const recipe=get(state,'recipes',id), packing=productPacking(state,row,recipe);
+  const values=new Map(state.attributes.flatMap(a=>a.values.map(v=>[v.id,v.name])));
+  const options=(row.attrs||[]).map(a=>[get(state,'attributes',a.attributeId)?.name||'Option',
+    a.values.map(id=>values.get(id)||id).join(', ')]);
+  const exclusions=(row.exclude||[]).map(pair=>pair.map(id=>values.get(id)||id).join(' / '));
+  const fields=[
+    ['Reference',row.code],['Name',row.name],['Status',row.active===false?'Archived':'Active'],
+    ['Product type',P_TYPES.find(([k])=>k===pType(row))[1]],['Category',row.category],
+    ['Sales',row.saleOk===false?'Disabled':'Enabled'],['Unit',row.unit||'PCS'],
+    ['Sales price',row.salesPrice==null?'':fmt2(row.salesPrice)+' AED'],['Sales tax',VAT_DEFAULT+'% VAT'],
+    ['Cost','From its parts (Product BOM)'],['Barcode',row.barcode],['Tags',(row.tags||[]).join(', ')],
+    ['Specifications',row.dimensions],['Size',row.size],['Color',row.color],
+    ['Quantity per order',row.orderQty??1],['On hand',isKit(state,id)?'Counted by its parts':qfmt(physical(state,id),row.unit)],
+    ['Tracking',TRACKING.find(([k])=>k===row.tracking)?.[1]||'By quantity'],
+    ['Putaway location',row.putaway&&locName(state,row.putaway)],['Removal strategy',REMOVAL.find(([k])=>k===(row.removal||''))?.[1]],
+    ...options,['Excluded combinations',exclusions.join(', ')],['Internal notes',row.notes]
+  ];
+  const codes=Object.entries(row.configCodes||{});
+  const combinations=codes.length?configCombos(state,row):[];
+  infoModal(label(row),recordPicture(row,'thumb-detail')+productDescription(row)+kv(fields)+studioFieldsHTML('products',row)+
+    (codes.length?panel('Configuration codes',textTable(['Code','Configuration'],codes.map(([key,code])=>{
+      const combo=combinations.find(c=>comboKey(c)===key);return [code,combo?comboText(state,combo):key];
+    }))):'')+
+    (packing?packingParts(packing.rows,packing.quantities,false,row.orderQty??1):'')+
+    (recipe?panel('Bill of Materials',textTable(['Component','Quantity'],recipe.lines.map(l=>
+      [labelOf(state,l.variantId||l.partId),String(l.count)])))+
+      (recipe.ops?.length?textTable(['Operation','Work center','Minutes'],recipe.ops.map(o=>[o.name,opWhere(state,o),fmtMinutes(+o.minutes||0)])):''):''));
+}
 function productOdooForm(type,row,old,{packing}={}){
   const product=type==='products', material=type==='materials', part=type==='parts', unitNow=row.unit||'PCS';
   const pic=validImage(row.image), buy=row.purchaseOk??(material||row.source==='Purchased'), sale=row.saleOk!==false;
