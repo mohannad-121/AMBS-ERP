@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-2152';
+const AMBS_VERSION='2026.12.19-2203';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -13724,7 +13724,11 @@ function tripLiveMap(t,d){
 function tripView(id){
   const t=get(state,'trips',id), d=get(state,'drivers',t.driverId);
   const args=escapeArg(id);
+  const order=t.status==='Delivered'&&t.salesId&&get(state,'sales',t.salesId);
+  const remaining=order?Dlv.rows(order).filter(r=>r.st==='Open'):[];
+  const backorder=remaining.find(r=>!r.trip)||remaining[0];
   infoModal('Trip '+t.no,formHeader([
+      backorder?button(backorder.trip?'View backorder':'Create backorder',`Dlv.open(${escapeArg(order.id)},${escapeArg(backorder.k)})`,'btn-sm btn-primary','truck'):'',
       ['Next','On the way'].includes(t.status)&&t.driverId?button(t.linkSentAt?'Send again to driver':'Send to driver',`tripSend(${args})`,'btn-sm'+(t.linkSentAt?'':' btn-primary'),'send'):'',
       t.status==='Next'?button('Start trip',`tripStatus(${args},'On the way')`,'btn-sm'+(t.linkSentAt?' btn-primary':'')):'',
       t.status==='On the way'?button('Mark as delivered',`tripStatus(${args},'Delivered')`,'btn-sm btn-primary'):'',
