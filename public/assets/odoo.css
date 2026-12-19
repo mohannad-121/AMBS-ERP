@@ -405,3 +405,5 @@ html body .modal-back.pj-win .ct-proj select option{background:var(--o-bg,#1f232
 .draft-stack>div{max-height:36vh;overflow:auto}
 .draft-stack .draft-bar{margin-bottom:6px;overflow-wrap:anywhere}
 .draft-stack .draft-bar small{white-space:nowrap}
+
+.chat-body{display:grid;gap:12px}.chat-thread{height:clamp(160px,38vh,460px);overflow:auto;display:flex;flex-direction:column;gap:10px}.chat-thread article{max-width:85%;align-self:flex-start;background:var(--panel,#f3f4f7);border:1px solid #aaa6;border-radius:12px;padding:8px 12px}.chat-thread .chat-mine{align-self:flex-end;border-color:#b5435570}.chat-thread p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0}.chat-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.chat-actions select{flex:1;min-width:110px}.chat-body textarea{width:100%}.chat-body [hidden]{display:none!important}

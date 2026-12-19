@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-1800';
+const AMBS_VERSION='2026.12.19-1830';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -13802,6 +13802,7 @@ const Realtime={ws:null,ref:0,hb:null,retry:0,token:'',heard:0,topic:'realtime:a
       this.heard=Date.now();
       if(m.topic===this.topic&&m.event==='phx_reply'&&m.payload?.status==='ok'){if(!Sync.up){Sync.light(true);Sync.soon(0);}this.retry=0;}   // listening now: look what was missed
       if(m.topic===this.topic&&(m.event==='phx_error'||m.event==='phx_close'||m.event==='phx_reply'&&m.payload?.status==='error'))return ws.close();   // refused (old sign-in): again with a new one
+      if(m.event==='broadcast'&&m.payload?.event==='chat')TeamChat.signal();
       if(m.event==='broadcast'&&m.payload?.event==='photo')PhotoReview.poll(true);
       if(m.event==='broadcast'&&m.payload?.event==='location')window.dispatchEvent(new Event('ambs-driver-moved'));   // a driver's phone just sent a position
       if(m.event==='broadcast'&&m.payload?.event==='sales')Sync.soon();   // somebody saved something, anywhere in AMBS
@@ -16039,6 +16040,7 @@ const App={
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>
       <div class="o-nav-right">
         ${typeof Guide!=='undefined'?Guide.button():''}${Theme.button()}
+        ${CLOUD.session&&!CLOUD.demo?`<button type="button" class="o-nav-btn o-bell" onclick="TeamChat.open()" aria-label="Team messages" title="Team messages">${CF_ICON.mail}<span id="chat-count" class="o-bell-n" hidden></span></button>`:''}
         ${`<button type="button" class="o-nav-btn o-bell" id="o-bell" onclick="Notify.toggle()" aria-label="Notifications" title="Notifications">${APP_ART.bell}<span class="o-bell-n" id="o-bell-n" hidden></span></button>`}
         <button type="button" class="o-nav-btn o-bell" id="o-hist-btn" onclick="Hist.toggle()" aria-label="History" title="History">${APP_ART.history}</button>
         <button class="o-nav-btn o-refresh" onclick="refreshCloudWorkspace(true)" title="Refresh">${APP_ART.replenish}</button>
@@ -16104,7 +16106,7 @@ const App={
     stripWrites($('#view'));
     emptyActions($('#view'));
     this.sig=$('#view').innerHTML;Sync.start();Sync.free();Sync.light();
-    Notify.sync();VersionCheck.start();
+    Notify.sync();TeamChat.start();VersionCheck.start();
     startClock();Web.run();
     Mobile.sync();Trail.settle();
     if(!Drafts.booted&&state){Drafts.booted=true;Drafts.pull().then(changed=>{
