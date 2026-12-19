@@ -430,6 +430,7 @@ html body .modal-back.pj-win .ct-proj select option{background:var(--o-bg,#1f232
 .chat-options legend{font-size:.83rem;font-weight:600;margin-bottom:5px}
 .chat-boxes{display:flex;flex-wrap:wrap;gap:5px}
 .chat-choice{font:inherit;font-size:.85rem;color:inherit;background:transparent;border:1px solid var(--o-border,#aaa);border-radius:8px;padding:5px 10px;cursor:pointer;overflow-wrap:anywhere}
+.chat-unread{display:inline-block;min-width:1.5em;margin-inline-start:.45em;padding:0 .35em;border-radius:1em;background:#b91c1c;color:#fff;font-size:.85em;font-weight:700;line-height:1.5;text-align:center}
 .chat-choice:hover,.chat-choice:focus-visible{background:var(--g-hover)}
 .chat-choice[aria-pressed=true]{border-color:var(--o-accent);box-shadow:inset 0 0 0 1px var(--o-accent);font-weight:650}
 .chat-actions{align-items:flex-start}

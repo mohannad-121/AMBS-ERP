@@ -596,6 +596,14 @@ async function handle(request) {
       let body;
       try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
       if (typeof body?.photoId !== 'string' || !uuid.test(body.photoId) || typeof body.approve !== 'boolean') return answer({ message: 'Invalid request.' }, 400);
+      if (body.approve) {
+        const photo = await rpc('driver_photo', { p_email: email, p_id: body.photoId });
+        if (photo?.status === 'pending' && photo.tripId) {
+          const workspace = await rpc('read', { p_email: email });
+          const trip = workspace?.snapshot?.state?.trips?.find(t => t.id === photo.tripId);
+          if (trip?.status !== 'Delivered') return answer({ message: 'Record the trip delivery in the ERP before approving its delivery note.' }, 409);
+        }
+      }
       const result = await rpc('driver_review', { p_email: email, p_id: body.photoId, p_approve: body.approve,
         p_note: typeof body.note === 'string' ? body.note.slice(0, 500) : null });
       if (result === null) return answer({ message: 'Only office staff can approve delivery photos.' }, 403);

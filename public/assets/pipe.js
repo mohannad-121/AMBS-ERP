@@ -117,7 +117,7 @@ const Pipe={who:'',flt:'',find:'',view:'board',local:new Map(),q:Promise.resolve
   async win(x){
     if(x.t==='sales'&&!x.r.lines.length){this.draw();return toast('Add the products to the quotation first.','warn');}
     // the card is in Won at once; when it cannot be saved it goes back
-    const mark={st:'Won',n:-Date.now()}, ask=x.t==='sales'&&saleBare(x.r).length;if(!ask)this.local.set(x.id,mark);this.draw();
+    const mark={st:'Won',n:-Date.now()};if(x.t==='leads')this.local.set(x.id,mark);this.draw();
     try{await(x.t==='leads'?Opp.won(x.id):salesStatus(x.id,'Confirmed'));}finally{if(this.local.get(x.id)===mark)this.local.delete(x.id);this.draw();}},
   /* out of Won again. An order that was confirmed becomes a quotation: not after a delivery or an invoice */
   async unwin(x,col,n){

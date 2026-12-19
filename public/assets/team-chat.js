@@ -1,43 +1,77 @@
 const TeamChat = {
   peers: [], panel: null, peer: '', rows: [], epoch: 0, drafts: new Map(),
   kinds: {customers:'Customer',sales:'Quotation',projects:'Project',contacts:'Contact',leads:'Lead',lpo:'LPO',so:'SO',po:'PO'},
-  async rpc(args) {
-    const response = await fetch(CLOUD_CONFIG.url+'/rest/v1/rpc/ambs_team_chat',{
+  async rpc(args, name='ambs_team_chat') {
+    const response = await fetch(CLOUD_CONFIG.url+'/rest/v1/rpc/'+name,{
       method:'POST', headers:{apikey:CLOUD_CONFIG.key,Authorization:'Bearer '+CLOUD.session.access_token,'Content-Type':'application/json'},
       body:JSON.stringify(args)
     });
-    if(!response.ok)throw Error('Messages could not be loaded. Check your connection and try again.');
+    if(!response.ok)throw Object.assign(Error('Messages could not be loaded. Check your connection and try again.'),{status:response.status});
     return response.json();
   },
   seen(peer){return 'ambs-chat-seen:'+meKey()+':'+peer;},
-  unread(p){return p.latest && p.latest>(localStorage.getItem(this.seen(p.email))||'');},
+  readThrough(){
+    const prefix=this.seen(''), cursors={};
+    for(let i=0;i<localStorage.length;i++){
+      const key=localStorage.key(i);
+      if(key?.startsWith(prefix))cursors[key.slice(prefix.length)]=localStorage.getItem(key);
+    }
+    return cursors;
+  },
+  updateBadge(){
+    const badge=document.querySelector('#chat-count');
+    if(!badge)return;
+    const count=this.peers.reduce((total,p)=>total+p.unread,0);
+    badge.textContent=count;badge.hidden=!count;
+    badge.parentElement.setAttribute('aria-label',count?'Team messages, '+count+' unread':'Team messages');
+  },
   start(){
     if(!CLOUD.session||CLOUD.demo)return;
     Realtime.connect();
     if(this.started!==meKey()){this.started=meKey();this.peers=[];this.refresh();}
-    const badge=document.querySelector('#chat-count');
-    if(badge){const count=this.peers.filter(p=>this.unread(p)).length;badge.textContent=count;badge.hidden=!count;}
+    this.updateBadge();
+  },
+  async peerCounts(){
+    const cursors=this.readThrough();
+    try{return await this.rpc({read_through:cursors},'ambs_team_chat_counts');}
+    catch(error){if(error.status!==404)throw error;}
+    // Older databases return the last incoming timestamp. Count unread thread pages until the migration is applied.
+    const peers=await this.rpc({});
+    for(const p of peers){
+      p.unread=0;
+      const seen=cursors[p.email]||'';
+      if(!p.latest||p.latest<=seen)continue;
+      let older=null;
+      while(true){
+        const rows=await this.rpc({peer:p.email,older});
+        p.unread+=rows.filter(r=>r.sender===p.email&&r.sent_at>seen).length;
+        if(rows.length<60||rows[0].sent_at<=seen||rows[0].sent_at===older)break;
+        older=rows[0].sent_at;
+      }
+    }
+    return peers;
   },
   async refresh(){
     if(!CLOUD.session||CLOUD.demo)return;
     const owner=meKey(), request=this.refreshId=(this.refreshId||0)+1;
     try{
-      const peers=await this.rpc({});
+      const peers=await this.peerCounts();
       if(owner!==meKey()||request!==this.refreshId)return;
       this.peers=peers;
-      const badge=document.querySelector('#chat-count'), count=peers.filter(p=>this.unread(p)).length;
-      if(badge){badge.textContent=count;badge.hidden=!count;}
+      this.updateBadge();
       if(this.panel?.isConnected)this.people();
     }catch(e){this.status(e.message);}
   },
   status(s){if(this.panel?.isConnected)this.panel.querySelector('[role=status]').textContent=s;},
   people(){
     const box=this.panel.querySelector('[data-peers]');
-    const html=this.peers.map(p=>this.choice('peer',p.email,p.name+(this.unread(p)?' ? New':''),p.email===this.peer)).join('');
+    const html=this.peers.map(p=>this.choice('peer',p.email,p.name,p.email===this.peer,p.unread)).join('');
     if(box._choices!==html){box.innerHTML=html;box._choices=html;}
   },
-  choice(type,value,label,selected){
-    return '<button type="button" class="chat-choice" data-'+type+'="'+esc(value)+'" aria-pressed="'+selected+'">'+esc(label)+'</button>';
+  choice(type,value,label,selected,count=0){
+    const badge=count>0?'<span class="chat-unread">'+esc(String(count))+'</span>':'';
+    const accessible=count>0?' aria-label="'+esc(label+', '+count+' unread message'+(count===1?'':'s'))+'"':'';
+    return '<button type="button" class="chat-choice" data-'+type+'="'+esc(value)+'" aria-pressed="'+selected+'"'+accessible+'>'+esc(label)+badge+'</button>';
   },
   legacyKinds:{parts:'Part',products:'Product'},
   records(kind,picking=false){
@@ -134,7 +168,7 @@ const TeamChat = {
       this.rows=[...list.values()].sort((a,b)=>a.sent_at.localeCompare(b.sent_at)||a.id.localeCompare(b.id));
       if(older||list.size===rows.length)panel.querySelector('[data-older]').hidden=rows.length<60;
       const latest=this.rows.filter(r=>r.sender===peer).at(-1);
-      if(latest)localStorage.setItem(this.seen(peer),latest.sent_at);
+      if(latest && latest.sent_at>(localStorage.getItem(this.seen(peer))||''))localStorage.setItem(this.seen(peer),latest.sent_at);
       this.draw();this.status('');this.refresh();
     }catch(e){this.status(e.message);}
   },

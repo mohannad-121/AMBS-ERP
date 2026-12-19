@@ -3675,10 +3675,10 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   tools:'Tools',settings:'Settings',users:'Users & sign-ins',places:'Locations',import:'Import from Excel',dups:'Duplicates',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
   'plan-new':'Production','purchase-new':'Purchasing',
-  visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
+  visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-1940';
+const AMBS_VERSION='2026.12.19-2152';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -3712,7 +3712,7 @@ const seen=rows=>(rows||[]).filter(r=>!r?.masked);
 const salesmen=(s=state)=>Object.entries(s?.settings?.roles||{}).filter(([,r])=>r==='Sales').map(([k])=>k);
 const ownerLabel=k=>{k=PRIV.lc(k);if(!k)return '';const e=(state?.employees||[]).find(e=>PRIV.lc(e.email)===k||PRIV.lc(e.name)===k);return e?.name||k.split('@')[0];};
 const mineRow=r=>PRIV.lc(r?.owner)===meKey();
-const SALES_GROUPS=[['Overview',[['dashboard','dashboard']]],['Lists',[['contacts','users'],['quotations','invoice']],true],['CRM',[['pipeline','chart'],['customers','users'],['visits','pin'],['clock','clock'],['marketing','send'],['requests','ok']]],['Stock',[['inventory','layers']]]];
+const SALES_GROUPS=[['Overview',[['dashboard','dashboard']]],['Lists',[['contacts','users'],['quotations','invoice']],true],['CRM',[['crmdash','dashboard'],['pipeline','chart'],['customers','users'],['visits','pin'],['clock','clock'],['marketing','send'],['requests','ok']]],['Stock',[['inventory','layers']]]];
 /* salesmen and the owner have one page for quotations and orders, the Quotation List; a quotation still opens under #/sales */
 const oneList=()=>isOwner()||isSalesman();
 const SALES_ROUTES=new Set(['home','leads','sales',...SALES_GROUPS.flatMap(([,rows])=>rows.map(([r])=>r))]);
@@ -3772,7 +3772,7 @@ function stripWrites(root){
 const GROUPS=[
   ['Overview',[['dashboard','dashboard']]],
   ['Lists',[['contacts','users'],['quotations','invoice']],true],   // true: no folder, the pages stand by themselves in the menu
-  ['CRM',[['pipeline','chart'],['customers','users'],['tree','tree'],['teamday','clock'],['marketing','send'],['control','ok']]],
+  ['CRM',[['crmdash','dashboard'],['pipeline','chart'],['customers','users'],['tree','tree'],['teamday','clock'],['marketing','send'],['control','ok']]],
   ['Sales',[['sales','invoice'],['invoices','invoice']]],
   ['Purchase',[['purchase','cart'],['planning','chart'],['sheets','list'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
   ['Accounting',[['accounting','money']]],
@@ -11119,7 +11119,6 @@ function salesRequote(id){
     o.status='Draft';o.stage='Quotation';delete o.lost;o.talks=[...(o.talks||[]),{kind:'reopened',at:now(),by:whoami()}];
   },'Set to Quotation');
 }
-let _confirming='';
 /* what a confirmed order starts: the pick in the store, and the drafts of what must be bought or made. Also for an order accepted online (online.js) */
 function saleStart(s,o){
   const home=homeLocation(s);
@@ -11148,18 +11147,16 @@ function salesStatus(id,status){
     return status==='Confirmed'?saleStart(s,o):null;
   };
   if(status!=='Confirmed')return approval(copy[0],copy[1],work,copy[2]);
-  // one click, like Odoo; only untreated steel asks first, because the customer must have accepted it in writing
   const so=get(state,'sales',id);if(!so)return;const bare=saleBare(so);
   const run=async()=>{
     let result;const save=()=>commit(s=>{const from=qLabel(get(s,'sales',id));result=work(s);const o=get(s,'sales',id), po=(o.reference||'').slice(0,80);if(bare.length)o.bareOk={at:now(),by:whoami()};
       {const l=saleLead(o);if(l)leadWon(s,l.id,id);}o.talks=[...(o.talks||[]),{kind:'accepted',from,...(po?{po}:{}),at:now(),by:whoami()}];});
     if(so.status==='Draft'&&so.lines.length)await Win.first('sales',id,save);else await save();const d=Dlv.rows(get(state,'sales',id))[0];return 'Sales order confirmed. '+(d?'Delivery '+d.no+' is created. ':'')+replenishText(result);};
-  if(bare.length)return formModal('Confirm order',note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
-      `<label class="tick"><input type="checkbox" name="bareOk"> The customer accepted untreated steel in writing</label>`,async f=>{
-    need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');return run();
-  },{text:'Confirm'});
-  if(_confirming===id)return;_confirming=id;
-  return run().then(text=>{crmDraw();toast(text,'ok');},e=>toast(e.message,'bad')).finally(()=>{_confirming='';});
+  const steelWarning=bare.length?note('BARE (untreated steel): '+bare.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)).join(', ')+'. No coating or galvanizing order is made; couplers are still electro-plated.','warn')+
+      `<label class="tick"><input type="checkbox" name="bareOk"> The customer accepted untreated steel in writing</label>`:'';
+  return formModal('Create sales order?',note('Confirming this quotation will turn it into a Sales Order (SO).')+steelWarning,async f=>{
+    if(bare.length)need(checked(f,'bareOk'),'Tick that the customer accepted untreated steel in writing.');return run();
+  },{text:'Create Sales Order',page:false});
 }
 /* A product with an approved Product BOM is a set (kit): it is delivered as its parts, with the order's options.
    Finished set stock at the source goes first, unless parts were removed or replaced on the line. */
@@ -13601,6 +13598,22 @@ function checkTripDriver(driver,status,previous){
   const issues=papersIssues(driver);
   need(!issues.length,driver.name+' has no valid official papers ('+issues.join(', ')+'). Nothing can be delivered with this driver until the papers are complete.');
 }
+function finishTrip(s,trip){
+  need(trip&&['Next','On the way'].includes(trip.status),'This trip is no longer open.');
+  checkTripDriver(get(s,'drivers',trip.driverId),'Delivered',trip.status);
+  if(trip.jobId){
+    const job=get(s,'jobs',trip.jobId);
+    need(job&&['Open','Partially delivered'].includes(job.status)&&job.qty>job.delivered,'There is no open quantity on the dispatch job.');
+    postJobDelivery(s,job,trip.no);
+  }
+  if(trip.salesId){
+    const order=get(s,'sales',trip.salesId);
+    need(order,'This sales order no longer exists.');
+    if(trip.qtys)need(trip.qtys.every((n,i)=>!n||order.lines[i]&&n<=order.lines[i].qty-order.lines[i].delivered+EPS),'The truck quantities exceed what remains on the sales order.');
+    need(postSalesDelivery(s,order,trip.fromLocation,trip.no,trip.qtys,trip.planId,{trip:trip.id}),'There is no open quantity to deliver on this order.');
+  }
+  trip.status='Delivered';trip.updated=trip.deliveredTime=now();trip.deliveredAt=trip.deliveredAt||todayISO();
+}
 function tripStatus(id,status){
   const t=get(state,'trips',id);
   if(!t)return;
@@ -13615,13 +13628,7 @@ function tripStatus(id,status){
     status==='On the way'?'The driver is leaving now with this delivery.':
       (t.transferId?'The stock reached '+(t.location||'the destination')+'. (The stock was already moved when the transfer was confirmed.)':'The delivery reached the customer.')+(posts?' The goods are taken out of '+(t.from||'the store')+' stock now.':'')+' The delivery date is set to today if empty.',s=>{
       const trip=get(s,'trips',id);
-      checkTripDriver(get(s,'drivers',trip.driverId),status,trip.status);
-      if(status==='Delivered'&&trip.jobId){const j=get(s,'jobs',trip.jobId);if(j)postJobDelivery(s,j,trip.no);}
-      if(status==='Delivered'&&trip.salesId){const o=get(s,'sales',trip.salesId);if(o)postSalesDelivery(s,o,trip.fromLocation,trip.no,trip.qtys,trip.planId,{trip:trip.id});}
-      trip.status=status;trip.updated=now();
-      if(status==='On the way')trip.departedAt=now();
-      if(status==='Delivered'&&!trip.deliveredAt)trip.deliveredAt=todayISO();
-      if(status==='Delivered')trip.deliveredTime=now();
+      finishTrip(s,trip);
     },status==='On the way'?'Start trip':'Mark delivered');
 }
 /* Cancel a trip that has not been delivered (an accident, a breakdown, the customer cancelled…), with a reason.
@@ -13694,10 +13701,6 @@ function tripBody(t,d){
     <div class="tv-route"><div class="tv-end"><span class="dlv-ico">${APP_ART.inventory||''}</span><div><span>From</span><b>${esc(t.from||'—')}</b></div></div>
       <div class="tv-arrow"><i></i><span class="tv-truck">${APP_ART.dispatch||ic('truck')}</span><small>${esc(t.km?nfmt(t.km,1)+' km':'')}</small><i></i></div>
       <div class="tv-end"><span class="dlv-ico">${APP_ART.tracking||''}</span><div><span>To</span><b>${esc(t.location||'—')}</b>${t.mapUrl?`<a class="dlv-map" href="${esc(t.mapUrl)}" target="_blank" rel="noopener">${ic('pin')}Open in Google Maps</a>`:''}</div></div></div>
-    ${['Next','On the way'].includes(t.status)&&d?`<div class="card drv-live-card tv-live"><div class="card-head"><div class="card-title">${ic('pin')} Where is the driver now</div>
-        <span class="drv-live-state" data-live-state>Loading…</span></div>
-      <div class="drv-live" data-driver-live="${esc(d.id)}" data-live-trip="${esc(t.id)}"></div>
-      <div class="tv-live-note">${t.status==='Next'?'This trip changes to <b>On the way</b> by itself the moment the driver starts sharing the live location.':'The trip is marked <b>Arrived</b> when the phone reaches the delivery site. It becomes <b>Delivered</b> when you approve the driver\'s delivery note photo.'}</div></div>`:''}
     <div class="tv-grid">
       ${card('driver','Driver',[row('Name',d?esc(d.name)+' '+papersChip(d):''),row('Phone',phone),row('Vehicle',esc([t.vehicleCat,t.vehicle].filter(Boolean).join(' · ')))])}
       ${card('cal','Dates',[row('Trip date',t.date?esc(fmtDate(t.date)):''),
@@ -13711,6 +13714,12 @@ function tripBody(t,d){
     <section class="tv-card tv-load"><h4>${ic('box')} ${esc(vendor?'Picked up from the vendor':t.transferId?'Stock moved':'On the truck')}</h4>
       ${t.system?`<div class="sub">System: ${esc(t.system)}</div>`:''}${items}</section>`+
     (t.notes?note(t.notes):'');
+}
+function tripLiveMap(t,d){
+  return ['Next','On the way'].includes(t.status)&&d?`<div class="card drv-live-card tv-live"><div class="card-head"><div class="card-title">${ic('pin')} Where is the driver now</div>
+        <span class="drv-live-state" data-live-state>Loading…</span></div>
+      <div class="drv-live" data-driver-live="${esc(d.id)}" data-live-trip="${esc(t.id)}"></div>
+      <div class="tv-live-note">${t.status==='Next'?'This trip changes to <b>On the way</b> by itself the moment the driver starts sharing the live location.':'The trip is marked <b>Arrived</b> when the phone reaches the delivery site. It becomes <b>Delivered</b> when you approve the driver\'s delivery note photo.'}</div></div>`:'';
 }
 function tripView(id){
   const t=get(state,'trips',id), d=get(state,'drivers',t.driverId);
@@ -13736,7 +13745,7 @@ function tripView(id){
       ['Next','On the way','Delivered'],t.status)+tripBody(t,d)+(transportText(t)?`<div class="tv-foot">${ic('truck')}<span>${esc(transportText(t))}</span></div>`:'')+
   (t.signedCopy?.data?`<section class="tv-card"><h4>${ic('ok')} Signed copy</h4>${t.signedCopy.type==='image'?thumb(t.signedCopy.data,'Signed copy','trip-photo'):''}
     <div class="sub">${esc(t.signedCopy.name||'')} · ${esc(stamp(t.signedCopy.at))}${t.signedCopy.by?' · '+esc(t.signedCopy.by):''} ${small('Open',`openTripCopy(${args})`)}</div></section>`:'')+
-  (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="${esc(id)}"></div>`),
+  (CLOUD.demo?'':`<div class="trip-photos" data-trip-photos="${esc(id)}"></div>`)+tripLiveMap(t,d),
   actionGroup(d?small('Driver',`closeModal();driverView(${escapeArg(d.id)})`):'',
     dangerSmall('Delete trip',`closeModal();deleteTrip(${escapeArg(id)})`)));
   studioAttach('trips',t);
@@ -13837,20 +13846,34 @@ async function photoReview(id){
       ['Where the photo was taken',p.lat!=null?mapBtn(mapsLink({lat:p.lat,lng:p.lng}),'Open in Google Maps'):'—'],
       ...(p.status!=='pending'?[['Decided',esc((p.decidedBy||'—')+' · '+(p.decidedAt?stamp(p.decidedAt):''))],...(p.note?[['Reason',esc(p.note)]]:[])]:[])
     ].map(([k,v])=>`<div><span>${esc(k)}</span><div>${v}</div></div>`).join('')}</div>`,
-    (p.status==='pending'?`<button type="button" class="btn btn-sm btn-primary" onclick="photoDecide(${I},true)">${ic('ok')}Approve</button>
+    (p.status==='pending'?`<button type="button" class="btn btn-sm btn-primary" data-review-photo="${esc(id)}" onclick="approveTripNote(${I},${escapeArg(p.tripId||'')})">${ic('ok')}Approve</button>
       <button type="button" class="btn btn-sm btn-danger" onclick="closeModal();photoDeny(${I})">${ic('x')}Deny</button>`:'')+
     (wa?`<a class="btn btn-sm" href="${esc(wa)}" target="_blank" rel="noopener noreferrer">WhatsApp ${esc(d?.name||'driver')}</a>`:''));
 }
+function approveTripNote(id,tripId){
+  const trip=tripId&&get(state,'trips',tripId);
+  if(tripId&&(!trip||trip.status==='Cancelled'))return toast('This trip is unavailable for delivery.','bad');
+  if(trip&&trip.status!=='Delivered'){
+    return formModal('Confirm delivery and approve note',note('Record delivery for '+trip.no+' and approve the signed note. If stock is insufficient, the note stays pending.'),async()=>{
+      await commit(s=>{
+        const current=get(s,'trips',tripId);
+        if(current?.status!=='Delivered')finishTrip(s,current);
+      });
+      await photoDecide(id,true);
+      return 'Delivery recorded and note reviewed.';
+    },{text:'Confirm delivery and approve note',page:false});
+  }
+  return photoDecide(id,true).catch(e=>toast(e.message,'bad'));
+}
 async function photoDecide(id,approve,note=''){
+  const reviewButton=document.querySelector('[data-review-photo="'+CSS.escape(id)+'"]');
   const r=await CLOUD.api('POST',{photoId:id,approve,note},'/driver-review');
   PhotoReview.list=PhotoReview.list.filter(p=>p.id!==id);Notify.sync();
   document.querySelectorAll('[data-trip-photos]').forEach(b=>{delete b.dataset.loaded;loadTripPhotos(b);});
   if(!approve)return r;
-  closeModal();
+  const review=reviewButton?.closest('.modal-back');if(review)closeModal(review);
   if(r.status!=='approved'){toast('This photo was already '+r.status+' by '+(r.decidedBy||'someone else')+'.','warn');return r;}
   toast('Approved — the driver\'s live location is closed.','ok');
-  const t=photoTrip(r);
-  if(t&&!['Delivered','Cancelled'].includes(t.status))tripStatus(t.id,'Delivered');   // the usual confirm: stock leaves the store
   return r;
 }
 function photoDeny(id){
@@ -16084,7 +16107,7 @@ const App={
     if(Drafts.current)Drafts.leave(true);
     $('#sidebar').innerHTML=this.nav();
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
-    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,teamday:teamDayPage,sos:()=>Sos.page(),contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
+    const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,crmdash:crmDashboardPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,teamday:teamDayPage,sos:()=>Sos.page(),contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
       team:teamPage,items:itemsPage,export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
     if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';

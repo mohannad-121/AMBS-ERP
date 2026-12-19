@@ -7,9 +7,9 @@
 /* ================= The menu bar ================= */
 const CRM_MENU=[
   ['Sales',[['My Pipeline',"App.go('pipeline')"],['My Activities',"App.go('acts')"],['My Quotations',"App.go('quotations')"],['Teams',"App.go('teams')"],['Customers',"App.go('customers')"]]],
-  ['Reporting',[['Forecast',"Rep.open('forecast')"],['Products quoted',"Rep.open('items')"],['Pipeline',"Rep.open('pipeline')"],['Leads',"Rep.open('leads')"],['Activities',"Rep.open('acts')"]]],
+  ['Reporting',[['CRM Dashboard',"App.go('crmdash')"],['Forecast',"Rep.open('forecast')"],['Products quoted',"Rep.open('items')"],['Pipeline',"Rep.open('pipeline')"],['Leads',"Rep.open('leads')"],['Activities',"Rep.open('acts')"]]],
   ['Configuration',[['Settings',"Cfg.open('settings')"],['Sales Teams',"Cfg.open('teams')"],['Teams Members',"Cfg.open('members')"],['-','Activities'],['Activity Types',"Cfg.open('types')"],['Activity Plans',"Cfg.open('plans')"],['-','Pipeline'],['Stages',"Cfg.open('stages')"],['Tags',"Cfg.open('tags')"],['Lost Reasons',"Cfg.open('lost')"]]]];
-const CRM_PAGES={pipeline:'Sales',leads:'Sales',acts:'Sales',quotations:'Sales',teams:'Sales',customers:'Sales',crmrep:'Reporting',crmset:'Configuration'};
+const CRM_PAGES={crmdash:'Reporting',pipeline:'Sales',leads:'Sales',acts:'Sales',quotations:'Sales',teams:'Sales',customers:'Sales',crmrep:'Reporting',crmset:'Configuration'};
 function crmBar(){
   if(!isOwner()||!CRM_PAGES[App.route])return '';
   return `<nav class="cb" aria-label="CRM menus">${CRM_MENU.map(([g,rows])=>`<details class="cb-m"><summary${CRM_PAGES[App.route]===g?' class="on"':''}>${g}<i aria-hidden="true"></i></summary><div class="cb-d">${rows.map(([l,a])=>l==='-'?`<h6>${a}</h6>`:`<button type="button" data-ok onclick="this.closest('details').open=false;${a}">${l}</button>`).join('')}</div></details>`).join('')}</nav>`;
@@ -225,3 +225,43 @@ const Cfg={tab:'settings',
       await this.save(W.key,w?L.map(x=>x===w?v:x):[...L,v],s=>{if(w&&w!==v)for(const r of W.rows(s))W.put(r,w,v);});return 'Saved.';},{page:false,size:'sm'});
     this.del(form,()=>this.now(W.key,L.filter(x=>x!==w),'Deleted.',s=>{if(k==='tags')for(const r of W.rows(s))W.put(r,w,'');}));}
 };
+
+function crmDashboardPage(){
+  const today=todayISO(), month=today.slice(0,7);
+  const open=crmPipeRows().filter(x=>!x.won);
+  const sales=seen(state.sales), drafts=sales.filter(o=>o.status==='Draft');
+  const quotes=drafts.filter(o=>qStage(o)!=='Request');
+  const orders=sales.filter(o=>['Confirmed','Partially delivered','Delivered'].includes(o.status)&&saleWonAt(o).slice(0,7)===month);
+  const activities=Acts.rows().filter(x=>x.d&&x.d<=today);
+  const total=(rows,value)=>rows.reduce((n,row)=>n+value(row),0);
+  const money=rows=>pipeAed(total(rows,salesTotal));
+  const metric=(label,value,detail,icon)=>`<div class="db-kpi"><span class="db-kpi-ic db-art">${kpiArt(icon)}</span><b>${esc(String(value))}</b><span>${esc(label)}</span><small>${esc(detail)}</small></div>`;
+  const card=(title,body)=>`<section class="card"><header class="card-head"><h2>${esc(title)}</h2></header><div class="dsh-cb">${body}</div></section>`;
+  const line=(label,value,action='')=>{
+    const text=`<span>${esc(label)}</span><strong>${esc(String(value))}</strong>`;
+    return action?`<button type="button" class="dsh-line" onclick="${action}">${text}</button>`:`<div class="dsh-line">${text}</div>`;
+  };
+  const stageLines=pipeCols().filter(([key])=>key!=='Won').map(([key,,name])=>{
+    const rows=open.filter(x=>x.col===key);
+    return line(name,rows.length+' · '+pipeAed(total(rows,x=>x.value)));
+  }).join('');
+  const topDeals=[...open].sort((a,b)=>b.value-a.value).slice(0,5).map(x=>line(x.name,pipeAed(x.value),`pipeOpen('${x.t}',${escapeArg(x.id)})`)).join('');
+  const dueRows=activities.map(x=>{
+    const w=Act.split(x.w), action=x.t==='leads'?`pipeOpen('leads',${escapeArg(x.id)})`:`App.go('customers');masterView('customers',${escapeArg(x.id)})`;
+    return line([x.name,w.text||w.type,ownerLabel(x.owner)].filter(Boolean).join(' · '),x.d===today?'Today':fmtDate(x.d),action);
+  });
+  const due=dueRows.slice(0,5).join('')+(dueRows.length>5?`<details class="dsh-more"><summary>Show ${dueRows.length-5} more follow-ups</summary>${dueRows.slice(5).join('')}</details>`:'');
+  const quoteLines=QUOTE_STAGES.map(stage=>{
+    const rows=drafts.filter(o=>qStage(o)===stage);
+    return line(({Request:'Requests for quotation',Quotation:'Draft quotations',Sent:'Sent quotations'})[stage],stage==='Request'?rows.length:rows.length+' · '+money(rows));
+  }).join('');
+  const quoteRoute=oneList()?'quotations':'sales';
+  return head('CRM',TITLES.crmdash,button('Open pipeline',"App.go('pipeline')"),button('View quotations',`App.go('${quoteRoute}')`))+
+    `<div class="dsh"><div class="db-kpis dsh-kpis">
+      ${metric('Open pipeline',pipeAed(total(open,x=>x.value)),open.length+' open opportunities','chart')}
+      ${metric('Outstanding quotations',money(quotes),quotes.length+' draft or sent','invoice')}
+      ${metric('Orders won this month',money(orders),orders.length+' sales orders','cart')}
+      ${metric('Follow-ups due',activities.length,activities.filter(x=>x.d<today).length+' overdue','clock')}
+    </div><div class="dsh-row">${card('Follow-ups due',due||line('No follow-ups due',''))}${card('Open pipeline by stage',stageLines)}</div>
+    <div class="dsh-row">${card('Highest-value open opportunities',topDeals||line('No open opportunities',''))}${card('Quotation status',quoteLines)}</div></div>`;
+}
