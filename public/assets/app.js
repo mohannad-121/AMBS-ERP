@@ -3678,7 +3678,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-1647';
+const AMBS_VERSION='2026.12.19-1659';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -15613,8 +15613,15 @@ function paintArt(root){
 
 /* ---------------- Home: Odoo-style apps screen after signing in ---------------- */
 function homeGroups(){
-  const groups=navGroups();
-  return groups.map(([g,rows])=>[g,rows.filter(([r])=>r!=='home')]);
+  const pin=isAdmin()&&!isSalesman(), apps=[];
+  for(const [group,all,flat] of navGroups()){
+    const rows=all.filter(([r])=>r!=='home'&&(!pin||r!=='settings'));
+    if(!rows.length)continue;
+    if(flat)for(const [route,icon] of rows)apps.push({route,title:TITLES[route],group,pic:appArt(route,icon),badge:navBadge(route)});
+    else {const [route,icon]=rows[0];apps.push({route,title:group,group,pic:SideNav.art[group]||appArt(route,icon),badge:SideNav.count(rows)});}
+  }
+  if(pin)apps.push({route:'settings',title:TITLES.settings,group:'Settings',pic:appArt('settings','gear'),badge:''});
+  return apps;
 }
 /* ---- WhatsApp (Dec 2026) ----
    Status cards: a picture and a text, saved and editable. "Post to Status" hands both to WhatsApp through the phone's
@@ -15885,15 +15892,14 @@ function homeJobs(){
     J('purchase','Buy something','Order from a vendor',"App.go('purchase');purchaseEdit()"),J('production','Make parts','Start a production order',"App.go('production');orderEdit()"),
     J('inventory','Check the stock','What we have and where',"App.go('inventory')"),J('invoices','Invoices','Make one or record a payment',"App.go('invoices')")];
 }
-/* Home (owner, 17 Dec 2026): one large search box for everything; the daily jobs are small buttons under it, the pages are folded */
+/* Home: page search and the top-level apps from the current sidebar. */
 const homeAll=on=>{try{if(on===undefined)return localStorage.getItem('ambs-home-all')==='1';localStorage.setItem('ambs-home-all',on?'1':'0');}catch{}return false;};
 function homePage(){
-  const tile=(r,i,g)=>`<a href="#/${r}" class="o-app" data-r="${r}" data-g="${esc(g)}" onclick="event.preventDefault();App.go('${r}')"><span class="o-app-ic">${appArt(r,i)}${navBadge(r)}</span><span class="o-app-name">${esc(TITLES[r])}</span></a>`;
-  const seen=new Set(), apps=homeGroups().flatMap(([g,rows])=>rows.filter(([r])=>!seen.has(r)&&seen.add(r)).map(([r,i])=>tile(r,i,g)));
+  const apps=homeGroups().map(({route:r,title,group,pic,badge})=>`<a href="#/${r}" class="o-app" data-r="${r}" data-g="${esc(group)}" onclick="event.preventDefault();App.go('${r}')"><span class="o-app-ic">${pic}${badge}</span><span class="o-app-name">${esc(title)}</span></a>`);
   return `<div class="o-home hm-grid"><div class="hm-top">
     <div class="hs"><div class="hs-box">${APP_ART.search}<input id="home-search" type="text" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-controls="home-drop" aria-autocomplete="list"
-      placeholder="${matchMedia('(max-width:760px)').matches?'Search anything…':'Search a customer, '+(isOps()?'a driver':'a quotation')+', a page…'}" aria-label="Search everything"><button type="button" class="hs-x" aria-label="Clear" hidden>${ic('x')}</button><kbd>/</kbd></div>
-      <div class="hs-drop" id="home-drop" role="listbox" aria-label="Results" hidden></div></div>
+      placeholder="Search apps and menus..." aria-label="Search apps and menus"><button type="button" class="hs-x" aria-label="Clear" hidden>${ic('x')}</button><kbd>/</kbd></div>
+      <div class="hs-drop" id="home-drop" role="listbox" aria-label="Pages" hidden></div><div class="hs-tip">Open any page with <kbd>Ctrl</kbd> + <kbd>K</kbd></div></div>
     </div>
     <div id="o-apps" class="hm-flat">${apps.join('')}</div>
     <p class="o-home-foot">${esc(SET.company)} · Version ${esc(AMBS_VERSION)}</p></div>`;
@@ -16026,7 +16032,7 @@ const App={
       <button type="button" id="nav-toggle" class="o-nav-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"
         onclick="App.toggleNavigation(!document.body.classList.contains('nav-open'))">${APP_ART.menu}</button>
       <div class="o-gsearch" role="search"><div class="o-gs-field">${APP_ART.search}<input id="o-gsearch-input" type="search" autocomplete="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="false" aria-autocomplete="list"
-        placeholder="Search a page, a customer, a number…" aria-label="Search everything" aria-controls="o-gs-results">
+        placeholder="Search apps and menus..." aria-label="Search apps and menus" aria-controls="o-gs-results">
         <button type="button" class="o-gs-clear" id="o-gs-clear" aria-label="Clear" hidden>×</button><kbd>/</kbd></div>
         <div class="o-gs-results" id="o-gs-results" role="listbox" aria-label="Results" hidden></div></div>
       <button type="button" class="m-search-x" onclick="Mobile.search(false)">Cancel</button>

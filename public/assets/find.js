@@ -1,11 +1,10 @@
-/* The search (Dec 2026): the box at the top of every page and the large box on Home are the same search.
-   Word after word: type a word, Enter keeps it as a tag, the next word narrows what is left; Enter on the empty box opens the marked
-   answer. Every answer shows its place, AMBS / CRM / Pipeline, and is found by it too. The marked line is always what Enter does.
-   A person only finds the pages and records that are in their menu. */
+/* External search opens permitted pages and menus with one Enter or click.
+   Record search and filter chips stay inside each page. The optional full-search mode
+   retains the existing record/action search for callers that explicitly request it. */
 
 /* pages: other words people use for them */
 const FIND_PAGES={home:'start apps main',dashboard:'overview start today summary',contacts:'contact people person phone number customer company companies client address book',
-  quotations:'crm quotation quote quotes offer price sales sale order orders so',sales:'crm quotation quote quotes offer price sale order so',pipeline:'crm deals deal opportunity opportunities leads lead kanban stages won lost',
+  quotations:'crm quotations quotation quote quotes offer price sales sale order orders so',sales:'crm quotation quote quotes offer price sale order so',pipeline:'crm deals deal opportunity opportunities leads lead kanban stages won lost',
   customers:'customer client clients company companies crm',tree:'contact people company customer crm map',visits:'visit visits meeting crm log map',clock:'time attendance check in out hours shift late',teamday:'team visits visit check in out attendance hours shift late salesmen timesheet day',sos:'sales order orders so po lpo confirmed customer purchase order deliver driver',marketing:'email campaign mail crm newsletter',
   control:'sales target targets goal salesmen permissions requests crm sleeping floating',requests:'permission ask crm',invoices:'invoice payment payments paid money due customer bill',purchase:'purchase purchases buy buying order orders po vendor supplier request',
   planning:'buy shortage need what to buy purchase',sheets:'plan excel need purchase',suppliers:'vendor vendors supplier buy factory subcontractor processing',bills:'bill vendor supplier pay payment',lcs:'advance letter of credit bank payment',
@@ -117,11 +116,11 @@ const Find={
     return out;
   },
   /* the answers, in groups; the group with the best answer stands first */
-  groups(text,{menu,records,wide=''}){
+  groups(text,{menu,records,wide='',pagesOnly=false}){
     const words=[...new Set(OSearch.tokens(text))], q=searchKey(text).trim();if(!words.length)return [];
-    const sets=[['Pages','',menu.pages],['Do','',menu.todo],...this.kinds().map(([type,plural])=>[plural,type,records.filter(r=>r.type===type)])];
+    const sets=pagesOnly?[['Pages','',menu.pages]]:[['Pages','',menu.pages],['Do','',menu.todo],...this.kinds().map(([type,plural])=>[plural,type,records.filter(r=>r.type===type)])];
     // "customers no addres": the question is understood, also when it is written a little wrong
-    const ask=missAsked(text,true).list, asked=menu.todo.filter(x=>ask.some(m=>missTitle(m)===x.title));if(asked.length)return [{label:'Do',type:'',n:asked.length,rows:asked}];
+    const ask=pagesOnly?[]:missAsked(text,true).list, asked=menu.todo.filter(x=>ask.some(m=>missTitle(m)===x.title));if(asked.length)return [{label:'Do',type:'',n:asked.length,rows:asked}];
     let part=[];
     const found=sets.map(([label,type,rows],at)=>{const hits=[];
       rows.forEach((x,i)=>{const r=this.rank(x,q,words);if(!r)return;if(r.n===null)part.push({x,label,type,at,i,some:r.some});else hits.push({x,n:r.n,i});});
@@ -136,9 +135,10 @@ const Find={
     return out;
   },
   /* one search box: the field with its words, its list and its clear button */
-  wire({input,drop,clear,id,done}){
+  wire({input,drop,clear,id,done,pagesOnly=true}){
     if(!input||!drop)return;
     if(this.at!==App.route){this.at=App.route;this.tags={};}
+    if(pagesOnly)this.tags[id]=[];
     const tags=this.tags[id]||(this.tags[id]=[]), hint=input.placeholder, box=document.createElement('span');box.className='hs-tags';input.before(box);
     let list=[], active=0, wide='', data=null;
     const show=on=>{drop.hidden=!on;input.setAttribute('aria-expanded',String(on));if(!on)input.removeAttribute('aria-activedescendant');};
@@ -146,12 +146,12 @@ const Find={
     const paint=()=>{box.innerHTML=tags.map((t,i)=>`<span class="hs-tag">${esc(t)}<button type="button" data-x="${i}" tabindex="-1" aria-label="Remove ${esc(t)}">×</button></span>`).join('');box.hidden=!tags.length;box.scrollLeft=box.scrollWidth;
       input.placeholder=tags.length?'Next word…':hint;if(clear)clear.hidden=!input.value&&!tags.length;};
     const draw=()=>{
-      const q=input.value.trim(), text=[...tags,q].join(' ').trim(), words=OSearch.tokens(text);paint();
+      const q=input.value.trim(), text=[...tags,q.replace(/^\/\s*/, '')].join(' ').trim(), words=OSearch.tokens(text);paint();
       list=[];active=0;if(!words.length)return show(false);
-      data||={menu:this.menu(),records:this.records()};
-      const groups=this.groups(text,{...data,wide}), count=groups.reduce((n,g)=>n+g.n,0);let html='';
+      data||={menu:this.menu(),records:pagesOnly?[]:this.records()};
+      const groups=this.groups(text,{...data,wide,pagesOnly}), count=groups.reduce((n,g)=>n+g.n,0);let html='';
       // the word itself comes first: Enter keeps it and waits for the next one; with one answer left Enter opens it
-      if(OSearch.tokens(q).length&&count>1&&!groups.some(g=>g.label==='Closest')){list.push({tag:q});
+      if(!pagesOnly&&OSearch.tokens(q).length&&count>1&&!groups.some(g=>g.label==='Closest')){list.push({tag:q});
         html=`<div class="hs-o is-word" id="${id}-0" data-k="0" role="option"><span class="hs-p">${APP_ART.search}</span><span class="hs-t">Search for <b>${esc(q)}</b><small>then type the next word</small></span><kbd>Enter</kbd></div>`;}
       html+=groups.map(g=>`<div class="hs-g">${esc(g.label)}${g.type?` · ${g.n}`:''}</div>`+[...g.rows,...(g.type&&g.n>g.rows.length&&!wide?[{all:g.type,title:'Show all '+g.n}]:[])].map(r=>{const k=list.push(r)-1;
         return `<div class="hs-o${r.all?' is-all':''}" id="${id}-${k}" data-k="${k}" role="option"><span class="hs-p">${r.all?'':typeof r.pic==='function'?r.pic():r.pic||''}</span><span class="hs-t">${r.all?`<b>${esc(r.title)}</b>`:r.path?`<span class="hs-path">${this.trail(r.path,words)}</span>`:
