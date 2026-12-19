@@ -89,6 +89,41 @@ const TeamChat = {
       this.draw();this.status('');this.refresh();
     }catch(e){this.status(e.message);}
   },
+  async follow(row, edit=false){
+    const panel=this.panel;
+    const peer=this.peer;
+    const find=()=>this.records(row.kind).find(r=>r.id===row.record_id);
+    let record=find();
+    if(!record){
+      this.status('Checking record access...');
+      try{await refreshCloudWorkspace(false);}catch{this.status('Could not refresh the workspace. Try again.');return;}
+      if(!panel.isConnected||peer!==this.peer)return;
+      record=find();
+    }
+    if(!record){
+      this.status(row.kind==='customers'?'This customer is unavailable in your account. Ask the admin to check the customer assignment.':'This record is unavailable in your account.');
+      return;
+    }
+    closeModal(panel);
+    if(row.kind==='sales')return salesView(record.id);
+    App.go(row.kind==='customers'?'contacts':row.kind);
+    masterView(row.kind,record.id);
+    if(!edit)return;
+    const action=[...document.querySelectorAll('#view button')].find(b=>
+      !b.disabled&&b.getClientRects().length&&/^Edit(?: record)?$/i.test(b.textContent.trim()));
+    if(action)action.click();else toast('Editing is unavailable for this record.','warn');
+  },
+  assignCustomer(record,peer){
+    const name=this.peers.find(p=>p.email===peer)?.name||peer;
+    confirmModal({title:'Assign customer to '+name+'?',message:esc(record.name)+' and its related leads, requests and quotations will move to '+esc(name)+'.',confirmText:'Assign customer',
+      onConfirm:async()=>{
+        try{
+          await crmAct({op:'move',table:'customers',id:record.id,to:peer});
+          this.status('Assigned to '+name+'. They can now open the original message link.');
+          if(this.panel?.isConnected)this.draw();
+        }catch(err){this.status(err.message);}
+      }});
+  },
   draw(){
     const box=this.panel.querySelector('.chat-thread'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<48;
     box.replaceChildren();
@@ -99,18 +134,19 @@ const TeamChat = {
       el.innerHTML='<small>'+esc(name)+' · '+esc(new Date(row.sent_at).toLocaleString())+'</small><p>'+esc(row.body)+'</p>';
       if(Object.hasOwn(this.kinds,row.kind)){
         const r=this.records(row.kind).find(x=>x.id===row.record_id),btn=document.createElement('button');
-        btn.className='btn btn-sm';btn.disabled=!r;btn.textContent=r?'Open '+this.kinds[row.kind]+' · '+(r.no||r.name||r.code):'Record unavailable';
-        btn.onclick=()=>{closeModal(this.panel);if(row.kind==='sales')salesView(r.id);else{App.go(row.kind==='customers'?'contacts':row.kind);masterView(row.kind,r.id);}};
+        btn.className='btn btn-sm';btn.textContent='Open '+this.kinds[row.kind]+(r?' ? '+(r.no||r.name||r.code):'');
+        btn.onclick=()=>this.follow(row);
         el.append(btn);
+        if(mine&&r&&row.kind==='customers'&&crmBoss()&&salesmen().includes(this.peer)&&PRIV.lc(r.owner)!==this.peer){
+          const peer=this.peer, assign=document.createElement('button');
+          assign.className='btn btn-sm';assign.textContent='Assign to '+(this.peers.find(p=>p.email===peer)?.name||peer);
+          assign.onclick=()=>this.assignCustomer(r,peer);
+          el.append(assign);
+        }
         if(r&&row.kind!=='sales'){
           const edit=document.createElement('button');
           edit.className='btn btn-sm';edit.textContent='Edit';
-          edit.onclick=()=>{
-            btn.click();
-            const action=[...document.querySelectorAll('#view button')].find(b=>
-              !b.disabled&&b.getClientRects().length&&/^Edit(?: record)?$/i.test(b.textContent.trim()));
-            if(action)action.click();else toast('Editing is unavailable for this record.','warn');
-          };
+          edit.onclick=()=>this.follow(row,true);
           el.append(edit);
         }
       }
