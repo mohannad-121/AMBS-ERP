@@ -1,5 +1,7 @@
 
 /* AMBS workspace domain model. */
+import './books.js';
+const AMBS_BOOKS=globalThis.AMBS_BOOKS;
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
 const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
@@ -304,7 +306,7 @@ function validateState(s){
         Array.isArray(i.lines)&&i.lines.every(l=>(l?.ln==null?o.lines.some(x=>x.sku===l?.sku):Number.isInteger(l.ln)&&o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
         Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
       if(i.no)invNos.add(i.no);
-      const sub=i.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*i.vat)/100;
+      const total=AMBS_BOOKS.amounts(i).total;need(AMBS_BOOKS.sound(i),'The saved amounts of an invoice are not right.');
       need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
       if(i.status!=='Cancelled')for(const l of i.lines){const ix=l.ln??o.lines.findIndex(x=>x.sku===l.sku);billed.set(ix,(billed.get(ix)||0)+l.qty);}
     }
@@ -323,7 +325,7 @@ function validateState(s){
     need(o.returns==null||Array.isArray(o.returns)&&o.returns.every(r=>r&&typeof r.id==='string'&&typeof r.no==='string'&&typeof r.date==='string'&&Array.isArray(r.lines)&&
       r.lines.every(l=>Number.isInteger(l?.ln)&&(l.part?!!o.lines[l.ln]&&typeof l.sku==='string'&&!!l.sku:o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&['Good','Repair','Damaged'].includes(l.condition))),'Invalid customer return on '+o.no+'.');
     need(o.credits==null||Array.isArray(o.credits)&&o.credits.every(c=>c&&typeof c.id==='string'&&/^RINV\/\d{4}\/\d{5,}$/.test(c.no)&&Number.isFinite(c.vat)&&c.vat>=0&&c.vat<=100&&
-      Array.isArray(c.lines)&&c.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)),'Invalid credit note on '+o.no+'.');
+      Array.isArray(c.lines)&&c.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&AMBS_BOOKS.sound(c)),'Invalid credit note on '+o.no+'.');
     o.lines.forEach((l,ln)=>{const back=(o.returns||[]).reduce((n,r)=>n+r.lines.filter(x=>x.ln===ln&&!x.part).reduce((a,x)=>a+x.qty,0),0);
       need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
   }
@@ -400,7 +402,7 @@ function validateState(s){
         Array.isArray(pays)&&pays.every(x=>Number.isFinite(x?.amount)&&x.amount>0&&typeof x.date==='string')&&(b.status==='Posted'||!pays.length),'Invalid vendor bill.');
       if(b.no)billNos.add(b.no);
       need(b.rc==null||typeof b.rc==='boolean'&&(!b.rc||b.vat===0)&&(b.rcBase==null||Number.isFinite(b.rcBase)&&b.rcBase>=0),'Invalid reverse charge on vendor bill '+(b.no||'')+'.');
-      const sub=b.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*b.vat)/100;
+      const total=AMBS_BOOKS.amounts(b).total;need(AMBS_BOOKS.sound(b),'The saved amounts of a vendor bill are not right.');
       need(pays.reduce((n,x)=>n+x.amount,0)<=total+0.02,'A vendor bill is paid more than its total.');
       if(b.status!=='Cancelled')for(const l of b.lines)billed.set(l.ln,(billed.get(l.ln)||0)+l.qty);
     }

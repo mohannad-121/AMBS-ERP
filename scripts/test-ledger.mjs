@@ -82,7 +82,7 @@ await test('the VAT return agrees with the ledger',async()=>{
   assert.equal(cents(vat(1,4,6)),-cents(b['2200']));assert.equal(cents(vat(9,10)),cents(b['1300']));
 });
 await test('debits = credits for 200 random sales with awkward prices',async()=>{
-  const app=openApp(demo());let seed=11;const rnd=n=>(seed=seed*16807%2147483647)%n;
+  const app=openApp(demo());app.asBoss();let seed=11;const rnd=n=>(seed=seed*16807%2147483647)%n;
   await app.change(s=>{for(let n=0;n<200;n++){const lines=[{sku:'post',qty:1+rnd(99),price:(1+rnd(99999))/100},{sku:'net',qty:1+rnd(99),price:(1+rnd(99999))/100}];
     s.sales.push(Object.assign(order(lines),{id:'r'+n,no:'R'+n,invoices:[{id:'i'+n,no:'INV/2026/'+String(n+1).padStart(5,'0'),status:'Posted',date:TODAY,vat:5,payments:[],lines:lines.map((l,ln)=>({...l,ln}))}]}));}});
   assert.equal(balanced(app).filter(e=>/^Invoice/.test(e.text)).length,200);

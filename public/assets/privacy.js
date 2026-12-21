@@ -335,7 +335,7 @@
           if (r.invoices) row.invoices = r.invoices; else delete row.invoices;
           if (['Partially delivered', 'Delivered'].includes(r.status) || !['Draft', 'Confirmed', 'Cancelled'].includes(row.status)) row.status = r.status;
           if (row.invoices && (row.status === 'Cancelled' || row.status === 'Draft' && r.status !== 'Draft')) { must(!row.invoices.some(i => i.status === 'Posted'), 'This order has a confirmed invoice.');
-            row.invoices = row.status === 'Draft' ? row.invoices.filter(i => i.status !== 'Draft') : []; if (!row.invoices.length) delete row.invoices; }
+            row.invoices = row.invoices.filter(i => i.status !== 'Draft'); if (!row.invoices.length) delete row.invoices; }
           if ((r.lines || []).some(l => l.delivered > 0)) row.lines = r.lines; else row.lines = (row.lines || []).map(l => ({ ...l, delivered: 0 }));
         }
         if (LOCKED[table] !== undefined && !same(r, row)) checkContact(cur, table, r, row, me, stamp);
@@ -828,7 +828,8 @@
         const sellers = Object.entries(s.settings?.roles || {}).filter(([, r]) => r === 'Sales').map(([k]) => lc(k));
         if (op.full) { must(!(s.partners || []).some(r => r.demo && isVend(r)), 'The demo data is already here.'); if (custRows(s).some(c => c.demo)) demoOff(s, me, stamp); }
         if (op.full) root.AMBS_DEMO.fill(s, sellers, stamp, today);
-        if (sellers.length || !op.full) demoOn(s, me, stamp, today, op.full); else log(s, me, stamp, 'owner', 'Added the demo data'); break; }
+        if (sellers.length || !op.full) demoOn(s, me, stamp, today, op.full); else log(s, me, stamp, 'owner', 'Added the demo data');
+        root.AMBS_BOOKS.freeze(s); break; }   // its confirmed invoices and bills carry their amounts like real ones
       case 'export': log(s, me, stamp, 'security', 'Downloaded ' + txt(op.what, 120)); break;
       /* two or more copies of one customer, vendor or item become one: {table, groups:[{keep, drop:[ids]}]} */
       case 'merge': { need(boss); must(['customers', 'suppliers', 'materials', 'parts'].includes(op.table), 'Choose what to merge.');

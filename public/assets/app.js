@@ -3232,9 +3232,11 @@ const CLOUD = {
       if (path === '/places') { if (data.check) return { taken: PRIV.taken(full, data.check) }; throw Object.assign(Error('Companies on Google Maps can be searched on the website, not in this local copy.'), { status: 501 }); }
       if (path === '/mail-check') return { ok: !/\.(test|invalid)$/i.test(data.email), reason: 'domain' };
       if (path.startsWith('?rev=') && local.revision === Number(path.slice(5))) return { unchanged: true };
+      const boss = who.role !== 'staff', checked = next => { AMBS_BOOKS.guard(full, next, { boss }); return next; };
+      if (method === 'GET' && boss && AMBS_BOOKS.freeze(full)) return DEMO_STORE.write(local.revision, local.snapshot).then(() => this.raw());   // the one-time step of books.js, as on the server
       if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : ops ? { snapshot: { ...local.snapshot, state: PRIV.opsView(full, me) } } : {}), role: this.role === 'owner' ? 'owner' : 'admin', identity: 'This browser' };
       if (method === 'PUT') return DEMO_STORE.write(data.revision, full && data.snapshot?.state ? { ...data.snapshot, ...(salesman ? { legacy: local.snapshot.legacy } : {}),
-        state: PRIV.finish(full, salesman ? PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) : ops ? PRIV.opsMerge(full, data.snapshot.state, me) : data.snapshot.state, who, now()) } : data.snapshot);
+        state: checked(PRIV.finish(full, salesman ? PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) : ops ? PRIV.opsMerge(full, data.snapshot.state, me) : data.snapshot.state, who, now())) } : data.snapshot);
       throw Error('Unsupported local demo operation.');
     }
     if (!this.session) throw Error('Sign in to AMBS.');
@@ -9880,9 +9882,9 @@ const findBill=(s,pid,bid)=>{const p=get(s,'purchases',pid), b=p?.bills?.find(x=
    the customs value (CIF + duty) as output VAT (box 6) and recovers the same amount as input VAT (box 10), so it nets to 0
    but must be on the return. A bill keeps its own "rc" flag (set from the vendor when the bill is made) and an optional
    customs value. The VAT return adds up confirmed invoices, credit notes and vendor bills dated in the period. */
-const billRC=(s,p,b)=>b.rc!=null?b.rc===true:(!b.vat&&isImport(s,p.partnerId));
+const billRC=(s,p,b)=>!!AMBS_BOOKS.reverse(b,isImport(s,p.partnerId));
 const rcBase=b=>b.rcBase!=null?b.rcBase:invSub(b);
-const rcVat=(s,p,b)=>billRC(s,p,b)?round2(rcBase(b)*VAT_DEFAULT/100):0;
+const rcVat=(s,p,b)=>AMBS_BOOKS.reverse(b,isImport(s,p.partnerId))?.vat||0;
 const VAT_BOXES=[[1,'Standard-rated supplies (sales at 5%)'],[4,'Zero-rated supplies (sales at 0%)'],[6,'Goods imported into the UAE (reverse charge)'],
   [8,'Totals: sales and output tax'],[9,'Standard-rated expenses (local bills at 5%)'],[10,'Supplies subject to the reverse charge (recoverable)'],[11,'Totals: expenses and recoverable tax']];
 function vatQuarter(){const d=new Date(), y=d.getFullYear(), q=Math.floor(d.getMonth()/3);
@@ -9989,7 +9991,7 @@ function billPost(pid,bid){
     let no;
     await commit(s=>{const {b}=findBill(s,pid,bid);need(b.status==='Draft','This bill is no longer a draft.');
       need(b.lines.length&&invTotal(b)>0,'A bill needs at least one line with a price.');
-      no=b.no=nextBillNo(s,b.date);b.status='Posted';b.postedAt=now();b.postedBy=whoami();});
+      no=b.no=nextBillNo(s,b.date);b.status='Posted';b.postedAt=now();b.postedBy=whoami();AMBS_BOOKS.seal(s,get(s,'purchases',pid),b);});
     invReopen(()=>billView(pid,bid));return 'Bill '+no+' confirmed.';
   },{text:'Confirm'});
 }
@@ -11614,7 +11616,7 @@ function creditPost(id,cid){
   approval('Post '+c.no,'Refund of '+aed(invTotal(c))+' AED to '+(get(state,'partners',o.partnerId)?.name||'the customer')+'. Once posted it counts in the customer statement and the VAT return.',s=>{
     const x=(get(s,'sales',id).credits||[]).find(y=>y.id===cid);need(x&&x.status==='Draft','This credit note is already posted.');
     need(!creditWrong(get(s,'sales',id),x),'The price of this draft is not the price on the invoice. Click Use the invoice price first.');
-    Object.assign(x,{status:'Posted',date:todayISO(),postedAt:now(),postedBy:whoami()});
+    Object.assign(x,{status:'Posted',date:todayISO(),postedAt:now(),postedBy:whoami()});AMBS_BOOKS.seal(s,get(s,'sales',id),x);
   },'Post');
 }
 const creditActs=(o,c)=>creditWrong(o,c)?statusChip('warn','Wrong price')+' '+button('Use the invoice price',`creditCreate(${escapeArg(o.id)},${escapeArg(c.returnId)},${escapeArg(c.id)})`,'btn-sm btn-primary'):button('Post',`creditPost(${escapeArg(o.id)},${escapeArg(c.id)})`,'btn-sm btn-primary');
@@ -11668,9 +11670,10 @@ function salesPriceOf(s,sku,options={},multi={}){
    invoice can be cancelled only before any payment. VAT is a percent on the invoice (5% by default). */
 const aed=x=>(Math.abs(x)<0.005?0:+x||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const VAT_DEFAULT=5;
-const invSub=inv=>round2(inv.lines.reduce((n,l)=>n+l.qty*l.price,0));
-const invVat=inv=>round2(invSub(inv)*(inv.vat||0)/100);
-const invTotal=inv=>round2(invSub(inv)+invVat(inv));
+/* the amounts of an invoice, credit note or bill: saved on it when it is confirmed (books.js), worked out while it is a draft */
+const invSub=inv=>AMBS_BOOKS.amounts(inv).sub;
+const invVat=inv=>AMBS_BOOKS.amounts(inv).vat;
+const invTotal=inv=>AMBS_BOOKS.amounts(inv).total;
 /* Prices on purchases (Odoo: the vendor's price on the item's Purchase tab, else the item's cost). VAT 5% (UAE) on
    quotations, sales orders and purchases; an import vendor (outside the UAE) is reverse charge: no VAT on its purchases,
    it is paid at customs and recovered on the VAT return. Margin = untaxed amount − the cost of what is sold. */
@@ -12745,7 +12748,7 @@ function validateState(s){
         Array.isArray(i.lines)&&i.lines.every(l=>(l?.ln==null?o.lines.some(x=>x.sku===l?.sku):Number.isInteger(l.ln)&&o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
         Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
       if(i.no)invNos.add(i.no);
-      const sub=i.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*i.vat)/100;
+      const total=AMBS_BOOKS.amounts(i).total;need(AMBS_BOOKS.sound(i),'The saved amounts of an invoice are not right.');
       need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
       if(i.status!=='Cancelled')for(const l of i.lines){const ix=l.ln??o.lines.findIndex(x=>x.sku===l.sku);billed.set(ix,(billed.get(ix)||0)+l.qty);}
     }
@@ -12764,7 +12767,7 @@ function validateState(s){
     need(o.returns==null||Array.isArray(o.returns)&&o.returns.every(r=>r&&typeof r.id==='string'&&typeof r.no==='string'&&typeof r.date==='string'&&Array.isArray(r.lines)&&
       r.lines.every(l=>Number.isInteger(l?.ln)&&(l.part?!!o.lines[l.ln]&&typeof l.sku==='string'&&!!l.sku:o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&['Good','Repair','Damaged'].includes(l.condition))),'Invalid customer return on '+o.no+'.');
     need(o.credits==null||Array.isArray(o.credits)&&o.credits.every(c=>c&&typeof c.id==='string'&&/^RINV\/\d{4}\/\d{5,}$/.test(c.no)&&Number.isFinite(c.vat)&&c.vat>=0&&c.vat<=100&&
-      Array.isArray(c.lines)&&c.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)),'Invalid credit note on '+o.no+'.');
+      Array.isArray(c.lines)&&c.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&AMBS_BOOKS.sound(c)),'Invalid credit note on '+o.no+'.');
     o.lines.forEach((l,ln)=>{const back=(o.returns||[]).reduce((n,r)=>n+r.lines.filter(x=>x.ln===ln&&!x.part).reduce((a,x)=>a+x.qty,0),0);
       need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
   }
@@ -12840,7 +12843,7 @@ function validateState(s){
         Array.isArray(pays)&&pays.every(x=>Number.isFinite(x?.amount)&&x.amount>0&&typeof x.date==='string')&&(b.status==='Posted'||!pays.length),'Invalid vendor bill.');
       if(b.no)billNos.add(b.no);
       need(b.rc==null||typeof b.rc==='boolean'&&(!b.rc||b.vat===0)&&(b.rcBase==null||Number.isFinite(b.rcBase)&&b.rcBase>=0),'Invalid reverse charge on vendor bill '+(b.no||'')+'.');
-      const sub=b.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*b.vat)/100;
+      const total=AMBS_BOOKS.amounts(b).total;need(AMBS_BOOKS.sound(b),'The saved amounts of a vendor bill are not right.');
       need(pays.reduce((n,x)=>n+x.amount,0)<=total+0.02,'A vendor bill is paid more than its total.');
       if(b.status!=='Cancelled')for(const l of b.lines)billed.set(l.ln,(billed.get(l.ln)||0)+l.qty);
     }
@@ -13061,7 +13064,7 @@ const Example={
     for(const e of s.events)if(e.salesId===o1.id)e.example=true;
     // invoice confirmed and paid (bank, reconciled)
     const inv={id:key(),no:nextInvoiceNo(s,todayISO()),status:'Posted',date:todayISO(),due:'',vat:VAT_DEFAULT,lines:toInvoice(o1),payments:[],at:now(),by:whoami(),postedAt:now(),postedBy:whoami()};
-    o1.invoices=[inv];
+    o1.invoices=[AMBS_BOOKS.seal(s,o1,inv)];
     if(invTotal(inv)>0)inv.payments=[{id:key(),date:todayISO(),amount:invTotal(inv),method:'Bank',ref:'DEMO-TT-001',at:now(),by:whoami(),reconciledAt:now(),reconciledBy:whoami()}];
   },
   load(){
@@ -13123,7 +13126,7 @@ const Sample={
       need(this.allowed(),'Only an administrator can load sample data.');
       const file=await this.file();
       const days=Math.round((Date.parse(todayISO())-Date.parse(file._anchor))/864e5);
-      const sample=this.shift(file.state,days);
+      const sample=this.shift(file.state,days);AMBS_BOOKS.freeze(sample);
       await this.put(cur=>{
         need(!cur.settings?.sample,'The sample data is already loaded.');
         if(this.empty(cur))return {...sample,settings:{...cur.settings,sample:todayISO()}};
@@ -13207,6 +13210,7 @@ async function previewBackup(input){
           const empty=LIVE.every(n=>n==='parts'?next.parts.every(isDefaultWorkbookPart):!next[n].length);
           const old=Object.fromEntries(LEGACY.map(n=>[n,mergeRows(stored[n],rows[n],n)]));
           if(data){
+            AMBS_BOOKS.freeze(data);   // a file from before the amounts were saved on confirmed documents: they get the amounts they had
             prepareWorkbookPartBackupMerge(next,data);
             for(const n of LIVE)next[n]=mergeRows(next[n],data[n],n);
             if(empty){

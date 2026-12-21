@@ -1,7 +1,9 @@
 import { validateSnapshot, TABLES } from './validation.js';
+import './books.js';
 import './demo.js';
 import './privacy.js';
 const PRIVACY = globalThis.AMBS_PRIVACY;
+const BOOKS = globalThis.AMBS_BOOKS;
 
 const maximumBytes = 12 * 1024 * 1024;
 const endpoint = Deno.env.get('SUPABASE_URL');
@@ -409,6 +411,21 @@ async function crm(request, path, user, email) {
   return answer({ message: 'Many people are saving now. Try again.' }, 409);
 }
 
+/* Dec 2026, once: documents confirmed before their amounts were saved on them get exactly the amounts they show today (freeze in
+   books.js). It runs when the owner or an administrator opens AMBS, after a backup. It also runs after somebody goes back to an
+   older copy. When anything fails nothing is changed, AMBS opens as usual and the next opening tries again. */
+async function saveAmounts(email, uid, current) {
+  if (!['admin', 'owner'].includes(current.role) || !BOOKS.pending(current.snapshot?.state)) return;
+  try {
+    if (!await rpc('backup_now', { p_email: email })) return;
+    const snapshot = structuredClone(current.snapshot);
+    BOOKS.freeze(snapshot.state);
+    validateSnapshot(snapshot);
+    const revision = await rpc('write', { p_email: email, p_actor: uid, p_expected: current.revision, p_snapshot: snapshot });
+    if (revision) { current.revision = revision; current.snapshot = snapshot; }
+  } catch (error) { console.error('The amounts of confirmed documents were not saved: ' + error.message); }
+}
+
 async function handle(request) {
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   if (request.method === 'POST' && new URL(request.url).pathname.endsWith('/setup')) {
@@ -668,6 +685,7 @@ async function handle(request) {
       // an open tab asks only whether something changed (the workspace itself is large)
       const known = new URL(request.url).searchParams.get('rev');
       if (known && Number(known) === current.revision) return answer({ unchanged: true });
+      await saveAmounts(email, user.id, current);
       rpc('signin', { p_email: email, p_ip: (request.headers.get('x-forwarded-for') || '').split(',')[0].trim(), p_agent: request.headers.get('user-agent') || '' }).catch(() => {});
       return answer({ ...current, identity: email,
         ...(salesman ? { snapshot: { legacy: Object.fromEntries(Object.keys(current.snapshot.legacy || {}).map(k => [k, []])), state: PRIVACY.view(current.snapshot.state, email, today) } } :
@@ -692,6 +710,8 @@ async function handle(request) {
         data.snapshot = { ...data.snapshot, state: PRIVACY.opsMerge(current.snapshot.state, data.snapshot.state, email) };
       }
       if (current.snapshot?.state && data.snapshot?.state) data.snapshot.state = PRIVACY.finish(current.snapshot.state, data.snapshot.state, { email, role: current.role }, new Date().toISOString());
+      // Confirmed invoices, credit notes and vendor bills, and their payments, are closed (see books.js).
+      BOOKS.guard(current.snapshot?.state, data.snapshot?.state, { boss });
       validateSnapshot(data.snapshot);
       // Every picture the save points at must already be stored.
       const refs = new Set();

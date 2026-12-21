@@ -1,12 +1,12 @@
 /* Runs the real app (every script of index.html, in its order) in Node with an empty page, for the money and stock tests.
    Nothing is copied from the app: forms are opened by the app's own functions, filled here and saved by the app's own code.
    Nothing leaves this computer: there is no network and no Supabase, only the demo data of the test.
-   Every save is checked by the server's own rules (validateSnapshot), exactly like a real save. */
+   Every save is checked by the server's own rules (AMBS_BOOKS.guard and validateSnapshot), exactly like a real save. */
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import {webcrypto} from 'node:crypto';
-import {validateSnapshot} from '../../supabase/functions/ambs-erp/validation.js';
+import {validateSnapshot} from '../../supabase/functions/ambs-erp/validation.js'; // loads books.js too
 
 const root=new URL('../../public/',import.meta.url);
 export const TODAY='2026-12-21', LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
@@ -53,11 +53,12 @@ export function openApp(data){
     vm.runInContext(readFileSync(new URL(file,root),'utf8'),page,{filename:file});
   const run=code=>vm.runInContext(code,page);
 
-  const messages=[];let form=null;
+  const messages=[];let form=null,boss=false;
   page.__={
     /* same steps as the real commit(): change a copy, check it on the server, keep it only when it is accepted */
     async commit(change){
       const next=structuredClone(run('state'));change(next);
+      globalThis.AMBS_BOOKS.guard(structuredClone(run('state')),next,{boss});
       validateSnapshot({state:structuredClone(next),legacy:Object.fromEntries(LEGACY.map(k=>[k,[]]))});
       page.__next=next;run('reflect(__next)');
     },
@@ -66,7 +67,7 @@ export function openApp(data){
   };
   run('commit=__.commit;formModal=__.formModal;toast=__.toast;invoiceView=()=>{};'); // the invoice screen is not drawn
   page.__next=Object.assign(run('emptyStateData()'),structuredClone(data));
-  run('ensureTables(__next)');
+  run('ensureTables(__next)');globalThis.AMBS_BOOKS.freeze(page.__next); // the one-time step for documents that were confirmed before
   validateSnapshot({state:structuredClone(page.__next),legacy:Object.fromEntries(LEGACY.map(k=>[k,[]]))});
   run('reflect(__next)');
   const plain=x=>x===undefined?x:JSON.parse(JSON.stringify(x)); // values from the app compare as ordinary values
@@ -86,6 +87,7 @@ export function openApp(data){
       const opened=form;return await opened.save(readForm(opened.body,values));
     },
     change:fn=>page.__.commit(fn),
+    asBoss(on=true){boss=on;}, // save as an administrator (default: ordinary staff)
     row:(table,id)=>run('state')[table].find(r=>r.id===id)
   };
 }

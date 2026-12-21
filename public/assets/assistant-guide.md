@@ -2119,6 +2119,14 @@ Keywords: return, customer return, returned goods, good, repair, damaged, repair
   The return gets a number RET-00001, is listed under **Returns & credit notes** on the order, and is logged in its Changes. You cannot return more than was delivered.
 - **Create credit note** (on an invoiced return): makes a **Draft** credit note; click **Post** when the amount is agreed with the customer (drafts are listed on the **Invoices** page and on the dashboard, and count in the statement and VAT return only once posted). It refunds what was invoiced of the returned sets at the **price and VAT % on the invoice** (free extras credit nothing). If the pieces were invoiced at different prices, a window shows each price with its invoice and asks how many belong to each. An older draft marked **Wrong price** is made again with **Use the invoice price**, then it can be posted. Number RINV/year/00001, **PDF** as a tax credit note. Credit notes reduce the customer's balance on the **statement of account**.
 
+## Confirmed invoices, credit notes and vendor bills are closed (Dec 2026) 🔒
+Keywords: confirmed invoice, change invoice, delete invoice, wrong invoice, change payment, delete payment, closed, locked, cannot be changed
+- When an invoice, credit note or vendor bill is confirmed, its **subtotal, VAT and total are saved on it**. Every screen, PDF, report and the ledger show those amounts.
+- After that nobody, the owner too, can change its number, date, lines, prices or VAT, delete it, or delete its order or purchase. A recorded payment cannot be changed or deleted.
+- Still possible: add a payment, reconcile a payment, cancel an invoice or bill **without payments**, and make a credit note. Drafts can be changed and deleted freely.
+- A mistake on a confirmed invoice: no payment yet → **Cancel invoice** and make a new one; already paid → return and **credit note**.
+- **Clear data** and importing a backup with confirmed documents: administrators only.
+
 ## Adding an attribute to a part already in use (Dec 2026) 🧩
 Keywords: add attribute, new attribute, part in use, variant conversion, existing stock, generic part, part gets sizes, new lengths, variants later, add sizes
 - Open the part → **Variants** → **Add attribute**. Choose the attribute (e.g. Finish), tick the values the part comes in, and say **what you have now is** (e.g. Galvanised).

@@ -514,7 +514,7 @@ const InvPage={
 };
 async function invoicePost(salesId,invId){
   let no;try{await commit(s=>{const {inv}=findInvoice(s,salesId,invId);need(inv.status==='Draft','This invoice is no longer a draft.');need(inv.lines.length&&invTotal(inv)>0,'Type a unit price first.');
-    no=inv.no=nextInvoiceNo(s,inv.date);inv.status='Posted';inv.postedAt=now();inv.postedBy=whoami();});}catch(e){return toast(e.message,'bad');}
+    no=inv.no=nextInvoiceNo(s,inv.date);inv.status='Posted';inv.postedAt=now();inv.postedBy=whoami();AMBS_BOOKS.seal(s,get(s,'sales',salesId),inv);});}catch(e){return toast(e.message,'bad');}
   invoiceView(salesId,invId);toast('Invoice '+no+' confirmed.','ok');
 }
 function invoiceView(salesId,invId){
