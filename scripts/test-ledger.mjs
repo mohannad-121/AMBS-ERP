@@ -61,6 +61,18 @@ await test('advance to a vendor, then used on the bill',async()=>{
   await app.fill('billPay',['po',id],{amount:472.5,method:'Advance'});
   balanced(app);const b=bal(app);assert.deepEqual([b['1250'],b['2000'],b['1010']],[0,-472.5,-472.5]);
 });
+await test('the Reverse forms: an advance and a manual entry, once each, and the books are back at 0',async()=>{
+  const app=openApp({...demo(),purchases:[purchase([{sku:'net',qty:10,price:90}])]});app.asAccounts();
+  await app.fill('advancePay',['po',false],{amount:'30%'});const adv=()=>po(app).advances, first=adv()[0].id;assert.equal(bal(app)['1250'],283.5);
+  await app.fill('advanceReverse',['po',first],{reason:'Typing mistake',note:'20% was agreed'});
+  assert.deepEqual([adv().length,adv()[1].type,adv()[1].amount,adv()[1].reverses,adv()[1].note],[2,'Refund',283.5,first,'20% was agreed']);
+  assert.equal(app.calc('advLeft',po(app)),0);balanced(app);assert.deepEqual([bal(app)['1250']||0,bal(app)['1010']||0],[0,0]);
+  await assert.rejects(app.fill('advanceReverse',['po',first],{reason:'Typing mistake'}),/opened no form/);
+  await app.change(s=>{s.journals.push({id:'jv',no:'JV/2026/00001',date:'2026-11-30',memo:'Rent',lines:[{account:'6100',debit:1000,credit:0},{account:'1010',debit:0,credit:1000}]});});
+  await assert.rejects(app.fill('journalReverse',['jv'],{reason:'Typing mistake',date:'2026-11-29'}),/cannot be before/);
+  await app.fill('journalReverse',['jv'],{reason:'Typing mistake'});assert.equal(app.state.journals[1].no,'JV/2026/00002');balanced(app);
+  assert.deepEqual([bal(app)['6100']||0,bal(app)['1010']||0,app.calc('accTotals',app.state,'','2026-12-01').find(a=>a.code==='6100').close],[0,0,1000]);   // November keeps it, December takes it back
+});
 await test('manual entries: the server refuses one that does not balance',async()=>{
   const app=openApp(demo()), jv=credit=>({id:'jv',no:'JV/2026/00001',date:TODAY,memo:'Rent',lines:[{account:'6100',debit:1000,credit:0},{account:'1010',debit:0,credit}]});
   await assert.rejects(app.change(s=>{s.journals.push(jv(999));}),/Invalid journal entry/);

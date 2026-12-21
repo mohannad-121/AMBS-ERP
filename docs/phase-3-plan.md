@@ -1,6 +1,13 @@
 # Phase 3: the cost of stock
 
-For the owner and the accountant. This is a plan: nothing in it is built yet.
+For the owner and the accountant. **Built on the local branch `money-and-stock-safety` with average cost and option A. Not live.** The accountant still has to confirm decisions 1 to 3 at the end.
+
+What was built differently from this plan:
+
+- When somebody sends another cost for an old movement, the server does not refuse the save. It keeps the saved cost and ignores the new one, so older open pages keep working.
+- Goods sent back to a vendor leave at the average cost, not at the cost of their original receipt.
+- If the vendor's bill has another price than the purchase, the difference goes to cost of sales, not to the stock value.
+- The one-time step does not compare totals by itself before it saves. `scripts/check-backup.mjs` does that on a backup before the new version goes live.
 
 ## The problem
 
