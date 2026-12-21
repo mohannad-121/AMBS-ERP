@@ -131,13 +131,17 @@
       }
     }
     for (const e of s.events) { if (fresh.has(e) && !(isValue(e) && costed(e))) price(e); apply(e); }
+    // how many pieces of a purchase are still here: what leaves is a mix of everything that was in stock, so every delivery takes its part
+    function here(p, sku) { let q = 0, left = 0;
+      for (const e of s.events) { if (e.example && !p.example) continue; let d = 0; for (const l of e.lines) if (l.sku === sku) d += l.delta; if (!d) continue;
+        if (d < 0) left *= q > EPS ? Math.max(0, 1 + d / q) : 0; else if (e.purchaseId === p.id) left += d; q += d; }
+      return left; }
     // landed costs that are not in the stock value yet: only for the pieces that are received and still here; the rest is cost of what was sold
     const add = e => { s.events.push(e); apply(e); };
     for (const p of s.purchases || []) for (const x of p.landed || []) { if (valued.has('value:' + x.id)) continue;
       const skus = [...new Set(p.lines.filter(l => !l.service).map(l => l.sku))]; if (!skus.length) continue;
-      const got = new Map(); for (const e of s.events) if (e.purchaseId === p.id) for (const l of e.lines) got.set(l.sku, (got.get(l.sku) || 0) + l.delta);
       add({ ...marks(p), id: 'value:' + x.id, type: VALUE, at: x.at || new Date().toISOString(), by: x.by || '', note: p.no + ' · ' + (x.reverses != null ? 'Landed cost reversed' : 'Landed cost') + ' · ' + x.kind, valueOf: x.id,
-        lines: skus.map(sku => { const pool = all.get(sku), v = fillOnly ? 0 : landedPer(p, sku, [x]) * Math.max(0, Math.min(got.get(sku) || 0, pool?.q || 0)); return { sku, location: p.location, delta: 0, cost: null, addCost: r8(Math.max(v, -(pool?.v || 0))) }; }) }); }
+        lines: skus.map(sku => { const pool = all.get(sku), v = fillOnly ? 0 : landedPer(p, sku, [x]) * here(p, sku); return { sku, location: p.location, delta: 0, cost: null, addCost: r8(Math.max(v, -(pool?.v || 0))) }; }) }); }
     // a cost was typed for goods that had none
     if (!fillOnly) for (const [sku, p] of [...all]) if (!p.known && p.q > EPS) { const c = now(sku), r = ['materials', 'parts', 'variants'].map(t => by(s, t, sku)).find(Boolean); if (!(c > 0) || !r) continue;
       const at = s.events.flatMap(e => e.lines).findLast(l => l.sku === sku && l.delta > 0).location;

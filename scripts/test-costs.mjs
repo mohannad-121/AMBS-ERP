@@ -54,6 +54,17 @@ await test('landed cost after part was sold: 1,000 on 100 pieces, 60 left: 600 i
   assert.equal(pool(app,'red').v,60*100);assert.equal(oct(),was);const b=acc(app);assert.equal(b['5200'],1000);agree(app);
   await sell(app,'so',{qty0:10});assert.equal(last(app).lines[0].cost,100);
 });
+await test('landed costs of two purchases of one item: the pieces in stock are counted once',async()=>{
+  const early=nets(), late=nets();                                                          // recorded at once, or only at the end: the same value
+  for(const [app,first] of [[early,true],[late,false]]){const land=async id=>app.fill('landedAdd',[id],{amount:1000,kind:'Freight'});
+    await receive(app,'oct',{qty0:100});if(first)await land('oct');await sell(app,'so',{qty0:50});await receive(app,'nov',{qty0:100});if(first)await land('nov');await sell(app,'so',{qty0:70});if(!first){await land('oct');await land('nov');}agree(app);}
+  // 50 left of October, then 80 of 150 pieces stay: (4,500 + 500 + 11,000 + 1,000) x 80 / 150
+  near(pool(early,'red').v,17000*80/150);near(pool(late,'red').v,17000*80/150);
+});
+await test('a landed cost is reversed after more was sold: the average is what it would have been without it',async()=>{
+  const app=nets();app.asAccounts();await receive(app,'oct',{qty0:60});await app.fill('landedAdd',['oct'],{amount:1000,kind:'Freight'});await receive(app,'oct',{qty0:40});await sell(app,'so',{qty0:70});near(pool(app,'red').v,30*100);
+  await app.fill('landedReverse',['oct',app.row('purchases','oct').landed[0].id],{reason:'Typing mistake'});near(pool(app,'red').v,30*90);agree(app);
+});
 await test('landed cost before the goods arrive: it goes into the cost of every receipt, once',async()=>{
   const app=nets();await app.fill('landedAdd',['oct'],{amount:1000,kind:'Freight'});assert.equal(last(app).lines[0].addCost,0);
   await receive(app,'oct',{qty0:60});assert.equal(last(app).lines[0].cost,100);await receive(app,'oct',{qty0:40});near(pool(app,'red').v,10000);
