@@ -204,7 +204,7 @@
   const LINKS = ['partnerId', 'parentId', 'salesId', 'purchaseId', 'orderId', 'jobId', 'partnerId', 'id2', 'leadId', 'partnerId', 'returnOf', 'transferId', 'partId', 'productId', 'docId'];
   const FOLLOW = ['partners', 'locations', 'variants', 'recipes', 'sales', 'purchases', 'orders', 'jobs', 'plans', 'pplans', 'trips', 'events', 'transfers', 'visits', 'leads', 'crmReqs', 'waAsks'];
   const LOGS = ['crmLog', 'crmMsgs', 'sendLog', 'planSnaps', 'shifts', 'crmMail', 'crmReqs'];
-  const CAN = ['sales', 'purchases', 'orders', 'jobs', 'plans', 'pplans', 'trips', 'events', 'transfers', 'visits', 'leads', 'waAsks', 'certs'];
+  const CAN = ['sales', 'purchases', 'orders', 'jobs', 'plans', 'pplans', 'trips', 'events', 'transfers', 'visits', 'leads', 'waAsks', 'certs', 'tenders'];
   function scan(s, also) {
     const tables = Object.keys(s).filter(t => Array.isArray(s[t])), gone = new Set(), used = [], stop = text => { throw new Error(text); };
     for (const t of tables) for (const r of s[t]) if (r?.demo) gone.add(r.id);

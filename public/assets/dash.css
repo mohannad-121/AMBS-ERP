@@ -88,3 +88,9 @@ html[data-theme=dark] .dsh-more summary{color:#f0918c}
 .cp-load b{position:relative;display:block;text-align:center;font-size:12px;line-height:20px}
 .cp-stops{display:flex;flex-wrap:wrap;gap:8px 18px}.cp-stop{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
 .cp-if{row-gap:10px}.cp-if .sel{width:auto;max-width:100%;padding:5px 8px}.cp-if .fp-day .cp-date{width:150px;text-align:left}
+/* vendor offers and freight bills (supply.js) */
+.of-tabs{margin-bottom:12px}
+.of-first{font-weight:600;margin:14px 0 6px}
+.of-pur{padding:4px 0;border-top:1px solid rgba(120,130,150,.18)}
+.of-per[hidden]{display:none}.of-per{margin:8px 0}
+.of-paste{font-family:ui-monospace,Consolas,monospace;font-size:13px}

@@ -136,7 +136,7 @@
   const undone = (list, id) => (list || []).find(x => x?.reverses === id), swapped = lines => (lines || []).map(l => ({ account: l.account, debit: l.credit, credit: l.debit }));
   const MONEY = { advances: 'vendor advance', landed: 'landed cost', journals: 'journal entry' };
   const mirrors = { advances: (o, r) => r.amount === o.amount && r.type === (o.type === 'Refund' ? 'Advance' : 'Refund') && r.method === o.method,
-    landed: (o, r) => r.amount === -o.amount && r.split === o.split && r.kind === o.kind, journals: (o, r) => same(swapped(o.lines), (r.lines || []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit }))) };
+    landed: (o, r) => r.amount === -o.amount && r.split === o.split && r.kind === o.kind && same(r.per, o.per), journals: (o, r) => same(swapped(o.lines), (r.lines || []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit }))) };
   /* are the reversals in a list right? (part of the check of the whole workspace) */
   const reversalsSound = (kind, list) => { const seen = new Set(); return (list || []).every(r => { if (r.reverses == null) return true; const o = list.find(x => x.id === r.reverses), once = !seen.has(r.reverses); seen.add(r.reverses);
     return once && !!o && o !== r && o.reverses == null && mirrors[kind](o, r) && REASONS.includes(r.reason) && (r.note == null || typeof r.note === 'string' && r.note.length <= 200); }); };
