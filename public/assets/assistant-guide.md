@@ -2127,6 +2127,11 @@ Keywords: confirmed invoice, change invoice, delete invoice, wrong invoice, chan
 - A mistake on a confirmed invoice: no payment yet → **Cancel invoice** and make a new one; already paid → return and **credit note**.
 - **Clear data** and importing a backup with confirmed documents: administrators only.
 
+## VAT rounding and the rounding check (Dec 2026) 🧮
+Keywords: rounding, round, half a fil, 1 fil, 0.01, fils difference, vat difference, rounding check, accountant list
+- Half a fil always rounds up: 171.50 AED at 5% is 8.575, so the VAT is **8.58**. This counts for quotations, drafts and everything confirmed from now on.
+- Documents confirmed before keep the amounts they had. **Reports → VAT return → Show → Rounding check** lists the confirmed invoices, credit notes and vendor bills whose VAT is 1 fil different, for the accountant. It only shows them; nothing is changed. The owner can download it as CSV.
+
 ## Adding an attribute to a part already in use (Dec 2026) 🧩
 Keywords: add attribute, new attribute, part in use, variant conversion, existing stock, generic part, part gets sizes, new lengths, variants later, add sizes
 - Open the part → **Variants** → **Add attribute**. Choose the attribute (e.g. Finish), tick the values the part comes in, and say **what you have now is** (e.g. Galvanised).

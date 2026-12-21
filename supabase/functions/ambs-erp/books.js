@@ -5,21 +5,27 @@
    When a document is confirmed its amounts are saved on it, in d.sums = {sub, vat, total} (a reverse-charge bill also has rcBase and
    rcVat). From then on every screen, PDF, report and the ledger show the saved amounts; they are never worked out again.
      amounts()  {sub, vat, total} of a document: the saved ones, or worked out while it is a draft
-     freeze()   the one-time step: saves on every confirmed document exactly the amounts it shows today
+     freeze()   the one-time step: saves on every confirmed document exactly the amounts it shows today, and marks the confirmed
+                orders whose VAT is 1 fil different under the new rounding (oldRound), so their total stays the same too
      guard()    what a save may do to confirmed documents; throws when it is not allowed */
 (function (root) {
   const RATE = 5, TABLES = [['sales', 'invoices', 'invoice'], ['sales', 'credits', 'credit note'], ['purchases', 'bills', 'vendor bill']];
   const must = (ok, message) => { if (!ok) throw new Error(message); };
-  const round2 = x => Math.round((+x || 0) * 100) / 100;
+  /* the one rounding rule for money: half a fil always goes up (171.50 at 5% = 8.575 = 8.58). toFixed(4) takes away the tiny error a
+     computer makes with decimals: it keeps 857.5 as 857.49999999999989 */
+  function round2(x) { x = +x || 0; const n = Math.round(Number((Math.abs(x) * 100).toFixed(4))) / 100; return x < 0 && n ? -n : n; }
+  /* the rule until Dec 2026, which sometimes lost that half fil. Only for what was confirmed before the amounts were saved. */
+  const roundOld = x => Math.round((+x || 0) * 100) / 100;
   /* everything that is not a draft was confirmed once (a cancelled invoice too) */
   const confirmed = d => !!d && d.status !== 'Draft';
   function work(d, round = round2) {
     const sub = round((d.lines || []).reduce((n, l) => n + l.qty * l.price, 0)), vat = round(sub * (d.vat || 0) / 100);
     return { sub, vat, total: round(sub + vat) };
   }
-  const amounts = d => d.sums || work(d);
+  const ruleOf = d => confirmed(d) ? roundOld : round2;            // confirmed and not saved yet: what it always showed
+  const amounts = d => d.sums || work(d, ruleOf(d));
   /* reverse-charge VAT of a vendor bill: {base, vat}, or null. imported: the vendor is marked as import (older bills have no rc) */
-  function reverse(d, imported, round = round2) {
+  function reverse(d, imported, round = ruleOf(d)) {
     if (d.sums) return d.sums.rcVat == null ? null : { base: d.sums.rcBase, vat: d.sums.rcVat };
     if (!(d.rc != null ? d.rc === true : !d.vat && imported)) return null;
     const base = d.rcBase != null ? d.rcBase : work(d, round).sub;
@@ -36,8 +42,28 @@
     const abroad = imports(s);
     for (const [table, list, word] of TABLES) for (const o of s[table] || []) for (const d of o[list] || []) visit(d, o, table === 'purchases' && abroad(o), word);
   }
-  const pending = s => { let n = 0; if (s) each(s, d => { if (confirmed(d) && !d.sums) n++; }); return n; };
-  function freeze(s) { let n = 0; each(s, (d, o, abroad) => { if (confirmed(d) && !d.sums) { d.sums = sumsOf(d, abroad); n++; } }); return n; }
+  /* sales orders and purchases: they keep no saved amounts, only the mark oldRound */
+  const linesSum = o => (o.lines || []).reduce((n, l) => n + l.qty * (+l.price || 0), 0);
+  const orderRound = o => o.oldRound && o.status !== 'Draft' ? roundOld : round2;
+  const pending = s => { let n = s?.settings && !s.settings.amountsSaved ? 1 : 0; if (s) each(s, d => { if (confirmed(d) && !d.sums) n++; }); return n; };
+  function freeze(s) {
+    if (!s) return 0;                                             // a new, empty workspace
+    let n = 0; each(s, (d, o, abroad) => { if (confirmed(d) && !d.sums) { d.sums = sumsOf(d, abroad, roundOld); n++; } });
+    if (s.settings && !s.settings.amountsSaved) { n++; s.settings.amountsSaved = new Date().toISOString();
+      for (const o of [...s.sales || [], ...s.purchases || []]) { const x = linesSum(o);
+        if (o.status !== 'Draft' && (roundOld(x) !== round2(x) || roundOld(roundOld(x) * RATE / 100) !== round2(round2(x) * RATE / 100) || roundOld(x * RATE / 100) !== round2(x * RATE / 100))) o.oldRound = true; } }
+    return n;
+  }
+  /* new practice records that are made already confirmed (demo data) */
+  function sealDemo(s) { each(s, (d, o, abroad) => { if (o.demo && confirmed(d) && !d.sums) d.sums = sumsOf(d, abroad); }); }
+  /* for the accountant: confirmed documents whose saved VAT is not what the correct rounding gives */
+  function differences(s) {
+    const out = [];
+    each(s, (d, o, abroad, word) => { if (!confirmed(d) || d.status === 'Cancelled') return;
+      const rc = reverse(d, abroad), right = sumsOf({ ...d, status: 'Draft' }, abroad), saved = rc ? rc.vat : amounts(d).vat, vat = rc ? right.rcVat ?? 0 : right.vat;
+      if (Math.abs(saved - vat) >= 0.005) out.push({ word, date: d.date, no: d.no, partnerId: o.partnerId, sub: rc ? rc.base : amounts(d).sub, saved, vat, diff: round2(vat - saved) }); });
+    return out.sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.no).localeCompare(String(b.no)));
+  }
   /* are the saved amounts of a document sound? (part of the check of the whole workspace) */
   function sound(d) {
     if (d.sums == null) return true;
@@ -70,6 +96,7 @@
   function guard(prior, next, { boss = false } = {}) {
     if (!next) return;
     if (!prior) { freeze(next); return; }
+    if (prior.settings?.amountsSaved && next.settings) next.settings.amountsSaved = prior.settings.amountsSaved;
     // "Clear data" (owner and administrators): everything goes at once
     if (boss && ['sales', 'purchases', 'events'].every(t => !(next[t] || []).length)) return;
     const abroad = imports(next);
@@ -80,6 +107,8 @@
         if (n === o) continue;
         // practice records (worked example, Guide, demo data) are removed as a whole
         if (!n) { must(!locked || o.example === true, o.no + ' has a confirmed ' + locked?.[2] + ' and cannot be deleted.'); continue; }
+        // the mark belongs to the order as it was: with other prices, or as a draft again, the new rounding counts
+        if (o.oldRound && n.status !== 'Draft' && linesSum(o) === linesSum(n)) n.oldRound = true; else delete n.oldRound;
         must(o.example === true || !n.example, o.no + ' is a real record and cannot be marked as an example.');
         if (locked) must(n.partnerId === o.partnerId && n.no === o.no, o.no + ' has a confirmed ' + locked[2] + ': its number and company cannot be changed.');
         for (const [, list, word] of lists) for (const d of o[list] || []) { if (!confirmed(d)) continue;
@@ -100,11 +129,12 @@
           must(e.status === 'Posted' && !(e.payments || []).length, 'Confirm the ' + name + ' first.');
           must(right.total > 0 || list === 'credits', 'The ' + name + ' needs a line with a price.');
         } else must(boss, 'The ' + name + ' was never a draft. Only an administrator can bring in confirmed documents.');   // backup import, worked example
-        if (!e.sums) e.sums = right;
-        must(same(e.sums, right), 'The saved amounts of the ' + name + ' are not right. Reload the page and confirm it again.');
+        const before = d ? right : sumsOf(e, table === 'purchases' && abroad(n), roundOld);                     // a document from a backup keeps its amounts
+        if (!e.sums) e.sums = before;
+        must(same(e.sums, right) || same(e.sums, before), 'The saved amounts of the ' + name + ' are not right. Reload the page and confirm it again.');
         if (!d) payments({}, e, name);
       }
     }
   }
-  root.AMBS_BOOKS = { RATE, TABLES, round2, confirmed, work, amounts, reverse, sumsOf, seal, each, pending, freeze, sound, guard };
+  root.AMBS_BOOKS = { RATE, TABLES, round2, roundOld, orderRound, linesSum, sealDemo, differences, confirmed, work, amounts, reverse, sumsOf, seal, each, pending, freeze, sound, guard };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

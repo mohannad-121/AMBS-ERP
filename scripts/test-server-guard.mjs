@@ -160,11 +160,18 @@ await test('demo data: added with saved amounts, removed again',async()=>{
   assert(!db.snapshot.state.sales.some(o=>o.demo));assert.equal(JSON.stringify(db.snapshot.state.sales.find(o=>o.id==='so').invoices),real);
 });
 
+await test('refused: removing a real order with a confirmed invoice together with the demo data',async()=>{
+  reset();let r=await ask('owner@x.ae','POST',{op:'demo',on:true,full:true},'/crm');assert.equal(r.status,200,r.message);
+  const real=o=>{const sku=db.snapshot.state.parts.find(p=>p.demo).id;return order([{sku,qty:1,price:10}],{id:'real',no:'S00077',invoices:o});};
+  await allowed('owner@x.ae',x=>{x.sales.push(real([{...inv(77,'Posted'),no:'INV/2026/00077',lines:[{sku:real([]).lines[0].sku,ln:0,qty:1,price:10}]}]));});
+  r=await ask('owner@x.ae','POST',{op:'demo',on:false,also:['real']},'/crm');assert.equal(r.status,422);assert.match(r.message,/S00077 is a real order/);assert(db.snapshot.state.sales.some(o=>o.id==='real'));
+});
+
 /* ---- the one-time step ---- */
-const strip=s=>{BOOKS.each(s,d=>{delete d.sums;});}, shown=s=>{const app=openApp(s), out={};for(const o of [...s.sales,...s.purchases])for(const d of [...o.invoices||[],...o.credits||[],...o.bills||[]])out[d.id]=[app.calc('invSub',d),app.calc('invVat',d),app.calc('invTotal',d)];return out;};
+const strip=s=>{BOOKS.each(s,d=>{delete d.sums;});delete s.settings.amountsSaved;}, shown=s=>{const app=openApp(s), out={};for(const o of [...s.sales,...s.purchases])for(const d of [...o.invoices||[],...o.credits||[],...o.bills||[]])out[d.id]=[app.calc('invSub',d),app.calc('invVat',d),app.calc('invTotal',d)];return out;};
 await test('one-time step: takes a backup, saves the amounts shown today, runs once',async()=>{
   reset(strip);const old=copy(db.snapshot), before=shown(old.state);
-  await ask('staff@x.ae','GET');assert.equal(BOOKS.pending(db.snapshot.state),8);                          // staff never start it
+  await ask('staff@x.ae','GET');assert.equal(BOOKS.pending(db.snapshot.state),9);                          // staff never start it
   const r=db.revision, got=await ask('owner@x.ae','GET');
   assert.equal(got.revision,r+1);assert.equal(BOOKS.pending(db.snapshot.state),0);assert.deepEqual(shown(db.snapshot.state),before);
   assert.deepEqual(db.backups.map(b=>b.snapshot),[old]);
@@ -178,6 +185,36 @@ await test('one-time step: when the backup fails nothing is changed and AMBS sti
   reset(strip);db.fail='backup_now';const old=copy(db.snapshot), got=await ask('owner@x.ae','GET');
   assert.equal(got.status,200);assert.deepEqual(db.snapshot,old);
   await allowed('staff@x.ae',x=>{I(x,'i1').payments.push(pay('n1',10));});
+});
+/* ---- rounding: 171.50 at 5% = 8.575 ---- */
+const halves=[171.5,1.7,34.3,4.1,8.3,1023.1,2.5,100], oldRule=x=>Math.round(x*100)/100;                      // the formula the app had, written out here
+await test('rounding: old confirmed totals stay the same, drafts and new documents use the correct rule',async()=>{
+  reset(s=>{strip(s);
+    s.sales=halves.flatMap((price,k)=>['Posted','Cancelled','Draft'].map((st,j)=>order([{sku:'post',qty:1,price}],{id:'h'+k+j,no:'H'+k+j,status:'Confirmed',
+      invoices:[{...inv(k*3+j+1,st),id:'x'+k+j,no:st==='Draft'?'':'INV/2026/'+String(k*3+j+1).padStart(5,'0'),lines:[line('post',1,price)]}]})));
+    s.sales.push(order([{sku:'post',qty:1,price:171.5}],{id:'q',no:'Q1',status:'Draft'}));s.events=s.events.filter(e=>!e.salesId);
+    s.purchases[1].bills[0].rcBase=171.5;});
+  assert.deepEqual(['x00','x02'].map(id=>BOOKS.amounts(I(db.snapshot.state,id)).vat),[8.57,8.58]);               // before the step has run: the old invoice, a draft
+  const before=copy(db.snapshot.state);await ask('owner@x.ae','GET');const app=openApp(db.snapshot.state);let differ=0;
+  for(const o of before.sales.filter(o=>o.id!=='q')){const d=o.invoices[0], price=d.lines[0].price, vat=oldRule(price*5/100), now=app.row('sales',o.id);
+    assert.equal(app.calc('salesVat',now),vat,o.no);assert.equal(app.calc('round2',app.calc('salesTotal',now)+app.calc('salesVat',now)),oldRule(price+vat));
+    if(d.status!=='Draft'){assert.deepEqual([app.calc('invSub',now.invoices[0]),app.calc('invVat',now.invoices[0]),app.calc('invTotal',now.invoices[0])],[oldRule(price),vat,oldRule(price+vat)]);if(vat===8.57)differ++;}
+    else if(price===171.5)assert.equal(app.calc('invVat',now.invoices[0]),8.58);}
+  assert.equal(differ,2);assert.equal(B(app.state,'b4').sums.rcVat,8.57);assert.equal(app.calc('salesVat',app.row('sales','q')),8.58);
+  // the list for the accountant: the confirmed invoice and the import bill, not the cancelled one; it changes nothing
+  const kept=JSON.stringify(app.state), list=app.calc('vatDiffRows');assert(list.some(r=>r[1]==='INV/2026/00001'&&r[5]===8.57&&r[6]===8.58&&r[7]===0.01));assert(list.some(r=>r[1]==='BILL/2026/00004'));
+  assert(!list.some(r=>r[1]==='INV/2026/00002'));assert.equal(JSON.stringify(app.state),kept);
+  // confirming the draft now, even from a page of the older website, saves the correct VAT; the wrong one is refused
+  await refused('staff@x.ae',s=>{post(I(s,'x02'),'INV/2026/00090').sums={sub:171.5,vat:8.57,total:180.07};},/not right/);
+  assert.deepEqual(I(await allowed('staff@x.ae',s=>{post(I(s,'x02'),'INV/2026/00090');}),'x02').sums,{sub:171.5,vat:8.58,total:180.08});
+  // the mark of an old order cannot be put on another order, and goes when its prices change
+  const s=await allowed('staff@x.ae',x=>{delete x.sales.find(o=>o.id==='h00').oldRound;x.sales.find(o=>o.id==='q').oldRound=true;});
+  assert.equal(s.sales.find(o=>o.id==='h00').oldRound,true);assert(!s.sales.find(o=>o.id==='q').oldRound);
+});
+await test('a new, empty workspace opens and takes its first save',async()=>{
+  reset();const first=db.snapshot;db.snapshot=null;assert.equal(BOOKS.freeze(null),0);assert.equal(BOOKS.pending(null),0);
+  const got=await ask('owner@x.ae','GET');assert.equal(got.status,200,got.message);
+  const r=await ask('owner@x.ae','PUT',{revision:got.revision,snapshot:first});assert.equal(r.status,200,r.message);
 });
 await test('a file that exists twice is the same in both places',()=>{
   for(const f of ['books.js','privacy.js','demo.js'])assert.equal(readFileSync(new URL('../public/assets/'+f,import.meta.url),'utf8'),readFileSync(new URL('../supabase/functions/ambs-erp/'+f,import.meta.url),'utf8'),f);

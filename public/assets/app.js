@@ -9285,7 +9285,7 @@ function purchaseView(id){
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
       [isImport(state,p.partnerId)?'VAT (import: reverse charge)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],
-      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.partnerId)?nfmt(round2(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.partnerId)?nfmt(AMBS_BOOKS.orderRound(p)(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('purchases',${escapeArg(id)})`),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
@@ -9924,8 +9924,18 @@ function vatView(from,to){
       [t.net>=0?'14 · Net VAT payable':'14 · Net VAT refundable',aed(Math.abs(t.net))+' AED']])+
     note('Check before filing: on the FTA form box 1 is split by emirate (where the goods were delivered); imports go in box 6 only if you used your TRN at customs (otherwise the VAT was paid at customs and is input tax in box 9). Landed costs, expenses not entered as vendor bills, and tourist refunds (box 2) are not included.')+
     panel('Documents in this return',textTable(['Date','Document','Customer / vendor','Box','Amount (AED)','VAT (AED)'],rows.map(r=>[fmtDate(r.date),r.doc,r.party,String(r.box),aed(r.amount),aed(r.vat)]),'No confirmed invoices or bills in this period.')),
-    actionGroup(button('PDF',`vatPDF(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','pdf'),button('CSV',`vatCSV(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','download'),small('Change period','closeModal();vatAsk()')));
+    actionGroup(button('PDF',`vatPDF(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','pdf'),button('CSV',`vatCSV(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','download'),small('Rounding check','vatDiffs()'),small('Change period','closeModal();vatAsk()')));
 }
+/* read only, for the accountant: documents confirmed before Dec 2026 whose VAT lost half a fil. Nothing is corrected here. */
+const vatDiffRows=()=>AMBS_BOOKS.differences(state).map(d=>[d.date,d.no,d.word[0].toUpperCase()+d.word.slice(1),get(state,'partners',d.partnerId)?.name||'',d.sub,d.saved,d.vat,d.diff]);
+const VAT_DIFF_HEAD=['Date','Document','Type','Customer / vendor','Subtotal','VAT saved','Correct VAT','Difference'];
+function vatDiffs(){
+  const rows=vatDiffRows();
+  infoModal('Rounding check',note(rows.length?rows.length+' confirmed '+(rows.length===1?'document has':'documents have')+' a VAT amount that is not rounded correctly. The amounts stay as they were confirmed. This list, in AED, is for your accountant; nothing is changed.':'Read only: compares the VAT saved on every confirmed document with the correct rounding.')+
+    textTable(VAT_DIFF_HEAD,rows.map(r=>[fmtDate(r[0]),...r.slice(1,4),...r.slice(4).map(aed)]),'Every confirmed document has the correct VAT.'),
+    rows.length&&canExport()?button('CSV','vatDiffCSV()','btn-sm','download'):'');
+}
+function vatDiffCSV(){if(canExport())csv(VAT_DIFF_HEAD,vatDiffRows(),'vat-rounding-check');}
 function vatCSV(from,to){
   const rows=vatRows(state,from,to), t=vatBoxes(rows);
   csv(['Box','Description','Date','Document','Customer / vendor','Amount (AED)','VAT (AED)'],
@@ -10237,7 +10247,7 @@ const accLabel=(s,code)=>{const a=accOf(s,code);return a?a.code+' · '+a.name:co
 const accDebitSide=type=>['Asset','Cost of sales','Expense'].includes(type);
 const canAcc=()=>['Manager','Accounts'].includes(myRole())||canSeeOwner();
 function ledgerEntries(s){
-  const out=[], bank=m=>m==='Cash'?'1000':'1010';
+  const out=[], bank=m=>m==='Cash'?'1000':'1010', round2=AMBS_BOOKS.roundOld;   // documents bring rounded amounts; stock values keep their rounding until Phase 3
   const E=(date,no,text,lines,id='')=>{const d=String(date||'').slice(0,10);
     lines=lines.map(([a,dr,cr])=>[a,round2(dr),round2(cr)]).filter(l=>l[1]||l[2]);
     if(lines.length&&isoDate(d))out.push({date:d,no,text,lines,id});};
@@ -10603,7 +10613,7 @@ function dispatchPage(){
 }
 
 /* Sales orders: customer orders for any stock item, delivered in one or more shipments. */
-const salesTotal=o=>o.lines.reduce((n,l)=>n+(l.price||0)*l.qty,0);
+const salesTotal=o=>{const n=AMBS_BOOKS.linesSum(o);return AMBS_BOOKS.orderRound(o)===round2?n:AMBS_BOOKS.roundOld(n);};
 const salesOpenLines=o=>o.lines.filter(l=>l.qty-l.delivered>EPS);
 const salesProgress=o=>{
   const ordered=o.lines.reduce((n,l)=>n+l.qty,0), done=o.lines.reduce((n,l)=>n+l.delivered,0);
@@ -11656,7 +11666,7 @@ function returnsPanel(o){
 }
 /* Sales price (Odoo): the item's Sales Price plus the Extra Price of every chosen attribute value. A variant with its own
    Sales Price uses it as it is; otherwise its part's price plus the extras of the variant's values. null = no price set. */
-const round2=x=>Math.round((+x||0)*100)/100;
+const round2=AMBS_BOOKS.round2;   // one rounding rule for the app and the server (books.js)
 function salesPriceOf(s,sku,options={},multi={}){
   const it=item(s,sku);if(!it)return null;
   const own=Number.isFinite(it.salesPrice), part=it.partId?get(s,'parts',it.partId):null;
@@ -11683,10 +11693,10 @@ function vendorPrice(s,partnerId,sku){
   const c=unitCost(s,sku);return c==null?0:round2(c);
 }
 const isImport=(s,partnerId)=>get(s,'partners',partnerId)?.import===true;
-const purSub=p=>round2(p.lines.reduce((n,l)=>n+l.qty*(+l.price||0),0));
-const purVat=(s,p)=>isImport(s,p.partnerId)?0:round2(purSub(p)*VAT_DEFAULT/100);
+const purSub=p=>AMBS_BOOKS.orderRound(p)(AMBS_BOOKS.linesSum(p));
+const purVat=(s,p)=>isImport(s,p.partnerId)?0:AMBS_BOOKS.orderRound(p)(purSub(p)*VAT_DEFAULT/100);
 const purTotal=(s,p)=>round2(purSub(p)+purVat(s,p));
-const salesVat=o=>round2(salesTotal(o)*VAT_DEFAULT/100);
+const salesVat=o=>AMBS_BOOKS.orderRound(o)(AMBS_BOOKS.linesSum(o)*VAT_DEFAULT/100);
 function lineCost(s,l){
   if(get(s,'products',l.sku)){try{const t=bomTree(s,'products',l.sku,l.options||{},1);return t.unpriced?null:t.total;}catch{return null;}}
   return unitCost(s,l.sku);

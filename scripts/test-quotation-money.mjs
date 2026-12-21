@@ -1,6 +1,6 @@
 /* Quotations: totals, VAT, FOC lines and margin. Written by the app's own save (Quo.write). */
 import assert from 'node:assert/strict';
-import {openApp,demo,test,knownBug,finish} from './lib/erp.mjs';
+import {openApp,demo,test,finish} from './lib/erp.mjs';
 
 const line=(sku,qty,price,more={})=>({sku,qty:String(qty),price:String(price),options:{},multi:{},custom:{},desc:'',photo:'',...more});
 async function quote(lines,more={}){
@@ -50,8 +50,8 @@ await test('refused: no price, no quantity, a negative price, part of a piece, t
     [[line('post',1.5,5)],/Ordered quantity/],[[line('post',1,5),line('post',2,5)],/already on another line/]])
     await assert.rejects(quote(lines),why);
 });
-await knownBug('VAT that ends on exactly half a fil always rounds up (171.50 -> 8.58)',async()=>{
+await test('VAT that ends on exactly half a fil always rounds up (171.50 -> 8.58)',async()=>{
   const {app,o}=await quote([line('net',1,171.5)]);
-  assert.equal(app.calc('salesVat',o),8.58);
+  assert.equal(app.calc('salesVat',o),8.58);assert.equal(app.calc('round2',-8.575),-8.58);assert.equal(app.calc('round2',1.005),1.01);assert.equal(app.calc('round2',8.5749),8.57);
 });
 finish();

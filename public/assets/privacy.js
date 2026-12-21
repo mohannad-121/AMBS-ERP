@@ -594,7 +594,7 @@
         const kinds = [[['Sent', 9], ['Request', 0]], [['Quotation', 1]], [['Reply', 1]], [['Lost', quiet]]][i] || [];
         for (const [kind, days] of items.length ? kinds : []) {
           const d = Math.max(days, 0), when = ago(d, 12), asked = ago(d + 3), lines = [items[ns % items.length], items[(ns + 1) % items.length]].filter((x, k, a) => a.indexOf(x) === k).map((x, k) => ({ sku: x.id, qty: 20 + 10 * ((ns + k) % 5), price: kind === 'Request' ? 0 : 45 + 15 * ((ns + k) % 4), delivered: 0 }));
-          const total = Math.round(lines.reduce((n, l) => n + l.qty * l.price, 0) * 105) / 100, sent = { kind: 'sent', rev: 0, channel: 'email', to: c.email, total, lines: lines.map(({ sku, qty, price }) => ({ sku, qty, price })), at: when, by };
+          const total = root.AMBS_BOOKS.round2(lines.reduce((n, l) => n + l.qty * l.price, 0) * 1.05), sent = { kind: 'sent', rev: 0, channel: 'email', to: c.email, total, lines: lines.map(({ sku, qty, price }) => ({ sku, qty, price })), at: when, by };
           const talks = [{ kind: 'request', via: 'Email', at: asked, by }, ...(['Sent', 'Reply', 'Lost'].includes(kind) ? [sent] : []), ...(kind === 'Reply' ? [{ kind: 'reply', answer: 'The price is too high', via: 'Phone', target: Math.round(total * 0.9), at: ago(Math.max(0, d - 1), 10), by }] : []), ...(kind === 'Lost' ? [{ kind: 'lost', reason: 'Price too high', at: when, by }] : [])];
           s.sales.push({ ...tag, id: newId(), no: 'SO-DEMO-' + String(++ns).padStart(2, '0'), partnerId: id, contactPartnerId: men[0].id, ...(adr[0] ? { invoicePartnerId: adr[0].id } : {}), siteId: sites[ns % sites.length].id, reference: '', date: asked.slice(0, 10), due: '', notes: 'Demo data', location: (s.locations.find(l => !l.partnerId && !l.parentId && l.stock && l.active !== false && (!full || l.demo)) || {}).id || '', lines,
             status: kind === 'Lost' ? 'Cancelled' : 'Draft', ...(kind === 'Lost' ? { lost: { reason: 'Price too high', at: when, by } } : { stage: kind === 'Reply' ? 'Quotation' : kind }), talks, owner: by, expMonth: on(40).slice(0, 7), at: when, touchedAt: when });
@@ -829,7 +829,7 @@
         if (op.full) { must(!(s.partners || []).some(r => r.demo && isVend(r)), 'The demo data is already here.'); if (custRows(s).some(c => c.demo)) demoOff(s, me, stamp); }
         if (op.full) root.AMBS_DEMO.fill(s, sellers, stamp, today);
         if (sellers.length || !op.full) demoOn(s, me, stamp, today, op.full); else log(s, me, stamp, 'owner', 'Added the demo data');
-        root.AMBS_BOOKS.freeze(s); break; }   // its confirmed invoices and bills carry their amounts like real ones
+        root.AMBS_BOOKS.sealDemo(s); break; }   // its confirmed invoices and bills carry their amounts like real ones
       case 'export': log(s, me, stamp, 'security', 'Downloaded ' + txt(op.what, 120)); break;
       /* two or more copies of one customer, vendor or item become one: {table, groups:[{keep, drop:[ids]}]} */
       case 'merge': { need(boss); must(['customers', 'suppliers', 'materials', 'parts'].includes(op.table), 'Choose what to merge.');
@@ -868,7 +868,7 @@
       o.status = 'Confirmed'; o.web = { ...o.web, todo: true }; if (o.web.bare) o.bareOk = { at: stamp, by: 'Customer, online' };
       o.talks = [...(o.talks || []), { kind: 'accepted', from: 'Quotation Sent', web: true, at: stamp, by: who }];
       const k = (s.leads || []).findIndex(r => (r.id === o.leadId || r.salesId === o.id) && OPEN_LEAD.includes(r.stage));
-      if (k >= 0) { const value = Math.round((o.lines || []).reduce((n, l) => n + (l.price || 0) * l.qty, 0) * 100) / 100, l = { ...s.leads[k], stage: 'Won', salesId: o.id, partnerId: o.partnerId, closedAt: stamp };
+      if (k >= 0) { const value = root.AMBS_BOOKS.round2(root.AMBS_BOOKS.linesSum(o)), l = { ...s.leads[k], stage: 'Won', salesId: o.id, partnerId: o.partnerId, closedAt: stamp };
         if (value) l.value = value; for (const x of ['next', 'nextWhat', 'acts', 'lost']) delete l[x];
         l.moves = [...(l.moves || []), { st: 'Won', at: stamp, by: 'customer' }].slice(-60); l.log = [...(l.log || []), { at: stamp, by: who, text: 'Won with ' + o.no + ' (accepted online)', stage: 'Won' }].slice(-500);
         s.leads = [...s.leads]; s.leads[k] = l; }
