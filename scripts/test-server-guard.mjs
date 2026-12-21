@@ -240,9 +240,10 @@ await test('rounding: old confirmed totals stay the same, drafts and new documen
   // the list for the accountant: the confirmed invoice and the import bill, not the cancelled one; it changes nothing
   const kept=JSON.stringify(app.state), list=app.calc('vatDiffRows');assert(list.some(r=>r[1]==='INV/2026/00001'&&r[5]===8.57&&r[6]===8.58&&r[7]===0.01));assert(list.some(r=>r[1]==='BILL/2026/00004'));
   assert(!list.some(r=>r[1]==='INV/2026/00002'));assert.equal(JSON.stringify(app.state),kept);
-  // confirming the draft now, even from a page of the older website, saves the correct VAT; the wrong one is refused
+  // confirming the draft now saves the correct VAT; the wrong one is refused, and an older page that would print 8.57 must reload
+  await refused('staff@x.ae',s=>{post(I(s,'x02'),'INV/2026/00090');},/Reload the page/);
   await refused('staff@x.ae',s=>{post(I(s,'x02'),'INV/2026/00090').sums={sub:171.5,vat:8.57,total:180.07};},/not right/);
-  assert.deepEqual(I(await allowed('staff@x.ae',s=>{post(I(s,'x02'),'INV/2026/00090');}),'x02').sums,{sub:171.5,vat:8.58,total:180.08});
+  assert.deepEqual(I(await allowed('staff@x.ae',s=>{BOOKS.seal(s,s.sales.find(o=>o.id==='h02'),post(I(s,'x02'),'INV/2026/00090'));}),'x02').sums,{sub:171.5,vat:8.58,total:180.08});
   // the mark of an old order cannot be put on another order, and goes when its prices change
   const s=await allowed('staff@x.ae',x=>{delete x.sales.find(o=>o.id==='h00').oldRound;x.sales.find(o=>o.id==='q').oldRound=true;});
   assert.equal(s.sales.find(o=>o.id==='h00').oldRound,true);assert(!s.sales.find(o=>o.id==='q').oldRound);

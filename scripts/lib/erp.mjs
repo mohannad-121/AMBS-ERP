@@ -37,7 +37,8 @@ function readForm(html,values){
     querySelectorAll:()=>[]};
 }
 
-export function openApp(data){
+/* read: where the website files come from (scripts/check-backup.mjs also opens the older website) */
+export function openApp(data,{read=file=>readFileSync(new URL(file,root),'utf8'),freeze=true}={}){
   const store={getItem:()=>null,setItem(){},removeItem(){}}, RealDate=Date, fixed=new Date(TODAY+'T08:00:00Z').getTime();
   class FixedDate extends RealDate{constructor(...a){super(...(a.length?a:[fixed]));}static now(){return fixed;}}
   const page={console,Date:FixedDate,setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},requestAnimationFrame(){},addEventListener(){},removeEventListener(){},dispatchEvent(){},scrollTo(){},
@@ -49,8 +50,8 @@ export function openApp(data){
     fetch:()=>{throw Error('The tests must not use the network.');}};
   page.window=page.self=page.globalThis=page;
   vm.createContext(page);
-  for(const [,file] of readFileSync(new URL('index.html',root),'utf8').matchAll(/<script[^>]*src="\/([^"?]+)/g))
-    vm.runInContext(readFileSync(new URL(file,root),'utf8'),page,{filename:file});
+  for(const [,file] of read('index.html').matchAll(/<script[^>]*src="\/([^"?]+)/g))
+    vm.runInContext(read(file),page,{filename:file});
   const run=code=>vm.runInContext(code,page);
 
   const messages=[];let form=null,boss=false,money=false;
@@ -67,7 +68,7 @@ export function openApp(data){
   };
   run('commit=__.commit;formModal=__.formModal;toast=__.toast;invoiceView=()=>{};'); // the invoice screen is not drawn
   page.__next=Object.assign(run('emptyStateData()'),structuredClone(data));
-  run('ensureTables(__next)');globalThis.AMBS_BOOKS.freeze(page.__next); // the one-time step for documents that were confirmed before
+  run('ensureTables(__next)');if(freeze)globalThis.AMBS_BOOKS.freeze(page.__next); // the one-time step for documents that were confirmed before
   validateSnapshot({state:structuredClone(page.__next),legacy:Object.fromEntries(LEGACY.map(k=>[k,[]]))});
   run('reflect(__next)');
   const plain=x=>x===undefined?x:JSON.parse(JSON.stringify(x)); // values from the app compare as ordinary values

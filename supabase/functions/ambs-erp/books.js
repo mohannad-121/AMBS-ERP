@@ -169,6 +169,8 @@
           must(right.total > 0 || list === 'credits', 'The ' + name + ' needs a line with a price.');
         } else must(boss, 'The ' + name + ' was never a draft. Only an administrator can bring in confirmed documents.');   // backup import, worked example
         const before = d ? right : sumsOf(e, table === 'purchases' && abroad(n), roundOld);                     // a document from a backup keeps its amounts
+        // a page of the older website shows and prints the older rounding: when that is 1 fil different it must be reloaded first
+        must(e.sums || !d || same(right, sumsOf(e, table === 'purchases' && abroad(n), roundOld)), 'AMBS was updated and the VAT of the ' + name + ' is now rounded correctly (1 fil different). Reload the page, then confirm it again.');
         if (!e.sums) e.sums = before;
         must(same(e.sums, right) || same(e.sums, before), 'The saved amounts of the ' + name + ' are not right. Reload the page and confirm it again.');
         if (!d) must(paysSound(e) && (e.payments || []).reduce((n, p) => n + p.amount, 0) <= amounts(e).total + 0.02, 'The payments on ' + name + ' are not right.');
