@@ -71,9 +71,10 @@
   const worth = (l, now) => l.delta * ((l.cost === undefined ? now(l.sku) : l.cost) || 0) + (l.addCost || 0);
   function pools(s) { const now = today(s), out = new Map(); for (const e of s.events || []) for (const l of e.lines) into(out, l, !!e.est, l.cost === undefined ? now(l.sku) : l.cost); return out; }
 
-  /* ---- landed costs: the share of every purchase line, to the fil; the fils that are left over go to the largest lines ---- */
+  /* ---- landed costs: the share of every purchase line (by value, by quantity, or by x.per = the weight or volume of one unit of each item),
+     to the fil; the fils that are left over go to the largest lines ---- */
   function shares(p, x) {
-    const all = p.lines.map(l => x.split === 'qty' ? +l.qty || 0 : (+l.qty || 0) * (+l.price || 0)), t = all.reduce((a, b) => a + b, 0), w = t > 0 ? all : p.lines.map(() => 1), total = t > 0 ? t : w.length;
+    const all = p.lines.map(l => x.split === 'qty' ? +l.qty || 0 : (+l.qty || 0) * (x.per ? +x.per[l.sku] || 0 : +l.price || 0)), t = all.reduce((a, b) => a + b, 0), w = t > 0 ? all : p.lines.map(() => 1), total = t > 0 ? t : w.length;
     const cents = Math.round(Math.abs(x.amount) * 100), raw = w.map(n => cents * n / total), out = raw.map(n => Math.floor(n + 1e-6));
     let left = cents - out.reduce((a, b) => a + b, 0);
     for (const i of raw.map((n, i) => i).sort((a, b) => raw[b] - out[b] - (raw[a] - out[a]) || a - b)) { if (left <= 0) break; out[i]++; left--; }

@@ -113,7 +113,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -3677,12 +3677,12 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   sales:'Quotations & Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings',users:'Users & sign-ins',places:'Locations',import:'Import from Excel',dups:'Duplicates',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
-  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',
+  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',offers:'Vendor offers',
   'plan-new':'Production','purchase-new':'Purchasing',
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.21-1843';
+const AMBS_VERSION='2026.12.21-2331';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -3778,7 +3778,7 @@ const GROUPS=[
   ['Lists',[['contacts','users'],['quotations','invoice']],true],   // true: no folder, the pages stand by themselves in the menu
   ['CRM',[['crmdash','dashboard'],['pipeline','chart'],['customers','users'],['tree','tree'],['teamday','clock'],['marketing','send'],['control','ok']]],
   ['Sales',[['sales','invoice'],['invoices','invoice']]],
-  ['Purchase',[['purchase','cart'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
+  ['Purchase',[['purchase','cart'],['offers','ok'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
   ['Accounting',[['accounting','money']]],
   ['Planning',[['opplan','cal'],['capacity','factory'],['planning','chart'],['sheets','list'],['leadtimes','history']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
@@ -5997,6 +5997,7 @@ function deleteOperation(type,id){
         if(r.salesIds){r.salesIds=r.salesIds.filter(x=>x!==id);if(r.salesId===id&&r.salesIds.length)r.salesId=r.salesIds.shift();if(!r.salesIds.length)delete r.salesIds;}
         if(r.salesId===id)delete r.salesId;}
     }
+    if(type==='purchases')for(const t of s.tenders)if(t.purchaseId===id)for(const k of ['won','purchaseId','wonAt','wonBy'])delete t[k];   // its offers can be chosen again
     need(!recordIsUsed(s,type,id),'This record has linked history and cannot be deleted.');
     if(type==='orders')need(row.status!=='Completed'&&!orderMade(row),'Completed production orders cannot be deleted.');
     if(type==='purchases')need(row.lines.every(line=>line.received===0),'A purchase with receipts cannot be deleted.');
@@ -9297,7 +9298,9 @@ function shipmentEdit(pid,sid=''){
   if(!rows.length)return toast('Everything on this purchase is already received or in a container.','warn');
   formModal((old?'Edit container':'Dispatch container')+' · '+p.no,`<div class="form-grid">
     ${input('Container no.','container',old?.container||'',{extra:'maxlength="40" placeholder="e.g. MSCU 123456-7"'})}${input('Bill of lading (BL) no.','bl',old?.bl||'',{extra:'maxlength="60"'})}
-    ${input('Booking no.','booking',old?.booking||'',{extra:'maxlength="60"'})}${input('Vessel / shipping line','vessel',old?.vessel||'',{extra:'maxlength="80"'})}
+    ${input('Booking no.','booking',old?.booking||'',{extra:'maxlength="60"'})}${input('Shipping line','line',old?.line||'',{extra:'maxlength="80" placeholder="e.g. MSC"'})}
+    ${input('Vessel','vessel',old?.vessel||'',{extra:'maxlength="80"'})}${input('Voyage no.','voyage',old?.voyage||'',{extra:'maxlength="40"'})}
+    ${input('Port it leaves from','pol',old?.pol||'',{extra:'maxlength="80" placeholder="e.g. Ningbo"'})}${input('Port it arrives at','pod',old?.pod||'',{extra:'maxlength="80" placeholder="e.g. Jebel Ali"'})}
     ${input('ETD (leaves the port)','etd',old?.etd||'',{type:'date'})}${input('ETA (arrives)','eta',old?.eta||'',{type:'date',required:true})}</div>`+
     textTable(['Item / SKU','Not shipped yet'],rows.map(l=>[labelOf(state,l.sku),qfmt(left(l.ln),item(state,l.sku)?.unit)]))+
     `<div class="form-grid">${rows.map((l,i)=>number((item(state,l.sku)?.code||'')+' · quantity in this container','q'+i,old?mine(l.ln):left(l.ln),0,'any',false)).join('')}</div>`+
@@ -9312,7 +9315,8 @@ function shipmentEdit(pid,sid=''){
       for(const l of lines){const max=roundMeasured(notShipped(r,l.ln)+(prev?prev.lines.filter(y=>y.ln===l.ln).reduce((n,y)=>n+y.qty,0):0));
         need(l.qty<=max+EPS,labelOf(s,r.lines[l.ln].sku)+': only '+qfmt(max)+' is not shipped yet.');}
       const row={id:sid||key(),container:valOf(f,'container').slice(0,40),bl:valOf(f,'bl').slice(0,60),booking:valOf(f,'booking').slice(0,60),
-        vessel:valOf(f,'vessel').slice(0,80),etd,eta,lines,status:'On the way',at:prev?.at||now(),by:prev?.by||whoami()};
+        vessel:valOf(f,'vessel').slice(0,80),...Object.fromEntries(['line','voyage','pol','pod'].map(k=>[k,valOf(f,k).slice(0,80)]).filter(x=>x[1])),etd,eta:prev?.eta||eta,...(prev?.moves?{moves:prev.moves}:{}),lines,status:'On the way',at:prev?.at||now(),by:prev?.by||whoami()};
+      if(prev)etaMove(row,eta);
       r.shipments=prev?r.shipments.map(x=>x.id===sid?row:x):[...(r.shipments||[]),row];});
     invReopen(()=>purchaseView(pid));return old?'Container saved.':'Container dispatched.';
   },{text:old?'Save':'Dispatch'});
@@ -9346,10 +9350,10 @@ function shipmentsPanel(p){
   // shown once containers exist, or once part of the purchase has arrived (the rest is then a balance that can be cancelled)
   if(!(p.shipments||[]).length&&!p.balanceCancelled&&!(bal.length&&p.lines.some(l=>l.received>EPS)))return '';
   return panel(list.length?'Containers':'Balance',table(['Container','BL / booking','Vessel','ETD','ETA','Items','Status',''],list.map(x=>[
-      `<b>${esc(x.container||'—')}</b>`,esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),esc(x.vessel||'—'),esc(x.etd?fmtDate(x.etd):'—'),
-      shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:esc(fmtDate(x.eta)),
+      `<b>${esc(x.container||'—')}</b>`,esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),shipWayCell(x),esc(x.etd?fmtDate(x.etd):'—'),
+      (shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:esc(fmtDate(x.eta)))+etaWas(x),
       esc(x.lines.map(l=>(item(state,p.lines[l.ln]?.sku)?.code||'')+' × '+qfmt(l.qty)).join(', ')),chip(x.status==='Arrived'?'Received':x.status),
-      x.status==='On the way'?`<div class="inv-acts">${button('Receive',`receiptEdit(${args},${escapeArg(x.id)})`,'btn-sm btn-primary','download')}${small('Edit',`shipmentEdit(${args},${escapeArg(x.id)})`)}${small('Cancel',`shipmentCancel(${args},${escapeArg(x.id)})`)}</div>`:'']))+
+      x.status==='On the way'?`<div class="inv-acts">${button('Receive',`receiptEdit(${args},${escapeArg(x.id)})`,'btn-sm btn-primary','download')}${small('New date',`etaEdit(${args},${escapeArg(x.id)})`)}${small('Edit',`shipmentEdit(${args},${escapeArg(x.id)})`)}${small('Cancel',`shipmentCancel(${args},${escapeArg(x.id)})`)}</div>`:'']))+
     (bal.length?`<div class="inv-acts" style="padding:10px 16px"><span class="sub">Balance not shipped yet: ${esc(bal.map(([l,q])=>(item(state,l.sku)?.code||'')+' × '+qfmt(q,item(state,l.sku)?.unit)).join(', '))}</span>${small('Cancel balance',`balanceCancel(${args})`)}</div>`:'')+
     ((p.balanceCancelled||[]).length?`<div class="sub" style="padding:0 16px 10px">Balance cancelled ${esc(p.balanceCancelled.map(b=>fmtDate(b.at)+' by '+b.by).join('; '))}.</div>`:''));
 }
@@ -9374,20 +9378,20 @@ function upcomingPanel(){
   const rows=upcomingRows();
   if(!rows.length)return '';
   const tab=(v,l)=>`<button type="button" class="mv-tab${ShipV.v===v?' on':''}" onclick="ShipV.set('${v}')">${esc(l)}</button>`;
-  return `<section class="card erp-table" id="ship-list"><div class="card-head"><div class="card-title">Upcoming shipments (${rows.length})</div>${button('Download sheet','upcomingCSV()','btn-sm','download')}</div>
+  return `<section class="card erp-table" id="ship-list"><div class="card-head"><div class="card-title">Upcoming shipments (${rows.length})</div><div class="inv-acts">${small('Change many dates','etaMany()')}${button('Download sheet','upcomingCSV()','btn-sm','download')}</div></div>
     <div class="mv-tabs">${tab('list','Containers')}${tab('sheet','Sheet: items × containers')}</div>
     ${ShipV.v==='sheet'?upcomingSheet(rows):table(['ETA','Container','Vendor','Purchase','BL / booking','Vessel','Items',''],rows.map(({p,x})=>[
-      shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:`<span class="mv-date">${esc(fmtDate(x.eta))}</span>`,
+      (shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:`<span class="mv-date">${esc(fmtDate(x.eta))}</span>`)+etaWas(x),
       `<b>${esc(x.container||'—')}</b>`,esc(get(state,'partners',p.partnerId)?.name||'—'),esc(p.no)+openBtn(`purchaseView(${escapeArg(p.id)})`),
-      esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),esc(x.vessel||'—'),
+      esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),shipWayCell(x),
       esc(x.lines.map(l=>labelOf(state,p.lines[l.ln]?.sku)+' × '+qfmt(l.qty,item(state,p.lines[l.ln]?.sku)?.unit)).join(', ')),
-      button('Receive',`receiptEdit(${escapeArg(p.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','download')]),'',
-      rows.map(({p,x})=>[x.container,x.bl,x.booking,p.no,get(state,'partners',p.partnerId)?.name].join(' ')))}</section>`;
+      `<div class="inv-acts">${button('Receive',`receiptEdit(${escapeArg(p.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','download')}${small('New date',`etaEdit(${escapeArg(p.id)},${escapeArg(x.id)})`)}</div>`]),'',
+      rows.map(({p,x})=>[x.container,x.bl,x.booking,x.vessel,x.line,x.voyage,x.pol,x.pod,p.no,get(state,'partners',p.partnerId)?.name].join(' ')))}</section>`;
 }
 function upcomingCSV(){
-  csv(['ETA','ETD','Container','BL','Booking','Vessel','Vendor','Purchase','Receive at','Item code','Item','Quantity','Unit','Late'],
+  csv(['ETA','ETD','Container','BL','Booking','Shipping line','Vessel','Voyage','From port','To port','First ETA','Vendor','Purchase','Receive at','Item code','Item','Quantity','Unit','Late'],
     upcomingRows().flatMap(({p,x})=>x.lines.map(l=>{const it=item(state,p.lines[l.ln]?.sku);
-      return [x.eta,x.etd||'',x.container,x.bl,x.booking,x.vessel,get(state,'partners',p.partnerId)?.name||'',p.no,locName(state,p.location),it?.code||'',it?.name||'',l.qty,it?.unit||'',shipLate(x)?'yes':''];})),
+      return [x.eta,x.etd||'',x.container,x.bl,x.booking,x.line||'',x.vessel,x.voyage||'',x.pol||'',x.pod||'',x.moves?.[0]?.from||x.eta,get(state,'partners',p.partnerId)?.name||'',p.no,locName(state,p.location),it?.code||'',it?.name||'',l.qty,it?.unit||'',shipLate(x)?'yes':''];})),
     'Upcoming_shipments_'+todayISO());
 }
 /* Send by WhatsApp / email (round 18): opens WhatsApp or the mail program with the message filled in, downloads the PDF to
@@ -9824,6 +9828,7 @@ function purchasingPage(){
   return head('Operations','Purchasing')+
     `<div class="mv-acts">${act('plus','New purchase request','Choose a vendor and the items you want to order.','purchaseEdit()')}
       ${act('download','Receive goods',waiting?waiting+' request'+(waiting===1?' is':'s are')+' waiting for goods — click to see them.':'Nothing is waiting for goods right now.',"Pur.set('Ordered');document.getElementById('pur-list')?.scrollIntoView({behavior:'smooth'})")}
+      ${act('invoice','Split a freight bill','One freight or customs bill for several purchases, by weight, volume, value or quantity.','freightBill()')}
       ${act('warehouse','Vendors','Open the vendor list to add or edit a vendor.',"App.go('suppliers')")}</div>`+
     qcPanel()+upcomingPanel()+purList()+
     (receipts.length?`<details class="mv-legacy"><summary>Goods received from vendors (${receipts.length})</summary>${panel('Vendor receipts',eventsTable(receipts))}</details>`:'')+
@@ -10050,7 +10055,7 @@ function billsPage(){
     billList();
 }
 /* Landed costs (Odoo Inventory → Landed Costs): freight, customs duty, clearing, insurance … added to a purchase and split over
-   its lines by value or by quantity. The landed unit cost = price + share ÷ quantity; "Use as item cost" copies it to the item. */
+   its lines by value, by quantity, by weight or by volume (supply.js). The landed unit cost = price + share ÷ quantity; "Use as item cost" copies it to the item. */
 const LANDED_KINDS=['Freight','Customs duty','Clearing & port','Insurance','Local transport','Other'];
 function landedShares(p){
   const out=p.lines.map(()=>0);
@@ -10060,17 +10065,19 @@ function landedShares(p){
 const landedUnit=(p,i)=>{const l=p.lines[i];return l.qty?round2((+l.price||0)+landedShares(p)[i]/l.qty):0;};
 function landedAdd(pid){
   const p=get(state,'purchases',pid);if(!p)return;
-  formModal('Add landed cost · '+p.no,`<div class="form-grid">${select('Cost type','kind',same(LANDED_KINDS),'Freight')}
+  const form=formModal('Add landed cost · '+p.no,`<div class="form-grid">${select('Cost type','kind',same(LANDED_KINDS),'Freight')}
     ${number('Amount (AED, before VAT)','amount','',0,'0.01')}${input('Date','date',todayISO(),{type:'date',required:true})}
     ${input('Paid to (forwarder, customs …)','vendor','',{extra:'maxlength="120"'})}${input('Reference (bill / declaration no.)','ref','',{extra:'maxlength="120"'})}
-    ${select('Split over the lines','split',[['value','By value (qty × price)'],['qty','By quantity']],'value')}</div>`+
+    ${select('Split over the lines','split',SPLITS,'value')}</div><div class="sub" data-per-note hidden>${esc(PER_NOTE)}</div>${perBoxes(p)}`+
     note('The amount is shared over the purchase lines and becomes part of their cost: in the stock value for the pieces that are here, in the cost of sales for the pieces already sold.'),async f=>{
     const amount=round2(qty(valOf(f,'amount'),'Amount')), date=valOf(f,'date');
     need(amount>0,'Enter the amount.');need(isoDate(date),'Enter the date.');
-    await commit(s=>{const r=get(s,'purchases',pid);need(r,'This purchase no longer exists.');
-      r.landed=[...(r.landed||[]),{id:key(),kind:valOf(f,'kind'),amount,date,vendor:valOf(f,'vendor').slice(0,120),ref:valOf(f,'ref').slice(0,120),split:valOf(f,'split'),at:now(),by:whoami()}];});
+    const split=valOf(f,'split');need(SPLIT_NAME[split],'Choose how to split.');
+    await commit(s=>{const r=get(s,'purchases',pid);need(r,'This purchase no longer exists.');need(sameCloudRecord(r.lines.map(l=>[l.sku,l.qty]),p.lines.map(l=>[l.sku,l.qty])),'This purchase changed. Open the form again.');
+      r.landed=[...(r.landed||[]),{id:key(),kind:valOf(f,'kind'),amount,date,vendor:valOf(f,'vendor').slice(0,120),ref:valOf(f,'ref').slice(0,120),split,...(byPer(split)?{per:perRead(s,f,r,split)}:{}),at:now(),by:whoami()}];});
     invReopen(()=>purchaseView(pid));return 'Landed cost added.';
   },{text:'Add'});
+  perWire(form,[[p,'w']]);
 }
 /* A vendor advance, a landed cost or a journal entry is never changed or removed: it is reversed (books.js). row: finds it in a state,
    list: where the reversal goes, more: what the reversal keeps from it. */
@@ -10091,7 +10098,7 @@ const reverseCell=(list,x,call)=>x.reverses!=null?`<span class="sub">Reversal ·
 function landedReverse(pid,lid){
   const list=s=>get(s,'purchases',pid)?.landed||[], x=list(state).find(y=>y.id===lid);if(!x)return;
   moneyReverse('Reverse landed cost · '+x.kind,aed(x.amount)+' AED on '+fmtDate(x.date)+' goes back out of the stock value and the cost of sales.',s=>list(s).find(y=>y.id===lid),list,
-    o=>({kind:o.kind,amount:-o.amount,vendor:o.vendor||'',ref:o.ref||'',split:o.split}),()=>invReopen(()=>purchaseView(pid)));
+    o=>({kind:o.kind,amount:-o.amount,vendor:o.vendor||'',ref:o.ref||'',split:o.split,...(o.per?{per:o.per}:{})}),()=>invReopen(()=>purchaseView(pid)));
 }
 function landedApply(pid){
   const p=get(state,'purchases',pid);
@@ -10106,7 +10113,7 @@ function landedApply(pid){
 function landedPanel(p){
   const list=p.landed||[], args=escapeArg(p.id), shares=landedShares(p);
   if(!list.length)return '';
-  return panel('Landed costs',table(['Type','Paid to','Reference','Date','Split','Amount (AED)',''],list.map(x=>[...[x.kind,x.vendor||'',x.ref||'',fmtDate(x.date),x.split==='qty'?'By quantity':'By value',aed(x.amount)].map(esc),
+  return panel('Landed costs',table(['Type','Paid to','Reference','Date','Split','Amount (AED)',''],list.map(x=>[...[x.kind,x.vendor||'',x.ref||'',fmtDate(x.date),SPLIT_NAME[x.split],aed(x.amount)].map(esc),
       reverseCell(list,x,`landedReverse(${args},${escapeArg(x.id)})`)]))+
     textTable(['Item / SKU','Quantity','Unit price','Landed share','Landed unit cost'],p.lines.map((l,i)=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(+l.price||0),aed(shares[i]),aed(landedUnit(p,i))]))+
     `<div class="inv-acts">${small('Use as item cost',`landedApply(${args})`)}${p.landedApplied?`<span class="sub">Last applied ${esc(fmtDate(p.landedApplied))}</span>`:''}</div>`);
@@ -12674,6 +12681,9 @@ function validateState(s){
   for(const c of s.checks)need(typeof c.no==='string'&&!!item(s,c.sku)&&!!get(s,'locations',c.location)&&Number.isFinite(c.qty)&&c.qty>0&&Number.isFinite(c.failed)&&c.failed>=0&&c.failed<=c.qty+EPS&&
     c.result===(c.failed>EPS?c.failed>=c.qty-EPS?'Failed':'Partly failed':'Passed')&&(c.orderId==null||!!get(s,'orders',c.orderId))&&(c.failed>EPS?!!get(s,'events',c.eventId):c.eventId==null)&&okFix(c.fix),'Invalid quality check '+(c.no||'')+'.');
   for(const t of s.transfers)need(okFix(t.qc?.fix),'Invalid quality check on '+(t.no||'')+'.');
+  for(const t of s.tenders)need(typeof t.no==='string'&&!!item(s,t.sku)&&Number.isFinite(t.qty)&&t.qty>0&&(!t.due||/^\d{4}-\d{2}-\d{2}$/.test(t.due))&&Array.isArray(t.offers)&&t.offers.length<=30&&t.offers.every(o=>o&&typeof o.id==='string'&&!!get(s,'partners',o.partnerId)&&
+    ['price','rate'].every(k=>Number.isFinite(o[k])&&o[k]>0)&&['freight','tool','reject'].every(k=>Number.isFinite(o[k])&&o[k]>=0)&&o.reject<=90&&(o.max==null||Number.isFinite(o.max)&&o.max>0)&&/^[A-Z]{3}$/.test(o.cur)&&(!o.ready||/^\d{4}-\d{2}-\d{2}$/.test(o.ready)))&&
+    (t.won==null||t.offers.some(o=>o.id===t.won)&&typeof t.purchaseId==='string'),'Invalid vendor offer '+(t.no||'')+'.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
   for(const o of s.orders)need((o.bomId==null||altOf(o.bomId,o.partId))&&(o.byproducts==null||Array.isArray(o.byproducts)&&o.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&b.sku!==o.sku)),
     'A production order has an invalid BOM choice or by-product.');
@@ -12875,9 +12885,9 @@ function validateState(s){
   const billNos=new Set();
   for(const p of s.purchases){
     need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&(x.reverses==null?x.amount>0:x.amount<0)&&typeof x.kind==='string'&&x.kind.length<=60&&
-      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120))&&AMBS_BOOKS.reversalsSound('landed',p.landed),'Invalid landed cost on '+p.no+'.');
+      (['value','qty'].includes(x.split)?x.per==null:['kg','m3'].includes(x.split)&&!!x.per&&typeof x.per==='object'&&Object.values(x.per).some(n=>n>0)&&Object.values(x.per).every(n=>Number.isFinite(n)&&n>=0))&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120))&&AMBS_BOOKS.reversalsSound('landed',p.landed),'Invalid landed cost on '+p.no+'.');
     need(p.shipments==null||Array.isArray(p.shipments)&&p.shipments.every(x=>x&&typeof x.id==='string'&&['On the way','Arrived','Cancelled'].includes(x.status)&&
-      ['container','bl','booking','vessel'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&
+      ['container','bl','booking','vessel','line','voyage','pol','pod'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&(x.moves==null||Array.isArray(x.moves)&&x.moves.length<=50&&x.moves.every(m=>m&&['from','to','why','by'].every(k=>typeof m[k]==='string'&&m[k].length<=200)))&&
       Array.isArray(x.lines)&&x.lines.every(l=>Number.isInteger(l?.ln)&&!!p.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid container on '+p.no+'.');
     need(p.balanceCancelled==null||Array.isArray(p.balanceCancelled),'Invalid cancelled balance on '+p.no+'.');
     need(p.advances==null||Array.isArray(p.advances)&&p.advances.every(x=>x&&typeof x.id==='string'&&['Advance','Refund'].includes(x.type)&&Number.isFinite(x.amount)&&x.amount>0&&
@@ -15717,7 +15727,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   control:`<path d="M24 4l17 6v13c0 11-8 18-17 21C15 41 7 34 7 23V10z" fill="${c.d}"/><path d="M16 23l6 6 11-12" fill="none" stroke="${c.y}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
-Object.assign(APP_ART,{quality:APP_ART.confirm,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
+Object.assign(APP_ART,{quality:APP_ART.confirm,offers:APP_ART.quotations||APP_ART.sales,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
 APP_ART.teamday=APP_ART.clock;APP_ART.sos=APP_ART.sales;
 const appArt=(r,i)=>APP_ART[r]||ic(i);
 /* phone bottom tabs: Home is a house, Stock the inventory boxes, Deliveries the truck */
@@ -16229,7 +16239,7 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,crmdash:crmDashboardPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,teamday:teamDayPage,sos:()=>Sos.page(),contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      team:teamPage,items:itemsPage,quality:()=>Qc.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
+      team:teamPage,items:itemsPage,quality:()=>Qc.page(),offers:()=>Offers.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
     if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
     if(['import','dups','users'].includes(this.route)&&!isAdmin()||['export','marketing'].includes(this.route)&&!canExport()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}

@@ -28,6 +28,7 @@ function readForm(html,values){
     const options=[...inner.matchAll(/<option\b([^>]*)>/g)].map(m=>m[1]), pick=options.find(o=>/\sselected\b/.test(o))??options[0];
     fields.set(attr(tag,'name'),{name:attr(tag,'name'),value:pick?attr(pick,'value')??'':''});
   }
+  for(const [,tag,inner] of html.matchAll(/<textarea\b([^>]*)>([\s\S]*?)<\/textarea>/g))if(attr(tag,'name'))fields.set(attr(tag,'name'),{name:attr(tag,'name'),value:inner});
   for(const [name,value] of Object.entries(values)){
     assert(fields.has(name),'The form has no field "'+name+'". It has: '+[...fields.keys()].join(', '));
     const f=fields.get(name);if(typeof value==='boolean')f.checked=value;else f.value=String(value);

@@ -9,7 +9,7 @@ Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigat
   - **CRM**: Pipeline, Customers, Contact Tree, Visits & check-ins (owner), Marketing (owner only), Sales Control. A salesman's CRM folder holds Pipeline, Customers, **Daily Visits**, **Time Clock** and Permissions.
   - **Operations** (Utrkash): **Overview › Sales orders** lists every confirmed order (SO, with the customer's PO / LPO) to give it a driver.
   - **Sales**: Quotations & Orders, Invoices
-  - **Purchase**: Purchasing, Vendors
+  - **Purchase**: Purchasing, Vendor offers, Vendors
   - **Manufacturing**: Production, Bills of Materials, Work Centers
   - **Inventory**: Inventory, Deliveries, Packing & Dispatch, Replenishment, Lots & Serials
   - **Tracking**: Stock by Location, Stock Movements
@@ -579,7 +579,7 @@ The left sidebar is grouped by app, in the order of the work:
 
 1. **Overview**: **Dashboard** (`#/dashboard`).
 2. **CRM**: **Pipeline** (`#/pipeline`), **Customers** (`#/customers`). **Sales**: **Quotations & Orders** (`#/sales`), **Invoices** (`#/invoices`).
-3. **Purchase**: **Purchasing** (`#/purchase`), **Vendors** (`#/suppliers`, previously Suppliers; processing companies are vendors now).
+3. **Purchase**: **Purchasing** (`#/purchase`), **Vendor offers** (`#/offers`), **Vendors** (`#/suppliers`, previously Suppliers; processing companies are vendors now).
 4. **Manufacturing**: **Production** (`#/production`), **Bills of Materials** (`#/bom`), **Work Centers** (`#/workcenters`).
 5. **Inventory**: **Inventory** (`#/inventory`), **Deliveries** (`#/deliveries`), **Packing & Dispatch** (`#/dispatch`), **Replenishment** (`#/replenish`), **Lots & Serials** (`#/lots`).
 6. **Tracking**: **Stock by Location** (`#/stockloc`), **Stock Movements** (`#/movement`).
@@ -2090,13 +2090,22 @@ Keywords: vendor bill, supplier invoice, bill, create bill, pay vendor, pay supp
 - **Vendor bills** (Purchase → Vendor Bills, and on each purchase): once goods are received, open the purchase and click **Create bill**. Only **received** quantities can be billed (Odoo "received quantities" policy). The draft bill takes the received quantities and the purchase prices; VAT is 5%, or 0 for an import vendor (reverse charge).
 - On the draft: **Edit** to type the vendor's own invoice number (Vendor reference), dates, quantities and prices → **Confirm** gives it a number BILL/year/00001 → **Register payment** (Bank, Cash, Cheque or Letter of credit; partial payments allowed) → Paid. A bill without payments can be cancelled.
 - The purchase shows **Billing: To bill / Fully billed**. The Vendor Bills page shows the purchases still to bill and the total left to pay; past-due bills appear in the reminders.
-- **Landed costs**: on an ordered or received purchase click **Add landed cost** (Freight, Customs duty, Clearing & port, Insurance, Local transport, Other), with the amount, who it was paid to and the reference. It is split over the lines **by value** or **by quantity**; the purchase then shows each line's **landed unit cost** (price + share). The cost goes into the stock value by itself: the part of pieces still in stock is added to their average cost, the part of pieces already sold is cost of sales, dated the day you record it. **Use as item cost** copies the landed unit cost to the item's typed cost (raw material rate, or part cost), which is used for margins and price suggestions; it does not change the stock value. A saved landed cost cannot be changed or deleted: the owner, an administrator or the Accounts role clicks **Reverse** and records the right one.
+- **Landed costs**: on an ordered or received purchase click **Add landed cost** (Freight, Customs duty, Clearing & port, Insurance, Local transport, Other), with the amount, who it was paid to and the reference. It is split over the lines **by value**, **by quantity**, **by weight (kg)** or **by volume (m³)** (type the total of each line; the last weights are filled in again); the purchase then shows each line's **landed unit cost** (price + share). The cost goes into the stock value by itself: the part of pieces still in stock is added to their average cost, the part of pieces already sold is cost of sales, dated the day you record it. **Use as item cost** copies the landed unit cost to the item's typed cost (raw material rate, or part cost), which is used for margins and price suggestions; it does not change the stock value. A saved landed cost cannot be changed or deleted: the owner, an administrator or the Accounts role clicks **Reverse** and records the right one.
 
 ## Containers, balance and upcoming shipments (Dec 2026) 🚢
 Keywords: container, containers, shipment, bl, bill of lading, booking, vessel, eta, etd, dispatch container, receive container, receive a container, container arrived, cancel balance, upcoming shipments, حاوية
-- When the vendor ships part of an ordered purchase, open it and click **Dispatch container**: container no., bill of lading (BL), booking no., vessel / shipping line, **ETD** and **ETA**, and the quantity of each item inside. A purchase can have several containers.
+- When the vendor ships part of an ordered purchase, open it and click **Dispatch container**: container no., bill of lading (BL), booking no., shipping line, vessel, voyage no., the two ports, **ETD** and **ETA**, and the quantity of each item inside. A purchase can have several containers.
 - **Purchasing → Upcoming shipments** lists every container on the way by ETA (late ones in red) with **Download sheet** (CSV for Excel). When a container arrives, click **Receive** on it: the receipt is filled with the container's quantities and reference; change them if the count differs.
 - What is neither received nor in a container is the **balance**. If the vendor will not send it, click **Cancel balance** (Odoo "no backorder"): the ordered quantities become what was received or shipped, and the purchase closes once everything has arrived. A container can be edited or cancelled while it is on the way.
+
+## Vendor offers, new arrival dates and freight bills (Dec 2026) ⚖️
+Keywords: vendor offer, offers, compare vendors, compare prices, best price, cheapest, tender, currency, exchange rate, dollar, new date, container late, change eta, delay, many dates, paste, freight bill, split freight, weight, kg, volume, cbm
+
+- **Vendor offers** (`#/offers`, Purchase): click **Compare a new item**, choose the item, the quantity and the day you need it, and type the first vendor's offer. **Add offer** adds the other vendors. An offer has the price in the vendor's currency and the exchange rate, freight, tooling, the most they can supply, expected rejects and the day the goods are here.
+- AMBS adds pieces for rejects and shows the **Total (AED)**. **Best offer** = enough pieces and in time, then the lowest total. **Choose** makes a **draft purchase request**; freight and tooling are written in its notes and must be added as landed costs when the bill comes. If that purchase is cancelled or deleted, the offers are open again.
+- **New date** (Purchasing → Upcoming shipments, or on the purchase): type the new arrival date and why. The first date and every change stay on record. A container that is on several purchases gets the new date on all of them.
+- **Change many dates** (Upcoming shipments): paste one line per container: container number (or BL / booking), date (27/01/2027 or 2027-01-27), note. If one line is wrong, nothing is changed.
+- **Split a freight bill** (Purchasing): one freight or customs bill for goods of several purchases. Type the amount, tick the purchases and choose weight, volume, value or quantity. Every purchase gets its part as a landed cost, exact to the fil. A bill number can be used once for the same company and cost type. To correct it, use **Reverse** on each purchase.
 
 ## Quality check (QC) and lot certificates (Dec 2026) 🔍
 Keywords: quality check, qc, inspection, pass, fail, reject, receive anyway, certificate, mill certificate, en 1263, lot certificate, فحص
