@@ -507,7 +507,7 @@ const CH=[
    steps:[go('invoices','Invoices','Sales')],
    recap:'You know who still owes what.'},
   {id:'credit',min:2,t:'Credit notes',
-   why:['After a customer return on an invoiced order, <b>Create credit note</b> makes a draft at the order’s price with VAT. Click <b>Post</b> when the amount is agreed: then it shows on the customer’s statement and the VAT return.'],
+   why:['After a customer return on an invoiced order, <b>Create credit note</b> makes a draft at the price and VAT of the invoice. If the pieces were invoiced at different prices, AMBS shows them and you choose. Click <b>Post</b> when the amount is agreed: then it shows on the customer’s statement and the VAT return.'],
    steps:[go('sales','Quotations & Orders','Sales'),
     {t:'Credit note',at:['btn:^Create credit note$','btn:Returns & credit notes$'],say:'Open the order with the return and click <b>Create credit note</b>.',tip:'After a return'}],
    recap:'The customer’s balance matches what they kept.'},

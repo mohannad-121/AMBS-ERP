@@ -11496,7 +11496,7 @@ function dplanSchedule(){
    location, lines [{ln, sku, qty, condition Good|Repair|Damaged, done}], eventId}). Good goes back to stock, Repair to the
    store's "Repair" location until it is repaired (to stock) or scrapped; Damaged is scrapped (SP/ number, Scrap list). A line with
    part:true is a single part of a set (kit) line. A credit note (o.credits, RINV/yyyy/00001) starts as a Draft and is posted when the
-   amount is agreed; it refunds the returned sets that were invoiced, at the order's own price (free extras and single parts credit nothing). */
+   amount is agreed; it refunds the returned sets that were invoiced, at the price and VAT % of the invoice (free extras and single parts credit nothing). */
 const RET_CONDITIONS=[['Good','Good — back to stock'],['Repair','Needs repair'],['Damaged','Damaged — cannot be sold']];
 const returnedQty=(o,ln)=>(o.returns||[]).reduce((n,r)=>n+r.lines.filter(l=>l.ln===ln&&!l.part).reduce((a,l)=>a+l.qty,0),0);
 const partReturned=(o,ln,sku)=>(o.returns||[]).reduce((n,r)=>n+r.lines.filter(l=>l.part&&l.ln===ln&&l.sku===sku).reduce((a,l)=>a+l.qty,0),0);
@@ -11507,7 +11507,6 @@ function retParts(s,o,ln,sets){
   try{for(const p of productParts(s,l.sku,sets,{...(l.options||{}),...(l.multi||{})})){const k=p.variantId||p.partId;m.set(k,roundMeasured((m.get(k)||0)+p.qty));}}catch{return [];}
   return [...m].map(([sku,qty])=>({sku,qty:roundMeasured(qty-partReturned(o,ln,sku))})).filter(x=>x.qty>EPS);
 }
-const creditedQty=(o,ln)=>(o.credits||[]).reduce((n,c)=>n+c.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
 const creditsOf=s=>s.sales.flatMap(o=>(o.credits||[]).map(c=>({o,c})));
 const realNo=n=>n>90000&&n<100000?0:n; // 90001 and up are documents of the demo data (demo.js): they do not move the real series
 function nextDocNo(list,pre,width=5){const top=list.filter(n=>String(n||'').startsWith(pre)).reduce((m,n)=>Math.max(m,realNo(+String(n).slice(pre.length)||0)),0);return pre+String(top+1).padStart(width,'0');}
@@ -11565,29 +11564,65 @@ function returnRepair(id,rid,i,ok){
     x.done=ok?'Repaired':'Scrapped';x.doneAt=now();x.doneBy=whoami();
   });
 }
-function creditCreate(id,rid){
-  const o=get(state,'sales',id), rt=(o.returns||[]).find(x=>x.id===rid);if(!rt)return;
-  const inv=(o.invoices||[]).filter(i=>i.status==='Posted'), vat=inv[0]?.vat??VAT_DEFAULT;
-  const lines=rt.lines.filter(l=>!l.part).map(l=>{const can=Math.max(0,Math.min(l.qty,roundMeasured(invoicedQty(o,l.ln)-creditedQty(o,l.ln))));return {ln:l.ln,sku:l.sku,qty:can,price:+o.lines[l.ln].price||0};}).filter(l=>l.qty>EPS&&l.price>0);
-  if(!lines.length)return toast('Nothing on this return was invoiced at a price, so there is nothing to credit.','warn');
-  const sub=round2(lines.reduce((n,l)=>n+l.qty*l.price,0));
-  approval('Credit note for '+rt.no,'Refund '+lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)+' at '+aed(l.price)).join(', ')+' = '+aed(sub)+' AED + VAT '+nfmt(vat,2)+'% = '+aed(round2(sub+sub*vat/100))+' AED, at the order’s own prices. It is saved as a draft: post it when the amount is agreed with the customer.',s=>{
-    const r=get(s,'sales',id);need(!(r.credits||[]).some(c=>c.returnId===rid),'This return already has a credit note.');
-    r.credits=[...(r.credits||[]),{id:key(),no:nextDocNo(creditsOf(s).map(x=>x.c.no),'RINV/'+todayISO().slice(0,4)+'/'),date:todayISO(),returnId:rid,vat,lines,status:'Draft',at:now(),by:whoami()}];
-  },'Create draft credit note');
+/* What can still be refunded of one order line, per price and VAT % on its confirmed invoices: [{ln, sku, price, vat, left, nos}].
+   Earlier credit notes are taken off, first at their own price. skip: a draft credit note that is made again. */
+function creditGroups(o,ln,skip=''){
+  const g=new Map(), k=(price,vat)=>price+'|'+(vat||0);let rest=0;
+  for(const i of (o.invoices||[]).filter(i=>i.status==='Posted'))for(const l of i.lines)if(invLineIx(o,l)===ln&&l.price>0){
+    const x=g.get(k(l.price,i.vat))||{ln,sku:l.sku,price:l.price,vat:i.vat||0,left:0,nos:[]};x.left+=l.qty;if(!x.nos.includes(i.no))x.nos.push(i.no);g.set(k(l.price,i.vat),x);}
+  for(const c of (o.credits||[]).filter(c=>c.id!==skip&&c.status!=='Cancelled'))for(const l of c.lines)if(l.ln===ln){
+    const x=g.get(k(l.price,c.vat)), take=x?Math.min(x.left,l.qty):0;if(x)x.left-=take;rest+=l.qty-take;}
+  for(const x of g.values()){const take=Math.min(rest,x.left);x.left-=take;rest-=take;}
+  return [...g.values()].map(x=>({...x,left:roundMeasured(x.left)})).filter(x=>x.left>EPS);
 }
+/* a draft credit note with a price or VAT % that is on none of the confirmed invoices (made before Dec 2026 at the order's price) */
+const creditWrong=(o,c)=>c.status==='Draft'&&c.lines.some(l=>!(o.invoices||[]).some(i=>i.status==='Posted'&&(i.vat||0)===(c.vat||0)&&i.lines.some(x=>invLineIx(o,x)===l.ln&&x.price===l.price)));
+/* The refund is always at the price and VAT % of the invoice. When the returned pieces were invoiced at different prices, nobody
+   can know which ones came back: the window shows the choices and asks. redo: the draft that is made again. */
+function creditCreate(id,rid,redo=''){
+  const o=get(state,'sales',id), rt=(o.returns||[]).find(x=>x.id===rid);if(!rt)return;
+  const sure=[], ask=[];
+  for(const l of rt.lines.filter(l=>!l.part)){const g=creditGroups(o,l.ln,redo), left=g.reduce((n,x)=>n+x.left,0), want=roundMeasured(Math.min(l.qty,left));
+    if(!(want>EPS))continue;
+    if(g.length===1)sure.push({...g[0],qty:want});else if(want>=left-EPS)sure.push(...g.map(x=>({...x,qty:x.left})));else ask.push({sku:l.sku,want,g});}
+  if(!sure.length&&!ask.length)return toast('Nothing on this return was invoiced at a price, so there is nothing to credit.','warn');
+  const say=l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)+' at '+aed(l.price)+' + VAT '+nfmt(l.vat,2)+'%', total=ls=>creditSplit(ls).reduce((n,c)=>n+invTotal(c),0);
+  const save=async picked=>commit(s=>{
+    const r=get(s,'sales',id), old=(r.credits||[]).find(c=>c.id===redo);
+    need(!redo||old?.status==='Draft','This credit note is not a draft any more.');need(redo||!(r.credits||[]).some(c=>c.returnId===rid),'This return already has a credit note.');
+    for(const l of picked)need(creditGroups(r,l.ln,redo).some(x=>x.price===l.price&&x.vat===l.vat&&l.qty<=x.left+EPS),'The invoices of this order changed. Open the return again.');
+    r.credits=(r.credits||[]).filter(c=>c.id!==redo);
+    creditSplit(picked).forEach((c,i)=>r.credits.push({id:key(),no:old&&!i?old.no:nextDocNo(creditsOf(s).map(x=>x.c.no),'RINV/'+todayISO().slice(0,4)+'/'),date:todayISO(),returnId:rid,...c,status:'Draft',at:now(),by:whoami()}));
+  });
+  if(!ask.length)return formModal('Credit note for '+rt.no,note('Refund '+sure.map(say).join(', ')+' = '+aed(total(sure))+' AED with VAT, at the price on the invoice. It is saved as a draft: post it when the amount is agreed with the customer.'),
+    async()=>{await save(sure);},{text:'Create draft credit note'});
+  const rows=ask.flatMap((a,i)=>a.g.map((g,j)=>({...g,i,j})));
+  return formModal('Credit note for '+rt.no+' · choose the invoice price',note('These pieces were invoiced at different prices. Type how many of the returned pieces belong to each price.','warn')+
+    ask.map((a,i)=>`<h4 class="erp-sub-head">${esc(labelOf(state,a.sku)+' · '+qfmt(a.want,item(state,a.sku)?.unit)+' to refund')}</h4><div class="form-grid">${rows.filter(r=>r.i===i).map(r=>
+      number(aed(r.price)+' AED + VAT '+nfmt(r.vat,2)+'% · '+r.nos.join(', ')+' (max '+qfmt(r.left)+')','c'+r.i+'_'+r.j,'',0,'any',false)).join('')}</div>`).join('')+
+    (sure.length?note('Also refunded: '+sure.map(say).join(', ')+'.'):''),async f=>{
+      const picked=rows.map(r=>({...r,qty:componentQty(valOf(f,'c'+r.i+'_'+r.j)||0,item(state,r.sku).unit,'Quantity',true)}));
+      for(const r of picked)need(r.qty<=r.left+EPS,'Only '+qfmt(r.left)+' was invoiced at '+aed(r.price)+' AED.');
+      ask.forEach((a,i)=>need(Math.abs(picked.filter(r=>r.i===i).reduce((n,r)=>n+r.qty,0)-a.want)<=EPS*10,labelOf(state,a.sku)+': the pieces must add up to '+qfmt(a.want)+'.'));
+      await save([...sure,...picked.filter(r=>r.qty>EPS)]);
+    },{text:'Create draft credit note'});
+}
+/* a credit note has one VAT %: lines invoiced at another VAT % go on a credit note of their own */
+const creditSplit=lines=>[...new Set(lines.map(l=>l.vat))].map(vat=>({vat,lines:lines.filter(l=>l.vat===vat).map(({ln,sku,qty,price})=>({ln,sku,qty,price}))}));
 function creditPost(id,cid){
   const o=get(state,'sales',id), c=(o?.credits||[]).find(x=>x.id===cid);if(!c)return;
   approval('Post '+c.no,'Refund of '+aed(invTotal(c))+' AED to '+(get(state,'partners',o.partnerId)?.name||'the customer')+'. Once posted it counts in the customer statement and the VAT return.',s=>{
     const x=(get(s,'sales',id).credits||[]).find(y=>y.id===cid);need(x&&x.status==='Draft','This credit note is already posted.');
+    need(!creditWrong(get(s,'sales',id),x),'The price of this draft is not the price on the invoice. Click Use the invoice price first.');
     Object.assign(x,{status:'Posted',date:todayISO(),postedAt:now(),postedBy:whoami()});
   },'Post');
 }
+const creditActs=(o,c)=>creditWrong(o,c)?statusChip('warn','Wrong price')+' '+button('Use the invoice price',`creditCreate(${escapeArg(o.id)},${escapeArg(c.returnId)},${escapeArg(c.id)})`,'btn-sm btn-primary'):button('Post',`creditPost(${escapeArg(o.id)},${escapeArg(c.id)})`,'btn-sm btn-primary');
 function creditDrafts(){
   const d=creditsOf(state).filter(x=>x.c.status==='Draft');if(!d.length)return '';
   return `<section class="card erp-table"><div class="card-head"><div class="card-title">Draft credit notes</div></div>
     ${table(['Date','Credit note','Customer','Sales order','Total (AED)',''],d.map(({o,c})=>[esc(fmtDate(c.date)),`<b>${esc(c.no)}</b>`,esc(get(state,'partners',o.partnerId)?.name||'—'),
-      esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),`<b class="num">${esc(aed(invTotal(c)))}</b>`,button('Post',`creditPost(${escapeArg(o.id)},${escapeArg(c.id)})`,'btn-sm btn-primary')]))}</section>`;
+      esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),`<b class="num">${esc(aed(invTotal(c)))}</b>`,creditActs(o,c)]))}</section>`;
 }
 async function creditPDF(id,cid){
   if(!PDFR._ok())return;await PDFR._prepare();
@@ -11609,12 +11644,12 @@ async function creditPDF(id,cid){
 function returnsPanel(o){
   const list=o.returns||[];if(!list.length)return '';
   const args=escapeArg(o.id);
-  return panel('Returns & credit notes',table(['Return','Date','Reason','Items','Credit note'],list.map(rt=>{const cr=(o.credits||[]).find(c=>c.returnId===rt.id), ra=escapeArg(rt.id);
+  return panel('Returns & credit notes',table(['Return','Date','Reason','Items','Credit note'],list.map(rt=>{const crs=(o.credits||[]).filter(c=>c.returnId===rt.id), ra=escapeArg(rt.id);
     return [`<b>${esc(rt.no)}</b>`,esc(fmtDate(rt.date)),esc(rt.reason),
       rt.lines.map((l,i)=>`<div>${esc(labelOf(state,l.sku)+(l.part?' (single part)':'')+' × '+qfmt(l.qty,item(state,l.sku)?.unit))} ${chip(l.condition==='Good'?'Received':l.condition==='Damaged'?'Rejected':l.done?(l.done==='Repaired'?'Completed':'Rejected'):'Review required')}
         <span class="sub">${esc((l.condition==='Repair'?(l.done||'In repair'):l.condition)+(l.scrapNo?' · scrapped '+l.scrapNo:''))}</span>
         ${l.condition==='Repair'&&!l.done?small('Repaired',`returnRepair(${args},${ra},${i},true)`)+small('Scrap',`returnRepair(${args},${ra},${i},false)`):''}</div>`).join(''),
-      cr?`<b>${esc(cr.no)}</b> · ${esc(aed(invTotal(cr)))} AED `+(cr.status==='Draft'?chip('Draft')+' '+button('Post',`creditPost(${args},${escapeArg(cr.id)})`,'btn-sm btn-primary'):'')+small('PDF',`creditPDF(${args},${escapeArg(cr.id)})`):
+      crs.length?crs.map(cr=>`<div><b>${esc(cr.no)}</b> · ${esc(aed(invTotal(cr)))} AED `+(cr.status==='Draft'?chip('Draft')+' '+creditActs(o,cr):'')+small('PDF',`creditPDF(${args},${escapeArg(cr.id)})`)+'</div>').join(''):
         (o.invoices||[]).some(i=>i.status==='Posted')?small('Create credit note',`creditCreate(${args},${ra})`):'<span class="sub">Not invoiced</span>'];})));
 }
 /* Sales price (Odoo): the item's Sales Price plus the Extra Price of every chosen attribute value. A variant with its own

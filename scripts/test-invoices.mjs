@@ -1,6 +1,6 @@
 /* Customer invoices: regular, down payments, partial payments, cancelling and credit notes. */
 import assert from 'node:assert/strict';
-import {openApp,demo,order,test,knownBug,finish,TODAY} from './lib/erp.mjs';
+import {openApp,demo,order,test,finish,TODAY} from './lib/erp.mjs';
 
 const start=(lines,more)=>openApp({...demo(),sales:[order(lines,more)]});
 const so=app=>app.row('sales','so'), last=app=>so(app).invoices.at(-1);
@@ -117,7 +117,57 @@ await test('a credit note refunds what came back, with VAT, first as a draft',as
 await test('a credit note never refunds more pieces than were invoiced',async()=>{
   const app=await returned(60,{q0:2});assert.equal(so(app).credits[0].lines[0].qty,2);
 });
-await knownBug('a credit note refunds the price on the invoice (invoiced at 50, order says 60: 3 x 50 = 150)',async()=>{
-  const app=await returned(60,{p0:50});assert.equal(app.calc('invSub',so(app).credits[0]),150);
+await test('a credit note refunds the price on the invoice, not the price of the order',async()=>{
+  const app=await returned(60,{p0:50}), c=so(app).credits[0];              // invoiced at 50, the order says 60
+  assert.deepEqual(money(app,c).slice(0,3),[150,7.5,157.5]);
+});
+await test('a credit note uses the VAT % of the invoice',async()=>{
+  const app=await returned(60,{vat:0});assert.deepEqual([so(app).credits[0].vat,app.calc('invTotal',so(app).credits[0])],[0,180]);
+});
+await test('down payment and final invoice at the same price: no question is asked',async()=>{
+  const app=start([{sku:'post',qty:10,price:60}]);await app.fill('salesDeliver',['so'],{ref:'DN-1',location:'store',qty0:10});
+  await invoice(app,{kind:'pct',pct:30});await invoice(app);
+  await app.fill('returnEdit',['so'],{q0:5,reason:'Too many'});await app.fill('creditCreate',['so',so(app).returns[0].id]);
+  assert.equal(app.calc('invSub',so(app).credits[0]),300);
+});
+/* 10 posts: 4 invoiced at 50 (VAT vat1), 6 at 60; some come back */
+async function twoPrices(back,vat1=5){
+  const app=start([{sku:'post',qty:10,price:60}]);await app.fill('salesDeliver',['so'],{ref:'DN-1',location:'store',qty0:10});
+  for(const v of [{q0:4,p0:50,vat:vat1},{q0:6,p0:60}]){await app.fill('invoiceCreate',['so'],{kind:'all'});await app.fill('invoiceEdit',['so',last(app).id],v);await app.act('invoicePost','so',last(app).id);}
+  await app.fill('returnEdit',['so'],{q0:back,reason:'Wrong size'});return [app,so(app).returns.at(-1).id];
+}
+await test('invoiced at two prices: the app asks which ones, and never guesses',async()=>{
+  const [app,rid]=await twoPrices(3);
+  await assert.rejects(app.fill('creditCreate',['so',rid]),/must add up to 3/);
+  await assert.rejects(app.fill('creditCreate',['so',rid],{c0_0:2}),/must add up to 3/);
+  await assert.rejects(app.fill('creditCreate',['so',rid],{c0_0:5}),/Only 4/);
+  assert.equal(so(app).credits,undefined);
+  await app.fill('creditCreate',['so',rid],{c0_0:2,c0_1:1});               // 2 x 50 + 1 x 60
+  assert.deepEqual(money(app,so(app).credits[0]).slice(0,3),[160,8,168]);
+  await app.fill('returnEdit',['so'],{q0:7,reason:'The rest'});            // everything is back: nothing to choose
+  await app.fill('creditCreate',['so',so(app).returns[1].id]);
+  assert.equal(app.calc('invSub',so(app).credits[1]),400);                // 2 x 50 + 5 x 60
+});
+await test('invoiced at two VAT rates: one credit note for each rate',async()=>{
+  const [app,rid]=await twoPrices(10,0);await app.fill('creditCreate',['so',rid]);
+  assert.deepEqual([...so(app).credits].map(c=>[c.no,c.vat,app.calc('invTotal',c)]),[['RINV/2026/00001',0,200],['RINV/2026/00002',5,378]]);
+});
+await test('an old draft at the wrong price cannot be posted; one click makes it again at the invoice price',async()=>{
+  const app=await returned(60,{p0:50});
+  await app.change(s=>{s.sales[0].credits[0].lines[0].price=60;});         // as the old version made it
+  const c=so(app).credits[0];
+  assert.match(app.calc('creditDrafts'),/Wrong price/);
+  await assert.rejects(app.fill('creditPost',['so',c.id]),/not the price on the invoice/);
+  await app.fill('creditCreate',['so',c.returnId,c.id]);
+  assert.deepEqual([...so(app).credits].map(x=>[x.no,app.calc('invSub',x)]),[[c.no,150]]);
+  assert.doesNotMatch(app.calc('creditDrafts'),/Wrong price/);
+  await app.fill('creditPost',['so',so(app).credits[0].id]);
+});
+await test('a posted credit note is never changed, also when it was made at the old price',async()=>{
+  const app=await returned(60,{p0:50});
+  await app.change(s=>{const c=s.sales[0].credits[0];c.lines[0].price=60;c.status='Posted';});
+  const c=so(app).credits[0], before=JSON.stringify(c);
+  await assert.rejects(app.fill('creditCreate',['so',c.returnId,c.id]),/not a draft any more|nothing to credit/);
+  assert.equal(JSON.stringify(so(app).credits[0]),before);assert.equal(app.calc('invTotal',c),189);
 });
 finish();
