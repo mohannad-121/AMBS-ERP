@@ -585,7 +585,7 @@ The left sidebar is grouped by app, in the order of the work:
 6. **Tracking**: **Stock by Location** (`#/stockloc`), **Stock Movements** (`#/movement`).
 7. **Transport**: **Live Tracking** (`#/tracking`), **Drivers** (`#/drivers`).
 8. **Products**: **Attributes** (`#/attributes`), **Raw Materials** (`#/materials`), **Parts** (`#/parts`), **Products** (`#/products`).
-9. **Planning**: **Plan to order** (`#/opplan`), **Purchase Planning** (`#/planning`), **Planning Sheets** (`#/sheets`), **Part lead times** (`#/leadtimes`).
+9. **Planning**: **Plan to order** (`#/opplan`), **Capacity plan** (`#/capacity`), **Purchase Planning** (`#/planning`), **Planning Sheets** (`#/sheets`), **Part lead times** (`#/leadtimes`).
 10. **Cutting**: **Product Calculator** (`#/prodcalc`), **Product Nesting** (`#/nesting`), **Steel Weight Calculator** (`#/steel`), **Market Sections** (`#/market`).
 11. **System**: **Reports** (`#/reports`), **Settings** (`#/settings`).
 
@@ -2264,3 +2264,13 @@ Products, parts and raw materials open like Odoo's product form: the big name wi
 - The **Sales Description** fills the description of every new quotation line for that item, so it is typed once. It can still be changed on each quotation. A word between *stars* prints red. Internal Notes never print.
 - Untick **Sales** and the item is no longer offered on new quotation lines or in the Catalog.
 - A **Service** (e.g. Training, Transportation) shows no "in stock" text on the quotation.
+
+## Factory floor: work clock, scrap, close job, capacity plan and What if? (Dec 2026) 🏭
+Keywords: start step, pause, worker, good pieces, scrap, scrapped, close job, lock job, planned and real, capacity, machine hours, holiday, machine stopped, late container, what if
+
+- **Work steps**: open a released production order. **Start** asks who does the work (optional) and starts the clock. **Pause** stops it and asks why; pieces finished so far can be counted. **Continue** starts it again. **Done** asks **Good pieces**, **Scrapped pieces** and **Actual minutes** (filled in from the clock). One worker cannot be on two running steps.
+- **Scrapped pieces**: they are filled in on **Receive pieces**. Their raw material leaves the stock, they do not come into stock, and their cost goes to the good pieces. To make them again, use a new production order (Plan to order shows what is missing).
+- **Close job**: on a completed production order. **Planned and real** compares pieces, material, time and cost (Operations does not see cost). Steps without a real time are asked. An open quality check of the job must be finished first. After closing nothing on the job can change; only an administrator can press **Open again**.
+- **Working hours**: Manufacturing → **Work Centers** (`#/workcenters`) → open one → machines, workers, working hours a day, working days. Without hours the plan counts 1 machine, 8 hours, Monday to Saturday.
+- **Capacity plan** (`#/capacity`, Planning): how full each work center is for the next 6 weeks, and for every job its start, finish, what it waits for and whether it is late. The job needed first goes first; a step starts when the step before it is finished. **Machine stopped or holiday** records days that do not count.
+- **What if?** (a tab on Capacity plan): a purchase or container is late, or a machine stops. It shows which deliveries move and by how many days. Nothing is saved.

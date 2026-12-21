@@ -545,7 +545,7 @@ function pending(s,sku,location){
 function reserved(s,sku,location,exclude=''){
   const orders=s.orders.filter(o=>o.status==='Released' && o.location===location && o.id!==exclude);
   const plans=s.plans.filter(p=>p.status==='Reserved' && p.location===location && p.id!==exclude);
-  const left=p=>p.qty&&p.received?Math.max(0,1-p.received/p.qty):1; // orders partly received reserve only the rest
+  const left=p=>p.qty?Math.max(0,1-orderMade(p)/p.qty):1; // orders partly received reserve only the rest
   // a subcontracted order's material already sent out is at the subcontractor, no longer reserved here
   return orders.concat(plans).reduce((n,p)=>n+p.materials.filter(l=>l.sku===sku).reduce((sum,l)=>sum+Math.max(0,l.qty*left(p)-(p.subcontract?atSub(s,p,sku):0)),0),0);
 }
@@ -3677,12 +3677,12 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   sales:'Quotations & Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings',users:'Users & sign-ins',places:'Locations',import:'Import from Excel',dups:'Duplicates',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
-  opplan:'Plan to order',leadtimes:'Part lead times',quality:'Quality',
+  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',
   'plan-new':'Production','purchase-new':'Purchasing',
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.21-1822';
+const AMBS_VERSION='2026.12.21-1843';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -3780,7 +3780,7 @@ const GROUPS=[
   ['Sales',[['sales','invoice'],['invoices','invoice']]],
   ['Purchase',[['purchase','cart'],['suppliers','warehouse'],['bills','invoice'],['lcs','money']]],
   ['Accounting',[['accounting','money']]],
-  ['Planning',[['opplan','cal'],['planning','chart'],['sheets','list'],['leadtimes','history']]],
+  ['Planning',[['opplan','cal'],['capacity','factory'],['planning','chart'],['sheets','list'],['leadtimes','history']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
   ['Cutting',[['prodcalc','calc'],['nesting','bom'],['steel','calc'],['market','grid']]],
   ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['quality','ok'],['lots','tag']]],
@@ -5998,7 +5998,7 @@ function deleteOperation(type,id){
         if(r.salesId===id)delete r.salesId;}
     }
     need(!recordIsUsed(s,type,id),'This record has linked history and cannot be deleted.');
-    if(type==='orders')need(row.status!=='Completed','Completed production orders cannot be deleted.');
+    if(type==='orders')need(row.status!=='Completed'&&!orderMade(row),'Completed production orders cannot be deleted.');
     if(type==='purchases')need(row.lines.every(line=>line.received===0),'A purchase with receipts cannot be deleted.');
     if(type==='jobs')need(row.delivered===0,'A job with deliveries cannot be deleted.');
     s[tableOf(type)]=s[tableOf(type)].filter(item=>item.id!==id);
@@ -7426,22 +7426,23 @@ function workcentersPage(){
   return head('Master Data',TITLES.workcenters,button('New','workcenterEdit()','btn-primary','plus'))+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Work centers</div></div>
     <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">A work center is a place or machine where parts are worked on, like the saw, the welding bay or the paint shop. Its hourly rate turns operation time into labour cost. Add operations on a Part BOM.</div></details>
-    ${table(['Work center','Rate per hour','Used by',''],rows.map(w=>{const n=ops(w);return [
+    ${table(['Work center',...(isOps()?[]:['Rate per hour']),'Working hours','Used by',''],rows.map(w=>{const n=ops(w);return [
       `<b>${esc(w.name)}</b>${w.notes?` <small class="sub">· ${esc(w.notes)}</small>`:''}`+openBtn(`workcenterEdit(${escapeArg(w.id)})`),
-      esc(nfmt(+w.rate||0,2)+' AED'),esc(n?n+' operation'+(n===1?'':'s'):'—'),n?'':dangerSmall('Delete',`deleteMaster('workcenters',${escapeArg(w.id)})`)];}),
+      ...(isOps()?[]:[esc(nfmt(+w.rate||0,2)+' AED')]),wcText(w),esc(n?n+' operation'+(n===1?'':'s'):'—'),n?'':dangerSmall('Delete',`deleteMaster('workcenters',${escapeArg(w.id)})`)];}),
       'No work centers yet. Click New and add your saw, welding bay or paint shop.',rows.map(w=>[w.name,w.notes].join(' ')))}</section>`;
 }
 function workcenterEdit(id){
   const old=get(state,'workcenters',id), row=old||{};
   formModal((old?'Edit ':'Add ')+'Work Center',`<div class="item-form">${formSection('factory','Work center','Where the work is done and what one hour of it costs',
-    input('Work center name','name',row.name,{extra:'placeholder="e.g. Welding bay"'})+(isOps()&&row.id?'<input type="hidden" name="rate" value="0">':number('Rate (AED per hour)','rate',row.rate??0))+area('Notes','notes',row.notes))}</div>`,async f=>{
-    const name=valOf(f,'name'), rate=qty(valOf(f,'rate')||0,'Rate',true);
+    input('Work center name','name',row.name,{extra:'placeholder="e.g. Welding bay"'})+(isOps()&&row.id?'<input type="hidden" name="rate" value="0">':number('Rate (AED per hour)','rate',row.rate??0))+wcFields(row)+area('Notes','notes',row.notes))}</div>`,async f=>{
+    const name=valOf(f,'name'), rate=qty(valOf(f,'rate')||0,'Rate',true), hours=wcRead(f);
     need(name,'Enter a name.');
     await commit(s=>{
       const existing=get(s,'workcenters',id);
       need(!old||sameCloudRecord(old,existing),'This record changed. Reopen it before saving.');
       need(!s.workcenters.some(w=>w.id!==id&&w.name.trim().toLowerCase()===name.toLowerCase()),'A work center with this name already exists.');
-      add(s.workcenters,{...existing,id:id||key(),name,rate,notes:valOf(f,'notes'),active:existing?.active!==false});
+      const {machines,people,hours:h,days,...rest}=existing||{};
+      add(s.workcenters,{...rest,...hours,id:id||key(),name,rate,notes:valOf(f,'notes'),active:existing?.active!==false});
     });
   },{text:old?'Save changes':'Save work center',page:true});
 }
@@ -7480,7 +7481,7 @@ function orderShort(s,o){
 function orderSteps(s,partId,variantId,count,previous=[],bomId=''){
   return partOps(s,partId,variantId,bomId).map(o=>{const was=(previous||[]).find(x=>x.id===o.id);
     return {id:o.id,name:o.name,...(o.workcenterId?{workcenterId:o.workcenterId}:{rate:+o.rate||0}),minutes:(+o.minutes||0)*count,done:!!was?.done,
-      ...(was?.startedAt?{startedAt:was.startedAt}:{}),...(was?.doneAt?{doneAt:was.doneAt,doneBy:was.doneBy}:{}),...(was?.actual!=null?{actual:was.actual}:{})};});
+      ...(was?.startedAt?{startedAt:was.startedAt}:{}),...(was?.doneAt?{doneAt:was.doneAt,doneBy:was.doneBy}:{}),...(was?.actual!=null?{actual:was.actual}:{}),...(was?.runs?.length?{runs:was.runs}:{})};});
 }
 /* Odoo MO stages while Released: Released (not started) → In Progress (started) → To Close (every step done, pieces still to receive). */
 function orderStage(o){
@@ -7488,47 +7489,6 @@ function orderStage(o){
   if(o.steps?.length&&o.steps.every(x=>x.done))return 'To Close';
   return o.startedAt||o.steps?.some(x=>x.startedAt||x.done)?'In Progress':'Released';
 }
-/* Start: the order goes In Progress and its next step starts (Odoo Start on the MO / work order). */
-function orderStart(id,stepId=''){
-  approval(stepId?'Start step':'Start production',stepId?'This step goes In Progress. Press Done when it is finished.':'The order goes In Progress and its first step starts.',s=>{
-    const o=get(s,'orders',id);
-    need(o?.status==='Released'&&!o.subcontract,'Release this order before starting it.');
-    const st=stepId?o.steps?.find(x=>x.id===stepId):o.steps?.find(x=>!x.done);
-    need(!stepId||st&&!st.done&&!st.startedAt,'This step already started.');
-    need(stepId||!o.startedAt,'This order already started.');
-    if(!o.startedAt){o.startedAt=now();o.startedBy=whoami();}
-    if(st&&!st.startedAt)st.startedAt=now();
-  },stepId?'Start':'Start');
-}
-function orderStep(id,stepId){
-  const o0=get(state,'orders',id), st0=o0?.steps?.find(x=>x.id===stepId);if(!st0)return;
-  formModal('Done · '+st0.name,`<div class="form-grid">${number('Actual minutes','actual',roundMeasured(st0.minutes),0,'any')}
-    <div class="field full material-help">Planned ${esc(fmtMinutes(st0.minutes))}. The actual time feeds Reports › Work center efficiency and the real cost of the order.</div></div>`,async f=>{
-    const actual=qty(valOf(f,'actual'),'Actual minutes',true);
-    await commit(s=>{
-      const o=get(s,'orders',id), st=o?.steps?.find(x=>x.id===stepId);
-      need(o?.status==='Released','Release this order before ticking work steps.');
-      need(st&&!st.done,'This step is already done.');
-      st.done=true;st.doneAt=now();st.doneBy=whoami();st.actual=roundMeasured(actual);
-      if(!st.startedAt)st.startedAt=st.doneAt;
-      if(!o.startedAt){o.startedAt=st.doneAt;o.startedBy=st.doneBy;}
-    });
-    setTimeout(()=>orderView(id),50);
-    return orderStage(get(state,'orders',id))==='To Close'?'All steps done: the order is To Close. Press Receive pieces.':'Step done.';
-  },{text:'Done'});
-}
-function stepsPanel(o){
-  if(!o.steps?.length)return '';
-  const next=o.status==='Released'?o.steps.find(x=>!x.done):null;
-  const total=o.steps.reduce((n,x)=>n+x.minutes,0), cost=o.steps.reduce((n,x)=>n+opCost(state,x.minutes,x),0);
-  const uses=id=>aggregate((o.source||[]).filter(l=>l.op===id)).map(m=>labelOf(state,m.sku)+' '+qfmt(m.qty,item(state,m.sku)?.unit)).join(', ');
-  return panel('Work steps',table(['Step','Work center','Planned time','Status'],o.steps.map(x=>[esc(x.name)+(uses(x.id)?`<div class="sub">Uses ${esc(uses(x.id))}</div>`:''),esc(opWhere(state,x)),
-    esc(fmtMinutes(x.minutes)),x.done?statusChip('ok','Done')+(x.doneBy?` <small class="sub">${esc(x.doneBy)} · ${esc(stamp(x.doneAt))}</small>`:''):
-      x===next?(x.startedAt?statusChip('info','In Progress')+' '+button('Done',`orderStep(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','ok'):
-        button('Start',`orderStart(${escapeArg(o.id)},${escapeArg(x.id)})`,'btn-sm btn-primary')):x.startedAt?statusChip('info','In Progress'):statusChip('neutral','To Do')].map((c,i)=>i===2&&x.done&&x.actual!=null?c+`<div class="sub">actual ${esc(fmtMinutes(x.actual))}</div>`:c)))+
-    `<div class="card-body sub">Planned ${esc(fmtMinutes(total))} · labour ${esc(nfmt(cost,2))} AED · ${o.steps.filter(x=>x.done).length} of ${o.steps.length} steps done</div>`);
-}
-
 /* Reusable BOMs and planning */
 function createBOM(){
   const rows=['parts','products'].flatMap(type=>current(state,type).map(r=>[
@@ -7974,7 +7934,7 @@ function orderEdit(initialPart='',initialLocation='',id){
       const studioX=studioRead(f,'orders',old);
       await commit(s=>{
         const prev=get(s,'orders',id);
-        need(!id||prev?.status!=='Completed'&&!prev?.received&&sameCloudRecord(prev,old),'This order changed or has posted stock. Reopen it before saving.');
+        need(!id||prev&&prev.status!=='Completed'&&!orderMade(prev)&&sameCloudRecord(prev,old),'This order changed or has posted stock. Reopen it before saving.');
         const part=live(s,'parts',valOf(f,'part'));
         need(part.source==='Manufactured','Choose a manufactured part.');
         const count=whole(valOf(f,'qty')), variant=valOf(f,'variant'), bomId=f.elements.bom?valOf(f,'bom'):'';
@@ -8024,15 +7984,16 @@ function orderView(id){
       o.status==='Draft'?button('Release',`orderTransition(${args},'Released')`,'btn-sm btn-primary'):'',
       unsent?button('Send materials',`orderSend(${args})`,'btn-sm btn-primary','swap'):'',
       orderStage(o)==='Released'&&!sub&&!o.steps?.length?button('Start',`orderStart(${args})`,'btn-sm btn-primary'):'',
-      o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,unsent||orderStage(o)==='Released'&&!sub&&!o.steps?.length?'btn-sm':'btn-sm btn-primary'):'',
-      ['Draft','Released'].includes(o.status)&&!o.received?small('Edit',`orderEdit('','',${args})`):'',
-      ['Draft','Released'].includes(o.status)&&!o.received?small('Cancel',`orderTransition(${args},'Cancelled')`):'',
+      stepButtons(o),canClose(o)?button('Close job',`Job.close(${args})`,'btn-sm btn-primary'):'',o.closed&&isAdmin()?small('Open again',`Job.reopen(${args})`):'',
+      o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,unsent||orderStage(o)==='Released'&&!sub||stepButtons(o)?'btn-sm':'btn-sm btn-primary'):'',
+      ['Draft','Released'].includes(o.status)&&!orderMade(o)?small('Edit',`orderEdit('','',${args})`):'',
+      ['Draft','Released'].includes(o.status)&&!orderMade(o)?small('Cancel',`orderTransition(${args},'Cancelled')`):'',
       unsent?small('Dropship from vendor',`orderDropship(${args})`):'',
       canReplace(state,o)?small('Replace component',`orderReplace(${args})`):'',
-      sub&&o.materials.some(l=>atSub(state,o,l.sku)>EPS)?small('Return to store',`orderBack(${args},'return')`)+small('Scrap material',`orderBack(${args},'scrap')`):''],sub?['Draft','Released','Completed']:['Draft','Released','In Progress','To Close','Completed'],orderStage(o))+
-    kv([['Status',orderStatusText(o)],['Quantity ordered',o.qty],
+      sub&&o.materials.some(l=>atSub(state,o,l.sku)>EPS)?small('Return to store',`orderBack(${args},'return')`)+small('Scrap material',`orderBack(${args},'scrap')`):''],sub?['Draft','Released','Completed']:['Draft','Released','In Progress','To Close','Completed',...(o.closed?['Closed']:[])],o.closed?'Closed':orderStage(o))+
+    kv([['Status',orderStatusText(o)],['Work step now',stepText(o)],['Quantity ordered',o.qty],
     ['Received',o.status==='Completed'&&o.received==null?o.qty:(o.received||0)],
-    ['Still to receive',o.status==='Released'?o.qty-(o.received||0):''],['Location',locName(state,o.location)],
+    ['Scrapped',o.scrapped||''],['Still to receive',o.status==='Released'?o.qty-orderMade(o):''],['Location',locName(state,o.location)],
     ['Bill of Materials',o.bomId?bomName(get(state,'recipes',o.bomId)):''],
     ...(p=>p?[['Planned start',fmtDate(p.start)],['Planned finish',fmtDate(p.finish)]]:[])(['Draft','Released'].includes(o.status)?orderPlan(state,o):null),
     ['Components',['Draft','Released'].includes(o.status)&&!o.received?(x=>x.short.length?'Waiting: '+x.short.map(m=>labelOf(state,m.sku)).join(', ')+(x.first?' (first operation)':''):'Ready'+(x.first?' for the first operation':''))(orderShort(state,o)):''],
@@ -8042,7 +8003,7 @@ function orderView(id){
     ...(sub?[['Service purchase',servicePO(state,o.id)?servicePO(state,o.id).no+' · '+(purBillStatus(servicePO(state,o.id))||'')+' · '+aed(subCharge(state,o))+' AED per piece':subCharge(state,o)>0?'Made at the first Receive pieces ('+aed(subCharge(state,o))+' AED per piece)':'']]:[]),[sub?'Material goes to':'Processing site',sub?locName(state,o.processorSiteId):get(state,'locations',o.processorSiteId)?.name],
     ['Notes',o.notes]])+
     (sub&&o.status!=='Completed'&&o.status!=='Cancelled'&&subMissing(state,o)?note(subMissing(state,o),'warn'):'')+(sub?subPanel(o):'')+
-    stepsPanel(o)+
+    stepsPanel(o)+jobPanel(o)+
     (sub&&(orderSends(state,id).length||dropBuys(state,id).length)?'':panel('Component requirements',requireTable(state,o.materials,o.location,o.id)))+
     (sub&&dropBuys(state,id).length?panel('Dropship purchase requests',table(['Request','Vendor','Items','Status'],dropBuys(state,id).map(p=>[
       `<b>${esc(p.no)}</b>`+openBtn(`purchaseView(${escapeArg(p.id)})`),esc(get(state,'partners',p.partnerId)?.name||'—'),
@@ -8052,13 +8013,13 @@ function orderView(id){
     (o.changeLog?.length?panel('Components replaced',textTable(['When','Who','Change'],o.changeLog.slice().reverse().map(c=>[stamp(c.at),c.by||'',c.text]))):'')+
     panel('BOM trace',traceTable(o.source)),
     actionGroup(button('PDF',`recordPDF('orders',${escapeArg(id)})`,'btn-sm','pdf'),
-      o.status!=='Completed'&&!o.received?dangerSmall('Delete',`deleteOperation('orders',${escapeArg(id)})`):''));
+      o.status!=='Completed'&&!orderMade(o)?dangerSmall('Delete',`deleteOperation('orders',${escapeArg(id)})`):''));
   studioAttach('orders',o);
 }
 /* Replace a component on an open production order (Odoo: add a line with the other item, set the BoM line to 0, Produce).
    All or part of one component line is swapped for another item (e.g. anchor bolt 110 MM -> 120 MM); the new line is marked
    "Added: replaces …" and the change is logged. Only before any piece is received and, for a subcontractor, before material is sent. */
-const canReplace=(s,o)=>['Draft','Released'].includes(o.status)&&!o.received&&!(o.subcontract&&(orderSends(s,o.id).length||dropBuys(s,o.id).length));
+const canReplace=(s,o)=>['Draft','Released'].includes(o.status)&&!orderMade(o)&&!(o.subcontract&&(orderSends(s,o.id).length||dropBuys(s,o.id).length));
 function orderReplace(id){
   const o=get(state,'orders',id);
   if(!canReplace(state,o))return toast('Components can be replaced only before pieces are received or material is sent.','warn');
@@ -8094,29 +8055,29 @@ const orderEvents=(s,id)=>s.events.filter(e=>(e.orderId===id||e.id==='production
 const pcs=n=>n+(n===1?' piece':' pieces');
 /* raw material already used by an order's earlier receipts */
 const materialUsed=(s,id,sku)=>orderEvents(s,id).reduce((m,e)=>m-e.lines.filter(x=>x.sku===sku&&x.delta<0).reduce((a,x)=>a+x.delta,0),0);
-const orderStatusText=o=>o.status==='Released'&&o.received>0?'Partially received ('+o.received+' of '+o.qty+')':o.status==='Completed'&&o.received!=null&&o.received<o.qty?'Closed short ('+o.received+' of '+o.qty+')':orderStage(o);
+const orderStatusText=o=>o.status==='Released'&&o.received>0?'Partially received ('+o.received+' of '+o.qty+')'+(o.scrapped?', '+o.scrapped+' scrapped':''):o.status==='Completed'&&o.received!=null&&o.received<o.qty?(orderMade(o)<o.qty?'Closed short':'Completed')+' ('+o.received+' of '+o.qty+(o.scrapped?', '+o.scrapped+' scrapped':'')+')':orderStage(o);
 /* Receive what actually came back: all of it, part of it (order stays open), or part of it and close the order.
    Raw materials are used in proportion to the pieces received; the last receipt of a full order uses exactly the rest. */
 function orderReceive(id){
-  const o=get(state,'orders',id), done=o.received||0, left=o.qty-done, unit=item(state,o.sku)?.unit;
+  const o=get(state,'orders',id), done=orderMade(o), left=o.qty-done, scrap0=Math.min(left,Math.max(0,scrapOf(o)-(o.scrapped||0))), good0=Math.min(left-scrap0,goodOf(o)??left);
   const form=formModal('Receive pieces · '+o.no,
-    note('Ordered '+o.qty+' · received so far '+done+' · still to receive '+left+'. Raw materials are used in proportion to the pieces received.')+
-    `<div class="form-grid">${number('Pieces received now','pieces',left,0,1)}${trackingOf(state,o.sku)?lotInput('lot',trackingOf(state,o.sku)):''}
+    note('Ordered '+o.qty+' · received so far '+(o.received||0)+(o.scrapped?' · scrapped '+o.scrapped:'')+' · still to receive '+left+'. Raw materials are used in proportion to the pieces.')+
+    `<div class="form-grid">${number('Pieces received now','pieces',good0,0,1)}${o.subcontract?'':number('Scrapped pieces (made, not usable)','scrap',scrap0,0,1,false)}${trackingOf(state,o.sku)?lotInput('lot',trackingOf(state,o.sku)):''}
     ${o.materials.map((m,i)=>{const tr=trackingOf(state,m.sku);if(!tr)return '';const at=o.subcontract?o.processorSiteId:o.location, it=item(state,m.sku);
       const lots=[...lotsOf(state,m.sku,at)].filter(([k,q])=>k&&q>EPS);
       return tr==='serial'?input('Serial numbers used · '+label(it)+' (empty = oldest first)','mlot_'+i,'',{full:true,extra:'autocomplete="off" placeholder="e.g. SN-1001, SN-1002"'}):
         select('Lot used · '+label(it),'mlot_'+i,lots.map(([k,q])=>[k,k+' · '+qfmt(q,it?.unit)+' here']),'',false,'Oldest first (automatic)');}).join('')}
     ${tick('Close the order — no more pieces are coming','close',false)}</div><div data-receive-preview></div>`,async f=>{
-    const n=whole(valOf(f,'pieces'),'Pieces received',true), close=checked(f,'close');
+    const n=whole(valOf(f,'pieces'),'Pieces received',true), scr=whole(f.elements.scrap&&valOf(f,'scrap')||0,'Scrapped pieces',true), close=checked(f,'close'), use=n+scr;
     await commit(s=>{
       const r=get(s,'orders',id);
       need(r?.status==='Released','Release this order before receiving pieces.');
-      const before=r.received||0, rest=r.qty-before;
-      need(n<=rest,'Only '+pcs(rest)+' still to receive on this order.');
-      need(n>0||close&&before>0,n===0&&before===0?'Enter the pieces received, or cancel the order instead.':'Enter the pieces received.');
-      if(n>0){
-        const full=before+n===r.qty, from=r.subcontract?r.processorSiteId:r.consumeAt||r.location;
-        const lines=r.materials.map((l,i)=>({sku:l.sku,location:from,delta:-(full?roundMeasured(l.qty-materialUsed(s,id,l.sku)):roundMeasured(l.qty*n/r.qty)),
+      const before=orderMade(r), rest=r.qty-before;
+      need(use<=rest,'Only '+pcs(rest)+' still to receive on this order.');
+      need(use>0||close&&before>0,before===0?'Enter the pieces received, or cancel the order instead.':'Enter the pieces received.');
+      if(use>0){
+        const full=before+use===r.qty, from=r.subcontract?r.processorSiteId:r.consumeAt||r.location;
+        const lines=r.materials.map((l,i)=>({sku:l.sku,location:from,delta:-(full?roundMeasured(l.qty-materialUsed(s,id,l.sku)):roundMeasured(l.qty*use/r.qty)),
           ...(f.elements['mlot_'+i]&&valOf(f,'mlot_'+i)?{lot:valOf(f,'mlot_'+i)}:{})}))
           .filter(l=>l.delta<0);
         // subcontracted: the pieces are made from what was sent; say so plainly instead of a stock error
@@ -8124,27 +8085,28 @@ function orderReceive(id){
           label(item(s,l.sku))+' needs '+qfmt(-l.delta,item(s,l.sku)?.unit)+', '+qfmt(atSub(s,r,l.sku),item(s,l.sku)?.unit)+' is there.');
         const eventId='production:'+id+':'+(orderEvents(s,id).length+1);
         const got=sku=>orderEvents(s,id).reduce((m,e)=>m+e.lines.filter(x=>x.sku===sku&&x.delta>0).reduce((a,x)=>a+x.delta,0),0);
-        const by=(r.byproducts||[]).map(b=>{const u=item(s,b.sku)?.unit, d=full?b.qty-got(b.sku):b.qty*n/r.qty;return {sku:b.sku,location:r.location,delta:measured(u)?roundMeasured(d):Math.floor(d+EPS)};}).filter(l=>l.delta>0);
-        event(s,eventId,'Production completion',[...lines,{sku:r.sku,location:r.receiveAt||r.location,delta:n,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})},...by],r.no+' · '+n+' of '+r.qty+' pcs');
-        if(r.receiveAt)flowTransfer(s,r.receiveAt,r.location,[{sku:r.sku,qty:n}],r.no+' · store finished goods',{orderId:id});
+        const by=(r.byproducts||[]).map(b=>{const u=item(s,b.sku)?.unit, d=full?b.qty-got(b.sku):b.qty*use/r.qty;return {sku:b.sku,location:r.location,delta:measured(u)?roundMeasured(d):Math.floor(d+EPS)};}).filter(l=>l.delta>0);
+        event(s,eventId,'Production completion',[...lines,...(n?[{sku:r.sku,location:r.receiveAt||r.location,delta:n,...(valOf(f,'lot')?{lot:valOf(f,'lot')}:{})}]:[]),...by],r.no+' · '+n+' of '+r.qty+' pcs'+(scr?' · '+scr+' scrapped':''));
+        if(scr)get(s,'events',eventId).scrapped=scr;
+        if(n&&r.receiveAt)flowTransfer(s,r.receiveAt,r.location,[{sku:r.sku,qty:n}],r.no+' · store finished goods',{orderId:id});
         Object.assign(get(s,'events',eventId),{orderId:id,
           ...(r.partnerId?{partnerId:r.partnerId,siteId:r.customerSiteId||''}:{})});
       }
-      r.received=before+n;
+      r.received=(r.received||0)+n;if(scr)r.scrapped=(r.scrapped||0)+scr;
       if(r.subcontract)serviceBuy(s,r,n);
-      if(r.received===r.qty||close){r.status='Completed';r.completedAt=now();}
+      if(orderMade(r)===r.qty||close){r.status='Completed';r.completedAt=now();endRuns(r);}
     });
-    return n?pcs(n)+' received.'+(close||done+n===o.qty?' Order completed.':' The rest stays open on the order.'):'Order closed.';
+    return use?pcs(n)+' received'+(scr?', '+scr+' scrapped':'')+'.'+(close||done+use===o.qty?' Order completed.':' The rest stays open on the order.'):'Order closed.';
   },{text:'Confirm receipt'});
   const box=$('[data-receive-preview]',form);
   const update=()=>{
-    const n=Number(valOf(form,'pieces'));
-    if(!Number.isSafeInteger(n)||n<0||n>left){box.innerHTML=note('Enter 0 to '+left+' pieces.','warn');return;}
-    const after=done+n, closing=checked(form,'close')||after===o.qty;
+    const good=Number(valOf(form,'pieces')), scr=Number(form.elements.scrap&&valOf(form,'scrap')||0), n=good+scr;
+    if(![good,scr].every(x=>Number.isSafeInteger(x)&&x>=0)||n>left){box.innerHTML=note('Enter 0 to '+left+' pieces.','warn');return;}
+    const after=done+n, all=(o.received||0)+good, closing=checked(form,'close')||after===o.qty;
     box.innerHTML=(n?panel('Raw materials used for these '+n+' pieces',table(['Raw material','Used now'],o.materials.map(l=>{
         const m=item(state,l.sku);return [esc(label(m)),esc(qfmt(after===o.qty?l.qty-materialUsed(state,id,l.sku):l.qty*n/o.qty,m?.unit))];}))):'')+
-      note(closing?(after<o.qty?'The order will be closed with '+after+' of '+o.qty+' pieces. The unused raw materials stay in stock.':'All '+o.qty+' pieces received. The order will be completed.'):
-        'The order stays open with '+(o.qty-after)+' pieces still to receive.',closing&&after<o.qty?'warn':'');
+      note(closing?(after<o.qty?'The order will be closed with '+all+' of '+o.qty+' pieces. The unused raw materials stay in stock.':all<o.qty?'The order will be completed with '+all+' good and '+(o.qty-all)+' scrapped. The raw materials of all '+o.qty+' leave the stock.':'All '+o.qty+' pieces received. The order will be completed.'):
+        'The order stays open with '+(o.qty-after)+' pieces still to receive.',closing&&all<o.qty?'warn':'');
   };
   form.addEventListener('input',update);form.addEventListener('change',update);update();
 }
@@ -8329,7 +8291,7 @@ function orderTransition(id,status){
     need(o&&(
       status==='Released'?o.status==='Draft':status==='Completed'?o.status==='Released'&&!o.received:['Draft','Released'].includes(o.status)
     ),'The order already changed status.');
-    need(status!=='Cancelled'||!o.received,'Pieces were already received. Use Receive pieces and close the order instead.');
+    need(status!=='Cancelled'||!orderMade(o),'Pieces were already received. Use Receive pieces and close the order instead.');
     need(status!=='Cancelled'||!dropBuys(s,id).some(p=>p.status==='Ordered'),'A dropship purchase request of this order is already ordered. Cancel it (or receive it) first.');
     if(status==='Cancelled')dropBuys(s,id).filter(p=>p.status==='Draft').forEach(p=>{p.status='Cancelled';});
     need(status!=='Cancelled'||!o.subcontract||o.materials.every(l=>atSub(s,o,l.sku)<=EPS),'Material is still at the subcontractor. Use Actions › Return to store (or Scrap material) first, then cancel.');
@@ -8349,12 +8311,13 @@ function orderTransition(id,status){
         ...(o.partnerId?{partnerId:o.partnerId,siteId:o.customerSiteId||''}:{})});
       o.completedAt=now();
     }
+    if(status!=='Released')endRuns(o);
     o.status=status;
   },word);
 }
 /* Production: explained actions, status tabs, one plain row per order (part, progress, where, for whom) and the next step; plans below */
-const ordStatus=o=>o.status==='Released'&&o.received?'Partially received':orderStage(o);
-const PRD_TABS=[['','All'],['Draft','Draft'],['Released','Released'],['In Progress','In Progress'],['To Close','To Close'],['Partially received','Partly received'],['Completed','Completed'],['Cancelled','Cancelled']];
+const ordStatus=o=>o.closed?'Closed':o.status==='Released'&&o.received?'Partially received':orderStage(o);
+const PRD_TABS=[['','All'],['Draft','Draft'],['Released','Released'],['In Progress','In Progress'],['To Close','To Close'],['Partially received','Partly received'],['Completed','Completed'],['Closed','Closed'],['Cancelled','Cancelled']];
 const Prd={tab:'',set(t){this.tab=t;const box=$('#prd-list');if(box)box.outerHTML=prdList();}};
 function prdList(){
   const all=state.orders.slice().sort(dateSort), count=t=>t?all.filter(o=>ordStatus(o)===t).length:all.length;
@@ -8366,7 +8329,7 @@ function prdList(){
       const args=escapeArg(o.id), it=item(state,o.sku), got=o.status==='Completed'&&o.received==null?o.qty:(o.received||0), pct=o.qty?Math.min(100,Math.round(got/o.qty*100)):0;
       const next=o.status==='Draft'?button('Release',`orderTransition(${args},'Released')`,'btn-sm'):
         o.status==='Released'&&o.steps?.length&&orderStage(o)==='Released'?button('Start',`orderStart(${args})`,'btn-sm btn-primary'):
-        o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,'btn-sm btn-primary','download'):'';
+        o.status==='Released'?button('Receive pieces',`orderReceive(${args})`,'btn-sm btn-primary','download'):canClose(o)?small('Close job',`Job.close(${args})`):'';
       const customer=get(state,'partners',o.partnerId), vendor=procOf(state,o.processorId);
       return [`<span class="mv-date">${esc(fmtDate(o.at))}</span>`,cell(o.no,o.notes||'')+openBtn(`orderView(${args})`),
         `<div class="dsp-item">${recordPicture(it||{},'thumb-sm')}<div class="dsp-txt">${cell(it?.name||labelOf(state,o.sku),it?.code||'')}</div></div>`,
@@ -9626,7 +9589,7 @@ function pplanItems(s,vid){
 /* what open orders need per bought item: promised (confirmed orders) and quotations per customer */
 function pplanDemand(s){
   const out=new Map(), row=sku=>out.get(sku)||(out.set(sku,{promised:0,quotes:new Map()}),out.get(sku)), cover=new Map();
-  const stockOf=sku=>{if(!cover.has(sku)){const made=s.orders.filter(o=>o.sku===sku&&['Draft','Released'].includes(o.status)).reduce((n,o)=>n+Math.max(0,o.qty-(o.received||0)),0);
+  const stockOf=sku=>{if(!cover.has(sku)){const made=s.orders.filter(o=>o.sku===sku&&['Draft','Released'].includes(o.status)).reduce((n,o)=>n+orderLeft(o),0);
     cover.set(sku,Math.max(0,physical(s,sku))+made);}return cover.get(sku);};
   const use=(sku,q)=>{const c=Math.min(q,stockOf(sku));cover.set(sku,cover.get(sku)-c);return q-c;};
   const orders=s.sales.filter(o=>SALES_OPEN.includes(o.status)).sort((a,b)=>(a.status==='Draft')-(b.status==='Draft')||String(a.due||a.date).localeCompare(String(b.due||b.date)));
@@ -9780,7 +9743,7 @@ function waitingData(s=state){
   const stock=dplanStock(s), sub=new Map(), making=new Map(), way=new Map();
   const theirs=new Set(s.locations.filter(l=>l.partnerId&&['suppliers','processors'].includes(l.ownerType)).map(l=>l.id));
   for(const e of s.events)for(const l of e.lines)if(theirs.has(l.location))sub.set(l.sku,(sub.get(l.sku)||0)+l.delta);
-  for(const o of s.orders)if(['Draft','Released'].includes(o.status))making.set(o.sku,(making.get(o.sku)||0)+Math.max(0,o.qty-(o.received||0)));
+  for(const o of s.orders)if(['Draft','Released'].includes(o.status))making.set(o.sku,(making.get(o.sku)||0)+orderLeft(o));
   for(const p of s.purchases)if(OPEN_PUR.includes(p.status))for(const l of p.lines)way.set(l.sku,(way.get(l.sku)||0)+Math.max(0,l.qty-l.received));
   return [...need].map(([sku,q])=>{const it=item(s,sku), have=Math.max(0,stock.get(sku)||0), mk=making.get(sku)||0, at=Math.max(0,sub.get(sku)||0), ow=way.get(sku)||0;
     return {sku,code:it?.code||'',name:it?.name||'',unit:it?.unit||'',need:q,have,mk,at,ow,missing:roundMeasured(Math.max(0,q-have-mk-at-ow))};})
@@ -10671,10 +10634,10 @@ function freeStock(s,sku,salesId){
   const onHand=custody(s).reduce((n,l)=>n+availability(s,sku,l.id),0);
   const left=(o,l)=>Math.max(0,l.qty-(l.received||0));
   const open=s.orders.filter(o=>['Draft','Released'].includes(o.status)&&(!salesId||o.salesId!==salesId)); // this order's own new drafts are its demand, not supply
-  const making=open.filter(o=>o.sku===sku).reduce((n,o)=>n+Math.max(0,o.qty-(o.received||0)),0);
+  const making=open.filter(o=>o.sku===sku).reduce((n,o)=>n+orderLeft(o),0);
   const buying=s.purchases.filter(p=>OPEN_PUR.includes(p.status)).reduce((n,p)=>n+p.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+left(p,l),0),0);
   const selling=s.sales.filter(o=>o.id!==salesId&&SALES_OPEN.includes(o.status)&&o.status!=='Draft').reduce((n,o)=>n+o.lines.filter(l=>l.sku===sku).reduce((a,l)=>a+Math.max(0,l.qty-l.delivered),0),0);
-  const using=open.reduce((n,o)=>n+(o.materials||[]).filter(m=>m.sku===sku).reduce((a,m)=>a+m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1),0),0);
+  const using=open.reduce((n,o)=>n+(o.materials||[]).filter(m=>m.sku===sku).reduce((a,m)=>a+m.qty*(o.qty?Math.max(0,1-orderMade(o)/o.qty):1),0),0);
   return onHand+making+buying-selling-using;
 }
 /* Vendor priority: the active vendors that list an item, first choice first. A supply line's rank (1 = first choice) sets
@@ -10838,8 +10801,8 @@ function storeForecast(s,sku,store){
   const at=subtree(s,store), left=(q,d)=>Math.max(0,q-(d||0));
   let n=[...at].reduce((a,l)=>a+availability(s,sku,l),0);
   for(const o of s.orders)if(['Draft','Released'].includes(o.status)&&at.has(o.location)){
-    if(o.sku===sku)n+=left(o.qty,o.received);
-    for(const m of o.materials||[])if(m.sku===sku)n-=m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1);}
+    if(o.sku===sku)n+=orderLeft(o);
+    for(const m of o.materials||[])if(m.sku===sku)n-=m.qty*(o.qty?Math.max(0,1-orderMade(o)/o.qty):1);}
   for(const p of s.purchases)if(OPEN_PUR.includes(p.status)&&at.has(p.location))for(const l of p.lines)if(l.sku===sku)n+=left(l.qty,l.received);
   for(const t of s.transfers)if(['Draft','Ready'].includes(t.status)&&t.kind==='Internal')for(const l of t.lines)if(l.sku===sku){
     if(at.has(t.to)&&!at.has(t.location))n+=l.qty;if(at.has(t.location)&&!at.has(t.to))n-=l.qty;}
@@ -11104,12 +11067,12 @@ function forecastView(sku){
   const s=state, it=item(s,sku), u=it?.unit, q=n=>qfmt(n,u), rows=[];
   for(const l of custody(s)){const n=availability(s,sku,l.id);if(Math.abs(n)>EPS)rows.push(['On hand',locName(s,l.id),'+'+q(n),n]);}
   const open=s.orders.filter(o=>['Draft','Released'].includes(o.status));
-  for(const o of open.filter(o=>o.sku===sku)){const n=Math.max(0,o.qty-(o.received||0));if(n>EPS)rows.push(['Being made',o.no+' · '+o.status,'+'+q(n),n,`orderView(${escapeArg(o.id)})`]);}
+  for(const o of open.filter(o=>o.sku===sku)){const n=orderLeft(o);if(n>EPS)rows.push(['Being made',o.no+' · '+o.status,'+'+q(n),n,`orderView(${escapeArg(o.id)})`]);}
   for(const p of s.purchases.filter(p=>OPEN_PUR.includes(p.status)))for(const l of p.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-(l.received||0));
     if(n>EPS)rows.push(['Being bought',p.no+' · '+p.status+' · '+(get(s,'partners',p.partnerId)?.name||''),'+'+q(n),n,`purchaseView(${escapeArg(p.id)})`]);}
   for(const o of s.sales.filter(o=>SALES_OPEN.includes(o.status)&&o.status!=='Draft'))for(const l of o.lines.filter(l=>l.sku===sku)){const n=Math.max(0,l.qty-l.delivered);
     if(n>EPS)rows.push(['Sales order',o.no+' · '+(get(s,'partners',o.partnerId)?.name||''),'−'+q(n),-n,`salesView(${escapeArg(o.id)})`]);}
-  for(const o of open)for(const m of (o.materials||[]).filter(m=>m.sku===sku)){const n=m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1);
+  for(const o of open)for(const m of (o.materials||[]).filter(m=>m.sku===sku)){const n=m.qty*(o.qty?Math.max(0,1-orderMade(o)/o.qty):1);
     if(n>EPS)rows.push(['Needed for production',o.no+' · '+labelOf(s,o.sku),'−'+q(n),-n,`orderView(${escapeArg(o.id)})`]);}
   const total=rows.reduce((n,r)=>n+r[3],0), x=replenishRows(s).find(r=>r.r.id===sku);
   infoModal('Forecast · '+label(it),table(['What','Document / place','Quantity'],rows.map(r=>[esc(r[0]),esc(r[1])+(r[4]?openBtn(r[4]):''),`<b>${esc(r[2])}</b>`]),'Nothing on hand, coming in or needed.')+
@@ -12426,9 +12389,9 @@ function stockValueRows(s){
 }
 /* Production analysis (Odoo Moves Analysis + MO costs): per order with pieces received, what the BOM planned for those pieces
    against what was really used, and the planned cost against the real cost (material + labour minutes + subcontractor). */
-function productionRows(s){
+function productionRows(s,list=s.orders){
   const memo=new Map(), today=sku=>unitCost(s,sku,memo)||0;
-  return s.orders.filter(o=>o.status==='Completed'||(o.received||0)>0).map(o=>{
+  return list.filter(o=>o.status==='Completed'||orderMade(o)>0).map(o=>{
     const made=o.received??o.qty, share=o.qty?made/o.qty:1;
     const planned=new Map(aggregate(o.source||[]).map(m=>[m.sku,roundMeasured(m.qty*share)]));
     // costs that were saved with the movements stay; only what has none counts at today's cost
@@ -12441,7 +12404,7 @@ function productionRows(s){
     const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId), sub=charge??(r?.subcontractorId?(+r.subPrice||0)*made:0);
     const labourPlan=(o.steps||[]).reduce((n,x)=>n+labour(x.minutes*share,x),0);
     const labourReal=(o.steps||[]).filter(x=>x.done).reduce((n,x)=>n+labour(x.actual??x.minutes,x),0);
-    return {o,made,lines,planCost:lines.reduce((n,l)=>n+l.planned*rate(l.sku),0)+labourPlan+sub,realCost:lines.reduce((n,l)=>n+l.actual*rate(l.sku),0)+labourReal+sub};
+    return {o,made,lines,labourPlan,labourReal,sub,planCost:lines.reduce((n,l)=>n+l.planned*rate(l.sku),0)+labourPlan+sub,realCost:lines.reduce((n,l)=>n+l.actual*rate(l.sku),0)+labourReal+sub};
   }).sort((a,b)=>String(b.o.at).localeCompare(String(a.o.at)));
 }
 function workcenterRows(s){
@@ -12718,10 +12681,16 @@ function validateState(s){
   const okOptions=o=>o==null||typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([a,v])=>attrHas(a,v));
   for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okOptions(l?.options)),'A plan has an unknown product option.');
   for(const j of s.jobs)need(okOptions(j.options),'A dispatch job has an unknown product option.');
-  for(const w of s.workcenters)need(typeof w.name==='string'&&w.name.trim()&&Number.isFinite(w.rate)&&w.rate>=0,'Invalid work center '+(w.name||'')+'.');
+  const okDate=v=>typeof v==='string'&&Number.isFinite(Date.parse(v)), okPcs=v=>v==null||Number.isSafeInteger(v)&&v>=0, okDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v), okNum=(v,a,b)=>v==null||Number.isSafeInteger(v)&&v>=a&&v<=b;
+  const okRuns=v=>v==null||Array.isArray(v)&&v.length<=500&&v.every((r,i)=>r&&typeof r.who==='string'&&okDate(r.from)&&(r.to==null?i===v.length-1:okDate(r.to)&&r.to>=r.from)&&okPcs(r.good)&&okPcs(r.scrap)&&(r.why==null||typeof r.why==='string'));
+  const okHours=w=>okNum(w.machines,1,200)&&okNum(w.people,1,500)&&(w.hours==null||Number.isFinite(w.hours)&&w.hours>0&&w.hours<=24)&&(w.days==null||Array.isArray(w.days)&&w.days.length>0&&w.days.length<=7&&w.days.every(d=>okNum(d,0,6)&&d!=null))&&
+    (w.stops==null||Array.isArray(w.stops)&&w.stops.length<=300&&w.stops.every(x=>x&&typeof x.id==='string'&&okDay(x.from)&&okDay(x.to)&&x.to>=x.from&&okNum(x.machines,1,200)&&typeof x.reason==='string'));
+  for(const o of s.orders)need(okPcs(o.scrapped)&&(!o.scrapped||!o.subcontract)&&(o.closed==null||o.status==='Completed'&&okDate(o.closed.at)&&typeof o.closed.by==='string'&&typeof o.closed.note==='string'&&(o.steps||[]).every(x=>x.done)),
+    'Production order '+(o.no||'')+' has an invalid job close or scrap.');
+  for(const w of s.workcenters)need(typeof w.name==='string'&&w.name.trim()&&Number.isFinite(w.rate)&&w.rate>=0&&okHours(w),'Invalid work center '+(w.name||'')+'.');
   for(const r of s.recipes)need(r.ops==null||Array.isArray(r.ops)&&r.ops.every(o=>o&&typeof o.id==='string'&&typeof o.name==='string'&&o.name.trim()&&
     (o.workcenterId!=null?!!get(s,'workcenters',o.workcenterId)&&o.rate==null:Number.isFinite(o.rate)&&o.rate>=0)&&Number.isFinite(o.minutes)&&o.minutes>=0&&(o.apply==null||Array.isArray(o.apply)&&o.apply.every(anyValue))),'A BOM operation is invalid.');
-  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'&&(x.startedAt==null||typeof x.startedAt==='string')&&(x.rate==null||Number.isFinite(x.rate)&&x.rate>=0)&&(x.actual==null||Number.isFinite(x.actual)&&x.actual>=0)),
+  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'&&(x.startedAt==null||typeof x.startedAt==='string')&&(x.rate==null||Number.isFinite(x.rate)&&x.rate>=0)&&(x.actual==null||Number.isFinite(x.actual)&&x.actual>=0)&&okRuns(x.runs)),
     'A production order has invalid work steps.');
   for(const o of s.orders)need(o.startedAt==null||typeof o.startedAt==='string'&&o.status!=='Draft','A production order has an invalid start.');
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
@@ -13014,8 +12983,9 @@ function validateState(s){
     if(o.received==null)need((o.status==='Completed')===(posted.length>0),'Completion does not match the ledger.');
     else{
       const made=posted.reduce((n,e)=>n+e.lines.filter(l=>l.sku===o.sku&&l.delta>0).reduce((m,l)=>m+l.delta,0),0);
-      need(Number.isSafeInteger(o.received)&&o.received>=0&&o.received<=o.qty&&made===o.received&&
-        (o.status==='Completed'?o.received>0:o.status==='Released'?o.received<o.qty:o.received===0),'Production receipts do not match the ledger.');
+      const gone=posted.reduce((n,e)=>n+(e.scrapped||0),0), all=o.received+(o.scrapped||0);
+      need(Number.isSafeInteger(o.received)&&o.received>=0&&all<=o.qty&&made===o.received&&gone===(o.scrapped||0)&&
+        (o.status==='Completed'?all>0:o.status==='Released'?all<o.qty:all===0),'Production receipts do not match the ledger.');
     }
   }
   for(const o of s.sales)for(const k of new Set(o.lines.map(l=>l.sku)))need(Math.abs((shipped.get(JSON.stringify([o.id,k]))||0)-o.lines.filter(l=>l.sku===k).reduce((n,l)=>n+l.delivered,0))<EPS*10,
@@ -15747,7 +15717,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   control:`<path d="M24 4l17 6v13c0 11-8 18-17 21C15 41 7 34 7 23V10z" fill="${c.d}"/><path d="M16 23l6 6 11-12" fill="none" stroke="${c.y}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
-Object.assign(APP_ART,{quality:APP_ART.confirm,opplan:APP_ART.calendar,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
+Object.assign(APP_ART,{quality:APP_ART.confirm,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
 APP_ART.teamday=APP_ART.clock;APP_ART.sos=APP_ART.sales;
 const appArt=(r,i)=>APP_ART[r]||ic(i);
 /* phone bottom tabs: Home is a house, Stock the inventory boxes, Deliveries the truck */
@@ -16259,7 +16229,7 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,crmdash:crmDashboardPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,teamday:teamDayPage,sos:()=>Sos.page(),contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      team:teamPage,items:itemsPage,quality:()=>Qc.page(),opplan:()=>POrder.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
+      team:teamPage,items:itemsPage,quality:()=>Qc.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
     if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
     if(['import','dups','users'].includes(this.route)&&!isAdmin()||['export','marketing'].includes(this.route)&&!canExport()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}

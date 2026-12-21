@@ -134,30 +134,35 @@ const Times={
    Works back from the delivery date of every confirmed order: ready in our store = delivery − dispatch days − spare days. Finished
    sets and parts in stock are used first (earliest delivery first), then what is already being bought or made, and only the rest is
    planned: buy, make or subcontract, down through the bills of materials. Start by = needed by − the item's lead time.
-   Nothing is stored: the plan is worked out again from the real records each time. */
-function planToOrder(s,{dispatch=1,spare=2}={}){
+   Nothing is stored: the plan is worked out again from the real records each time.
+   For the capacity plan (floor.js) it also tells what each job and delivery waits for: links = key → {arr: the day its bought goods
+   arrive, why, unknown, deps: jobs}. `delay` {id,ship,days}: a purchase, or one container of it, comes that many days later. */
+function planToOrder(s,{dispatch=1,spare=2,delay=null}={}){
   const today=todayISO(), pool=dplanStock(s), supply=new Map(), rows=new Map(), issues=new Set(), orders=s.orders.filter(o=>['Draft','Released'].includes(o.status));
+  const links=new Map(), linkOf=k=>{if(!links.has(k))links.set(k,{arr:'',why:'',unknown:false,deps:new Set()});return links.get(k);}, needOf=new Map(), fromOf=new Map(), deliveries=[];
+  const buyWait=(by,date,why)=>{for(const k of by){const l=linkOf(k);if(!date)l.unknown=true;else if(date>l.arr){l.arr=date;l.why=why;}}}, jobWait=(by,job)=>{for(const k of by)if(k!==job)linkOf(k).deps.add(job);};
+  const slip=(p,ship,date)=>delay?.id===p.id&&(!delay.ship||delay.ship===ship)?dayAdd(date>today?date:today,delay.days):date;
   const put=(sku,x)=>{if(x.qty>EPS){if(!supply.has(sku))supply.set(sku,[]);supply.get(sku).push(x);}};
   for(const o of orders){const t=itemTimes(s,o.sku).total, draft=o.status==='Draft';
-    put(o.sku,{kind:'orders',doc:o,qty:o.qty-(o.received||0),draft,date:draft||t==null?'':dayAdd(String(o.startedAt||o.at||now()).slice(0,10),t)});}
+    put(o.sku,{kind:'orders',doc:o,qty:orderLeft(o),draft,date:draft||t==null?'':dayAdd(String(o.startedAt||o.at||now()).slice(0,10),t)});}
   for(const p of s.purchases)if(OPEN_PUR.includes(p.status)&&!p.orderId)p.lines.forEach((l,ln)=>{   // a dropship goes to the subcontractor (toSend counts it)
-    for(const c of shipOpen(p))for(const x of c.lines)if(x.ln===ln)put(l.sku,{kind:'purchases',doc:p,qty:x.qty,draft:false,date:c.eta||''});
+    for(const c of shipOpen(p))for(const x of c.lines)if(x.ln===ln)put(l.sku,{kind:'purchases',doc:p,qty:x.qty,draft:false,date:slip(p,c.id,c.eta||'')});
     const t=get(s,'partners',p.partnerId)?.leadTime, ordered=p.status==='Ordered';
-    put(l.sku,{kind:'purchases',doc:p,qty:notShipped(p,ln),draft:!ordered,date:ordered&&t!=null?dayAdd(String(p.at||now()).slice(0,10),t):''});});
+    put(l.sku,{kind:'purchases',doc:p,qty:notShipped(p,ln),draft:!ordered,date:slip(p,'',ordered&&t!=null?dayAdd(String(p.at||now()).slice(0,10),t):'')});});
   for(const l of supply.values())l.sort((a,b)=>a.draft-b.draft||(a.date||'9999').localeCompare(b.date||'9999'));
   const row=(k,x,q,src)=>{const r=rows.get(k)||{key:k,...x,qty:0,src:new Set()};r.qty=roundMeasured(r.qty+q);src.forEach(id=>r.src.add(id));rows.set(k,r);};
   const stock=(sku,q)=>{const h=Math.min(Math.max(0,pool.get(sku)||0),q);if(h>EPS)pool.set(sku,roundMeasured(pool.get(sku)-h));return roundMeasured(q-h);};   // what is still missing
   // everything that is needed: item → [{qty, date, src}]. First by the deliveries, then by what is made for them
-  const needs=new Map(), want=(sku,q,date,src)=>{if(q>EPS){if(!needs.has(sku))needs.set(sku,[]);needs.get(sku).push({q,date,src:[...src]});}};
+  const needs=new Map(), want=(sku,q,date,src,by)=>{if(q>EPS){if(!needs.has(sku))needs.set(sku,[]);needs.get(sku).push({q,date,src:[...src],by});}};
   const jobs=s.sales.filter(dplanOpen).flatMap(dplanRows).sort((a,b)=>(a.d.date||'').localeCompare(b.d.date||'')||String(a.o.date).localeCompare(String(b.o.date)));
   for(const {o,d} of jobs){
     if(!d.date)issues.add(o.no+' has no delivery date: planned as needed today.');
-    const date=d.date?dayAdd(d.date,-dispatch-spare):today, src=[o.id];
+    const date=d.date?dayAdd(d.date,-dispatch-spare):today, src=[o.id], by='out|'+o.id+'|'+(d.id||'rest');deliveries.push({key:by,sale:o.id,date:d.date||''});
     for(const x of d.lines){const l=o.lines[x.ln];if(!l)continue;
-      if(!isKit(s,l.sku)){want(l.sku,x.qty,date,src);continue;}
+      if(!isKit(s,l.sku)){want(l.sku,x.qty,date,src,by);continue;}
       const left=stock(l.sku,x.qty);if(!(left>EPS))continue;
       let parts=[];try{parts=productParts(s,l.sku,left,l.options||{});}catch(e){issues.add(o.no+': '+e.message);}
-      for(const p of aggregate(parts.filter(p=>{const ok=p.variantId||!s.variants.some(v=>v.partId===p.partId&&v.active!==false);if(!ok)issues.add(o.no+': '+labelOf(s,p.partId)+' is not planned, because its variant is chosen when packing.');return ok;}).map(p=>({sku:p.variantId||p.partId,qty:p.qty}))))want(p.sku,p.qty,date,src);}}
+      for(const p of aggregate(parts.filter(p=>{const ok=p.variantId||!s.variants.some(v=>v.partId===p.partId&&v.active!==false);if(!ok)issues.add(o.no+': '+labelOf(s,p.partId)+' is not planned, because its variant is chosen when packing.');return ok;}).map(p=>({sku:p.variantId||p.partId,qty:p.qty}))))want(p.sku,p.qty,date,src,by);}}
   // level by level, the finished parts first: when an item's turn comes, everything that uses it is known, and the earliest need gets the stock
   const made=new Map();for(const o of orders){if(!made.has(o.sku))made.set(o.sku,[]);made.get(o.sku).push(o);}
   const deep=new Map(), depth=(sku,n=0)=>{if(deep.has(sku))return deep.get(sku);if(n>12)return 0;
@@ -167,29 +172,31 @@ function planToOrder(s,{dispatch=1,spare=2}={}){
     done.add(sku);
     const route=itemRoute(s,sku), t=itemTimes(s,sku,route).total, back=d=>t==null?d:dayAdd(d,-t), fresh=[], used=new Map();
     for(const w of (needs.get(sku)||[]).sort((a,b)=>a.date.localeCompare(b.date))){
-      let q=stock(sku,w.q);const {date,src}=w, start=t==null?null:back(date);
+      let q=stock(sku,w.q);const {date,src}=w, by=[w.by], start=t==null?null:back(date);
       for(const x of supply.get(sku)||[]){
         const n=Math.min(x.qty,q);if(!(n>EPS))continue;x.qty=roundMeasured(x.qty-n);q=roundMeasured(q-n);
+        if(x.kind==='orders')jobWait(by,x.doc.id);else buyWait(by,x.draft?(t==null?'':dayAdd(today,t)):x.date&&x.date<today?today:x.date,labelOf(s,sku)+' · '+x.doc.no);
         if(x.kind==='orders'){const u=used.get(x.doc.id)||{date,src:new Set()};src.forEach(i=>u.src.add(i));used.set(x.doc.id,u);}   // the first need is the earliest
         const at={sku,date,kind:x.kind,id:x.doc.id,no:x.doc.no,route:route.how,vendor:x.kind==='purchases'?get(s,'partners',x.doc.partnerId):route.vendor}, k=x.doc.id+'|'+sku+'|'+date;
         if(x.draft)row(k,{...at,type:'draft',start},n,src);
         else if(x.date&&(x.date>date||x.date<today))row(k,{...at,type:'late',start:x.date},n,src);}
       if(!(q>EPS))continue;
-      const f=fresh.find(f=>f.date===date);if(f){f.q=roundMeasured(f.q+q);src.forEach(i=>f.src.add(i));}else fresh.push({q,date,start,src:new Set(src)});}
-    let over=0;const mat=get(s,'materials',sku);
+      const f=fresh.find(f=>f.date===date);if(f){f.q=roundMeasured(f.q+q);src.forEach(i=>f.src.add(i));f.by.add(w.by);}else fresh.push({q,date,start,src:new Set(src),by:new Set(by)});}
+    let over=0, last='';const wait=(by,k)=>route.how==='buy'?buyWait(by,t==null?'':dayAdd(today,t),labelOf(s,sku)+' (to be ordered)'):jobWait(by,k), mat=get(s,'materials',sku);
     for(const f of fresh){
-      const h=Math.min(over,f.q), q=roundMeasured(f.q-h);over=roundMeasured(over-h);if(!(q>EPS))continue;
+      const h=Math.min(over,f.q), q=roundMeasured(f.q-h);over=roundMeasured(over-h);if(h>EPS)wait(f.by,last);if(!(q>EPS))continue;
       const n=mat?suggestBuy(q,+mat.bundle||0):measured(item(s,sku)?.unit)?q:Math.ceil(q-EPS);over=roundMeasured(over+n-q);   // a whole bundle: the rest serves the next delivery
-      row('new|'+sku+'|'+f.date,{type:'new',sku,date:f.date,start:f.start,route:route.how,vendor:route.vendor},n,f.src);
+      last='new|'+sku+'|'+f.date;wait(f.by,last);
+      row(last,{type:'new',sku,date:f.date,start:f.start,route:route.how,vendor:route.vendor},n,f.src);
       if(route.how==='buy')continue;
-      try{for(const l of aggregate(expandPart(s,route.part.id,n,route.variant)))want(l.sku,l.qty,back(f.date),f.src);}catch(e){issues.add(e.message);}}
+      try{for(const l of aggregate(expandPart(s,route.part.id,n,route.variant)))want(l.sku,l.qty,back(f.date),f.src,last);}catch(e){issues.add(e.message);}}
     // what the open production orders of this item still use
-    for(const o of made.get(sku)||[]){const u=used.get(o.id), date=u?back(u.date):today, src=u?.src||(o.salesId?[o.salesId]:[]);
-      for(const l of o.subcontract?toSend(s,o):(o.materials||[]).map(m=>({sku:m.sku,qty:roundMeasured(m.qty*(o.qty?Math.max(0,1-(o.received||0)/o.qty):1))})))want(l.sku,l.qty,date,src);}
+    for(const o of made.get(sku)||[]){const u=used.get(o.id), date=u?back(u.date):today, src=u?.src||(o.salesId?[o.salesId]:[]);if(u)needOf.set(o.id,u.date);fromOf.set(o.id,[...src]);
+      for(const l of o.subcontract?toSend(s,o):(o.materials||[]).map(m=>({sku:m.sku,qty:roundMeasured(m.qty*(o.qty?Math.max(0,1-orderMade(o)/o.qty):1))})))want(l.sku,l.qty,date,src,o.id);}
   }
   const status=x=>x.type==='late'?'late':x.start==null?'time':x.start<today?'over':x.start<=dayAdd(today,7)?'week':'later';
   const list=[...rows.values()].map(r=>({...r,src:[...r.src],status:status(r)})).sort((a,b)=>(a.start||a.date).localeCompare(b.start||b.date)||String(labelOf(s,a.sku)).localeCompare(labelOf(s,b.sku)));
-  return {rows:list,issues:[...issues],jobs:jobs.length};
+  return {rows:list,issues:[...issues],jobs:jobs.length,links,need:needOf,from:fromOf,deliveries};
 }
 const PLAN_STATUS={over:['bad','Overdue'],late:['bad','Arrives late'],week:['warn','This week'],later:['ok','Later'],time:['neutral','Time missing']};
 const POrder={
@@ -236,12 +243,12 @@ const POrder={
 };
 /* the factory part of the Dashboard (Operations and the office) */
 function factoryCards(card,empty){
-  let p;try{p=planToOrder(state,POrder.opt());}catch(e){console.warn('plan',e);return [];}
+  let p, late=0;try{p=planToOrder(state,POrder.opt());late=Cap.plan().jobs.filter(j=>j.late||j.stuck).length;}catch(e){console.warn('plan',e);return [];}
   const n=f=>p.rows.filter(f).length, line=(num,text,go,bad)=>num?`<button type="button" data-ok class="db-todo${bad?' bad':''}" onclick="${go}"><b class="db-todo-n">${num}</b><span class="db-todo-t">${esc(text)}</span><span class="db-todo-a">Open →</span></button>`:'';
   const to=t=>`POrder.tab='${t}';App.go('opplan')`, made=st=>state.orders.filter(o=>o.status===st).length;
   const plan=line(n(r=>r.status==='over'),'Should have started already',to('now'),true)+line(n(r=>r.status==='late'),'Ordered, but arrives too late',to('now'),true)+line(n(r=>r.status==='week'),'To start this week',to('now'))+
     line(n(r=>r.status==='later'),'To start later',to(''))+line(n(r=>r.status==='time'),'Without a start date: lead time missing',"App.go('leadtimes')");
-  const qual=line(qcWaiting().length,'Received goods to check',"App.go('quality')")+line(Qc.open().length,'Failed checks still open',"Qc.tab='open';App.go('quality')",true)+
+  const qual=line(late,'Jobs that cannot be finished in time',"Cap.tab='late';App.go('capacity')",true)+line(qcWaiting().length,'Received goods to check',"App.go('quality')")+line(Qc.open().length,'Failed checks still open',"Qc.tab='open';App.go('quality')",true)+
     line(made('Released'),'Production orders being made',"App.go('production')")+line(made('Draft'),'Draft production orders',"App.go('production')");
   return [card('What to order and make',plan?`<div class="db-todo-list">${plan}</div>`:empty('Every delivery is covered.'),{link:'Plan to order',go:to('')}),card('Factory and quality',qual?`<div class="db-todo-list">${qual}</div>`:empty('Nothing is open.'),{link:'Quality',go:"App.go('quality')"})];
 }

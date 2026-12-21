@@ -3,7 +3,7 @@
    retains the existing record/action search for callers that explicitly request it. */
 
 /* pages: other words people use for them */
-const FIND_PAGES={home:'start apps main',dashboard:'overview start today summary',contacts:'contact people person phone number customer company companies client address book',
+const FIND_PAGES={capacity:'machine machines load busy hours holiday stopped late jobs schedule what if container delay plan',home:'start apps main',dashboard:'overview start today summary',contacts:'contact people person phone number customer company companies client address book',
   quotations:'crm quotations quotation quote quotes offer price sales sale order orders so',sales:'crm quotation quote quotes offer price sale order so',pipeline:'crm deals deal opportunity opportunities leads lead kanban stages won lost',
   customers:'customer client clients company companies crm',tree:'contact people company customer crm map',visits:'visit visits meeting crm log map',clock:'time attendance check in out hours shift late',teamday:'team visits visit check in out attendance hours shift late salesmen timesheet day',sos:'sales order orders so po lpo confirmed customer purchase order deliver driver',marketing:'email campaign mail crm newsletter',
   control:'sales target targets goal salesmen permissions requests crm sleeping floating',requests:'permission ask crm',invoices:'invoice payment payments paid money due customer bill',purchase:'purchase purchases buy buying order orders po vendor supplier request',

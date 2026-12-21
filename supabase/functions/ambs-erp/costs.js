@@ -107,7 +107,7 @@
       const n = e.lines.reduce((a, x) => a + (x.sku === l.sku && x.delta > 0 ? x.delta : 0), 0); if (!(n > 0)) return null;
       let v = 0; for (const x of e.lines) v += x.delta < 0 ? -x.delta * (out.get(x.sku) || 0) : x.sku !== l.sku ? -x.delta * (avg(e, x.sku) || 0) : 0;
       let mins = 0, work = 0; for (const x of o.steps || []) { const m = (x.done && x.actual != null ? +x.actual : +x.minutes) || 0; mins += m; work += m / 60 * rateOf(s, x); }
-      const share = o.qty > 0 ? n / o.qty : 1, bill = o.subcontract ? (s.purchases || []).find(p => p.serviceFor === o.id && p.status !== 'Cancelled') : null, sub = bill ? priceOf(bill, o.sku) * n : 0;
+      const share = o.qty > 0 ? (n + (e.scrapped || 0)) / o.qty : 1, bill = o.subcontract ? (s.purchases || []).find(p => p.serviceFor === o.id && p.status !== 'Cancelled') : null, sub = bill ? priceOf(bill, o.sku) * n : 0;
       if (work > 0) { e.workCost = r8(work * share); e.workMins = r8(mins * share); } if (sub > 0) e.subCost = r8(sub);
       v = Math.max(0, v + work * share + sub); return v > 0 ? v / n : null;
     }
