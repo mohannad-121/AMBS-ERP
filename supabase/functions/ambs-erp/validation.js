@@ -344,7 +344,7 @@ function validateState(s){
     (a.note==null||typeof a.note==='string'&&a.note.length<=300)&&Array.isArray(a.sent)&&a.sent.length<=300&&a.sent.every(x=>x&&typeof x.driverId==='string'&&typeof x.at==='string')),'Invalid driver trip request.');
     need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
-      Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
+      Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005)&&AMBS_BOOKS.reversalsSound('journals',s.journals),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
   const filesOk=(list,max)=>list==null||Array.isArray(list)&&list.length<=max&&list.every(d=>d&&typeof d.id==='string'&&typeof d.name==='string'&&d.name.length<=200&&
     (d.note==null||typeof d.note==='string'&&d.note.length<=500)&&(d.sent==null||/^\d{4}-\d{2}-\d{2}$/.test(d.sent))&&
@@ -377,14 +377,14 @@ function validateState(s){
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){
-    need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&x.amount>0&&typeof x.kind==='string'&&x.kind.length<=60&&
-      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid landed cost on '+p.no+'.');
+    need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&(x.reverses==null?x.amount>0:x.amount<0)&&typeof x.kind==='string'&&x.kind.length<=60&&
+      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120))&&AMBS_BOOKS.reversalsSound('landed',p.landed),'Invalid landed cost on '+p.no+'.');
     need(p.shipments==null||Array.isArray(p.shipments)&&p.shipments.every(x=>x&&typeof x.id==='string'&&['On the way','Arrived','Cancelled'].includes(x.status)&&
       ['container','bl','booking','vessel'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&
       Array.isArray(x.lines)&&x.lines.every(l=>Number.isInteger(l?.ln)&&!!p.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid container on '+p.no+'.');
     need(p.balanceCancelled==null||Array.isArray(p.balanceCancelled),'Invalid cancelled balance on '+p.no+'.');
     need(p.advances==null||Array.isArray(p.advances)&&p.advances.every(x=>x&&typeof x.id==='string'&&['Advance','Refund'].includes(x.type)&&Number.isFinite(x.amount)&&x.amount>0&&
-      typeof x.date==='string'&&['method','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid advance payment on '+p.no+'.');
+      typeof x.date==='string'&&['method','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120))&&AMBS_BOOKS.reversalsSound('advances',p.advances),'Invalid advance payment on '+p.no+'.');
     need(p.lcDoc==null||!!p.lcDoc&&typeof p.lcDoc.no==='string'&&!!p.lcDoc.no.trim()&&p.lcDoc.no.length<=60&&['Open','Closed','Cancelled'].includes(p.lcDoc.status)&&
       Number.isFinite(p.lcDoc.amount)&&p.lcDoc.amount>=0&&['bank','opened','expiry','lastShip','note'].every(k=>p.lcDoc[k]==null||typeof p.lcDoc[k]==='string'&&p.lcDoc[k].length<=300),
       'Invalid letter of credit on '+p.no+'.');

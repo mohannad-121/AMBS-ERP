@@ -123,7 +123,7 @@ const Sync={
     if(!isSalesman()){
       say('trips','Trip','deliveries',x=>x.no+(x.customerName?' · '+x.customerName:''),x=>x.status);say('purchases','Purchase','purchase',x=>x.no,x=>x.status);
       say('orders','Production order','production',x=>x.no,x=>x.status);say('jobs','Dispatch job','dispatch',x=>x.no,x=>x.status);
-      const ev=had('events'), n=(b.events||[]).filter(x=>!ev.has(x.id)).length;if(n)add(n===1?'1 stock movement':n+' stock movements','movement');
+      const ev=had('events'), n=(b.events||[]).filter(x=>!ev.has(x.id)&&!AMBS_COSTS.isValue(x)).length;if(n)add(n===1?'1 stock movement':n+' stock movements','movement');
     }
     if(!crmBoss()&&!isOps())say('sales','Sale','sales',x=>x.no,qLabel);
     return out;

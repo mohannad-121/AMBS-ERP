@@ -67,7 +67,7 @@ function productOdooForm(type,row,old,{packing}={}){
       ${cfRow('Sales Price','pf-price',price)}
       ${cfRow('Sales Taxes','pf-tax',`<span class="pf-taxes"><span class="pf-chip">${VAT_DEFAULT}% VAT</span><span class="ct-txt" data-pf-incl></span></span>`)}
       ${product?cfRow('Cost','pf-cost',`<span id="pf-cost" class="ct-txt">From its parts (Product BOM)</span>`):
-        cfRow('Cost','pf-cost',`<span class="pf-price"><input id="pf-cost" name="cost" type="number" min="0" step="any" inputmode="decimal" value="${esc(row.cost??'')}" ${ph('0.00')} aria-label="Cost"><span class="pf-cur">AED</span></span>`)}
+        isOps()&&old?'<input type="hidden" name="cost" value="">':cfRow('Cost','pf-cost',`<span class="pf-price"><input id="pf-cost" name="cost" type="number" min="0" step="any" inputmode="decimal" value="${esc(row.cost??'')}" ${ph('0.00')} aria-label="Cost"><span class="pf-cur">AED</span></span>`)}
       ${cfRow('Category','pf-cat',`<input id="pf-cat" name="category" list="pf-cats" value="${esc(row.category||'')}" aria-label="Category" ${ph('e.g. Safety net')}><datalist id="pf-cats">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`)}
       ${cfCode(type,old).replace('>Code<','>Reference<')}
       ${cfRow('Barcode','pf-bar',`<input id="pf-bar" name="barcode" value="${esc(row.barcode||'')}" maxlength="60" aria-label="Barcode" ${ph('scan or type')}>`)}
@@ -80,7 +80,7 @@ function productOdooForm(type,row,old,{packing}={}){
       ${product?'':`<div class="cf-groups"><div class="cf-group">${cfRow('Name on delivery papers','pf-dlv',`<input id="pf-dlv" name="dlvName" value="${esc(row.dlvName||'')}" maxlength="120" aria-label="Name on delivery papers" ${ph('e.g. Main body 3.0 m (untreated steel)')}>`)}</div></div>`}</div>`;
   const purchase=product?'':`<div class="pf-pane">${material?`<div class="form-grid">${number('Bundle quantity (units per bundle)','bundle',row.bundle??0,0,1)}
       ${field('Section profile (links to calculators)',`<select class="sel" name="profileKey"><option value="">— not linked —</option>${twcTypeOptions(row.profileKey||'')}</select>`)}
-      ${number('Stock length (m)','stockLen',row.stockLen??6)}${number('Rate (AED per kg)','rateKg',row.rateKg??0)}${number('Rate (AED per piece)','ratePc',row.ratePc??0)}</div>`:''}
+      ${number('Stock length (m)','stockLen',row.stockLen??6)}${isOps()&&old?'':number('Rate (AED per kg)','rateKg',row.rateKg??0)+number('Rate (AED per piece)','ratePc',row.ratePc??0)}</div>`:''}
       <h4 class="pf-h">Reordering rule</h4><div class="form-grid">${reorderFields(row,part,row.id||'')}</div></div>`;
   const opening=material?(old?input('Opening / initial stock','opening',qfmt(materialOpening(state,old.id)),{extra:'readonly'}):number('Opening / initial stock','opening',0,0,'any'))+
     (!old?`<div class="full" data-opening-location hidden>${select('Opening stock custody location','openingLocation',locOptions(),'',false,'Choose a custody location')}</div>`:''):'';

@@ -193,7 +193,7 @@
       salesId: r.salesId, at: r.at, notes: '', lines: (r.lines || []).map(l => ({ sku: l.sku, qty: l.qty, received: l.received || 0, price: 0 })) }));
     if (Array.isArray(s.drivers)) out.drivers = s.drivers.map(r => ({ ...trim(r, 'Driver'), phone: '', vehicles: [] }));
     if (Array.isArray(s.employees)) out.employees = s.employees.filter(e => e.department === 'Sales').map(e => ({ id: e.id, name: e.name, department: 'Sales', active: e.active, ...(lc(e.email) === me ? { email: e.email } : {}) }));
-    out.events = (out.events || []).map(e => { const o = { ...e }; for (const k of ['partnerId', 'partyType', 'note', 'notes', 'reference', 'by', 'image', 'x']) delete o[k]; return o; });
+    out.events = (out.events || []).filter(e => !root.AMBS_COSTS.isValue(e)).map(e => { const o = { ...e }; for (const k of ['partnerId', 'partyType', 'note', 'notes', 'reference', 'by', 'image', 'x']) delete o[k]; return o; });
     const set = s.settings || {}, roles = {};
     for (const k in set.roles || {}) if (set.roles[k] === 'Sales') roles[k] = 'Sales';
     out.settings = { ...set, roles };
@@ -234,6 +234,9 @@
     const used = JSON.stringify(['orders', 'purchases', 'plans', 'jobs', 'events', 'trips', 'transfers', 'pplans', 'waAsks'].map(t => s[t] || []));
     out.sales = (s.sales || []).filter(r => RUNNING.includes(r.status) || used.includes('"' + r.id + '"')).map(opsSale);
     if (Array.isArray(s.sendLog)) { const vend = vendIds(s); out.sendLog = s.sendLog.filter(r => vend.has(r.partnerId) || r.partyType === 'suppliers'); }
+    // what an item costs is not sent to him either (costs.js); the server gives his stock movements their cost. Purchase prices stay: he buys
+    for (const t of ['materials', 'parts', 'products', 'variants', 'workcenters']) if (Array.isArray(s[t])) out[t] = s[t].map(noCost);
+    out.events = (s.events || []).filter(e => !root.AMBS_COSTS.isValue(e)).map(noCost);
     if (s.settings?.goals) out.settings = without(s.settings, ['goals']);
     return out;
   }

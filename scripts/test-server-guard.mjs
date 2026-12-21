@@ -2,7 +2,7 @@
    What may a save do to confirmed invoices, credit notes, vendor bills and their payments? */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {openApp,order,purchase,demo,test,knownBug,finish,TODAY,LEGACY} from './lib/erp.mjs';
+import {openApp,order,purchase,demo,test,finish,TODAY,LEGACY} from './lib/erp.mjs';
 
 const people={'owner@x.ae':'owner','admin@x.ae':'admin','staff@x.ae':'staff','ops@x.ae':'staff','sales@x.ae':'staff','acc@x.ae':'staff'};
 const db={revision:1,snapshot:null,backups:[],fail:''}, copy=x=>x===undefined?x:structuredClone(x);
@@ -253,17 +253,83 @@ await test('a new, empty workspace opens and takes its first save',async()=>{
   const got=await ask('owner@x.ae','GET');assert.equal(got.status,200,got.message);
   const r=await ask('owner@x.ae','PUT',{revision:got.revision,snapshot:first});assert.equal(r.status,200,r.message);
 });
-/* ---- for Phase 3: money that is not protected yet. The server accepts these changes today from an office user without a role ---- */
-const extras=s=>{const p=s.purchases[0];p.advances=[{id:'a1',type:'Advance',date:'2026-12-01',amount:300,method:'Bank',ref:'TT',at,by:'T'}];p.landed=[{id:'l1',kind:'Freight',amount:100,date:'2026-12-02',vendor:'',ref:'',split:'value',at,by:'T'}];
+/* ---- vendor advances, landed costs, journal entries: saved is saved, a mistake is reversed ---- */
+const adv=(id,type,amount,more={})=>({id,type,date:'2026-12-01',amount,method:'Bank',ref:'TT',at,by:'T',...more});
+const extras=s=>{const p=s.purchases[0];p.advances=[adv('a1','Advance',300),adv('a2','Refund',50)];p.landed=[{id:'l1',kind:'Freight',amount:100,date:'2026-12-02',vendor:'',ref:'',split:'value',at,by:'T'}];
   s.journals=[{id:'j1',no:'JV/2026/00001',date:'2026-11-30',memo:'Rent',lines:[{account:'6100',debit:500,credit:0,note:''},{account:'1010',debit:0,credit:500,note:''}],by:'T',at,updated:at}];};
-for(const [name,change] of [
-  ['the amount of a vendor advance is changed',s=>{s.purchases[0].advances[0].amount=1;}],['a vendor advance is deleted',s=>{delete s.purchases[0].advances;}],
-  ['the amount of a landed cost is changed',s=>{s.purchases[0].landed[0].amount=1;}],['a landed cost is deleted',s=>{delete s.purchases[0].landed;}],
-  ['the amount of a manual journal entry is changed',s=>{for(const l of s.journals[0].lines){if(l.debit)l.debit=1;else l.credit=1;}}],['a manual journal entry is deleted',s=>{s.journals=[];}]])
-  await knownBug('Phase 3: refused when '+name,async()=>{reset(extras);assert.equal((await save('staff@x.ae',change)).status,422);});
-await knownBug('Phase 3: item costs are not sent to Operations',async()=>{reset();const got=await ask('ops@x.ae','GET');assert.equal(got.status,200,got.message);assert.equal(got.snapshot.state.parts.filter(p=>p.cost!=null).length,0);});
+const undo=(who,reverses,more)=>({id:'r-'+reverses,reverses,date:'2026-12-10',reason:'Typing mistake',at,by:'T',user:who,...more});
+const UNDO={a1:(s,w,m)=>s.purchases[0].advances.push(undo(w,'a1',{type:'Refund',amount:300,method:'Bank',ref:'',...m})),a2:(s,w,m)=>s.purchases[0].advances.push(undo(w,'a2',{type:'Advance',amount:50,method:'Bank',ref:'',...m})),
+  l1:(s,w,m)=>s.purchases[0].landed.push(undo(w,'l1',{kind:'Freight',amount:-100,split:'value',vendor:'',ref:'',...m})),
+  j1:(s,w,m)=>s.journals.push(undo(w,'j1',{no:'JV/2026/00002',memo:'Reversal of JV/2026/00001',lines:[{account:'6100',debit:0,credit:500},{account:'1010',debit:500,credit:0}],...m}))};
+await test('refused for everybody: changing or deleting an advance, a landed cost or a journal entry, or its purchase',async()=>{
+  reset(extras);
+  for(const who of ['staff@x.ae','acc@x.ae','owner@x.ae']){
+    await refused(who,s=>{s.purchases[0].advances[0].amount=1;},/vendor advance .*cannot be changed/);await refused(who,s=>{s.purchases[0].advances.pop();},/vendor advance .*cannot be deleted/);await refused(who,s=>{delete s.purchases[0].advances;},/cannot be deleted/);
+    await refused(who,s=>{s.purchases[0].landed[0].amount=1;},/landed cost .*cannot be changed/);await refused(who,s=>{delete s.purchases[0].landed;},/landed cost .*cannot be deleted/);
+    await refused(who,s=>{for(const l of s.journals[0].lines){if(l.debit)l.debit=1;else l.credit=1;}},/journal entry JV\/2026\/00001 cannot be changed/);await refused(who,s=>{s.journals[0].memo='x';},/cannot be changed/);await refused(who,s=>{s.journals=[];},/cannot be deleted/);
+  }
+  reset(s=>{s.purchases.push(purchase([{sku:'post',qty:1,price:40}],{id:'po9',no:'P00009',status:'Draft',advances:[adv('a9','Advance',10)]}));});
+  await refused('owner@x.ae',s=>{s.purchases=s.purchases.filter(p=>p.id!=='po9');},/P00009 has a vendor advance/);
+});
+await test('reversed once, by the owner, administrators and Accounts only, with the right amount, reason and person',async()=>{
+  for(const id of ['a2','l1','j1']){
+    reset(extras);
+    for(const who of ['staff@x.ae'])await refused(who,s=>UNDO[id](s,who),/Only the owner/);
+    for(const [more,words] of [[{user:'admin@x.ae'},/who did it/],[{date:'2026-11-01'},/date must be/],[{date:'2099-01-01'},/date must be/],[{reason:'Because'},/not right/],[{amount:7,lines:[]},/not right|Invalid/],[{reverses:'nothing'},/does not exist/]])await refused('acc@x.ae',s=>UNDO[id](s,'acc@x.ae',more),words);
+    await allowed('acc@x.ae',s=>UNDO[id](s,'acc@x.ae'));await refused('owner@x.ae',s=>UNDO[id](s,'owner@x.ae',{id:'again'}),/already reversed/);
+    await refused('owner@x.ae',s=>UNDO[id](s,'owner@x.ae',{id:'again',reverses:'r-'+id}),/does not exist/);
+  }
+  reset(extras);await refused('owner@x.ae',s=>UNDO.a1(s,'owner@x.ae'),/More advance is used or refunded/);                         // 50 was refunded already
+  await allowed('owner@x.ae',s=>UNDO.a2(s,'owner@x.ae'));await allowed('admin@x.ae',s=>UNDO.a1(s,'admin@x.ae'));
+});
+await test('the books after the reversals: advance, landed cost and journal entry are back at 0, debits = credits',async()=>{
+  reset(extras);const app=()=>openApp(db.snapshot.state), b=()=>{const x=app();for(const e of x.calc('ledgerEntries',x.state))assert(Math.abs(e.lines.reduce((n,l)=>n+l[1]-l[2],0))<0.005,e.text);return Object.fromEntries(x.calc('accTotals',x.state,'','2099-12-31').map(a=>[a.code,a.close]));};
+  await allowed('owner@x.ae',s=>{s.settings.company='AMBS Test 2';});                                                                    // the landed cost gets into the stock value
+  const was=b();assert.deepEqual([was['1250'],was['5200'],was['6100'],was['2100']],[250,100,500,-100]);
+  for(const id of ['a2','a1','l1','j1'])await allowed('acc@x.ae',s=>UNDO[id](s,'acc@x.ae'));
+  const now=b();assert.deepEqual([now['1250'],now['5200'],now['6100'],now['2100']],[0,0,0,0]);assert.equal(now['1010']-was['1010'],750);assert(now['1400']<was['1400']);
+});
+await test('practice records with advances and journal entries are removed whole',async()=>{
+  reset(s=>{extras(s);s.journals[0].example=true;s.purchases.push(purchase([{sku:'post',qty:1,price:40}],{id:'poX',no:'P00010',status:'Draft',example:true,advances:[adv('aX','Advance',10)]}));});
+  const s=await allowed('staff@x.ae',x=>{x.journals=[];x.purchases=x.purchases.filter(p=>p.id!=='poX');});assert.equal(s.journals.length,0);
+});
+
+/* ---- the cost of stock movements ---- */
+const COSTS=globalThis.AMBS_COSTS, move=(id,delta,more={})=>({id,type:'Record Stock Adjustment',at,by:'T',note:'Count',lines:[{sku:'post',location:'store',delta}],...more});
+const ev=(s,id)=>s.events.find(e=>e.id===id), avg=()=>{const p=COSTS.pools(db.snapshot.state).get('post');return p.v/p.q;};
+await test('Operations: no item costs are sent, and the server gives his movements their cost',async()=>{
+  reset(s=>{extras(s);s.workcenters=[{id:'w',name:'Weld',rate:60,active:true}];});await allowed('owner@x.ae',s=>{s.settings.company='X';});assert(db.snapshot.state.events.some(COSTS.isValue));
+  const got=await ask('ops@x.ae','GET'), seen=got.snapshot.state;assert.equal(got.status,200,got.message);
+  for(const t of ['parts','materials','variants','workcenters'])assert.equal(seen[t].filter(r=>r.cost!=null||r.rate||r.ratePc||r.rateKg).length,0,t);
+  assert(!/"(cost|addCost|workCost|subCost)":/.test(JSON.stringify(seen.events)));assert(!seen.events.some(COSTS.isValue));assert.equal(seen.purchases[0].lines[0].price,40);                    // the purchase price stays
+  const was=copy(db.snapshot.state), a=avg(), s=await allowed('ops@x.ae',x=>{x.events.push(move('ops1',-3));x.parts.find(p=>p.id==='post').name='Post 2';x.parts.find(p=>p.id==='net').cost=1;});
+  assert(Math.abs(ev(s,'ops1').lines[0].cost-a)<1e-6);assert.equal(s.parts.find(p=>p.id==='post').cost,40);assert.equal(s.parts.find(p=>p.id==='net').cost,100);assert.equal(s.parts.find(p=>p.id==='post').name,'Post 2');assert.equal(s.workcenters[0].rate,60);
+  assert.deepEqual(s.events.slice(0,was.events.length),was.events);
+  await allowed('ops@x.ae',x=>{x.events.push(move('ops2',2));});assert.equal(COSTS.pending(db.snapshot.state),0);
+});
+await test('a salesman receives no costs at all',async()=>{
+  reset();const got=await ask('sales@x.ae','GET');assert.equal(got.status,200,got.message);assert(!/"(cost|addCost|workCost|subCost)":/.test(JSON.stringify(got.snapshot.state.events)));
+});
+await test('an open page of the older website: its movements get a cost, the saved costs stay, and it can save again',async()=>{
+  reset();const old=await ask('staff@x.ae','GET'), page=copy(old.snapshot);for(const e of page.state.events)for(const l of e.lines)delete l.cost;delete page.state.settings.costsSaved;
+  page.state.events.push(move('old1',-1));const r=await ask('staff@x.ae','PUT',{revision:old.revision,snapshot:page});assert.equal(r.status,200,r.message);
+  assert.equal(ev(db.snapshot.state,'old1').lines[0].cost,40);assert(db.snapshot.state.settings.costsSaved);assert.equal(COSTS.pending(db.snapshot.state),0);
+  page.state.purchases[0].landed=[{id:'lx',kind:'Freight',amount:10,date:'2026-12-02',vendor:'',ref:'',split:'value',at,by:'T'}];const r2=await ask('staff@x.ae','PUT',{revision:r.revision,snapshot:page});assert.equal(r2.status,200,r2.message);assert(ev(db.snapshot.state,'value:lx'));
+  page.state.events.push(move('old2',-1));const r3=await ask('staff@x.ae','PUT',{revision:r2.revision,snapshot:page});assert.equal(r3.status,200,r3.message);assert(ev(db.snapshot.state,'value:lx'));     // it does not know this entry
+});
+await test('a movement still cannot be changed or removed, and a typed cost is ignored',async()=>{
+  reset();for(const who of ['staff@x.ae','owner@x.ae']){await refused(who,s=>{s.events[0].lines[0].delta=1000;},/cannot be changed or removed/);await refused(who,s=>{s.events.splice(1,1);},/cannot be changed or removed|do not match/);}
+  const s=await allowed('staff@x.ae',x=>{x.events[0].lines[0].cost=1;x.events.push(move('t1',5,{lines:[{sku:'post',location:'store',delta:5,cost:9999}]}));});assert.equal(s.events[0].lines[0].cost,40);assert.equal(ev(s,'t1').lines[0].cost,40);
+});
+await test('one-time step for stock costs: a backup first, no total changes, and nobody else can start it',async()=>{
+  reset(s=>{delete s.settings.costsSaved;for(const e of s.events){delete e.est;for(const l of e.lines)delete l.cost;}s.parts.find(p=>p.id==='post').cost=40.337;});
+  const look=s=>{const a=openApp(copy(s),{freeze:false});return JSON.stringify([a.calc('ledgerEntries',a.state),a.calc('accTotals',a.state,'','2026-11-30')]);}, was=look(db.snapshot.state);
+  await ask('staff@x.ae','GET');assert(!db.snapshot.state.settings.costsSaved);const mid=await allowed('staff@x.ae',s=>{s.events.push(move('m1',1));});assert.equal(ev(mid,'m1').lines[0].cost,undefined);const before=look(db.snapshot.state);
+  await ask('owner@x.ae','GET');assert(db.snapshot.state.settings.costsSaved);assert.equal(db.backups.length,1);assert.equal(look(db.snapshot.state),before);assert.notEqual(was,before);
+  await ask('owner@x.ae','GET');assert.equal(db.backups.length,1);
+});
 await test('a file that exists twice is the same in both places',()=>{
-  for(const f of ['books.js','privacy.js','demo.js'])assert.equal(readFileSync(new URL('../public/assets/'+f,import.meta.url),'utf8'),readFileSync(new URL('../supabase/functions/ambs-erp/'+f,import.meta.url),'utf8'),f);
+  for(const f of ['books.js','costs.js','privacy.js','demo.js'])assert.equal(readFileSync(new URL('../public/assets/'+f,import.meta.url),'utf8'),readFileSync(new URL('../supabase/functions/ambs-erp/'+f,import.meta.url),'utf8'),f);
 });
 console.error=quiet;
 finish();

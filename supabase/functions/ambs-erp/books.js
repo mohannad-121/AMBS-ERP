@@ -130,6 +130,34 @@
     must(paysSound(e), 'The payments on ' + name + ' are not right. Reload the page and try again.');
     must(now.reduce((n, p) => n + p.amount, 0) <= amounts(e).total + 0.02, 'The payments on ' + name + ' are more than its total.');
   }
+  /* Money outside invoices and bills: vendor advances and refunds, landed costs, manual journal entries. Saved is saved: a mistake is
+     corrected by a reversal, one more row {reverses: id, date, reason, note, at, by, user}. An advance is taken back by a refund row and
+     a refund by an advance row; a landed cost by minus the amount; a journal entry by the same lines with debit and credit exchanged. */
+  const undone = (list, id) => (list || []).find(x => x?.reverses === id), swapped = lines => (lines || []).map(l => ({ account: l.account, debit: l.credit, credit: l.debit }));
+  const MONEY = { advances: 'vendor advance', landed: 'landed cost', journals: 'journal entry' };
+  const mirrors = { advances: (o, r) => r.amount === o.amount && r.type === (o.type === 'Refund' ? 'Advance' : 'Refund') && r.method === o.method,
+    landed: (o, r) => r.amount === -o.amount && r.split === o.split && r.kind === o.kind, journals: (o, r) => same(swapped(o.lines), (r.lines || []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit }))) };
+  /* are the reversals in a list right? (part of the check of the whole workspace) */
+  const reversalsSound = (kind, list) => { const seen = new Set(); return (list || []).every(r => { if (r.reverses == null) return true; const o = list.find(x => x.id === r.reverses), once = !seen.has(r.reverses); seen.add(r.reverses);
+    return once && !!o && o !== r && o.reverses == null && mirrors[kind](o, r) && REASONS.includes(r.reason) && (r.note == null || typeof r.note === 'string' && r.note.length <= 200); }); };
+  function fixed(kind, was, now, where, { boss, money, who }) {
+    const word = MONEY[kind], today = new Date(Date.now() + 14 * 3600e3).toISOString().slice(0, 10), had = new Set((was || []).map(x => x.id)), sent = new Map((now || []).map(x => [x?.id, x]));
+    for (const o of was || []) { const n = sent.get(o.id); if (!n && o.example) continue;                                        // practice records are removed whole
+      must(n, 'The ' + word + ' ' + (o.no || where) + ' cannot be deleted. Reverse it.'); must(same(o, n), 'The ' + word + ' ' + (o.no || where) + ' cannot be changed. Reverse it and make a new one.'); }
+    for (const r of now || []) { if (had.has(r?.id) || r?.reverses == null) continue;
+      must(money, 'Only the owner, an administrator or the Accounts role can reverse a ' + word + '.');
+      const o = (was || []).find(x => x.id === r.reverses); if (!o && boss) continue;                                        // a backup brings both
+      must(o && o.reverses == null, 'The ' + word + ' to reverse does not exist.'); must(!undone(was, o.id), 'This ' + word + ' is already reversed.');
+      must(r.date >= o.date && r.date <= today, 'The reversal date must be between the ' + word + ' and today.');
+      must(r.by && (who == null || r.user === who), 'The reversal does not say who did it. Reload the page and try again.'); }
+    must(reversalsSound(kind, now), 'The reversal of this ' + word + ' is not right. Reload the page and try again.');
+  }
+  function others(prior, next, who) {
+    const now = new Map((next.purchases || []).map(p => [p.id, p])), old = new Map((prior.purchases || []).map(p => [p.id, p]));
+    for (const p of old.values()) if (!now.has(p.id) && !p.example) must(!p.advances?.length && !p.landed?.length, p.no + ' has a ' + (p.advances?.length ? 'vendor advance' : 'landed cost') + ' and cannot be deleted.');
+    for (const p of now.values()) for (const k of ['advances', 'landed']) { const o = old.get(p.id)?.[k]; if (o?.length || p[k]?.length) fixed(k, o, p[k], 'on ' + p.no, who); }
+    fixed('journals', prior.journals, next.journals, '', who);
+  }
   /* prior: what is stored now, next: what somebody wants to save (boss: owner or administrator). Amounts that are missing on a
      document confirmed in this save are added, so an open page of the older website keeps working. */
   function guard(prior, next, { boss = false, money = boss, who } = {}) {
@@ -138,6 +166,7 @@
     if (prior.settings?.amountsSaved && next.settings) next.settings.amountsSaved = prior.settings.amountsSaved;
     // "Clear data" (owner and administrators): everything goes at once
     if (boss && ['sales', 'purchases', 'events'].every(t => !(next[t] || []).length)) return;
+    others(prior, next, { boss, money, who });
     const abroad = imports(next);
     for (const table of ['sales', 'purchases']) {
       const lists = TABLES.filter(t => t[0] === table), old = new Map((prior[table] || []).map(o => [o.id, o])), now = new Map((next[table] || []).map(o => [o.id, o]));
@@ -182,5 +211,5 @@
   const all = { pending: s => pending(s) + COSTS().pending(s), freeze: s => { const n = freeze(s); return s ? n + COSTS().fill(s) : n; },
     guard: (prior, next, who) => { guard(prior, next, who); if (prior) COSTS().post(prior, next, who); else if (next) COSTS().fill(next); } };
   root.AMBS_BOOKS = { RATE, TABLES, round2, roundOld, orderRound, linesSum, sealDemo, differences, confirmed, work, amounts, reverse, sumsOf, seal, each, sound, ...all,
-    REASONS, payKey, reversedBy, openPays, waiting, paidFor, paysSound, creditNeeds };
+    REASONS, payKey, reversedBy, openPays, waiting, paidFor, paysSound, creditNeeds, undone, swapped, reversalsSound };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -72,7 +72,7 @@ const po=app=>app.row('purchases','po'), land=(app,amount,split='value')=>app.fi
 await test('landed cost: shared by value or by quantity',async()=>{
   const app=await bought();await land(app,180);assert.deepEqual(app.calc('landedShares',po(app)),[90,90]);assert.deepEqual([0,1].map(i=>app.calc('landedUnit',po(app),i)),[99,33]);
   await land(app,40,'qty');assert.deepEqual(app.calc('landedShares',po(app)),[100,120]);
-  await app.fill('landedRemove',['po',po(app).landed[0].id]);assert.deepEqual(app.calc('landedShares',po(app)),[10,30]);
+  app.asAccounts();await app.fill('landedReverse',['po',po(app).landed[0].id],{reason:'Typing mistake'});assert.deepEqual(app.calc('landedShares',po(app)),[10,30]);
 });
 await test('landed cost is in the books as an expense; "Use as item cost" changes the item cost',async()=>{
   const app=await bought();await land(app,180);let b=books(app);assert.deepEqual([b['5200'],b['2100']],[180,-180]);assert.equal(cost(app,'net'),100);

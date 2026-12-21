@@ -3726,7 +3726,7 @@ const navGroups=()=>{const g=isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:is
 const isOps=(s=state)=>typeof CLOUD!=='undefined'&&(CLOUD.demo?CLOUD.role!=='owner':CLOUD.role==='staff')&&!!s&&PRIV.isOps(s.settings,meKey());
 const opsGroups=()=>[['Overview',[['dashboard','dashboard'],['sos','invoice']]],['Lists',[['contacts','users']],true],...GROUPS.filter(([g])=>['Purchase','Manufacturing','Inventory','Tracking','Transport','Products'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>!['bills','lcs'].includes(r))])];
 const opsMay=r=>['home','customers','plan-new','purchase-new'].includes(r)||opsGroups().some(([,rows])=>rows.some(([x])=>x===r));
-const OPS_OFF=/(^|[^\w.'])(sales(View|Edit|New|Status|Lost|Requote|Shipment|Changes|CloseRest|Deliver|Duplicate|OrderPDF)|lead[A-Z]\w*|invoice[A-Z]\w*|bill(Create|Edit|View|Pay|Post|Cancel)|credit[A-Z]\w*|return(Edit|Repair)|statementAsk|vat[A-Z]\w*|advance(Pay|Remove)|lcEdit|journal[A-Z]\w*|account(Edit|Delete)|crm[A-Z]\w*|pipeOpen|(Act|Cust|Chat|Pipe|Opp|Sal|Quo|Lists|Win)\.\w+)\(/;
+const OPS_OFF=/(^|[^\w.'])(sales(View|Edit|New|Status|Lost|Requote|Shipment|Changes|CloseRest|Deliver|Duplicate|OrderPDF)|lead[A-Z]\w*|invoice[A-Z]\w*|bill(Create|Edit|View|Pay|Post|Cancel)|credit[A-Z]\w*|return(Edit|Repair)|statementAsk|vat[A-Z]\w*|advance(Pay|Reverse)|landedReverse|lcEdit|journal[A-Z]\w*|account(Edit|Delete)|crm[A-Z]\w*|pipeOpen|(Act|Cust|Chat|Pipe|Opp|Sal|Quo|Lists|Win)\.\w+)\(/;
 const opsOff=act=>OPS_OFF.test(act||'')||[...(act||'').matchAll(/(?:App|Mobile)\.go\('([\w-]+)'/g)].some(m=>!opsMay(m[1]));
 const lookOnly=()=>isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
@@ -7020,7 +7020,7 @@ function variantEdit(partId,id){
   });
   const partRule=Number.isFinite(part?.reorderMin)?`The part's rule (${nfmt(part.reorderMin,2)} / ${nfmt(part.reorderMax,2)}) is used when these are empty.`:'';
   formModal(id?'Edit Variant':'Add Variant',`<div class="form-grid">${input('SKU','code',v.code,{required:true})}
-    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${number('Sales price (AED, optional)','salesPrice',v.salesPrice??'',0,'any',false)}${number('Variant cost (AED, optional)','cost',v.cost??'',0,'any',false)}${imageField(v.image)}
+    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${number('Sales price (AED, optional)','salesPrice',v.salesPrice??'',0,'any',false)}${isOps()&&v.id?'<input type="hidden" name="cost" value="">':number('Variant cost (AED, optional)','cost',v.cost??'',0,'any',false)}${imageField(v.image)}
     ${reorderFields(v,true,partId)}${partRule?`<div class="field full material-help">${esc(partRule)}</div>`:''}</div>`,async f=>{
     const image=await imageValue(f,v.image);
     const rule={};readReorder(f,rule);
@@ -7403,16 +7403,16 @@ function bomOverview(type,id,choice){
   const pickers=type==='products'?opts.map(({a,values})=>field(a.name,`<select class="sel" data-ov="${esc(a.id)}" onchange="${esc(pick)}">${values.map(v=>`<option value="${esc(v.id)}"${choice[a.id]===v.id?' selected':''}>${esc(v.name)}</option>`).join('')}</select>`)).join(''):
     variants.length?field('Variant',`<select class="sel" data-ov="variant" onchange="${esc(pick)}">${variants.map(v=>`<option value="${esc(v.id)}"${choice.variant===v.id?' selected':''}>${esc(v.name)}</option>`).join('')}</select>`):'';
   const money=n=>n==null?'—':nfmt(n,2)+' AED';
-  const what=type==='products'?'product':'part', plural=count===1?what:what+'s';
+  const what=type==='products'?'product':'part', plural=count===1?what:what+'s', cut=isOps()?2:4;   // Operations sees the parts, not what they cost
   infoModal('BoM overview · '+label(row),`<div class="bom-ov"><div class="form-grid">${pickers}${qtyBox()}</div>
     ${blocked?note('This combination is excluded ('+excludeText(state,blocked)+'). It cannot be sold.','warn'):''}
     ${own?note('This variant has its own BOM. It is used instead of the part BOM.'):''}
     ${kv([['BOM',[rec?.ref,type==='parts'&&bomMakes(rec)!==1?'makes '+nfmt(bomMakes(rec),2):''].filter(Boolean).join(' · ')],
-      ['Cost for '+count+' '+plural,money(tree.total)],['Cost for one '+what,count>1?money(tree.total/count):''],
-      ['Lines without a price',tree.unpriced?String(tree.unpriced)+' (set the material rate, the subcontractor charge, or the cost of a bought part)':'']])}
-    ${table(['Item','Quantity','Rate','Cost'],tree.rows.map(r=>[
+      ...(isOps()?[]:[['Cost for '+count+' '+plural,money(tree.total)],['Cost for one '+what,count>1?money(tree.total/count):''],
+      ['Lines without a price',tree.unpriced?String(tree.unpriced)+' (set the material rate, the subcontractor charge, or the cost of a bought part)':'']])])}
+    ${table(['Item','Quantity','Rate','Cost'].slice(0,cut),tree.rows.map(r=>[
       `<div class="bom-ov-item" style="padding-left:${r.depth*22}px"><small class="sub">${esc(r.kind)}</small> ${esc(r.name)}${r.note?` <span class="o-tag">${esc(r.note)}</span>`:''}</div>`,
-      esc(r.qtyText||qfmt(r.qty,r.unit)),esc(r.rateText||''),`<b>${esc(money(r.cost))}</b>`]),'This BOM has no lines for these choices.')}</div>`);
+      esc(r.qtyText||qfmt(r.qty,r.unit)),esc(r.rateText||''),`<b>${esc(money(r.cost))}</b>`].slice(0,cut)),'This BOM has no lines for these choices.')}</div>`);
 }
 
 /* Work centers and operations (Odoo): where a part is worked on and for how long. Labour = minutes / 60 × hourly rate. */
@@ -7430,7 +7430,7 @@ function workcentersPage(){
 function workcenterEdit(id){
   const old=get(state,'workcenters',id), row=old||{};
   formModal((old?'Edit ':'Add ')+'Work Center',`<div class="item-form">${formSection('factory','Work center','Where the work is done and what one hour of it costs',
-    input('Work center name','name',row.name,{extra:'placeholder="e.g. Welding bay"'})+number('Rate (AED per hour)','rate',row.rate??0)+area('Notes','notes',row.notes))}</div>`,async f=>{
+    input('Work center name','name',row.name,{extra:'placeholder="e.g. Welding bay"'})+(isOps()&&row.id?'<input type="hidden" name="rate" value="0">':number('Rate (AED per hour)','rate',row.rate??0))+area('Notes','notes',row.notes))}</div>`,async f=>{
     const name=valOf(f,'name'), rate=qty(valOf(f,'rate')||0,'Rate',true);
     need(name,'Enter a name.');
     await commit(s=>{
@@ -8591,7 +8591,10 @@ function itemLinesCell(rows,moreAction='',max=2){
   return `<ul class="mv-lines">${shown.join('')}</ul>`+(more>0?`<button type="button" class="mv-more"${moreAction?` onclick="${moreAction}"`:''}>+ ${more} more item${more===1?'':'s'}</button>`:'');
 }
 const eventLinesCell=e=>itemLinesCell(e.lines.map(l=>({sku:l.sku,qty:l.delta,signed:true})),`eventView(${escapeArg(e.id)})`);
+/* a landed cost changes the value of the stock, not the stock: such entries are in the ledger, not in the lists of movements */
+const stockMoves=()=>state.events.filter(e=>!AMBS_COSTS.isValue(e));
 function eventsTable(events=state.events){
+  events=events.filter(e=>!AMBS_COSTS.isValue(e));
   return table(['Date','Event','Items & quantities','Location','Related company / site','Reference','Actions'],events.slice().sort(dateSort).map(e=>{
     const linked=eventLinks(state,e);
     return [
@@ -8737,7 +8740,7 @@ function inventoryPage(){
   const tab=(v,icon,label,n)=>`<button type="button" role="tab" class="inv-view${Inv.view===v?' on':''}" aria-selected="${Inv.view===v}" onclick="Inv.show('${v}')">${ic(icon)}${esc(label)}<span>${n}</span></button>`;
   const items=new Set(stockRows(state).filter(b=>Math.abs(b.qty)>EPS).map(b=>b.sku)).size;
   return head('Operations',TITLES.inventory)+stockActionCards()+
-    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',state.events.length)}${tab('scrap','trash','Scrap',state.events.filter(e=>e.type===SCRAP).length)}${tab('transfers','swap','Transfers',state.transfers.filter(t=>['Draft','Ready'].includes(t.status)).length)}</div>`+
+    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',stockMoves().length)}${tab('scrap','trash','Scrap',state.events.filter(e=>e.type===SCRAP).length)}${tab('transfers','swap','Transfers',state.transfers.filter(t=>['Draft','Ready'].includes(t.status)).length)}</div>`+
     (Inv.view==='transfers'?transfersList():Inv.view==='scrap'?scrapList():moves?mvWrap()+legacyMoves:invStock()+legacyChecks);
 }
 function movementsPage(){Inv.view='moves';return inventoryPage();}
@@ -8945,7 +8948,7 @@ function mvText(e){
   const [,,title]=FEED_KIND[e.type]||['','',evType(e.type)], l=eventLinks(state,e);
   return searchKey([title,e.type,e.by,e.note,l.company,l.site,...e.lines.flatMap(x=>{const it=item(state,x.sku);return [it?.name,it?.code,labelOf(state,x.sku),locName(state,x.location)];})].filter(Boolean).join(' '));
 }
-function mvBase(){return state.events.filter(e=>!Mv.month||(e.at||'').slice(0,7)===Mv.month);}
+function mvBase(){return stockMoves().filter(e=>!Mv.month||(e.at||'').slice(0,7)===Mv.month);}
 function mvSteps(){
   const base=mvBase();
   return `<div class="dl-steps mv-steps">${MV_STEPS.map(([k,t,sub],i)=>{const n=k?base.filter(e=>mvKind(e)===k).length:base.length;
@@ -9495,7 +9498,7 @@ async function movementPDF(sku,from,to,locId){
   if(!PDFR._ok())return;await PDFR._prepare();
   const it=item(state,sku), ours=new Set(locId?[locId,...state.locations.filter(l=>l.parentId===locId).map(l=>l.id)]:custody().flatMap(l=>[l.id,...state.locations.filter(x=>x.parentId===l.id).map(x=>x.id)]));
   const day=e=>String(e.at).slice(0,10);
-  const moves=state.events.slice().sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(e=>({e,d:round2(e.lines.filter(l=>l.sku===sku&&ours.has(l.location)).reduce((n,l)=>n+l.delta,0)),
+  const moves=stockMoves().sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(e=>({e,d:round2(e.lines.filter(l=>l.sku===sku&&ours.has(l.location)).reduce((n,l)=>n+l.delta,0)),
     lines:e.lines.filter(l=>l.sku===sku)})).filter(x=>x.lines.length);
   let bal=round2(moves.filter(x=>from&&day(x.e)<from).reduce((n,x)=>n+x.d,0));const open=bal;
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Material movement');header();
@@ -10100,7 +10103,7 @@ function landedAdd(pid){
     ${number('Amount (AED, before VAT)','amount','',0,'0.01')}${input('Date','date',todayISO(),{type:'date',required:true})}
     ${input('Paid to (forwarder, customs …)','vendor','',{extra:'maxlength="120"'})}${input('Reference (bill / declaration no.)','ref','',{extra:'maxlength="120"'})}
     ${select('Split over the lines','split',[['value','By value (qty × price)'],['qty','By quantity']],'value')}</div>`+
-    note('The amount is shared over the purchase lines. The purchase then shows each line’s landed unit cost.'),async f=>{
+    note('The amount is shared over the purchase lines and becomes part of their cost: in the stock value for the pieces that are here, in the cost of sales for the pieces already sold.'),async f=>{
     const amount=round2(qty(valOf(f,'amount'),'Amount')), date=valOf(f,'date');
     need(amount>0,'Enter the amount.');need(isoDate(date),'Enter the date.');
     await commit(s=>{const r=get(s,'purchases',pid);need(r,'This purchase no longer exists.');
@@ -10108,13 +10111,30 @@ function landedAdd(pid){
     invReopen(()=>purchaseView(pid));return 'Landed cost added.';
   },{text:'Add'});
 }
-function landedRemove(pid,lid){
-  approval('Remove landed cost','The amount is taken off this purchase. Item costs already updated stay as they are.',s=>{
-    const r=get(s,'purchases',pid);r.landed=(r.landed||[]).filter(x=>x.id!==lid);});
+/* A vendor advance, a landed cost or a journal entry is never changed or removed: it is reversed (books.js). row: finds it in a state,
+   list: where the reversal goes, more: what the reversal keeps from it. */
+function moneyReverse(title,text,row,list,more,done){
+  const x=row(state);if(!x)return;
+  try{need(canReverse(),'Only the owner, an administrator or the Accounts role can reverse this.');need(x.reverses==null&&!AMBS_BOOKS.undone(list(state),x.id),'This is already reversed.');}catch(e){return toast(e.message,'warn');}
+  formModal(title,`<div class="form-grid">${input('Date','date',todayISO(),{type:'date',required:true})}${select('Reason','reason',same(x.method==='Cheque'?AMBS_BOOKS.REASONS:AMBS_BOOKS.REASONS.filter(r=>r!=='Bounced cheque')),'Typing mistake')}
+    ${input('Note (optional)','note','',{full:true,extra:'maxlength="200"'})}</div>`+note(text+' It stays on record and a reversal is added. It can be reversed once.'),async f=>{
+    const date=valOf(f,'date'), reason=valOf(f,'reason'), say=valOf(f,'note').trim().slice(0,200);
+    need(isoDate(date),'Enter the date.');need(date>=x.date,'The date cannot be before '+fmtDate(x.date)+'.');need(date<=todayISO(),'The date cannot be in the future.');
+    await commit(s=>{const o=row(s);need(o&&!AMBS_BOOKS.undone(list(s),o.id),'This is already reversed.');
+      list(s).push({id:key(),reverses:o.id,date,reason,...(say?{note:say}:{}),...more(o,s,reason),at:now(),by:whoami(),user:meKey()});});
+    done();return 'Reversed.';
+  },{text:'Reverse',danger:true});
+}
+/* the last cell of a row in these lists */
+const reverseCell=(list,x,call)=>x.reverses!=null?`<span class="sub">Reversal · ${esc(x.reason||'')}</span>`:AMBS_BOOKS.undone(list,x.id)?'<span class="sub">Reversed</span>':canReverse()?small('Reverse',call):'';
+function landedReverse(pid,lid){
+  const list=s=>get(s,'purchases',pid)?.landed||[], x=list(state).find(y=>y.id===lid);if(!x)return;
+  moneyReverse('Reverse landed cost · '+x.kind,aed(x.amount)+' AED on '+fmtDate(x.date)+' goes back out of the stock value and the cost of sales.',s=>list(s).find(y=>y.id===lid),list,
+    o=>({kind:o.kind,amount:-o.amount,vendor:o.vendor||'',ref:o.ref||'',split:o.split}),()=>invReopen(()=>purchaseView(pid)));
 }
 function landedApply(pid){
   const p=get(state,'purchases',pid);
-  approval('Use landed cost as item cost','Each item on '+p.no+' gets its landed unit cost as its cost (raw materials: rate per unit; parts: cost).',s=>{
+  approval('Use landed cost as item cost','Each item on '+p.no+' gets its landed unit cost as its cost, for price suggestions and margins (raw materials: rate per unit; parts: cost). The stock value does not change: landed costs are in it already.',s=>{
     const r=get(s,'purchases',pid);
     r.lines.forEach((l,i)=>{const c=landedUnit(r,i);if(!(c>0))return;
       const m=get(s,'materials',l.sku);if(m){if(m.unit==='KG')m.rateKg=c;else m.ratePc=c;return;}
@@ -10126,7 +10146,7 @@ function landedPanel(p){
   const list=p.landed||[], args=escapeArg(p.id), shares=landedShares(p);
   if(!list.length)return '';
   return panel('Landed costs',table(['Type','Paid to','Reference','Date','Split','Amount (AED)',''],list.map(x=>[...[x.kind,x.vendor||'',x.ref||'',fmtDate(x.date),x.split==='qty'?'By quantity':'By value',aed(x.amount)].map(esc),
-      dangerSmall('Remove',`landedRemove(${args},${escapeArg(x.id)})`)]))+
+      reverseCell(list,x,`landedReverse(${args},${escapeArg(x.id)})`)]))+
     textTable(['Item / SKU','Quantity','Unit price','Landed share','Landed unit cost'],p.lines.map((l,i)=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(+l.price||0),aed(shares[i]),aed(landedUnit(p,i))]))+
     `<div class="inv-acts">${small('Use as item cost',`landedApply(${args})`)}${p.landedApplied?`<span class="sub">Last applied ${esc(fmtDate(p.landedApplied))}</span>`:''}</div>`);
 }
@@ -10168,20 +10188,17 @@ function advancePay(pid,refund){
     invReopen(()=>purchaseView(pid));return refund?'Refund recorded.':'Advance recorded.';
   },{text:refund?'Record refund':'Record advance'});
 }
-function advanceRemove(pid,aid){
-  const p=get(state,'purchases',pid), x=(p?.advances||[]).find(a=>a.id===aid);if(!x)return;
-  formModal('Remove '+(x.type==='Refund'?'refund':'advance'),note(aed(x.amount)+' AED on '+fmtDate(x.date)+' is removed. Use this only to correct a mistake.'),async()=>{
-    await commit(s=>{const r=get(s,'purchases',pid);r.advances=(r.advances||[]).filter(a=>a.id!==aid);
-      need(advPaid(r)>=-0.005&&advUsed(r)<=advPaid(r)+0.005,'This advance is already used on a bill. Reverse that payment first.');
-      if(!r.advances.length)delete r.advances;});
-    invReopen(()=>purchaseView(pid));return 'Removed.';
-  },{text:'Remove',danger:true});
+function advanceReverse(pid,aid){
+  const list=s=>get(s,'purchases',pid)?.advances||[], p=get(state,'purchases',pid), x=list(state).find(a=>a.id===aid);if(!x)return;
+  if(x.type!=='Refund'&&x.amount>advLeft(p)+0.005)return toast('Only '+aed(advLeft(p))+' AED of the advances is left. Reverse the bill payment or the refund that used it first.','warn');
+  moneyReverse('Reverse '+(x.type==='Refund'?'refund':'advance')+' · '+p.no,aed(x.amount)+' AED · '+x.method+' · '+fmtDate(x.date)+'.',s=>list(s).find(a=>a.id===aid),list,
+    o=>({type:o.type==='Refund'?'Advance':'Refund',amount:o.amount,method:o.method,ref:o.ref||''}),()=>invReopen(()=>purchaseView(pid)));
 }
 function advancePanel(p){
   const list=p.advances||[];if(!list.length)return '';
   const a=escapeArg(p.id), left=advLeft(p);
   return panel('Advance payments',table(['Date','Type','Method','Reference','Amount (AED)','By',''],list.map(x=>[esc(fmtDate(x.date)),chip(x.type==='Refund'?'Refund':'Advance'),esc(x.method||''),esc(x.ref||''),
-      `<b class="num">${esc((x.type==='Refund'?'−':'')+aed(x.amount))}</b>`,esc(x.by||''),dangerSmall('Remove',`advanceRemove(${a},${escapeArg(x.id)})`)]))+
+      `<b class="num">${esc((x.type==='Refund'?'−':'')+aed(x.amount))}</b>`,esc(x.by||''),reverseCell(list,x,`advanceReverse(${a},${escapeArg(x.id)})`)]))+
     kv([['Advance paid',aed(advPaid(p))+' AED'],['Used on bills',aed(advUsed(p))+' AED'],['Advance left',aed(left)+' AED']])+
     (left>0.005?`<div class="inv-acts">${small('Refund advance',`advancePay(${a},true)`)}${p.status==='Cancelled'?'<span class="sub">The purchase is cancelled: ask the vendor to refund it.</span>':''}</div>`:''));
 }
@@ -10287,8 +10304,8 @@ function ledgerEntries(s){
       if(b.status==='Posted')E(b.date,b.no,'Vendor bill · '+v,[[exp,invSub(b),0],['1300',invVat(b)+rc,0],['2200',0,rc],['2000',0,invTotal(b)]]);
       for(const x of b.payments||[])E(x.date,b.no,(x.reverses!=null?'Payment reversed · '+x.reason:'Paid')+' · '+x.method+' · '+v,[['2000',x.amount,0],[x.method==='Advance'?'1250':bank(x.method),0,x.amount]]);}
     for(const x of p.advances||[]){const back=x.type==='Refund';
-      E(x.date,p.no,(back?'Advance refunded · ':'Advance paid · ')+v,[[back?bank(x.method):'1250',x.amount,0],[back?'1250':bank(x.method),0,x.amount]]);}
-    for(const x of p.landed||[])E(x.date,p.no,'Landed cost · '+x.kind+(x.vendor?' · '+x.vendor:''),[['5200',x.amount,0],['2100',0,x.amount]]);
+      E(x.date,p.no,(x.reverses!=null?(back?'Advance reversed · ':'Refund reversed · ')+x.reason+' · ':back?'Advance refunded · ':'Advance paid · ')+v,[[back?bank(x.method):'1250',x.amount,0],[back?'1250':bank(x.method),0,x.amount]]);}
+    for(const x of p.landed||[])E(x.date,p.no,(x.reverses!=null?'Landed cost reversed · ':'Landed cost · ')+x.kind+(x.vendor?' · '+x.vendor:''),[['5200',x.amount,0],['2100',0,x.amount]]);
     if(p.status!=='Cancelled')for(const x of notBilled(p,byBuy.get(p.serviceFor?'service:'+p.serviceFor:p.id)||[]))
       E(x.date,p.no,(x.back?'Received earlier, billed now · ':'Received, not billed yet · ')+v,x.back?[['2050',x.amount,0],[exp,0,x.amount]]:[[exp,x.amount,0],['2050',0,x.amount]]);
   }
@@ -10381,7 +10398,7 @@ function accountingPage(){
       Acc.tab==='accounts'?button('New account','accountEdit()','btn-sm btn-primary','plus'):''}</div>
       ${table(sh.cols,rows,'Nothing in this period yet. Confirmed invoices, vendor bills and payments appear here by themselves.')}</section>`+
     (Acc.tab==='journal'&&sh.rows.length>600?note('Showing the latest entries. Choose a shorter period or download the sheet to see them all.'):'')+
-    `<p class="sub acc-how">Entries are made by themselves from confirmed invoices, credit notes, vendor bills, payments, advances, landed costs and stock movements. Stock is valued at today’s unit costs, as in Reports › Stock value. Use <b>New journal entry</b> for what AMBS cannot know: opening balances, capital, salaries, rent, loans and paying landed costs.</p>`;
+    `<p class="sub acc-how">Entries are made by themselves from confirmed invoices, credit notes, vendor bills, payments, advances, landed costs and stock movements. Stock is valued at the average cost saved on every movement, as in Reports › Stock value. Use <b>New journal entry</b> for what AMBS cannot know: opening balances, capital, salaries, rent, loans and paying landed costs.</p>`;
 }
 function accCSV(){const sh=accSheet();csv(sh.cols,sh.rows.map(r=>r.c),'accounting-'+Acc.tab+'-'+(Acc.from||'start')+'-'+Acc.to);}
 async function accPDF(){
@@ -10396,34 +10413,39 @@ async function accPDF(){
   doc.save('AMBS_'+sh.title.split(' · ')[0].replace(/[^A-Za-z]+/g,'_')+'_'+Acc.to+'.pdf');
 }
 function journalEdit(id){
-  const old=id?get(state,'journals',id):null;
-  if(id&&!old)return toast('This entry comes from a document: change the invoice, bill or payment itself.','warn');
+  if(id)return journalView(id);                                    // a saved entry is locked: it can only be reversed
   const opts=accList(state).map(a=>[a.code,a.code+' · '+a.name]);
-  const form=formModal(old?'Edit journal entry '+old.no:'New journal entry',`<div class="form-grid">${input('Date','date',old?.date||todayISO(),{type:'date',required:true})}
-    ${input('Description','memo',old?.memo||'',{required:true,extra:'maxlength="200" placeholder="e.g. Salaries for November, Opening balances, Rent"'})}</div><div data-jl data-tbl></div><div class="acc-diff" data-diff></div>`+
-    note('Each line is a debit or a credit on one account, and total debits must equal total credits. Example, paying 12,000 AED rent from the bank: debit 6100 Rent 12,000 and credit 1010 Bank 12,000. Money you put in: debit 1010 Bank, credit 3000 Owner’s capital.')+
-    (old?`<div class="erp-actions">${button('Delete entry',`journalDelete(${escapeArg(id)})`,'btn-sm btn-danger','trash')}</div>`:''),async f=>{
+  const form=formModal('New journal entry',`<div class="form-grid">${input('Date','date',todayISO(),{type:'date',required:true})}
+    ${input('Description','memo','',{required:true,extra:'maxlength="200" placeholder="e.g. Salaries for November, Opening balances, Rent"'})}</div><div data-jl data-tbl></div><div class="acc-diff" data-diff></div>`+
+    note('Each line is a debit or a credit on one account, and total debits must equal total credits. Example, paying 12,000 AED rent from the bank: debit 6100 Rent 12,000 and credit 1010 Bank 12,000. Money you put in: debit 1010 Bank, credit 3000 Owner’s capital. A saved entry cannot be changed; a mistake is reversed.'),async f=>{
     const date=valOf(f,'date'), memo=valOf(f,'memo').slice(0,200);need(isoDate(date),'Enter the date.');need(memo,'Type a description.');
     const lines=rows().map(l=>({account:fieldValue(l,'account'),debit:round2(fieldValue(l,'debit')),credit:round2(fieldValue(l,'credit')),note:fieldValue(l,'note').slice(0,120)})).filter(l=>l.account||l.debit||l.credit);
     need(lines.length>=2,'An entry needs at least two lines.');
     for(const l of lines){need(l.account,'Choose the account on every line.');need(l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0),'Type a debit or a credit (not both) on every line.');}
     const dr=round2(lines.reduce((n,l)=>n+l.debit,0)), cr=round2(lines.reduce((n,l)=>n+l.credit,0));
     need(Math.abs(dr-cr)<0.005,'Debits ('+aed(dr)+') and credits ('+aed(cr)+') must be equal.');
-    await commit(s=>{const prev=old&&get(s,'journals',id);need(!old||prev,'This entry no longer exists.');
+    await commit(s=>{
       for(const l of lines)need(accOf(s,l.account),'Account '+l.account+' no longer exists.');
-      add(s.journals,{...prev,id:id||key(),no:prev?.no||nextDocNo(s.journals.map(j=>j.no),'JV/'+date.slice(0,4)+'/'),date,memo,lines,by:prev?.by||whoami(),at:prev?.at||now(),updated:now()});});
+      add(s.journals,{id:key(),no:nextDocNo(s.journals.map(j=>j.no),'JV/'+date.slice(0,4)+'/'),date,memo,lines,by:whoami(),at:now(),updated:now()});});
     Acc.tab='journal';return 'Journal entry saved.';
   },{text:'Save entry'});
   const rows=repeat(form,'[data-jl]',(l,n)=>`<legend>Line</legend><div class="form-grid">${select('Account',n+'_account',opts,l.account||'')}${number('Debit',n+'_debit',l.debit||'',0,'0.01',false)}${number('Credit',n+'_credit',l.credit||'',0,'0.01',false)}${input('Note (optional)',n+'_note',l.note||'',{extra:'maxlength="120"'})}</div>`,
-    old?.lines||[{},{}],'Add a line',{min:2,filled:l=>!!(fieldValue(l,'account')||fieldValue(l,'debit')||fieldValue(l,'credit'))});
+    [{},{}],'Add a line',{min:2,filled:l=>!!(fieldValue(l,'account')||fieldValue(l,'debit')||fieldValue(l,'credit'))});
   const diff=()=>{const ls=rows(), dr=round2(ls.reduce((n,l)=>n+(+fieldValue(l,'debit')||0),0)), cr=round2(ls.reduce((n,l)=>n+(+fieldValue(l,'credit')||0),0));
     const box=$('[data-diff]',form);if(box)box.innerHTML=`Debit <b>${esc(aed(dr))}</b> · Credit <b>${esc(aed(cr))}</b>`+(Math.abs(dr-cr)<0.005?(dr?' · <span class="acc-ok">balanced</span>':''):` · <span class="acc-bad">difference ${esc(aed(Math.abs(dr-cr)))}</span>`);};
   form.addEventListener('input',diff);form.addEventListener('change',diff);diff();
 }
-function journalDelete(id){
+function journalView(id){
+  const j=get(state,'journals',id);if(!j)return toast('This entry comes from a document: change the invoice, bill or payment itself.','warn');
+  const back=j.reverses!=null?get(state,'journals',j.reverses):AMBS_BOOKS.undone(state.journals,id);
+  infoModal('Journal entry '+j.no,kv([['Date',fmtDate(j.date)],['Description',j.memo],['By',[j.by,j.at?stamp(j.at):''].filter(Boolean).join(' · ')],[j.reverses!=null?'Reversal of':'Reversed by',back?back.no+(j.reverses!=null?'':' · '+fmtDate(back.date)+' · '+back.reason):''],['Reason',j.reason],['Note',j.note]])+
+    textTable(['Account','Debit','Credit','Note'],j.lines.map(l=>[accLabel(state,l.account),l.debit?aed(l.debit):'',l.credit?aed(l.credit):'',l.note||'']))+
+    (j.reverses==null&&!back&&canReverse()?`<div class="inv-acts">${small('Reverse',`journalReverse(${escapeArg(id)})`)}</div>`:''));
+}
+function journalReverse(id){
   const j=get(state,'journals',id);if(!j)return;
-  formModal('Delete '+j.no,note('“'+j.memo+'” is removed from the ledger. Use this only to correct a mistake.'),async()=>{
-    await commit(s=>{s.journals=s.journals.filter(x=>x.id!==id);});setTimeout(()=>{if(App.editing)App.leaveForm();},0);return 'Deleted.';},{text:'Delete',danger:true});
+  moneyReverse('Reverse '+j.no,'“'+j.memo+'”: the opposite entry is made. Then type the right one as a new entry.',s=>get(s,'journals',id),s=>s.journals,
+    (o,s,reason)=>({no:nextDocNo(s.journals.map(x=>x.no),'JV/'+todayISO().slice(0,4)+'/'),memo:('Reversal of '+o.no+' · '+reason).slice(0,200),lines:AMBS_BOOKS.swapped(o.lines)}),()=>{Acc.tab='journal';App.render();});
 }
 function accountEdit(id){
   const old=id?(state.accounts||[]).find(a=>a.id===id):null;
@@ -12447,7 +12469,7 @@ function reportPage(){
     panel('Movement ledger',eventsTable());
 }
 function ledgerCSV(){
-  csv(['Date','Event','SKU','Location','Quantity change','Unit','Related company','Related site','Processor','Processing site','Document','Reference','By'],state.events.flatMap(e=>{
+  csv(['Date','Event','SKU','Location','Quantity change','Unit','Related company','Related site','Processor','Processing site','Document','Reference','By'],stockMoves().flatMap(e=>{
     const linked=eventLinks(state,e);
     return e.lines.map(l=>[
     e.at,e.type,labelOf(state,l.sku),locName(state,l.location),l.delta,item(state,l.sku)?.unit,
@@ -12847,7 +12869,7 @@ function validateState(s){
     (a.note==null||typeof a.note==='string'&&a.note.length<=300)&&Array.isArray(a.sent)&&a.sent.length<=300&&a.sent.every(x=>x&&typeof x.driverId==='string'&&typeof x.at==='string')),'Invalid driver trip request.');
     need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
-      Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
+      Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005)&&AMBS_BOOKS.reversalsSound('journals',s.journals),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
   const filesOk=(list,max)=>list==null||Array.isArray(list)&&list.length<=max&&list.every(d=>d&&typeof d.id==='string'&&typeof d.name==='string'&&d.name.length<=200&&
     (d.note==null||typeof d.note==='string'&&d.note.length<=500)&&(d.sent==null||/^\d{4}-\d{2}-\d{2}$/.test(d.sent))&&
@@ -12879,14 +12901,14 @@ function validateState(s){
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){
-    need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&x.amount>0&&typeof x.kind==='string'&&x.kind.length<=60&&
-      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid landed cost on '+p.no+'.');
+    need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&(x.reverses==null?x.amount>0:x.amount<0)&&typeof x.kind==='string'&&x.kind.length<=60&&
+      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120))&&AMBS_BOOKS.reversalsSound('landed',p.landed),'Invalid landed cost on '+p.no+'.');
     need(p.shipments==null||Array.isArray(p.shipments)&&p.shipments.every(x=>x&&typeof x.id==='string'&&['On the way','Arrived','Cancelled'].includes(x.status)&&
       ['container','bl','booking','vessel'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&
       Array.isArray(x.lines)&&x.lines.every(l=>Number.isInteger(l?.ln)&&!!p.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid container on '+p.no+'.');
     need(p.balanceCancelled==null||Array.isArray(p.balanceCancelled),'Invalid cancelled balance on '+p.no+'.');
     need(p.advances==null||Array.isArray(p.advances)&&p.advances.every(x=>x&&typeof x.id==='string'&&['Advance','Refund'].includes(x.type)&&Number.isFinite(x.amount)&&x.amount>0&&
-      typeof x.date==='string'&&['method','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid advance payment on '+p.no+'.');
+      typeof x.date==='string'&&['method','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120))&&AMBS_BOOKS.reversalsSound('advances',p.advances),'Invalid advance payment on '+p.no+'.');
     need(p.lcDoc==null||!!p.lcDoc&&typeof p.lcDoc.no==='string'&&!!p.lcDoc.no.trim()&&p.lcDoc.no.length<=60&&['Open','Closed','Cancelled'].includes(p.lcDoc.status)&&
       Number.isFinite(p.lcDoc.amount)&&p.lcDoc.amount>=0&&['bank','opened','expiry','lastShip','note'].every(k=>p.lcDoc[k]==null||typeof p.lcDoc[k]==='string'&&p.lcDoc[k].length<=300),
       'Invalid letter of credit on '+p.no+'.');
@@ -14501,7 +14523,7 @@ function activity(){
     if(r.editedAt&&r.createdAt&&Date.parse(r.editedAt)-Date.parse(r.createdAt)>5000)
       out.push({at:r.editedAt,by:r.editedBy,what:'Updated '+kind,ref,open,kind:'edit'});
   }
-  for(const e of state.events)out.push({at:e.at,by:e.by,what:evType(e.type),kind:'stock',open:`eventView(${escapeArg(e.id)})`,
+  for(const e of stockMoves())out.push({at:e.at,by:e.by,what:evType(e.type),kind:'stock',open:`eventView(${escapeArg(e.id)})`,
     ref:e.note||e.lines.slice(0,2).map(l=>labelOf(state,l.sku)).join(', ')});
   return out.filter(x=>x.at).map(x=>({...x,by:x.by||'—'})).sort((x,y)=>String(y.at).localeCompare(String(x.at)));
 }
@@ -14541,7 +14563,7 @@ function teamPage(){
 }
 function itemsPage(){
   const rows=stockRows(state), last=new Map();
-  for(const e of state.events)for(const l of e.lines){const p=last.get(l.sku);if(!p||String(e.at)>String(p.at))last.set(l.sku,e);}
+  for(const e of stockMoves())for(const l of e.lines){const p=last.get(l.sku);if(!p||String(e.at)>String(p.at))last.set(l.sku,e);}
   const items=[...current(state,'materials').map(r=>['Raw material',r]),...current(state,'parts').map(r=>['Part',r]),...current(state,'products').map(r=>['Product',r])];
   return head('Inventory','Items & stock')+
     searchableTable(['Item','Type','On hand','Where it is','Last movement'],items.map(([kind,r])=>{
@@ -14613,7 +14635,7 @@ const skuKind=id=>get(state,'materials',id)?'Raw material':get(state,'parts',id)
 function ledger(){
   // Every stock line in time order, with the balance left at that location right after it.
   const run=new Map(), rows=[];
-  for(const e of state.events.slice().sort((a,b)=>(a.at||'').localeCompare(b.at||''))){
+  for(const e of stockMoves().sort((a,b)=>(a.at||'').localeCompare(b.at||''))){
     const transfer=e.lines.length===2&&e.lines[0].sku===e.lines[1].sku&&e.lines[0].delta===-e.lines[1].delta;
     e.lines.forEach((l,i)=>{
       const k=l.sku+'|'+l.location, bal=(run.get(k)||0)+l.delta;run.set(k,bal);
@@ -14816,10 +14838,10 @@ const Trk={
 function trackingPage(){
   Live.start();
   const f=Trk.f, opt=(rows,sel,all)=>`<option value="">${esc(all)}</option>`+rows.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
-  const types=[...new Set(state.events.map(e=>evType(e.type)))].sort();
+  const types=[...new Set(stockMoves().map(e=>evType(e.type)))].sort();
   const locs=state.locations.filter(l=>l.stock||stockRows(state).some(b=>b.location===l.id)).map(l=>[l.id,locName(state,l.id)]);
   const moving=state.trips.filter(t=>t.status==='On the way'), today=todayISO();
-  const todayMoves=state.events.filter(e=>(e.at||'').slice(0,10)===today);
+  const todayMoves=stockMoves().filter(e=>(e.at||'').slice(0,10)===today);
   const waiting=pendingDeliveries(), docs=new Set(waiting.map(p=>p.doc)).size;
   const inStock=new Set(stockRows(state).filter(b=>b.qty>EPS).map(b=>b.sku)).size;
   const view=Trk.view||(moving.length?'road':'history');
@@ -14830,7 +14852,7 @@ function trackingPage(){
     ${step(2,'waiting','Waiting to be delivered','Orders not delivered yet',docs,docs?'warn':'')}
     ${step(3,'delivered','Delivered','Completed trips',state.trips.filter(t=>t.status==='Delivered').length)}
     ${step(4,'items','Where items are now','Stock in each store and site',inStock)}
-    ${step(5,'history','Movement history','Every stock in / out · '+todayMoves.length+' today',state.events.length)}</div>`;
+    ${step(5,'history','Movement history','Every stock in / out · '+todayMoves.length+' today',stockMoves().length)}</div>`;
   const list=view==='items'||view==='history';
   const search=`<div class="card trk-filters"><div class="toolbar">
       <div class="search">${ic('search')}<input class="inp" aria-label="Search items" placeholder="Search item, trip, driver, customer, order…" value="${esc(f.q)}" data-suggest="item,trip,order,driver,customer,move" oninput="Trk.set('q',this.value)"></div>
@@ -15200,7 +15222,7 @@ function dashboard(){
   const todoRow=([n,text,go,actText,,,bad])=>{const t=Notify.plain(text).replace(/^[^\p{L}\d]*\d+\s+/u,'').replace(/^./,c=>c.toUpperCase());
     return `<button type="button" class="db-todo${bad?' bad':''}" onclick="App.go('${go}')${go==='sales'?`;Sal.set('${{'Add prices':'Request',Send:'Quotation',Open:'Sent'}[actText]||''}')`:''}">${APP_ART[go]?`<span class="db-todo-ic">${APP_ART[go]}</span>`:''}<b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(actText)} →</span></button>`;};
   const urgent=todo.filter(x=>x[6]), rest=todo.filter(x=>!x[6]), sorted=[...urgent,...rest], SHOW=7;
-  const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,6);
+  const road=[...moving,...ready].slice(0,6), events=stockMoves().sort(dateSort).slice(0,6);
   // deliveries per day, last 7 days (today last)
   const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));const iso=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
     return {iso,day:d.toLocaleDateString('en-GB',{weekday:'short'}),n:state.trips.filter(t=>t.status==='Delivered'&&String(t.deliveredAt||t.date||'').slice(0,10)===iso).length};});
@@ -15444,7 +15466,7 @@ function pageSuggest(q,kinds){
       .map(d=>({title:d.name,sub:vehicleLabel(d)||d.phone||'',pic:companyAvatar(d,''),el:go(()=>driverView(d.id))}))),
     customer:()=>add('Customer',current(state,'customers').filter(c=>m([c.name,c.customerCode].join(' ')))
       .map(c=>({title:c.name,sub:c.customerCode||'',pic:companyAvatar(c,''),el:go(()=>companyView('customers',c.id))}))),
-    move:()=>add('Movement',state.events.slice().sort(dateSort).filter(e=>m(mvText(e)))
+    move:()=>add('Movement',stockMoves().sort(dateSort).filter(e=>m(mvText(e)))
       .map(e=>{const [,icon,title]=FEED_KIND[e.type]||['','pulse',evType(e.type)];
         return {title:title+' · '+fmtDate(e.at),pic:ic(icon),sub:e.lines.map(l=>(item(state,l.sku)?.name||labelOf(state,l.sku))+' '+(l.delta>0?'+':'')+qfmt(l.delta)).slice(0,2).join(', '),el:go(()=>eventView(e.id))};}))
   };
