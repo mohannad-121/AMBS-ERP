@@ -1,6 +1,6 @@
 /* Accounting: every entry and the whole ledger balance (debits = credits), and the ledger agrees with the documents. */
 import assert from 'node:assert/strict';
-import {openApp,demo,order,purchase,test,knownBug,finish,TODAY} from './lib/erp.mjs';
+import {openApp,demo,order,purchase,test,finish,TODAY} from './lib/erp.mjs';
 
 const cents=n=>Math.round(n*100);
 const entries=app=>app.calc('ledgerEntries',app.state);
@@ -72,7 +72,7 @@ await test('Inventory in the ledger = the stock value report',async()=>{
   const report=()=>app.calc('stockValueRows',app.state).reduce((n,r)=>n+(r.value||0),0);
   assert.deepEqual([bal(app)['1400'],report()],[10160,10160]);     // 100x40 + 200x5 + 50x100 + 20x8
   await app.fill('salesDeliver',['so'],{ref:'DN-1',location:'store',qty0:5});await app.fill('receiptEdit',['po'],{ref:'GRN-1',qty0:10});
-  balanced(app);assert.deepEqual([bal(app)['1400'],report()],[10660,10660]);   // - 5 sets x 100 + 10 x 100
+  balanced(app);assert.deepEqual([bal(app)['1400'],report()],[10560,10560]);   // - 5 sets x 100 + 10 x 90, the price on the purchase
 });
 await test('the VAT return agrees with the ledger',async()=>{
   const app=sale([{sku:'post',qty:10,price:60.35}],{purchases:[purchase([{sku:'net',qty:7,price:91.15}])]});await invoice(app);
@@ -87,16 +87,16 @@ await test('debits = credits for 200 random sales with awkward prices',async()=>
     s.sales.push(Object.assign(order(lines),{id:'r'+n,no:'R'+n,invoices:[{id:'i'+n,no:'INV/2026/'+String(n+1).padStart(5,'0'),status:'Posted',date:TODAY,vat:5,payments:[],lines:lines.map((l,ln)=>({...l,ln}))}]}));}});
   assert.equal(balanced(app).filter(e=>/^Invoice/.test(e.text)).length,200);
 });
-await knownBug('Phase 3: changing a cost today does not change the stock value of October',async()=>{
+await test('changing a cost today does not change the stock value of October',async()=>{
   const app=openApp(demo()), oct=()=>app.calc('accTotals',app.state,'','2026-10-31').find(a=>a.code==='1400').close, was=oct();
   await app.change(s=>{s.parts.find(p=>p.id==='post').cost=80;});assert.equal(oct(),was);
 });
-await knownBug('goods received on 5 October but not billed are booked in October, not today',async()=>{
+await test('goods received on 5 October but not billed are booked in October, not today',async()=>{
   const app=openApp({...demo(),purchases:[purchase([{sku:'net',qty:10,price:90}])]});await app.fill('receiptEdit',['po'],{ref:'GRN-1',qty0:10});
   await app.change(s=>{s.events.at(-1).at='2026-10-05T08:00:00.000Z';});
   assert.equal(entries(app).find(e=>/not billed/.test(e.text)).date,'2026-10-05');
 });
-await knownBug('a set that is delivered and comes back in good condition leaves the stock value as it was',async()=>{
+await test('a set that is delivered and comes back in good condition leaves the stock value as it was',async()=>{
   const app=sale([{sku:'kit',qty:5,price:300}]), was=bal(app)['1400'];
   await app.fill('salesDeliver',['so'],{ref:'DN-1',location:'store',qty0:5});await app.fill('returnEdit',['so'],{q0:5,reason:'Cancelled job'});
   assert.equal(bal(app)['1400'],was);

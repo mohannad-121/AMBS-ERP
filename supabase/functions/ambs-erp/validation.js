@@ -1,7 +1,8 @@
 
 /* AMBS workspace domain model. */
 import './books.js';
-const AMBS_BOOKS=globalThis.AMBS_BOOKS;
+import './costs.js';
+const AMBS_BOOKS=globalThis.AMBS_BOOKS, AMBS_COSTS=globalThis.AMBS_COSTS;
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
 const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
@@ -289,6 +290,7 @@ function validateState(s){
   for(const r of [...s.materials,...s.parts,...s.products])need((r.putaway==null||ourLoc(r.putaway)&&!!get(s,'locations',r.putaway).parentId)&&(r.removal==null||['lifo','fefo'].includes(r.removal)),
     'Invalid putaway or removal strategy on '+r.code+'.');
   for(const e of s.events)need(e.lines.every(l=>l.exp==null||typeof l.exp==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.exp)),'A stock line has an invalid expiry date.');
+  for(const e of s.events)need(AMBS_COSTS.sound(e),'A stock movement has an invalid cost.');
   for(const t of s.transfers)need((t.salesId==null||!!get(s,'sales',t.salesId))&&(t.orderId==null||!!get(s,'orders',t.orderId))&&(t.then==null||ourLoc(t.then)),'Invalid transfer link on '+t.no+'.');
   for(const o of s.orders)need((o.consumeAt==null||ourLoc(o.consumeAt))&&(o.receiveAt==null||ourLoc(o.receiveAt)),'Invalid production step location on '+o.no+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderLocation==null||ourLoc(r.reorderLocation))&&(r.reorderFrom==null||ourLoc(r.reorderFrom))&&

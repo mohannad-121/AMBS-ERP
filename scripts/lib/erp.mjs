@@ -113,7 +113,7 @@ export function finish(){
 
 /* ---- demo data: one customer, one vendor, one store with stock, bought parts and a kit ---- */
 export const demo=()=>({
-  settings:{company:'AMBS Test',currentUser:'Tester',amountsSaved:'2026-12-20T08:00:00.000Z'}, // the one-time step was done
+  settings:{company:'AMBS Test',currentUser:'Tester',amountsSaved:'2026-12-20T08:00:00.000Z',costsSaved:'2026-09-30T08:00:00.000Z'}, // the one-time step was done
   partners:[{id:'cust',name:'Demo Customer',isCompany:true,isCustomer:true,customerCode:'C-1',active:true},
     {id:'vend',name:'Demo Vendor',isCompany:true,isSupplier:true,supplierCode:'V-1',active:true},
     {id:'abroad',name:'Demo Import Vendor',isCompany:true,isSupplier:true,supplierCode:'V-2',import:true,active:true}],

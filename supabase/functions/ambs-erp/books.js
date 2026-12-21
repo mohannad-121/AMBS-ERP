@@ -7,7 +7,8 @@
      amounts()  {sub, vat, total} of a document: the saved ones, or worked out while it is a draft
      freeze()   the one-time step: saves on every confirmed document exactly the amounts it shows today, and marks the confirmed
                 orders whose VAT is 1 fil different under the new rounding (oldRound), so their total stays the same too
-     guard()    what a save may do to confirmed documents; throws when it is not allowed */
+     guard()    what a save may do to confirmed documents; throws when it is not allowed
+   The cost of stock movements is in costs.js; guard(), freeze() and pending() here take care of both. */
 (function (root) {
   const RATE = 5, TABLES = [['sales', 'invoices', 'invoice'], ['sales', 'credits', 'credit note'], ['purchases', 'bills', 'vendor bill']];
   const must = (ok, message) => { if (!ok) throw new Error(message); };
@@ -55,7 +56,7 @@
     return n;
   }
   /* new practice records that are made already confirmed (demo data) */
-  function sealDemo(s) { each(s, (d, o, abroad) => { if (o.demo && confirmed(d) && !d.sums) d.sums = sumsOf(d, abroad); }); }
+  function sealDemo(s) { each(s, (d, o, abroad) => { if (o.demo && confirmed(d) && !d.sums) d.sums = sumsOf(d, abroad); }); root.AMBS_COSTS.post(null, s); }
   /* for the accountant: confirmed documents whose saved VAT is not what the correct rounding gives */
   function differences(s) {
     const out = [];
@@ -177,6 +178,9 @@
       }
     }
   }
-  root.AMBS_BOOKS = { RATE, TABLES, round2, roundOld, orderRound, linesSum, sealDemo, differences, confirmed, work, amounts, reverse, sumsOf, seal, each, pending, freeze, sound, guard,
+  const COSTS = () => root.AMBS_COSTS;
+  const all = { pending: s => pending(s) + COSTS().pending(s), freeze: s => { const n = freeze(s); return s ? n + COSTS().fill(s) : n; },
+    guard: (prior, next, who) => { guard(prior, next, who); if (prior) COSTS().post(prior, next, who); else if (next) COSTS().fill(next); } };
+  root.AMBS_BOOKS = { RATE, TABLES, round2, roundOld, orderRound, linesSum, sealDemo, differences, confirmed, work, amounts, reverse, sumsOf, seal, each, sound, ...all,
     REASONS, payKey, reversedBy, openPays, waiting, paidFor, paysSound, creditNeeds };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

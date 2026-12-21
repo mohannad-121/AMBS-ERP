@@ -411,8 +411,8 @@ async function crm(request, path, user, email) {
   return answer({ message: 'Many people are saving now. Try again.' }, 409);
 }
 
-/* Dec 2026, once: documents confirmed before their amounts were saved on them get exactly the amounts they show today (freeze in
-   books.js). It runs when the owner or an administrator opens AMBS, after a backup. It also runs after somebody goes back to an
+/* Dec 2026, once: documents confirmed before their amounts were saved on them get exactly the amounts they show today, and older
+   stock movements get today's unit cost, the one every report uses today (freeze in books.js and fill in costs.js). It runs when the owner or an administrator opens AMBS, after a backup. It also runs after somebody goes back to an
    older copy. When anything fails nothing is changed, AMBS opens as usual and the next opening tries again. */
 async function saveAmounts(email, uid, current) {
   if (!['admin', 'owner'].includes(current.role) || !BOOKS.pending(current.snapshot?.state)) return;
@@ -423,7 +423,7 @@ async function saveAmounts(email, uid, current) {
     validateSnapshot(snapshot);
     const revision = await rpc('write', { p_email: email, p_actor: uid, p_expected: current.revision, p_snapshot: snapshot });
     if (revision) { current.revision = revision; current.snapshot = snapshot; }
-  } catch (error) { console.error('The amounts of confirmed documents were not saved: ' + error.message); }
+  } catch (error) { console.error('The one-time step for amounts and stock costs was not saved: ' + error.message); }
 }
 
 async function handle(request) {

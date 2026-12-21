@@ -3612,6 +3612,7 @@ async function commit(change){
           renum(data.sales.filter(o=>o.guide).flatMap(o=>o.invoices||[]),'INV/0000/');renum(data.purchases.filter(p=>p.guide).flatMap(p=>p.bills||[]),'BILL/0000/');
         }else
         change(data);
+        if(!isSalesman(data)&&!isOps(data))AMBS_COSTS.post(null,data);   // the cost of new stock movements; the server works it out again. Operations never receives costs
         _numData=null;
         store.put({id:'state',data});
         done(data);
@@ -10088,12 +10089,8 @@ function billsPage(){
    its lines by value or by quantity. The landed unit cost = price + share ÷ quantity; "Use as item cost" copies it to the item. */
 const LANDED_KINDS=['Freight','Customs duty','Clearing & port','Insurance','Local transport','Other'];
 function landedShares(p){
-  const total=(p.landed||[]).reduce((n,x)=>n+x.amount,0), out=p.lines.map(()=>0);
-  if(!total)return out;
-  for(const x of p.landed||[]){
-    const w=p.lines.map(l=>x.split==='qty'?l.qty:l.qty*(+l.price||0)), sum=w.reduce((a,b)=>a+b,0)||p.lines.length;
-    p.lines.forEach((l,i)=>{out[i]+=x.amount*(sum===p.lines.length&&!w.some(Boolean)?1:w[i])/sum;});
-  }
+  const out=p.lines.map(()=>0);
+  for(const x of p.landed||[])AMBS_COSTS.shares(p,x).forEach((n,i)=>{out[i]+=n;});
   return out.map(round2);
 }
 const landedUnit=(p,i)=>{const l=p.lines[i];return l.qty?round2((+l.price||0)+landedShares(p)[i]/l.qty):0;};
@@ -10240,15 +10237,35 @@ function lcsPage(){
 /* Accounting (general ledger). Nothing is posted by hand for the daily work: the journal is worked out from the documents
    every time it is shown, so it can never disagree with them. Confirmed invoices, credit notes, vendor bills, payments,
    advances, landed costs and the value of stock movements each give one balanced entry. What the documents do not know
-   (capital, salaries, rent, loans, opening balances) is typed as a manual journal entry (s.journals). Stock is valued at
-   today's unit cost (the Stock value report), so Inventory in the balance sheet always equals that report. */
+   (capital, salaries, rent, loans, opening balances) is typed as a manual journal entry (s.journals). Stock is valued at the
+   average cost saved on every movement (costs.js), so an older month never changes and Inventory equals the Stock value report. */
 const accList=s=>[...ACC_BASE.map(([code,name,type])=>({code,name,type,base:true})),...(s.accounts||[])].sort((a,b)=>a.code.localeCompare(b.code));
 const accOf=(s,code)=>accList(s).find(a=>a.code===code);
 const accLabel=(s,code)=>{const a=accOf(s,code);return a?a.code+' · '+a.name:code;};
 const accDebitSide=type=>['Asset','Cost of sales','Expense'].includes(type);
 const canAcc=()=>['Manager','Accounts'].includes(myRole())||canSeeOwner();
+/* Goods received and not billed yet: on the day of the receipt, and back on the day of the bill: [{date, amount, back}]. Receipts from
+   before the one-time step keep the older rule: what is not billed counts today. A bill takes the oldest receipts first. */
+function notBilled(p,receipts){
+  const out=[], sum=new Map(), book=(date,back,n)=>{const k=date+(back?'|1':'|0');sum.set(k,(sum.get(k)||0)+Math.round(n*100));};
+  for(const sku of new Set(p.lines.map(l=>l.sku))){
+    const price=AMBS_COSTS.priceOf(p,sku), count=list=>list.reduce((n,l)=>n+(l.sku===sku?l.qty:0),0);if(!price)continue;
+    const got=receipts.map(e=>({date:String(e.at).slice(0,10),left:e.lines.reduce((n,l)=>n+(l.sku===sku&&l.delta>0?l.delta:0),0)})).filter(r=>r.left>EPS).sort((a,b)=>a.date.localeCompare(b.date));
+    const old=Math.max(0,p.lines.reduce((n,l)=>n+(l.sku===sku?l.received||0:0),0)-got.reduce((n,r)=>n+r.left,0)), bills=(p.bills||[]).filter(b=>b.status!=='Cancelled');
+    const rest=old-bills.reduce((n,b)=>n+count(b.lines),0);if(rest>EPS)book(todayISO(),false,rest*price);
+    let skip=old;
+    for(const b of bills.filter(b=>b.status==='Posted').sort((a,b)=>String(a.date).localeCompare(String(b.date)))){
+      let n=count(b.lines);const o=Math.min(skip,n);skip-=o;n-=o;
+      for(const r of got){const q=Math.min(n,r.left);if(!(q>EPS))continue;n-=q;r.left-=q;if(b.date>r.date){book(r.date,false,q*price);book(b.date,true,q*price);}}
+    }
+    for(const r of got)if(r.left>EPS)book(r.date,false,r.left*price);
+  }
+  for(const [k,n] of sum){const [date,back]=k.split('|');if(n)out.push({date,back:back==='1',amount:n/100});}
+  return out;
+}
 function ledgerEntries(s){
-  const out=[], bank=m=>m==='Cash'?'1000':'1010', round2=AMBS_BOOKS.roundOld;   // documents bring rounded amounts; stock values keep their rounding until Phase 3
+  const out=[], bank=m=>m==='Cash'?'1000':'1010', round2=AMBS_BOOKS.roundOld, since=s.settings?.costsSaved||'~', byBuy=new Map();   // documents bring rounded amounts
+  for(const e of s.events){const k=e.purchaseId||(e.type==='Production completion'?'service:'+AMBS_COSTS.orderOf(e):'');if(k&&String(e.at)>=since){if(!byBuy.has(k))byBuy.set(k,[]);byBuy.get(k).push(e);}}
   const E=(date,no,text,lines,id='')=>{const d=String(date||'').slice(0,10);
     lines=lines.map(([a,dr,cr])=>dr<0||cr<0?[a,round2(cr<0?-cr:0),round2(dr<0?-dr:0)]:[a,round2(dr),round2(cr)]).filter(l=>l[1]||l[2]);
     if(lines.length&&isoDate(d))out.push({date:d,no,text,lines,id});};
@@ -10272,14 +10289,16 @@ function ledgerEntries(s){
     for(const x of p.advances||[]){const back=x.type==='Refund';
       E(x.date,p.no,(back?'Advance refunded · ':'Advance paid · ')+v,[[back?bank(x.method):'1250',x.amount,0],[back?'1250':bank(x.method),0,x.amount]]);}
     for(const x of p.landed||[])E(x.date,p.no,'Landed cost · '+x.kind+(x.vendor?' · '+x.vendor:''),[['5200',x.amount,0],['2100',0,x.amount]]);
-    if(p.status!=='Cancelled'){const g=round2(toBill(p).reduce((n,l)=>n+l.qty*l.price,0));
-      if(g>0)E(todayISO(),p.no,'Received, not billed yet · '+v,[[exp,g,0],['2050',0,g]]);}
+    if(p.status!=='Cancelled')for(const x of notBilled(p,byBuy.get(p.serviceFor?'service:'+p.serviceFor:p.id)||[]))
+      E(x.date,p.no,(x.back?'Received earlier, billed now · ':'Received, not billed yet · ')+v,x.back?[['2050',x.amount,0],[exp,0,x.amount]]:[[exp,x.amount,0],['2050',0,x.amount]]);
   }
-  const memo=new Map(), byDay=new Map();
+  const today=AMBS_COSTS.today(s), byDay=new Map();let exact=0, booked=0;
   for(const e of s.events){let v=0;
-    for(const l of e.lines)if(item(s,l.sku))v+=l.delta*(unitCost(s,l.sku,memo)||0);
-    if(Math.abs(v)>=0.005){const k=String(e.at||'').slice(0,10)+(/opening/i.test(e.type)?'|3900':'|5900');byDay.set(k,(byDay.get(k)||0)+v);}}
-  for(const [k,v] of byDay){const [d,a]=k.split('|');
+    for(const l of e.lines)if(item(s,l.sku))v+=AMBS_COSTS.worth(l,today);
+    if(Math.abs(v)>=0.005||String(e.at)>=since&&v){const k=String(e.at||'').slice(0,10)+(/opening/i.test(e.type)?'|3900':'|5900');byDay.set(k,(byDay.get(k)||0)+v);}}
+  for(const [k,x] of [...byDay].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)){const [d,a]=k.split('|');
+    // each day is rounded so that the total stays the exact stock value; the days up to the one-time step keep the rounding they had
+    exact+=x;const v=round2(d<=since.slice(0,10)?x:AMBS_BOOKS.round2(exact)-booked);booked=round2(booked+v);
     E(d,'STOCK',a==='3900'?'Opening stock':'Stock value change of the day',v>0?[['1400',v,0],[a,0,v]]:[[a,-v,0],['1400',0,-v]]);}
   for(const j of s.journals||[])E(j.date,j.no,j.memo||'Journal entry',j.lines.map(l=>[l.account,l.debit,l.credit]),j.id);
   return out.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no)));
@@ -12379,24 +12398,29 @@ function unitCost(s,sku,memo=new Map()){
     if(c==null&&partId)c=ownCost(s,partId,it?.partId?sku:'');}
   memo.set(sku,c);return c;
 }
+/* what is in stock at its average cost (costs.js); est: the value still has the estimated cost of the one-time step in it */
 function stockValueRows(s){
-  const memo=new Map();
-  return stockRows(s).filter(r=>r.qty>EPS&&item(s,r.sku)).map(r=>{const c=unitCost(s,r.sku,memo);return {...r,cost:c,value:c==null?null:c*r.qty};})
+  const pools=AMBS_COSTS.pools(s);
+  return stockRows(s).filter(r=>r.qty>EPS&&item(s,r.sku)).map(r=>{const p=pools.get(r.sku), c=p?.known?(p.q>EPS?p.v/p.q:p.last):null;return {...r,cost:c,value:c==null?null:c*r.qty,est:!!p?.est};})
     .sort((a,b)=>String(item(s,a.sku).code).localeCompare(String(item(s,b.sku).code),undefined,{numeric:true})||locName(s,a.location).localeCompare(locName(s,b.location)));
 }
 /* Production analysis (Odoo Moves Analysis + MO costs): per order with pieces received, what the BOM planned for those pieces
    against what was really used, and the planned cost against the real cost (material + labour minutes + subcontractor). */
 function productionRows(s){
-  const memo=new Map(), rate=sku=>unitCost(s,sku,memo)||0;
+  const memo=new Map(), today=sku=>unitCost(s,sku,memo)||0;
   return s.orders.filter(o=>o.status==='Completed'||(o.received||0)>0).map(o=>{
     const made=o.received??o.qty, share=o.qty?made/o.qty:1;
     const planned=new Map(aggregate(o.source||[]).map(m=>[m.sku,roundMeasured(m.qty*share)]));
-    const actual=new Map();for(const e of orderEvents(s,o.id))for(const l of e.lines)if(l.delta<0)actual.set(l.sku,roundMeasured((actual.get(l.sku)||0)-l.delta));
+    // costs that were saved with the movements stay; only what has none counts at today's cost
+    const actual=new Map(), spent=new Map();let work=0,mins=0,charge=null;
+    for(const e of orderEvents(s,o.id)){for(const l of e.lines)if(l.delta<0){actual.set(l.sku,roundMeasured((actual.get(l.sku)||0)-l.delta));spent.set(l.sku,(spent.get(l.sku)||0)-l.delta*(l.cost??today(l.sku)));}
+      work+=e.workCost||0;mins+=e.workMins||0;if(e.subCost)charge=(charge||0)+e.subCost;}
+    const rate=sku=>actual.get(sku)?spent.get(sku)/actual.get(sku):today(sku), labour=(m,x)=>mins?m*work/mins:opCost(s,m,x);
     const skus=[...new Set([...planned.keys(),...actual.keys()])];
     const lines=skus.map(sku=>({sku,planned:planned.get(sku)||0,actual:actual.get(sku)||0}));
-    const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId), sub=r?.subcontractorId?(+r.subPrice||0)*made:0;
-    const labourPlan=(o.steps||[]).reduce((n,x)=>n+opCost(s,x.minutes*share,x),0);
-    const labourReal=(o.steps||[]).filter(x=>x.done).reduce((n,x)=>n+opCost(s,x.actual??x.minutes,x),0);
+    const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId), sub=charge??(r?.subcontractorId?(+r.subPrice||0)*made:0);
+    const labourPlan=(o.steps||[]).reduce((n,x)=>n+labour(x.minutes*share,x),0);
+    const labourReal=(o.steps||[]).filter(x=>x.done).reduce((n,x)=>n+labour(x.actual??x.minutes,x),0);
     return {o,made,lines,planCost:lines.reduce((n,l)=>n+l.planned*rate(l.sku),0)+labourPlan+sub,realCost:lines.reduce((n,l)=>n+l.actual*rate(l.sku),0)+labourReal+sub};
   }).sort((a,b)=>String(b.o.at).localeCompare(String(a.o.at)));
 }
@@ -12411,8 +12435,8 @@ function reportPage(){
     button('Stock CSV',"csv(STOCK_COLUMNS,balanceData(),'stock')",'','download'),
     button('Ledger CSV','ledgerCSV()','','download'),button('VAT return','vatAsk()','','invoice'))+
     panel('Stock status',textTable(STOCK_COLUMNS,balanceData()))+
-    panel('Stock value · '+aed(total),textTable(['Item','Location','On hand','Unit cost','Value'],val.map(r=>{const it=item(state,r.sku);
-      return [label(it),locName(state,r.location),qfmt(r.qty,it.unit),r.cost==null?'—':nfmt(r.cost,2),r.value==null?'— (no cost: set the part cost or material rate)':nfmt(r.value,2)];}),'No stock.'))+
+    panel('Stock value · '+aed(total),textTable(['Item','Location','On hand','Average cost','Value',''],val.map(r=>{const it=item(state,r.sku);
+      return [label(it),locName(state,r.location),qfmt(r.qty,it.unit),r.cost==null?'—':nfmt(r.cost,2),r.value==null?'— (no cost: set the part cost or material rate)':nfmt(r.value,2),r.est?'Estimated':''];}),'No stock.')+(val.some(r=>r.est)?note('Estimated: movements from before '+fmtDate(state.settings.costsSaved)+' had no saved cost, so they got the cost of that day.'):''))+
     panel('Production: planned vs actual',textTable(['Order','Item made','Component','Planned (BOM)','Actual','Difference'],prod.flatMap(x=>x.lines.map(l=>{const u=item(state,l.sku)?.unit, d=roundMeasured(l.actual-l.planned);
       return [x.o.no,labelOf(state,x.o.sku)+' × '+x.made,labelOf(state,l.sku),qfmt(l.planned,u),qfmt(l.actual,u),Math.abs(d)>EPS?(d>0?'+':'')+qfmt(d,u)+(d>0?' more':' less'):'as planned'];})),'No production received yet.'))+
     panel('Production cost: BOM vs real',textTable(['Order','Item made','Pieces','BOM cost','Real cost','Difference'],prod.map(x=>{const d=x.realCost-x.planCost;
@@ -12769,6 +12793,7 @@ function validateState(s){
   for(const r of [...s.materials,...s.parts,...s.products])need((r.putaway==null||ourLoc(r.putaway)&&!!get(s,'locations',r.putaway).parentId)&&(r.removal==null||['lifo','fefo'].includes(r.removal)),
     'Invalid putaway or removal strategy on '+r.code+'.');
   for(const e of s.events)need(e.lines.every(l=>l.exp==null||typeof l.exp==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.exp)),'A stock line has an invalid expiry date.');
+  for(const e of s.events)need(AMBS_COSTS.sound(e),'A stock movement has an invalid cost.');
   for(const t of s.transfers)need((t.salesId==null||!!get(s,'sales',t.salesId))&&(t.orderId==null||!!get(s,'orders',t.orderId))&&(t.then==null||ourLoc(t.then)),'Invalid transfer link on '+t.no+'.');
   for(const o of s.orders)need((o.consumeAt==null||ourLoc(o.consumeAt))&&(o.receiveAt==null||ourLoc(o.receiveAt)),'Invalid production step location on '+o.no+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderLocation==null||ourLoc(r.reorderLocation))&&(r.reorderFrom==null||ourLoc(r.reorderFrom))&&
@@ -13248,7 +13273,7 @@ async function previewBackup(input){
           const empty=LIVE.every(n=>n==='parts'?next.parts.every(isDefaultWorkbookPart):!next[n].length);
           const old=Object.fromEntries(LEGACY.map(n=>[n,mergeRows(stored[n],rows[n],n)]));
           if(data){
-            AMBS_BOOKS.freeze(data);   // a file from before the amounts were saved on confirmed documents: they get the amounts they had
+            AMBS_COSTS.adopt(next,data);AMBS_BOOKS.freeze(data);   // a file from before the amounts were saved on confirmed documents: they get the amounts they had
             prepareWorkbookPartBackupMerge(next,data);
             for(const n of LIVE)next[n]=mergeRows(next[n],data[n],n);
             if(empty){

@@ -1,6 +1,6 @@
-/* Production orders, subcontracting and landed costs: quantities, places and costs, before the cost change of Phase 3. */
+/* Production orders, subcontracting and landed costs: quantities, places and costs. */
 import assert from 'node:assert/strict';
-import {openApp,demo,purchase,test,knownBug,finish} from './lib/erp.mjs';
+import {openApp,demo,purchase,test,finish} from './lib/erp.mjs';
 
 const cents=x=>Math.round(x*100), line=(sku,unit,base)=>({sku,unit,formula:String(base),wastage:0,notes:'',base,gross:base});
 /* arm: made here from 1.5 m tube (20/m) + 2 clamps (5), 30 minutes at 60 an hour = 30 + 10 + 30 = 70.  coat: an arm coated by the vendor for 6 */
@@ -78,17 +78,17 @@ await test('landed cost is in the books as an expense; "Use as item cost" change
   const app=await bought();await land(app,180);let b=books(app);assert.deepEqual([b['5200'],b['2100']],[180,-180]);assert.equal(cost(app,'net'),100);
   await app.fill('landedApply',['po']);assert.deepEqual([cost(app,'net'),cost(app,'post')],[99,33]);b=books(app);assert.equal(cents(b['1400']),cents(stockValue(app)));
 });
-await knownBug('the shares of a landed cost add up to the amount (100 over 3 equal lines)',async()=>{
+await test('the shares of a landed cost add up to the amount (100 over 3 equal lines)',async()=>{
   const app=await bought([{sku:'net',qty:1,price:50},{sku:'post',qty:1,price:50},{sku:'spare',qty:1,price:50}]);await land(app,100);
   assert.equal(cents(app.calc('landedShares',po(app)).reduce((n,x)=>n+x,0)),10000);
 });
-await knownBug('Phase 3: "Use as item cost" does not change the value of goods that were in stock before this purchase',async()=>{
+await test('"Use as item cost" does not change the value of goods that were in stock before this purchase',async()=>{
   const app=await bought(), oct=()=>app.calc('accTotals',app.state,'','2026-10-31').find(a=>a.code==='1400').close, was=oct();await land(app,180);await app.fill('landedApply',['po']);assert.equal(oct(),was);
 });
-await knownBug('Phase 3: a new price of a raw material does not change the value of arms that are already made',async()=>{
+await test('a new price of a raw material does not change the value of arms that are already made',async()=>{
   const app=start(), value=()=>app.calc('stockValueRows',app.state).find(r=>r.sku==='arm').value, was=value();await app.change(s=>{s.materials[0].ratePc=30;});assert.equal(value(),was);
 });
-await knownBug('Phase 3: the real cost of a finished production order stays when a price changes later',async()=>{
+await test('the real cost of a finished production order stays when a price changes later',async()=>{
   const app=start(), id=await make(app,'arm',10);await receive(app,id,10);const real=()=>app.calc('productionRows',app.state)[0].realCost, was=real();await app.change(s=>{s.materials[0].ratePc=30;});assert.equal(real(),was);
 });
 finish();
