@@ -304,7 +304,7 @@ function validateState(s){
       need(i&&typeof i.id==='string'&&['Draft','Posted','Cancelled'].includes(i.status)&&typeof i.date==='string'&&Number.isFinite(i.vat)&&i.vat>=0&&i.vat<=100&&
         (i.status==='Draft'?!i.no:typeof i.no==='string'&&/^INV\/\d{4}\/\d{5,}$/.test(i.no)&&!invNos.has(i.no))&&
         Array.isArray(i.lines)&&i.lines.every(l=>(l?.ln==null?o.lines.some(x=>x.sku===l?.sku):Number.isInteger(l.ln)&&o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
-        Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
+        AMBS_BOOKS.paysSound(i),'Invalid customer invoice.');
       if(i.no)invNos.add(i.no);
       const total=AMBS_BOOKS.amounts(i).total;need(AMBS_BOOKS.sound(i),'The saved amounts of an invoice are not right.');
       need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
@@ -399,7 +399,7 @@ function validateState(s){
         (b.ref==null||typeof b.ref==='string'&&b.ref.length<=60)&&
         (b.status==='Draft'?!b.no:typeof b.no==='string'&&/^BILL\/\d{4}\/\d{5,}$/.test(b.no)&&!billNos.has(b.no))&&
         Array.isArray(b.lines)&&b.lines.every(l=>Number.isInteger(l?.ln)&&p.lines[l.ln]?.sku===l.sku&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
-        Array.isArray(pays)&&pays.every(x=>Number.isFinite(x?.amount)&&x.amount>0&&typeof x.date==='string')&&(b.status==='Posted'||!pays.length),'Invalid vendor bill.');
+        AMBS_BOOKS.paysSound(b),'Invalid vendor bill.');
       if(b.no)billNos.add(b.no);
       need(b.rc==null||typeof b.rc==='boolean'&&(!b.rc||b.vat===0)&&(b.rcBase==null||Number.isFinite(b.rcBase)&&b.rcBase>=0),'Invalid reverse charge on vendor bill '+(b.no||'')+'.');
       const total=AMBS_BOOKS.amounts(b).total;need(AMBS_BOOKS.sound(b),'The saved amounts of a vendor bill are not right.');

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {openApp,order,purchase,demo,test,finish,TODAY,LEGACY} from './lib/erp.mjs';
 
-const people={'owner@x.ae':'owner','admin@x.ae':'admin','staff@x.ae':'staff','ops@x.ae':'staff','sales@x.ae':'staff'};
+const people={'owner@x.ae':'owner','admin@x.ae':'admin','staff@x.ae':'staff','ops@x.ae':'staff','sales@x.ae':'staff','acc@x.ae':'staff'};
 const db={revision:1,snapshot:null,backups:[],fail:''}, copy=x=>x===undefined?x:structuredClone(x);
 const calls={
   read:a=>people[a.p_email]?{revision:db.revision,snapshot:copy(db.snapshot),role:people[a.p_email]}:null,
@@ -41,7 +41,7 @@ const inv=(n,status,payments=[],more={})=>({id:'i'+n,no:status==='Draft'?'':'INV
 const bill=(n,status,payments=[],more={})=>({...inv(n,status,payments),id:'b'+n,no:status==='Draft'?'':'BILL/2026/0000'+n,ref:'V'+n,lines:[line('post',2,40)],...more});
 const base=()=>{
   const s=openApp(demo()).state, plain=JSON.parse(JSON.stringify(s));
-  plain.settings.roles={'ops@x.ae':'Operations','sales@x.ae':'Sales'};
+  plain.settings.roles={'ops@x.ae':'Operations','sales@x.ae':'Sales','acc@x.ae':'Accounts'};
   plain.sales=[order([{sku:'post',qty:20,price:100,delivered:12}],{invoices:[inv(1,'Posted'),inv(2,'Posted',[pay('p1',50,{pending:true})]),inv(3,'Draft'),inv(4,'Cancelled',[],{cancelledAt:at,cancelledBy:'T'})],
       credits:[{id:'c1',no:'RINV/2026/00001',date:'2026-12-04',vat:5,lines:[line('post',1,100)],status:'Posted',at,by:'T',returnId:'r1'},{id:'c2',no:'RINV/2026/00002',date:'2026-12-04',vat:5,lines:[line('post',1,100)],status:'Draft',at,by:'T',returnId:'r2'}]}),
     order([{sku:'post',qty:1,price:100}],{id:'so2',no:'S00002'}),
@@ -104,6 +104,42 @@ await test('refused: wrong amounts at confirmation, and documents that were neve
   await refused('staff@x.ae',s=>{post(I(s,'i3'),'INV/2026/00006').sums={sub:200,vat:10,total:210};I(s,'i3').lines[0].price=90;},/not right/);
   await refused('staff@x.ae',s=>{s.sales[1].invoices=[inv(7,'Posted')];},/never a draft/);
   await refused('staff@x.ae',s=>{post(I(s,'i3'),'INV/2026/00006').payments=[pay('p9',5)];},/Confirm the invoice/);
+});
+
+/* ---- reversing a payment ---- */
+const back=(p,who,more={})=>({id:'rev-'+p.id,reverses:p.id,date:'2026-12-10',amount:-p.amount,method:p.method,ref:p.ref,reason:'Bounced cheque',at,by:'T',user:who,...more});
+const reverse=(pick,who,more)=>s=>{const d=pick(s);d.payments.push(back(d.payments[0],who,more));};
+const i2=s=>I(s,'i2'), b2=s=>B(s,'b2');
+await test('reverse a payment: owner, administrator and Accounts only, checked on the server',async()=>{
+  for(const who of ['staff@x.ae','ops@x.ae','sales@x.ae']){reset(s=>{s.sales[0].owner='sales@x.ae';});const old=JSON.stringify([i2(db.snapshot.state),b2(db.snapshot.state)]), got=await ask(who,'GET'), st=got.snapshot.state;
+    for(const pick of [i2,b2]){const d=pick(st);if(d)d.payments=[...(d.payments||[]),back(pick(db.snapshot.state).payments[0],who)];}
+    await ask(who,'PUT',{revision:got.revision,snapshot:got.snapshot});assert.equal(JSON.stringify([i2(db.snapshot.state),b2(db.snapshot.state)]),old,who);}
+  reset();await refused('staff@x.ae',reverse(i2,'staff@x.ae'),/Only the owner, an administrator or the Accounts role/);await refused('staff@x.ae',reverse(b2,'staff@x.ae'),/Only the owner/);
+  for(const who of ['owner@x.ae','admin@x.ae','acc@x.ae']){reset();const first=copy(i2(db.snapshot.state).payments[0]);await allowed(who,reverse(i2,who));
+    const s=await allowed(who,reverse(b2,who));assert.deepEqual(i2(s).payments[0],first);assert.deepEqual([i2(s).payments[1].amount,b2(s).payments[1].amount,i2(s).payments[1].user],[-50,-30,who]);}
+});
+await test('refused: a second reversal, a wrong one, changing one, reconciling a reversed payment',async()=>{
+  const who='acc@x.ae';reset();
+  for(const [more,words] of [[{amount:-49},/not right/],[{amount:50},/not right/],[{method:'Cash'},/not right/],[{reverses:'nothing'},/not on invoice/],[{reason:'x'},/reason/],[{reason:undefined},/reason/],[{date:'2026-12-01'},/date/],[{date:'2030-01-01'},/date/],[{user:'owner@x.ae'},/who did it/],[{by:''},/who did it/]])
+    await refused(who,reverse(i2,who,more),words);
+  await refused(who,s=>{reverse(i2,who)(s);i2(s).payments.push(back(i2(s).payments[0],who,{id:'again'}));},/not right/);
+  await refused(who,s=>{reverse(i2,who)(s);i2(s).payments.shift();},/cannot be/);
+  await allowed(who,reverse(i2,who));
+  await refused(who,s=>{i2(s).payments.push(back(i2(s).payments[0],who,{id:'again'}));},/already reversed/);
+  await refused(who,s=>{const r=i2(s).payments[1];i2(s).payments.push(back({...r},who,{reverses:r.id}));},/not on invoice/);
+  await refused('owner@x.ae',s=>{i2(s).payments.pop();},/cannot be deleted/);
+  await refused('owner@x.ae',s=>{i2(s).payments[1].reason='Other';},/cannot be changed/);
+  await refused(who,s=>{const p=i2(s).payments[0];delete p.pending;p.reconciledAt=at;},/cannot be reconciled/);
+});
+await test('all payments reversed: pay again, or cancel; a posted credit note still blocks the cancelling',async()=>{
+  const who='acc@x.ae', stop=d=>Object.assign(d,{status:'Cancelled',cancelledAt:at,cancelledBy:'T'});
+  reset();await allowed(who,reverse(i2,who));await allowed(who,reverse(b2,who));
+  let s=await allowed('staff@x.ae',x=>{stop(i2(x));stop(b2(x));});assert.deepEqual([i2(s).status,b2(s).status,i2(s).payments.length],['Cancelled','Cancelled',2]);
+  await refused('owner@x.ae',x=>{i2(x).payments.push(pay('late',5));},/confirmed document/);
+  await refused('staff@x.ae',x=>{stop(I(x,'i1'));},/credit note/);                                          // c1 refunds a piece that only i1 bills now
+  const file=copy(s);await allowed('admin@x.ae',x=>{for(const k of ['sales','purchases','events'])x[k]=[];}); // a backup with a cancelled, reversed invoice comes back
+  s=await allowed('admin@x.ae',x=>{for(const k of ['sales','purchases','events'])x[k]=file[k];});assert.deepEqual(i2(s),i2(file));
+  reset();await allowed(who,reverse(i2,who));s=await allowed('staff@x.ae',x=>{i2(x).payments.push(pay('right',210));});assert.equal(i2(s).payments.length,3);
 });
 
 /* ---- allowed ---- */

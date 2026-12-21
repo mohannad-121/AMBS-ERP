@@ -79,21 +79,59 @@
   }
   const same = (a, b) => a === b || canon(a) === canon(b);
   const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+  /* Payments. A mistake or a bounced cheque is corrected by a reversal: one more row {reverses, amount: minus the payment, date, reason,
+     note, at, by, user}. The payment itself is never changed. reverses holds the id of the payment (older ones without an id: its place). */
+  const REASONS = ['Typing mistake', 'Bounced cheque', 'Other'];
+  const payKey = (p, i) => p.id || '#' + i;
+  const reversedBy = d => new Map((d.payments || []).filter(p => p?.reverses != null).map(p => [p.reverses, p]));
+  const openPays = d => { const gone = reversedBy(d); return (d.payments || []).filter((p, i) => p.reverses == null && !gone.has(payKey(p, i))); };
+  const waiting = d => openPays(d).filter(p => p.pending);             // not seen in the bank yet
+  const paidFor = (d, r) => (d.payments || []).find((p, i) => payKey(p, i) === r.reverses);
+  function paysSound(d) {
+    const list = d.payments ?? [], seen = new Set();
+    return Array.isArray(list) && list.every((p, i) => {
+      if (!p || !Number.isFinite(p.amount) || typeof p.date !== 'string') return false;
+      if (p.reverses == null) return p.amount > 0;
+      const o = list.find((x, j) => j < i && payKey(x, j) === p.reverses), once = !seen.has(p.reverses); seen.add(p.reverses);
+      return once && !!o && o.reverses == null && p.amount === -o.amount && p.method === o.method && p.date >= o.date && REASONS.includes(p.reason) &&
+        (p.note == null || typeof p.note === 'string' && p.note.length <= 200) && !p.pending && !p.reconciledAt;
+    }) && (!list.length || d.status === 'Posted' || d.status === 'Cancelled' && !openPays(d).length);
+  }
+  /* an invoice cannot be cancelled while a posted credit note of the order refunds pieces that only this invoice billed */
+  function creditNeeds(o, id) {
+    const at = l => l.ln ?? (o.lines || []).findIndex(x => x.sku === l.sku), n = new Map(), add = (l, q) => n.set(at(l), (n.get(at(l)) || 0) + q);
+    for (const c of o.credits || []) if (confirmed(c) && c.status !== 'Cancelled') c.lines.forEach(l => add(l, l.qty));
+    for (const i of o.invoices || []) if (i.status === 'Posted' && i.id !== id) i.lines.forEach(l => add(l, -l.qty));
+    const mine = new Set(((o.invoices || []).find(i => i.id === id)?.lines || []).map(at));
+    return [...n].some(([k, q]) => q > 1e-6 && mine.has(k));
+  }
   const OPEN = ['payments', 'status', 'cancelledAt', 'cancelledBy'];         // everything else on a confirmed document is closed
-  function payments(d, e, name) {
+  function payments(d, e, name, { money = false, who } = {}) {
     const was = d.payments || [], now = e.payments || [];
     must(now.length >= was.length, 'A recorded payment on ' + name + ' cannot be deleted.');
     was.forEach((p, i) => { const n = now[i];
+      must(!p.pending || n?.pending || !reversedBy(e).has(payKey(p, i)), 'This payment on ' + name + ' is reversed, so it cannot be reconciled.');
       const reconciled = p.pending && !n?.pending && !!n?.reconciledAt && same(without(p, ['pending']), without(n, ['pending', 'reconciledAt', 'reconciledBy']));
       must(reconciled || same(p, n), 'A recorded payment on ' + name + ' cannot be changed or deleted.'); });
     if (now.length === was.length) return;
     must(e.status === 'Posted', 'A payment can only be added to a confirmed document.');
-    must(now.slice(was.length).every(p => Number.isFinite(p?.amount) && p.amount > 0), 'Enter the amount paid.');
+    const today = new Date(Date.now() + 14 * 3600e3).toISOString().slice(0, 10);          // the latest date anywhere in the world
+    now.slice(was.length).forEach(p => {
+      if (p?.reverses == null) return must(Number.isFinite(p?.amount) && p.amount > 0, 'Enter the amount paid.');
+      must(money, 'Only the owner, an administrator or the Accounts role can reverse a payment.');
+      const o = paidFor(d, p);
+      must(o && o.reverses == null, 'The payment to reverse is not on ' + name + '.');
+      must(!reversedBy(d).has(p.reverses), 'This payment on ' + name + ' is already reversed.');
+      must(p.date >= o.date && p.date >= String(o.reconciledAt || '').slice(0, 10) && p.date <= today, 'The reversal date must be between the payment (or the day it was reconciled) and today.');
+      must(REASONS.includes(p.reason), 'Choose the reason of the reversal.');
+      must(p.by && (who == null || p.user === who), 'The reversal does not say who did it. Reload the page and try again.');
+    });
+    must(paysSound(e), 'The payments on ' + name + ' are not right. Reload the page and try again.');
     must(now.reduce((n, p) => n + p.amount, 0) <= amounts(e).total + 0.02, 'The payments on ' + name + ' are more than its total.');
   }
   /* prior: what is stored now, next: what somebody wants to save (boss: owner or administrator). Amounts that are missing on a
      document confirmed in this save are added, so an open page of the older website keeps working. */
-  function guard(prior, next, { boss = false } = {}) {
+  function guard(prior, next, { boss = false, money = boss, who } = {}) {
     if (!next) return;
     if (!prior) { freeze(next); return; }
     if (prior.settings?.amountsSaved && next.settings) next.settings.amountsSaved = prior.settings.amountsSaved;
@@ -118,8 +156,9 @@
           must(same(without(d, OPEN), without(e, OPEN)), 'The confirmed ' + name + ' cannot be changed. Cancel it or make a credit note.');
           const cancel = d.status === 'Posted' && e.status === 'Cancelled' && list !== 'credits';
           must(cancel || d.status === e.status && d.cancelledAt === e.cancelledAt && d.cancelledBy === e.cancelledBy, 'The status of the confirmed ' + name + ' cannot be changed.');
-          if (cancel) must(!(d.payments || []).length && !(e.payments || []).length, 'The ' + name + ' has a payment, so it cannot be cancelled.');
-          payments(d, e, name); }
+          if (cancel) { must(!openPays(d).length && !openPays(e).length, 'The ' + name + ' has a payment, so it cannot be cancelled. Reverse the payment first.');
+            must(list !== 'invoices' || !creditNeeds(n, e.id), 'The ' + name + ' has a posted credit note, so it cannot be cancelled.'); }
+          payments(d, e, name, { money, who }); }
       }
       for (const n of now.values()) for (const [, list, word] of lists) for (const e of n[list] || []) {
         const d = (old.get(n.id)?.[list] || []).find(x => x.id === e?.id);
@@ -132,9 +171,10 @@
         const before = d ? right : sumsOf(e, table === 'purchases' && abroad(n), roundOld);                     // a document from a backup keeps its amounts
         if (!e.sums) e.sums = before;
         must(same(e.sums, right) || same(e.sums, before), 'The saved amounts of the ' + name + ' are not right. Reload the page and confirm it again.');
-        if (!d) payments({}, e, name);
+        if (!d) must(paysSound(e) && (e.payments || []).reduce((n, p) => n + p.amount, 0) <= amounts(e).total + 0.02, 'The payments on ' + name + ' are not right.');
       }
     }
   }
-  root.AMBS_BOOKS = { RATE, TABLES, round2, roundOld, orderRound, linesSum, sealDemo, differences, confirmed, work, amounts, reverse, sumsOf, seal, each, pending, freeze, sound, guard };
+  root.AMBS_BOOKS = { RATE, TABLES, round2, roundOld, orderRound, linesSum, sealDemo, differences, confirmed, work, amounts, reverse, sumsOf, seal, each, pending, freeze, sound, guard,
+    REASONS, payKey, reversedBy, openPays, waiting, paidFor, paysSound, creditNeeds };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

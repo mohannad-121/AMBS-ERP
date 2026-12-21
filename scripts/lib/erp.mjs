@@ -53,12 +53,12 @@ export function openApp(data){
     vm.runInContext(readFileSync(new URL(file,root),'utf8'),page,{filename:file});
   const run=code=>vm.runInContext(code,page);
 
-  const messages=[];let form=null,boss=false;
+  const messages=[];let form=null,boss=false,money=false;
   page.__={
     /* same steps as the real commit(): change a copy, check it on the server, keep it only when it is accepted */
     async commit(change){
       const next=structuredClone(run('state'));change(next);
-      globalThis.AMBS_BOOKS.guard(structuredClone(run('state')),next,{boss});
+      globalThis.AMBS_BOOKS.guard(structuredClone(run('state')),next,{boss,money:boss||money});
       validateSnapshot({state:structuredClone(next),legacy:Object.fromEntries(LEGACY.map(k=>[k,[]]))});
       page.__next=next;run('reflect(__next)');
     },
@@ -87,7 +87,8 @@ export function openApp(data){
       const opened=form;return await opened.save(readForm(opened.body,values));
     },
     change:fn=>page.__.commit(fn),
-    asBoss(on=true){boss=on;}, // save as an administrator (default: ordinary staff)
+    asBoss(on=true){boss=on;run('CLOUD.role='+(on?"'admin'":'null'));}, // save as an administrator (default: ordinary staff)
+    asAccounts(){money=true;run("state.settings.roles={tester:'Accounts'}");}, // save with the Accounts role
     row:(table,id)=>run('state')[table].find(r=>r.id===id)
   };
 }

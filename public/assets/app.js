@@ -9437,14 +9437,15 @@ function sentPanel(ref){
 /* Statement of account (round 18): a customer's invoices and payments (or a vendor's bills and our payments) between two dates,
    with the opening balance and a running balance. */
 function statementRows(s,type,id){
-  const out=[];
-  if(type==='customers')for(const o of s.sales.filter(o=>o.partnerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status==='Posted')){
-    out.push({date:inv.date,doc:inv.no,text:'Invoice · '+o.no+(o.reference?' · '+o.reference:''),debit:invTotal(inv),credit:0,due:inv.due});
-    for(const p of inv.payments||[])out.push({date:p.date,doc:inv.no,text:'Payment · '+p.method+(p.ref?' '+p.ref:''),debit:0,credit:p.amount});}
+  // a payment and its reversal stay on the statement, also when the invoice is cancelled afterwards
+  const out=[], paid=(d,add)=>(d.payments||[]).forEach(p=>add(p,(p.reverses!=null?'Payment reversed · '+p.reason+' · ':'Payment · ')+p.method+(p.ref?' '+p.ref:'')));
+  if(type==='customers')for(const o of s.sales.filter(o=>o.partnerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status!=='Draft')){
+    if(inv.status==='Posted')out.push({date:inv.date,doc:inv.no,text:'Invoice · '+o.no+(o.reference?' · '+o.reference:''),debit:invTotal(inv),credit:0,due:inv.due});
+    paid(inv,(p,text)=>out.push({date:p.date,doc:inv.no,text,debit:p.reverses!=null?-p.amount:0,credit:p.reverses!=null?0:p.amount}));}
   if(type==='customers')for(const o of s.sales.filter(o=>o.partnerId===id))for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'))out.push({date:c.date,doc:c.no,text:'Credit note · '+o.no,debit:0,credit:invTotal(c)});
-  else for(const p of s.purchases.filter(p=>p.partnerId===id))for(const b of (p.bills||[]).filter(x=>x.status==='Posted')){
-    out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
-    for(const x of b.payments||[])if(x.method!=='Advance')out.push({date:x.date,doc:b.no,text:'Payment · '+x.method+(x.ref?' '+x.ref:''),debit:x.amount,credit:0});}
+  else for(const p of s.purchases.filter(p=>p.partnerId===id))for(const b of (p.bills||[]).filter(x=>x.status!=='Draft')){
+    if(b.status==='Posted')out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
+    paid(b,(x,text)=>{if(x.method!=='Advance')out.push({date:x.date,doc:b.no,text,debit:x.reverses!=null?0:x.amount,credit:x.reverses!=null?-x.amount:0});});}
   if(type!=='customers')for(const p of s.purchases.filter(p=>p.partnerId===id))for(const x of p.advances||[])
     out.push({date:x.date,doc:p.no,text:(x.type==='Refund'?'Advance refunded · ':'Advance payment · ')+(x.method||'')+(x.ref?' '+x.ref:''),debit:x.type==='Refund'?0:x.amount,credit:x.type==='Refund'?x.amount:0});
   return out.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -10028,7 +10029,7 @@ function billPay(pid,bid){
 function billCancel(pid,bid){
   const {b}=findBill(state,pid,bid), draft=b.status==='Draft';
   formModal(draft?'Delete draft bill':'Cancel bill '+b.no,note(draft?'The draft is removed; its quantities go back to “to bill”.':'The bill stays on record as cancelled and its quantities go back to “to bill”.'),async()=>{
-    await commit(s=>{const x=findBill(s,pid,bid);need(x.b.status===b.status&&!(x.b.payments||[]).length,'A bill with payments cannot be cancelled.');
+    await commit(s=>{const x=findBill(s,pid,bid);need(x.b.status===b.status&&!AMBS_BOOKS.openPays(x.b).length,'A bill with payments cannot be cancelled. Reverse the payment first.');
       if(draft)x.p.bills=x.p.bills.filter(y=>y.id!==bid);else{x.b.status='Cancelled';x.b.cancelledAt=now();x.b.cancelledBy=whoami();}});
     invReopen(()=>draft?purchaseView(pid):billView(pid,bid));return draft?'Draft deleted.':'Bill cancelled.';
   },{text:draft?'Delete':'Cancel Bill',danger:true});
@@ -10041,7 +10042,7 @@ function billView(pid,bid){
       b.status==='Draft'?button('Confirm',`billPost(${a})`,'btn-sm btn-primary'):'',
       b.status==='Posted'&&invDue(b)>0.005?button('Register payment',`billPay(${a})`,'btn-sm btn-primary'):'',
       b.status==='Draft'?small('Edit',`billEdit(${a})`):'',
-      b.status!=='Cancelled'&&!(b.payments||[]).length?small(b.status==='Draft'?'Delete':'Cancel bill',`billCancel(${a})`):''],
+      b.status!=='Cancelled'&&!AMBS_BOOKS.openPays(b).length?small(b.status==='Draft'?'Delete':'Cancel bill',`billCancel(${a})`):''],
       ['Draft','Posted','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
     kv([['Status',st],['Vendor',label(get(state,'partners',p.partnerId))],['Purchase',p.no],['Vendor reference',b.ref],
       ['Bill date',fmtDate(b.date)],['Due date',b.due?fmtDate(b.due):''],['Untaxed',aed(invSub(b))+' AED'],
@@ -10049,7 +10050,7 @@ function billView(pid,bid){
       ['Reverse-charge VAT 5% (on your VAT return)',billRC(state,p,b)?aed(rcVat(state,p,b))+' AED on '+aed(rcBase(b))+' AED'+(b.rcBase!=null?' customs value':'')+' · box 6 due and box 10 recoverable, net 0':''],
       ['Paid',invPaid(b)?aed(invPaid(b))+' AED':''],['Amount due',b.status==='Posted'?aed(invDue(b))+' AED':'']])+
     textTable(['Item / SKU','Quantity','Unit price','Amount'],b.lines.map(l=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)]))+
-    ((b.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By'],b.payments.map(x=>[fmtDate(x.date),x.method,x.ref||'',aed(x.amount),x.by||'']))):''),
+    ((b.payments||[]).length?panel('Payments',table(['Date','Method','Reference','Amount','By',''],b.payments.map((x,i)=>[fmtDate(x.date),(x.reverses!=null?'Reversed · '+x.reason+(x.note?': '+x.note:'')+' · ':'')+x.method,x.ref||'',aed(x.amount),x.by||''].map(esc).concat(payReverseBtn('bill',pid,bid,b,x,i))))):''),
     actionGroup(small('Purchase',`closeModal();purchaseView(${escapeArg(pid)})`)));
 }
 function billsPanel(p){
@@ -10174,7 +10175,7 @@ function advanceRemove(pid,aid){
   const p=get(state,'purchases',pid), x=(p?.advances||[]).find(a=>a.id===aid);if(!x)return;
   formModal('Remove '+(x.type==='Refund'?'refund':'advance'),note(aed(x.amount)+' AED on '+fmtDate(x.date)+' is removed. Use this only to correct a mistake.'),async()=>{
     await commit(s=>{const r=get(s,'purchases',pid);r.advances=(r.advances||[]).filter(a=>a.id!==aid);
-      need(advPaid(r)>=-0.005&&advUsed(r)<=advPaid(r)+0.005,'This advance is already used on a bill. Remove that payment first.');
+      need(advPaid(r)>=-0.005&&advUsed(r)<=advPaid(r)+0.005,'This advance is already used on a bill. Reverse that payment first.');
       if(!r.advances.length)delete r.advances;});
     invReopen(()=>purchaseView(pid));return 'Removed.';
   },{text:'Remove',danger:true});
@@ -10249,22 +10250,25 @@ const canAcc=()=>['Manager','Accounts'].includes(myRole())||canSeeOwner();
 function ledgerEntries(s){
   const out=[], bank=m=>m==='Cash'?'1000':'1010', round2=AMBS_BOOKS.roundOld;   // documents bring rounded amounts; stock values keep their rounding until Phase 3
   const E=(date,no,text,lines,id='')=>{const d=String(date||'').slice(0,10);
-    lines=lines.map(([a,dr,cr])=>[a,round2(dr),round2(cr)]).filter(l=>l[1]||l[2]);
+    lines=lines.map(([a,dr,cr])=>dr<0||cr<0?[a,round2(cr<0?-cr:0),round2(dr<0?-dr:0)]:[a,round2(dr),round2(cr)]).filter(l=>l[1]||l[2]);
     if(lines.length&&isoDate(d))out.push({date:d,no,text,lines,id});};
   for(const o of s.sales){const cu=get(s,'partners',o.partnerId)?.name||'Customer';
-    for(const i of (o.invoices||[]).filter(i=>i.status==='Posted')){
-      E(i.date,i.no,'Invoice · '+cu,[['1200',invTotal(i),0],['4000',0,invSub(i)],['2200',0,invVat(i)]]);
+    // payments of a cancelled invoice are all reversed; both stay in the books, because the money came and went
+    for(const i of (o.invoices||[]).filter(i=>i.status!=='Draft')){
+      if(i.status==='Posted')E(i.date,i.no,'Invoice · '+cu,[['1200',invTotal(i),0],['4000',0,invSub(i)],['2200',0,invVat(i)]]);
       for(const p of i.payments||[]){
-        const direct=p.method==='Cash'||(!p.pending&&!p.reconciledAt);
+        const from=p.reverses!=null?AMBS_BOOKS.paidFor(i,p):p, direct=from.method==='Cash'||(!from.pending&&!from.reconciledAt);
+        // a reversal takes the money out of the place where the payment is: still on its way, or already in the bank
+        if(p.reverses!=null){E(p.date,i.no,'Payment reversed · '+p.reason+' · '+cu,[['1200',-p.amount,0],[direct?bank(p.method):from.pending?'1150':'1010',0,-p.amount]]);continue;}
         E(p.date,i.no,'Payment received · '+p.method+' · '+cu,[[direct?bank(p.method):'1150',p.amount,0],['1200',0,p.amount]]);
         if(!direct&&!p.pending)E(p.reconciledAt,i.no,'Reconciled with the bank · '+cu,[['1010',p.amount,0],['1150',0,p.amount]]);
       }}
     for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'&&c.status!=='Cancelled'))
       E(c.date,c.no,'Credit note · '+cu,[['4100',invSub(c),0],['2200',invVat(c),0],['1200',0,invTotal(c)]]);}
   for(const p of s.purchases){const v=get(s,'partners',p.partnerId)?.name||'Vendor', exp=p.serviceFor?'5100':'5000';
-    for(const b of (p.bills||[]).filter(b=>b.status==='Posted')){const rc=rcVat(s,p,b);
-      E(b.date,b.no,'Vendor bill · '+v,[[exp,invSub(b),0],['1300',invVat(b)+rc,0],['2200',0,rc],['2000',0,invTotal(b)]]);
-      for(const x of b.payments||[])E(x.date,b.no,'Paid · '+x.method+' · '+v,[['2000',x.amount,0],[x.method==='Advance'?'1250':bank(x.method),0,x.amount]]);}
+    for(const b of (p.bills||[]).filter(b=>b.status!=='Draft')){const rc=rcVat(s,p,b);
+      if(b.status==='Posted')E(b.date,b.no,'Vendor bill · '+v,[[exp,invSub(b),0],['1300',invVat(b)+rc,0],['2200',0,rc],['2000',0,invTotal(b)]]);
+      for(const x of b.payments||[])E(x.date,b.no,(x.reverses!=null?'Payment reversed · '+x.reason:'Paid')+' · '+x.method+' · '+v,[['2000',x.amount,0],[x.method==='Advance'?'1250':bank(x.method),0,x.amount]]);}
     for(const x of p.advances||[]){const back=x.type==='Refund';
       E(x.date,p.no,(back?'Advance refunded · ':'Advance paid · ')+v,[[back?bank(x.method):'1250',x.amount,0],[back?'1250':bank(x.method),0,x.amount]]);}
     for(const x of p.landed||[])E(x.date,p.no,'Landed cost · '+x.kind+(x.vendor?' · '+x.vendor:''),[['5200',x.amount,0],['2100',0,x.amount]]);
@@ -11711,7 +11715,7 @@ const invPaid=inv=>round2((inv.payments||[]).reduce((n,p)=>n+p.amount,0));
 const invDue=inv=>round2(invTotal(inv)-invPaid(inv));
 /* Odoo: a bank or cheque payment leaves the invoice "In Payment" until the money is seen in the bank (reconciled); cash is
    settled at once. Older payments (no pending flag) count as reconciled. */
-const invPending=inv=>(inv.payments||[]).some(p=>p.pending);
+const invPending=inv=>AMBS_BOOKS.waiting(inv).length>0;
 const invState=inv=>inv.status!=='Posted'?inv.status:invDue(inv)<=0.005?(invPending(inv)?'In Payment':'Paid'):invPaid(inv)>0?'Partially paid':'Not paid';
 /* an invoice line bills one order line: ln is its place on the order (older invoices only have the SKU) */
 const invLineIx=(o,l)=>l.ln??o.lines.findIndex(x=>x.sku===l.sku);
@@ -11783,15 +11787,38 @@ function invoicePay(salesId,invId){
 }
 /* Reconcile (Odoo bank reconciliation): the bank statement shows the money, so the pending payments are settled */
 function invoiceReconcile(salesId,invId){
-  const {inv}=findInvoice(state,salesId,invId), list=(inv.payments||[]).filter(p=>p.pending);
+  const {inv}=findInvoice(state,salesId,invId), list=AMBS_BOOKS.waiting(inv);
   if(!list.length)return toast('Nothing waits for the bank on this invoice.','ok');
   formModal('Reconcile · '+inv.no,note('Confirm that the bank statement shows '+(list.length===1?'this payment':'these payments')+': '+
     list.map(p=>aed(p.amount)+' AED · '+p.method+(p.ref?' '+p.ref:'')+' · '+fmtDate(p.date)).join('; ')+'. The invoice then counts as paid.'),async()=>{
     await commit(s=>{const x=findInvoice(s,salesId,invId);
-      for(const p of x.inv.payments||[])if(p.pending){delete p.pending;p.reconciledAt=now();p.reconciledBy=whoami();}});
+      for(const p of AMBS_BOOKS.waiting(x.inv)){delete p.pending;p.reconciledAt=now();p.reconciledBy=whoami();}});
     invReopen(()=>invoiceView(salesId,invId));
     return 'Reconciled.';
   },{text:'Reconcile'});
+}
+/* Reverse payment: a typing mistake or a bounced cheque. The payment stays as it was; a linked row takes it back (books.js), so the
+   invoice or bill is due again. kind: 'invoice' (id = sales order) or 'bill' (id = purchase). */
+const canReverse=()=>canSeeOwner()||state.settings?.roles?.[meKey()]==='Accounts';
+function payReverseBtn(kind,id,docId,d,p,i){
+  if(p.reverses!=null)return '';const key=AMBS_BOOKS.payKey(p,i);
+  if(AMBS_BOOKS.reversedBy(d).has(key))return '<span class="sub">Reversed</span>';
+  return d.status==='Posted'&&canReverse()?button('Reverse payment','invoicePayReverse('+[kind,id,docId,key].map(escapeArg).join(',')+')','btn-sm'):'';
+}
+function invoicePayReverse(kind,id,docId,key_){
+  const find=s=>{const d=kind==='bill'?findBill(s,id,docId).b:findInvoice(s,id,docId).inv, i=(d.payments||[]).findIndex((p,n)=>AMBS_BOOKS.payKey(p,n)===key_), p=d.payments?.[i];
+    need(p&&p.reverses==null,'This payment no longer exists.');need(!AMBS_BOOKS.reversedBy(d).has(key_),'This payment is already reversed.');return {d,p};};
+  let found;try{need(canReverse(),'Only the owner, an administrator or the Accounts role can reverse a payment.');found=find(state);}catch(e){return toast(e.message,'warn');}
+  const {d,p}=found, seen=String(p.reconciledAt||'').slice(0,10), first=seen>p.date?seen:p.date;
+  formModal('Reverse payment · '+d.no,`<div class="form-grid">${input('Date','date',todayISO(),{type:'date',required:true})}${select('Reason','reason',same(AMBS_BOOKS.REASONS),p.method==='Cheque'?'Bounced cheque':'Typing mistake')}
+    ${input('Note (optional)','note','',{full:true,extra:'maxlength="200"'})}</div>`+
+    note(aed(p.amount)+' AED · '+p.method+(p.ref?' '+p.ref:'')+' · '+fmtDate(p.date)+'. The payment stays on record and a reversal is added. '+(p.method==='Advance'?'The amount goes back to the advance of this purchase and the bill':'The '+(kind==='bill'?'bill':'invoice'))+' is due again. A payment can be reversed once.'),async f=>{
+    const date=valOf(f,'date'), reason=valOf(f,'reason'), more=valOf(f,'note').trim().slice(0,200);
+    need(isoDate(date),'Enter the date.');need(date>=first,'The date cannot be before '+fmtDate(first)+(seen>p.date?', when the payment was reconciled.':', the day of the payment.'));need(date<=todayISO(),'The date cannot be in the future.');
+    await commit(s=>{const x=find(s);
+      x.d.payments=[...x.d.payments,{id:key(),reverses:key_,date,amount:-x.p.amount,method:x.p.method,ref:x.p.ref||'',reason,...(more?{note:more}:{}),at:now(),by:whoami(),user:meKey()}];});
+    invReopen(()=>kind==='bill'?billView(id,docId):invoiceView(id,docId));return 'Payment reversed.';
+  },{text:'Reverse payment',danger:true});
 }
 function invoiceCancel(salesId,invId){
   const {inv}=findInvoice(state,salesId,invId), draft=inv.status==='Draft';
@@ -11799,7 +11826,8 @@ function invoiceCancel(salesId,invId){
     'The invoice stays on record as cancelled (its number is not reused) and its quantities go back to “to invoice”.'),async()=>{
     await commit(s=>{
       const x=findInvoice(s,salesId,invId);
-      need(x.inv.status===inv.status&&!(x.inv.payments||[]).length,'An invoice with payments cannot be cancelled.');
+      need(x.inv.status===inv.status&&!AMBS_BOOKS.openPays(x.inv).length,'An invoice with payments cannot be cancelled. Reverse the payment first.');
+      need(draft||!AMBS_BOOKS.creditNeeds(x.o,invId),'This invoice has a posted credit note, so it cannot be cancelled.');
       if(draft)x.o.invoices=x.o.invoices.filter(i=>i.id!==invId);else{x.inv.status='Cancelled';x.inv.cancelledAt=now();x.inv.cancelledBy=whoami();}
     });
     invReopen(()=>draft?salesView(salesId):invoiceView(salesId,invId));
@@ -12756,7 +12784,7 @@ function validateState(s){
       need(i&&typeof i.id==='string'&&['Draft','Posted','Cancelled'].includes(i.status)&&typeof i.date==='string'&&Number.isFinite(i.vat)&&i.vat>=0&&i.vat<=100&&
         (i.status==='Draft'?!i.no:typeof i.no==='string'&&/^INV\/\d{4}\/\d{5,}$/.test(i.no)&&!invNos.has(i.no))&&
         Array.isArray(i.lines)&&i.lines.every(l=>(l?.ln==null?o.lines.some(x=>x.sku===l?.sku):Number.isInteger(l.ln)&&o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
-        Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
+        AMBS_BOOKS.paysSound(i),'Invalid customer invoice.');
       if(i.no)invNos.add(i.no);
       const total=AMBS_BOOKS.amounts(i).total;need(AMBS_BOOKS.sound(i),'The saved amounts of an invoice are not right.');
       need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
@@ -12850,7 +12878,7 @@ function validateState(s){
         (b.ref==null||typeof b.ref==='string'&&b.ref.length<=60)&&
         (b.status==='Draft'?!b.no:typeof b.no==='string'&&/^BILL\/\d{4}\/\d{5,}$/.test(b.no)&&!billNos.has(b.no))&&
         Array.isArray(b.lines)&&b.lines.every(l=>Number.isInteger(l?.ln)&&p.lines[l.ln]?.sku===l.sku&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
-        Array.isArray(pays)&&pays.every(x=>Number.isFinite(x?.amount)&&x.amount>0&&typeof x.date==='string')&&(b.status==='Posted'||!pays.length),'Invalid vendor bill.');
+        AMBS_BOOKS.paysSound(b),'Invalid vendor bill.');
       if(b.no)billNos.add(b.no);
       need(b.rc==null||typeof b.rc==='boolean'&&(!b.rc||b.vat===0)&&(b.rcBase==null||Number.isFinite(b.rcBase)&&b.rcBase>=0),'Invalid reverse charge on vendor bill '+(b.no||'')+'.');
       const total=AMBS_BOOKS.amounts(b).total;need(AMBS_BOOKS.sound(b),'The saved amounts of a vendor bill are not right.');

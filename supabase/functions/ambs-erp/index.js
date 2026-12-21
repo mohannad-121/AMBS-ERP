@@ -711,7 +711,8 @@ async function handle(request) {
       }
       if (current.snapshot?.state && data.snapshot?.state) data.snapshot.state = PRIVACY.finish(current.snapshot.state, data.snapshot.state, { email, role: current.role }, new Date().toISOString());
       // Confirmed invoices, credit notes and vendor bills, and their payments, are closed (see books.js).
-      BOOKS.guard(current.snapshot?.state, data.snapshot?.state, { boss });
+      BOOKS.guard(current.snapshot?.state, data.snapshot?.state, { boss, who: email,
+        money: boss || current.snapshot?.state?.settings?.roles?.[email] === 'Accounts' });
       validateSnapshot(data.snapshot);
       // Every picture the save points at must already be stored.
       const refs = new Set();

@@ -205,7 +205,7 @@ odoo(){
 
   const IN=['id','name','move_type','partner_id/id','ref','invoice_date','invoice_date_due','invoice_origin','narration','invoice_line_ids/product_id/id','invoice_line_ids/name','invoice_line_ids/quantity','invoice_line_ids/price_unit'];
   const doc=(kind,type,i,partner,origin)=>lined([X(kind,i.id),i.no||'',type,partner,i.ref||'',i.date||'',i.due||'',origin,
-    this.html(['VAT '+(i.vat||0)+'% · total '+aed(invTotal(i))+' AED',invPaid(i)?'Paid '+aed(invPaid(i))+' AED · still to pay '+aed(invDue(i))+' AED':'',...(i.payments||[]).map(p=>['Payment',fmtDate(p.date),aed(p.amount)+' AED',p.method,p.ref].filter(Boolean).join(' · '))])],
+    this.html(['VAT '+(i.vat||0)+'% · total '+aed(invTotal(i))+' AED',invPaid(i)?'Paid '+aed(invPaid(i))+' AED · still to pay '+aed(invDue(i))+' AED':'',...(i.payments||[]).map(p=>[p.reverses!=null?'Payment reversed · '+p.reason:'Payment',fmtDate(p.date),aed(p.amount)+' AED',p.method,p.ref].filter(Boolean).join(' · '))])],
     i.lines.map(l=>[this.ref(l),this.text(l),l.qty,+l.price||0]));
   const off=i=>i.status==='Cancelled', open=i=>!off(i)&&(i.status!=='Posted'||invDue(i)>0.005), shut=i=>!off(i)&&!open(i);
   const cust=f=>sales.flatMap(o=>(o.invoices||[]).filter(f).flatMap(i=>doc('invoice','out_invoice',i,X('customer',o.partnerId),o.no))), vend=f=>pur.flatMap(p=>(p.bills||[]).filter(f).flatMap(i=>doc('bill','in_invoice',i,X('vendor',p.partnerId),p.no)));

@@ -2123,9 +2123,18 @@ Keywords: return, customer return, returned goods, good, repair, damaged, repair
 Keywords: confirmed invoice, change invoice, delete invoice, wrong invoice, change payment, delete payment, closed, locked, cannot be changed
 - When an invoice, credit note or vendor bill is confirmed, its **subtotal, VAT and total are saved on it**. Every screen, PDF, report and the ledger show those amounts.
 - After that nobody, the owner too, can change its number, date, lines, prices or VAT, delete it, or delete its order or purchase. A recorded payment cannot be changed or deleted.
-- Still possible: add a payment, reconcile a payment, cancel an invoice or bill **without payments**, and make a credit note. Drafts can be changed and deleted freely.
-- A mistake on a confirmed invoice: no payment yet → **Cancel invoice** and make a new one; already paid → return and **credit note**.
+- Still possible: add a payment, reconcile a payment, **reverse a payment**, cancel an invoice or bill **without payments** (or with all payments reversed), and make a credit note. Drafts can be changed and deleted freely.
+- A mistake on a confirmed invoice: no payment yet → **Cancel invoice** and make a new one; goods came back → **credit note**.
 - **Clear data** and importing a backup with confirmed documents: administrators only.
+
+## Reverse a payment: typing mistake or bounced cheque (Dec 2026) ↩️
+Keywords: reverse payment, wrong payment, mistyped payment, wrong amount paid, bounced cheque, returned cheque, undo payment, delete payment, correct payment
+- Open the confirmed invoice or vendor bill and click **Reverse payment** beside the payment. Choose the date and the reason (**Typing mistake**, **Bounced cheque**, **Other**); a note is optional.
+- The payment is not deleted. A linked reversal is added, with who did it, and the invoice or bill is due again. Then register the right payment.
+- A payment still waiting for the bank goes out of *Payments in transit*; a reconciled payment goes out of the bank. A bill paid by **Advance** gives the amount back to the advance of the purchase; a payment by letter of credit gives it back to the LC.
+- The VAT return does not change, because it follows invoices and bills, not payments.
+- A payment can be reversed only once. Only the owner, administrators and the **Accounts** role can do it.
+- When all payments are reversed, the invoice or bill can be cancelled, unless a posted credit note belongs to it.
 
 ## VAT rounding and the rounding check (Dec 2026) 🧮
 Keywords: rounding, round, half a fil, 1 fil, 0.01, fils difference, vat difference, rounding check, accountant list
