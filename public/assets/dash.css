@@ -80,3 +80,11 @@ html[data-theme=dark] .dsh-more summary{color:#f0918c}
 .fp-day .inp{width:66px;text-align:right;padding:5px 8px}
 .fp-note{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .tbl td .nw{white-space:nowrap}
+
+/* Capacity plan and work steps (floor.js) */
+.cp-days{display:flex;flex-wrap:wrap;gap:6px 16px}.cp-days label{display:flex;align-items:center;gap:6px;font-weight:400}
+.cp-load{position:relative;display:block;min-width:64px;height:20px;border-radius:6px;background:rgba(120,130,150,.18);overflow:hidden}
+.cp-load i{position:absolute;inset:0 auto 0 0;background:rgba(48,160,100,.45)}.cp-load i.full{background:rgba(232,145,40,.55)}
+.cp-load b{position:relative;display:block;text-align:center;font-size:12px;line-height:20px}
+.cp-stops{display:flex;flex-wrap:wrap;gap:8px 18px}.cp-stop{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.cp-if{row-gap:10px}.cp-if .sel{width:auto;max-width:100%;padding:5px 8px}.cp-if .fp-day .cp-date{width:150px;text-align:left}

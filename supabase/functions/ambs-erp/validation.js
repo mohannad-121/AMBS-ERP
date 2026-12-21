@@ -195,10 +195,16 @@ function validateState(s){
   const okOptions=o=>o==null||typeof o==='object'&&!Array.isArray(o)&&Object.entries(o).every(([a,v])=>attrHas(a,v));
   for(const p of s.plans)need(!Array.isArray(p.products)||p.products.every(l=>okOptions(l?.options)),'A plan has an unknown product option.');
   for(const j of s.jobs)need(okOptions(j.options),'A dispatch job has an unknown product option.');
-  for(const w of s.workcenters)need(typeof w.name==='string'&&w.name.trim()&&Number.isFinite(w.rate)&&w.rate>=0,'Invalid work center '+(w.name||'')+'.');
+  const okDate=v=>typeof v==='string'&&Number.isFinite(Date.parse(v)), okPcs=v=>v==null||Number.isSafeInteger(v)&&v>=0, okDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v), okNum=(v,a,b)=>v==null||Number.isSafeInteger(v)&&v>=a&&v<=b;
+  const okRuns=v=>v==null||Array.isArray(v)&&v.length<=500&&v.every((r,i)=>r&&typeof r.who==='string'&&okDate(r.from)&&(r.to==null?i===v.length-1:okDate(r.to)&&r.to>=r.from)&&okPcs(r.good)&&okPcs(r.scrap)&&(r.why==null||typeof r.why==='string'));
+  const okHours=w=>okNum(w.machines,1,200)&&okNum(w.people,1,500)&&(w.hours==null||Number.isFinite(w.hours)&&w.hours>0&&w.hours<=24)&&(w.days==null||Array.isArray(w.days)&&w.days.length>0&&w.days.length<=7&&w.days.every(d=>okNum(d,0,6)&&d!=null))&&
+    (w.stops==null||Array.isArray(w.stops)&&w.stops.length<=300&&w.stops.every(x=>x&&typeof x.id==='string'&&okDay(x.from)&&okDay(x.to)&&x.to>=x.from&&okNum(x.machines,1,200)&&typeof x.reason==='string'));
+  for(const o of s.orders)need(okPcs(o.scrapped)&&(!o.scrapped||!o.subcontract)&&(o.closed==null||o.status==='Completed'&&okDate(o.closed.at)&&typeof o.closed.by==='string'&&typeof o.closed.note==='string'&&(o.steps||[]).every(x=>x.done)),
+    'Production order '+(o.no||'')+' has an invalid job close or scrap.');
+  for(const w of s.workcenters)need(typeof w.name==='string'&&w.name.trim()&&Number.isFinite(w.rate)&&w.rate>=0&&okHours(w),'Invalid work center '+(w.name||'')+'.');
   for(const r of s.recipes)need(r.ops==null||Array.isArray(r.ops)&&r.ops.every(o=>o&&typeof o.id==='string'&&typeof o.name==='string'&&o.name.trim()&&
     (o.workcenterId!=null?!!get(s,'workcenters',o.workcenterId)&&o.rate==null:Number.isFinite(o.rate)&&o.rate>=0)&&Number.isFinite(o.minutes)&&o.minutes>=0&&(o.apply==null||Array.isArray(o.apply)&&o.apply.every(anyValue))),'A BOM operation is invalid.');
-  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'&&(x.startedAt==null||typeof x.startedAt==='string')&&(x.rate==null||Number.isFinite(x.rate)&&x.rate>=0)&&(x.actual==null||Number.isFinite(x.actual)&&x.actual>=0)),
+  for(const o of s.orders)need(o.steps==null||Array.isArray(o.steps)&&o.steps.every(x=>x&&typeof x.name==='string'&&Number.isFinite(x.minutes)&&typeof x.done==='boolean'&&(x.startedAt==null||typeof x.startedAt==='string')&&(x.rate==null||Number.isFinite(x.rate)&&x.rate>=0)&&(x.actual==null||Number.isFinite(x.actual)&&x.actual>=0)&&okRuns(x.runs)),
     'A production order has invalid work steps.');
   for(const o of s.orders)need(o.startedAt==null||typeof o.startedAt==='string'&&o.status!=='Draft','A production order has an invalid start.');
   for(const o of s.sales)need((o.referenceDate==null||typeof o.referenceDate==='string')&&(!Array.isArray(o.lines)||o.lines.every(l=>okOptions(l?.options))),
@@ -492,8 +498,9 @@ function validateState(s){
     if(o.received==null)need((o.status==='Completed')===(posted.length>0),'Completion does not match the ledger.');
     else{
       const made=posted.reduce((n,e)=>n+e.lines.filter(l=>l.sku===o.sku&&l.delta>0).reduce((m,l)=>m+l.delta,0),0);
-      need(Number.isSafeInteger(o.received)&&o.received>=0&&o.received<=o.qty&&made===o.received&&
-        (o.status==='Completed'?o.received>0:o.status==='Released'?o.received<o.qty:o.received===0),'Production receipts do not match the ledger.');
+      const gone=posted.reduce((n,e)=>n+(e.scrapped||0),0), all=o.received+(o.scrapped||0);
+      need(Number.isSafeInteger(o.received)&&o.received>=0&&all<=o.qty&&made===o.received&&gone===(o.scrapped||0)&&
+        (o.status==='Completed'?all>0:o.status==='Released'?all<o.qty:all===0),'Production receipts do not match the ledger.');
     }
   }
   for(const o of s.sales)for(const k of new Set(o.lines.map(l=>l.sku)))need(Math.abs((shipped.get(JSON.stringify([o.id,k]))||0)-o.lines.filter(l=>l.sku===k).reduce((n,l)=>n+l.delivered,0))<EPS*10,

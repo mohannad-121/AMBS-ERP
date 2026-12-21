@@ -157,6 +157,12 @@
     for (const p of old.values()) if (!now.has(p.id) && !p.example) must(!p.advances?.length && !p.landed?.length, p.no + ' has a ' + (p.advances?.length ? 'vendor advance' : 'landed cost') + ' and cannot be deleted.');
     for (const p of now.values()) for (const k of ['advances', 'landed']) { const o = old.get(p.id)?.[k]; if (o?.length || p[k]?.length) fixed(k, o, p[k], 'on ' + p.no, who); }
     fixed('journals', prior.journals, next.journals, '', who);
+    // a closed job stays as it was; only an administrator opens it again. Names of companies and extra fields may still change
+    const jobs = new Map((next.orders || []).map(o => [o.id, o])), free = ['x', 'closed', 'reopened', 'partnerId', 'customerSiteId', 'processorId', 'processorSiteId', 'salesId'];
+    for (const o of prior.orders || []) { if (!o.closed) continue; const n = jobs.get(o.id);
+      if (!n) { must(o.example === true, 'Job ' + o.no + ' is closed and cannot be deleted.'); continue; }
+      must(n === o || same(n.closed, o.closed) || who.boss && !n.closed, 'Job ' + o.no + ' is closed. Only an administrator can open it again.');
+      must(n === o || same(without(o, free), without(n, free)), 'Job ' + o.no + ' is closed and cannot be changed.'); }
   }
   /* prior: what is stored now, next: what somebody wants to save (boss: owner or administrator). Amounts that are missing on a
      document confirmed in this save are added, so an open page of the older website keeps working. */
