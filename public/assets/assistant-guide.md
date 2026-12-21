@@ -15,7 +15,9 @@ Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigat
   - **Tracking**: Stock by Location, Stock Movements
   - **Transport**: Live Tracking, Drivers, WhatsApp (the Transport report is on Deliveries)
   - **Products**: Attributes, Raw Materials, Parts, Products
-  - **System**: Reports, Tools, Settings
+  - **Planning**: Plan to order, Purchase Planning, Planning Sheets, Part lead times
+  - **Cutting**: Product Calculator, Product Nesting, Steel Weight Calculator, Market Sections
+  - **System**: Reports, Settings
 - Older help may say *Operations › Deliveries* or *Master Data › Products*: the page is the same, now under its app above.
 - On a **phone**, the menus of the current app stay in a row at the top of the page (e.g. Quotations & Orders · Customers · Invoices).
 - **Contact buttons**: a customer page shows **Sales orders** and **Invoiced** (confirmed invoices, AED incl. VAT, and what is still due; click for the list). A vendor that works for you as a subcontractor shows **At subcontractor** (our material at their site), next to **Purchases** and **Production orders**.
@@ -583,9 +585,13 @@ The left sidebar is grouped by app, in the order of the work:
 6. **Tracking**: **Stock by Location** (`#/stockloc`), **Stock Movements** (`#/movement`).
 7. **Transport**: **Live Tracking** (`#/tracking`), **Drivers** (`#/drivers`).
 8. **Products**: **Attributes** (`#/attributes`), **Raw Materials** (`#/materials`), **Parts** (`#/parts`), **Products** (`#/products`).
-9. **System**: **Reports** (`#/reports`), **Tools** (`#/tools`), **Settings** (`#/settings`).
+9. **Planning**: **Plan to order** (`#/opplan`), **Purchase Planning** (`#/planning`), **Planning Sheets** (`#/sheets`), **Part lead times** (`#/leadtimes`).
+10. **Cutting**: **Product Calculator** (`#/prodcalc`), **Product Nesting** (`#/nesting`), **Steel Weight Calculator** (`#/steel`), **Market Sections** (`#/market`).
+11. **System**: **Reports** (`#/reports`), **Settings** (`#/settings`).
 
-The Tools pages (Steel Weight Calculator `#/steel`, Market Sections `#/market`, Product Calculator `#/prodcalc`, Product Nesting `#/nesting`) highlight **Tools** in the sidebar. On a narrow screen or phone, the sidebar is hidden. Open it with the menu button at the top left of the top bar. Press **Escape** or tap outside it to close it.
+**Quality** (`#/quality`) is in the **Inventory** group.
+
+On a narrow screen or phone, the sidebar is hidden. Open it with the menu button at the top left of the top bar. Press **Escape** or tap outside it to close it.
 
 **New** and **Edit** forms open on the page itself, with **Save** and **Cancel** at the top; small confirmations (Receive, Assign driver…) open in a window that closes with **×**, a click outside it, or **Escape**.
 
@@ -1821,17 +1827,17 @@ After importing an old-format backup, **Settings** (`#/settings`) shows **Legacy
 
 Old plans, purchases, receipts, movements and stock checks appear read-only as "Legacy …" sections on their pages.
 
-## Tools page 🧮
+## Cutting menu: calculators and nesting 🧮
 Keywords: tools, calculators, utilities, steel tools, أدوات
 
-**Tools** (`#/tools`) opens four engineering utilities:
+The **Cutting** menu has four engineering utilities:
 
 1. **Steel Weight Calculator** (`#/steel`): the weight of standard and custom steel profiles.
 2. **Market Sections** (`#/market`): browse standard steel sections and sizes.
 3. **Product Calculator** (`#/prodcalc`): save product take-offs with weights, costing and cutting lists.
 4. **Product Nesting** (`#/nesting`): optimize bar cuts against stock lengths.
 
-Each card has an **Open …** button. These tools are separate from stock. They never post stock movements. Product Calculator take-offs are saved in the workspace and included in backups.
+These tools are separate from stock. They never post stock movements. Product Calculator take-offs are saved in the workspace and included in backups.
 
 ## Steel Weight Calculator
 Keywords: steel weight, kg per meter, tonnage, calculate weight, SHS, RHS, beam weight, plate weight, وزن الحديد
@@ -2025,6 +2031,14 @@ Keywords: variant error, generic part stock, reconcile generic, source change er
 - "Multiple inventory SKUs match … Keep one matching SKU before saving." Two parts or variants have the same packing name and unit. Archive or rename one.
 - "This part uses variants. Create a variant SKU named … with the workbook unit first."
 
+## Plan to order, part lead times and the Quality page (Dec 2026) 🗓️
+Keywords: plan to order, start by, needed by, when to order, when to buy, when to make, lead time, transport days, spare days, overdue, arrives late, quality page, new check, failed goods, rejected, corrective action
+- **Planning › Plan to order** works back from the delivery date of every **confirmed** order (each scheduled delivery): ready in our store = delivery date − **Days for dispatch** − **Spare days** (both at the top of the page, remembered in this browser). Stock is used first, then open purchases and production orders, and the rest is listed as **Buy**, **Make** or **Subcontract**, through every level of the bills of materials.
+- **Start by** = needed by − the item's lead time. **Overdue** = the start day has passed; **This week** = within 7 days; **Arrives late** = already ordered, but expected after it is needed; **Confirm draft** = a draft exists and must be confirmed by that day; **Time missing** = the item has no lead time.
+- **Make draft** (one line) or **Make drafts for this week** makes draft purchase requests (one per 1st-choice vendor) and draft production orders. Nothing is ordered until someone confirms them. Quotations and minimum stock are not counted here; use Purchase Planning and Replenishment for those.
+- **Planning › Part lead times**: calendar days per part or raw material: **Making / vendor**, **Transport**, **Checking**, **Spare**. An empty first box uses the vendor's lead time (bought) or the BoM's days to prepare + manufacturing lead time (made). **Fill many at once** sets the days for all items of one vendor, everything made in house, or all items with no time.
+- **Inventory › Quality**: every quality check in one list (received goods and checks by hand), with tabs **Failed, still open**, **Failed** and **Passed**. **New check**: choose the item, the store, the quantity checked and the quantity failed; failed goods move to **Rejected (QC)**. On a failure click **Decide what to do** (repair, return to vendor, scrap, use as it is, make again), with a person and a date, then **Done**. **Move** and **Scrap** at the bottom record where the failed goods go.
+
 ## Things the app cannot do
 Keywords: limitation, not possible, missing feature, can't, unsupported, غير ممكن
 
@@ -2086,7 +2100,7 @@ Keywords: container, containers, shipment, bl, bill of lading, booking, vessel, 
 
 ## Quality check (QC) and lot certificates (Dec 2026) 🔍
 Keywords: quality check, qc, inspection, pass, fail, reject, receive anyway, certificate, mill certificate, en 1263, lot certificate, فحص
-- **Quality check**: set the store's receipts to **3 steps** (Input → Quality Control → Stock). After a vendor receipt is moved from Input to Quality Control, the check waits on the Purchasing page (**Waiting for quality check**) and in the reminders. Open it (or the INT transfer) and choose:
+- **Quality check**: set the store's receipts to **3 steps** (Input → Quality Control → Stock). After a vendor receipt is moved from Input to Quality Control, the check waits on **Inventory › Quality** and the Purchasing page (**Waiting for quality check**) and in the reminders. Open it (or the INT transfer) and choose:
   - **Pass** — the goods move to stock.
   - **Fail** — type the failed quantity and what is wrong; the failed quantity goes to the store's **Rejected (QC)** location (return it to the vendor or scrap it), the rest goes to stock.
   - **Receive anyway** — the goods go to stock with the reason recorded (e.g. accepted by the site engineer).
@@ -2154,21 +2168,21 @@ Keywords: add attribute, new attribute, part in use, variant conversion, existin
 ## Quotations as expected orders and Purchase Planning (Dec 2026) 📊
 Keywords: quotation, expected month, salesperson, purchase planning, planning grid, rfq, ordered to rfq, freeze, forecast
 - A **draft sales order is a quotation**. On the sales order form you can set the **Salesperson** (suggested from Employees in the Sales department) and the **Expected month** (when the customer is expected to confirm). Both show on the order.
-- **Purchase → Purchase Planning**: one row per item that open orders need (a set is counted as its parts), with columns **by customer** (short names) or **by month** (requested delivery, or the expected month for quotations), then **Total need, On hand, On order, Short** and the vendor. Choose **With quotations** (expected orders count) or **Confirmed only**.
+- **Planning → Purchase Planning**: one row per item that open orders need (a set is counted as its parts), with columns **by customer** (short names) or **by month** (requested delivery, or the expected month for quotations), then **Total need, On hand, On order, Short** and the vendor. Choose **With quotations** (expected orders count) or **Confirmed only**.
 - **Ordered → RFQ** puts every short *bought* item on a draft purchase request (RFQ) for its 1st vendor (merged into that vendor's open draft). Review quantities and prices there, then Mark ordered. Items we make show "Make".
 - **Supplier plans** (long lead times, e.g. a China supplier, 120 days): on Purchase Planning click **New plan** and choose the supplier → **PLAN/0001**. Only the items it sells first (1st vendor) are listed, for the months of its lead time (vendor › Lead time). Columns per customer (short name) are filled from quotations and can be typed; **Add a prospect** adds a column for a customer that is not a contact yet. Per row: **Per month** (expected monthly sales × months) and **Min** (from the reorder rule). **Need** = expected + per month × months + min; **To order** = need + **Promised** (confirmed orders) − **On hand** − **On the way** (open purchases, containers, balances), rounded up to the purchase multiple. Sets in stock and parts we make cover their share first, so raw material is not bought twice. **Confirm** freezes the numbers for that day; **Reset to Draft** works them out again with today's stock. Type what the supplier confirmed in **Ordered**, then **Create RFQ**. **Export Excel** for the meeting or the supplier.
 - **Freeze** keeps a copy of the grid (with a note, e.g. "Monthly meeting") to compare later — the frozen copies are linked on the page; **Download sheet** gives a CSV for Excel.
 
 ## Planning sheets and Today at a glance (Dec 2026) 🟨🟦🟩
 Keywords: planning sheet, order status, waiting deliveries, what is missing, today at a glance, needs your attention, dashboard cards, excel colours
-- **Purchase → Planning Sheets** has two sheets in the Excel layout (both with **Download sheet**):
+- **Planning → Planning Sheets** has two sheets in the Excel layout (both with **Download sheet**):
   - **Planning sheet**: one column per open quotation or order (salesperson, order no. · customer PO, customer, month; click the head to open the order). The **whole column is filled with its status colour**, like the Excel sheet — grey *Expected (quotation)*, white *Waiting for material*, blue *All material included* (every delivery of it is Ready), purple *Part of one LPO* (several scheduled deliveries), yellow *Balance for delivery* (part delivered), red *Still at the galvanizer* (a subcontract production order of it is running), green *Delivered*. Three boxes on top count expected orders, confirmed orders and parts to order. Rows are parts with a small picture (or **Sets as sold**), grouped by category, then Expected (quotations), On hand, Promised (confirmed, shown as −), On the way, Min and **To order = Expected + Min − (On hand − Promised + On the way)**; the To order column stays pinned on the right.
   - **What waiting deliveries need**: per item what confirmed orders still need, and where it is — In store, Being made (open production orders), At subcontractors, On the way (open purchases) — and what is **Missing**.
 - **Dashboard → Needs your attention**: the same list also counts scheduled deliveries ready / short, changed after printing, orders to invoice, quotations past their expected month, RFQs to confirm, purchases to approve, containers late / arriving in 30 days, receipts waiting for QC, purchases to bill, returned items in repair and items below minimum. Click a card to open its page; cards with nothing to do are hidden.
 
 ## Long lead-time suppliers, container sheet, delivery-day changes and BARE orders (Dec 2026) 🧭
 Keywords: supplier plan, long lead time, china, months, prospect, per month, min stock, to order, ordered, create rfq, reset to draft, container sheet, items by container, balance at the vendor, delivery day change, changed after printing, rev, name on delivery papers, untreated steel, bare, before finishing
-- **Supplier plan** (Purchase → Purchase Planning → **New plan**): one plan per supplier with a long lead time. See *Quotations as expected orders and Purchase Planning* for the columns. Draft → **Confirm** (frozen) → type **Ordered** → **Create RFQ** (the plan becomes *Ordered* and links the RFQ).
+- **Supplier plan** (Planning → Purchase Planning → **New plan**): one plan per supplier with a long lead time. See *Quotations as expected orders and Purchase Planning* for the columns. Draft → **Confirm** (frozen) → type **Ordered** → **Create RFQ** (the plan becomes *Ordered* and links the RFQ).
 - **Upcoming shipments → Sheet: items × containers**: items down the side, one column per container on the way (with ETA, late ones marked), then **Still at the vendor** (ordered but not shipped) and the total on the way.
 - **Changes on the delivery day**: open the trip (Deliveries) → **Remove / replace parts** (replace the 110 MM anchors by 120 MM, extra spare bolts, no slings). The trip's packing list prints **Rev 0, 1, …**; after a change the trip button says **Changed after printing · print again**. Mark as delivered (Close the rest = no backorder for removed parts). The delivery note lists the changes as remarks. Extra parts are not invoiced by themselves: add them to the sales order if the customer pays.
 - **Name on delivery papers** (part form): a customer-facing name, e.g. for *MAIN BODY (BEFORE FINISHING)* used on BARE sets. The packing list and delivery note print it.

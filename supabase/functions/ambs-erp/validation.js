@@ -4,7 +4,7 @@ import './books.js';
 import './costs.js';
 const AMBS_BOOKS=globalThis.AMBS_BOOKS, AMBS_COSTS=globalThis.AMBS_COSTS;
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -182,6 +182,12 @@ function validateState(s){
     (!Array.isArray(r.lines)||r.lines.every(l=>l?.op==null||(r.ops||[]).some(o=>o?.id===l.op)))&&
     (r.byproducts==null||Array.isArray(r.byproducts)&&r.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&(get(s,'variants',b.sku)?.partId||b.sku)!==(r.partId||r.id))),
     'Invalid lead time, readiness, by-product or alternative BOM.');
+  const lead=t=>t==null||typeof t==='object'&&!Array.isArray(t)&&Object.entries(t).every(([k,d])=>['make','move','check','spare'].includes(k)&&d!=null&&days(d));
+  for(const r of [...s.materials,...s.parts])need(lead(r.times),'Invalid lead time on '+r.code+'.');
+  const okFix=f=>f==null||typeof f==='object'&&typeof f.what==='string'&&!!f.what&&typeof f.who==='string'&&typeof f.due==='string'&&(!f.due||/^\d{4}-\d{2}-\d{2}$/.test(f.due));
+  for(const c of s.checks)need(typeof c.no==='string'&&!!item(s,c.sku)&&!!get(s,'locations',c.location)&&Number.isFinite(c.qty)&&c.qty>0&&Number.isFinite(c.failed)&&c.failed>=0&&c.failed<=c.qty+EPS&&
+    c.result===(c.failed>EPS?c.failed>=c.qty-EPS?'Failed':'Partly failed':'Passed')&&(c.orderId==null||!!get(s,'orders',c.orderId))&&(c.failed>EPS?!!get(s,'events',c.eventId):c.eventId==null)&&okFix(c.fix),'Invalid quality check '+(c.no||'')+'.');
+  for(const t of s.transfers)need(okFix(t.qc?.fix),'Invalid quality check on '+(t.no||'')+'.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
   for(const o of s.orders)need((o.bomId==null||altOf(o.bomId,o.partId))&&(o.byproducts==null||Array.isArray(o.byproducts)&&o.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&b.sku!==o.sku)),
     'A production order has an invalid BOM choice or by-product.');
