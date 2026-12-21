@@ -1,6 +1,6 @@
 # Phase 3: the cost of stock
 
-For the owner and the accountant. **Built on the local branch `money-and-stock-safety` with average cost and option A. Not live.** The accountant still has to confirm decisions 1 to 3 at the end.
+For the owner and the accountant. **Built on the local branch `money-and-stock-safety` with average cost and option A.** The accountant still has to confirm decisions 1 to 3 at the end.
 
 What was built differently from this plan:
 
