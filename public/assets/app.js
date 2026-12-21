@@ -3232,9 +3232,11 @@ const CLOUD = {
       if (path === '/places') { if (data.check) return { taken: PRIV.taken(full, data.check) }; throw Object.assign(Error('Companies on Google Maps can be searched on the website, not in this local copy.'), { status: 501 }); }
       if (path === '/mail-check') return { ok: !/\.(test|invalid)$/i.test(data.email), reason: 'domain' };
       if (path.startsWith('?rev=') && local.revision === Number(path.slice(5))) return { unchanged: true };
+      const boss = who.role !== 'staff', checked = next => { AMBS_BOOKS.guard(full, next, { boss }); return next; };
+      if (method === 'GET' && boss && AMBS_BOOKS.freeze(full)) return DEMO_STORE.write(local.revision, local.snapshot).then(() => this.raw());   // the one-time step of books.js, as on the server
       if (method === 'GET') return { ...local, ...(salesman ? { snapshot: { ...local.snapshot, state: PRIV.view(full, me, todayISO()) } } : ops ? { snapshot: { ...local.snapshot, state: PRIV.opsView(full, me) } } : {}), role: this.role === 'owner' ? 'owner' : 'admin', identity: 'This browser' };
       if (method === 'PUT') return DEMO_STORE.write(data.revision, full && data.snapshot?.state ? { ...data.snapshot, ...(salesman ? { legacy: local.snapshot.legacy } : {}),
-        state: PRIV.finish(full, salesman ? PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) : ops ? PRIV.opsMerge(full, data.snapshot.state, me) : data.snapshot.state, who, now()) } : data.snapshot);
+        state: checked(PRIV.finish(full, salesman ? PRIV.merge(full, data.snapshot.state, me, todayISO(), now()) : ops ? PRIV.opsMerge(full, data.snapshot.state, me) : data.snapshot.state, who, now())) } : data.snapshot);
       throw Error('Unsupported local demo operation.');
     }
     if (!this.session) throw Error('Sign in to AMBS.');
@@ -3610,6 +3612,7 @@ async function commit(change){
           renum(data.sales.filter(o=>o.guide).flatMap(o=>o.invoices||[]),'INV/0000/');renum(data.purchases.filter(p=>p.guide).flatMap(p=>p.bills||[]),'BILL/0000/');
         }else
         change(data);
+        if(!isSalesman(data)&&!isOps(data))AMBS_COSTS.post(null,data);   // the cost of new stock movements; the server works it out again. Operations never receives costs
         _numData=null;
         store.put({id:'state',data});
         done(data);
@@ -3678,7 +3681,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.19-2206';
+const AMBS_VERSION='2026.12.21-1732';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -3723,7 +3726,7 @@ const navGroups=()=>{const g=isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:is
 const isOps=(s=state)=>typeof CLOUD!=='undefined'&&(CLOUD.demo?CLOUD.role!=='owner':CLOUD.role==='staff')&&!!s&&PRIV.isOps(s.settings,meKey());
 const opsGroups=()=>[['Overview',[['dashboard','dashboard'],['sos','invoice']]],['Lists',[['contacts','users']],true],...GROUPS.filter(([g])=>['Purchase','Manufacturing','Inventory','Tracking','Transport','Products'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>!['bills','lcs'].includes(r))])];
 const opsMay=r=>['home','customers','plan-new','purchase-new'].includes(r)||opsGroups().some(([,rows])=>rows.some(([x])=>x===r));
-const OPS_OFF=/(^|[^\w.'])(sales(View|Edit|New|Status|Lost|Requote|Shipment|Changes|CloseRest|Deliver|Duplicate|OrderPDF)|lead[A-Z]\w*|invoice[A-Z]\w*|bill(Create|Edit|View|Pay|Post|Cancel)|credit[A-Z]\w*|return(Edit|Repair)|statementAsk|vat[A-Z]\w*|advance(Pay|Remove)|lcEdit|journal[A-Z]\w*|account(Edit|Delete)|crm[A-Z]\w*|pipeOpen|(Act|Cust|Chat|Pipe|Opp|Sal|Quo|Lists|Win)\.\w+)\(/;
+const OPS_OFF=/(^|[^\w.'])(sales(View|Edit|New|Status|Lost|Requote|Shipment|Changes|CloseRest|Deliver|Duplicate|OrderPDF)|lead[A-Z]\w*|invoice[A-Z]\w*|bill(Create|Edit|View|Pay|Post|Cancel)|credit[A-Z]\w*|return(Edit|Repair)|statementAsk|vat[A-Z]\w*|advance(Pay|Reverse)|landedReverse|lcEdit|journal[A-Z]\w*|account(Edit|Delete)|crm[A-Z]\w*|pipeOpen|(Act|Cust|Chat|Pipe|Opp|Sal|Quo|Lists|Win)\.\w+)\(/;
 const opsOff=act=>OPS_OFF.test(act||'')||[...(act||'').matchAll(/(?:App|Mobile)\.go\('([\w-]+)'/g)].some(m=>!opsMay(m[1]));
 const lookOnly=()=>isSalesman()&&SALES_LOOK.includes(App.route);
 let _ages=null;
@@ -7017,7 +7020,7 @@ function variantEdit(partId,id){
   });
   const partRule=Number.isFinite(part?.reorderMin)?`The part's rule (${nfmt(part.reorderMin,2)} / ${nfmt(part.reorderMax,2)}) is used when these are empty.`:'';
   formModal(id?'Edit Variant':'Add Variant',`<div class="form-grid">${input('SKU','code',v.code,{required:true})}
-    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${number('Sales price (AED, optional)','salesPrice',v.salesPrice??'',0,'any',false)}${number('Variant cost (AED, optional)','cost',v.cost??'',0,'any',false)}${imageField(v.image)}
+    ${input('Name','name',v.name,{required:true})}${sizeColorFields(v,NET_SIZES)}${number('Sales price (AED, optional)','salesPrice',v.salesPrice??'',0,'any',false)}${isOps()&&v.id?'<input type="hidden" name="cost" value="">':number('Variant cost (AED, optional)','cost',v.cost??'',0,'any',false)}${imageField(v.image)}
     ${reorderFields(v,true,partId)}${partRule?`<div class="field full material-help">${esc(partRule)}</div>`:''}</div>`,async f=>{
     const image=await imageValue(f,v.image);
     const rule={};readReorder(f,rule);
@@ -7400,16 +7403,16 @@ function bomOverview(type,id,choice){
   const pickers=type==='products'?opts.map(({a,values})=>field(a.name,`<select class="sel" data-ov="${esc(a.id)}" onchange="${esc(pick)}">${values.map(v=>`<option value="${esc(v.id)}"${choice[a.id]===v.id?' selected':''}>${esc(v.name)}</option>`).join('')}</select>`)).join(''):
     variants.length?field('Variant',`<select class="sel" data-ov="variant" onchange="${esc(pick)}">${variants.map(v=>`<option value="${esc(v.id)}"${choice.variant===v.id?' selected':''}>${esc(v.name)}</option>`).join('')}</select>`):'';
   const money=n=>n==null?'—':nfmt(n,2)+' AED';
-  const what=type==='products'?'product':'part', plural=count===1?what:what+'s';
+  const what=type==='products'?'product':'part', plural=count===1?what:what+'s', cut=isOps()?2:4;   // Operations sees the parts, not what they cost
   infoModal('BoM overview · '+label(row),`<div class="bom-ov"><div class="form-grid">${pickers}${qtyBox()}</div>
     ${blocked?note('This combination is excluded ('+excludeText(state,blocked)+'). It cannot be sold.','warn'):''}
     ${own?note('This variant has its own BOM. It is used instead of the part BOM.'):''}
     ${kv([['BOM',[rec?.ref,type==='parts'&&bomMakes(rec)!==1?'makes '+nfmt(bomMakes(rec),2):''].filter(Boolean).join(' · ')],
-      ['Cost for '+count+' '+plural,money(tree.total)],['Cost for one '+what,count>1?money(tree.total/count):''],
-      ['Lines without a price',tree.unpriced?String(tree.unpriced)+' (set the material rate, the subcontractor charge, or the cost of a bought part)':'']])}
-    ${table(['Item','Quantity','Rate','Cost'],tree.rows.map(r=>[
+      ...(isOps()?[]:[['Cost for '+count+' '+plural,money(tree.total)],['Cost for one '+what,count>1?money(tree.total/count):''],
+      ['Lines without a price',tree.unpriced?String(tree.unpriced)+' (set the material rate, the subcontractor charge, or the cost of a bought part)':'']])])}
+    ${table(['Item','Quantity','Rate','Cost'].slice(0,cut),tree.rows.map(r=>[
       `<div class="bom-ov-item" style="padding-left:${r.depth*22}px"><small class="sub">${esc(r.kind)}</small> ${esc(r.name)}${r.note?` <span class="o-tag">${esc(r.note)}</span>`:''}</div>`,
-      esc(r.qtyText||qfmt(r.qty,r.unit)),esc(r.rateText||''),`<b>${esc(money(r.cost))}</b>`]),'This BOM has no lines for these choices.')}</div>`);
+      esc(r.qtyText||qfmt(r.qty,r.unit)),esc(r.rateText||''),`<b>${esc(money(r.cost))}</b>`].slice(0,cut)),'This BOM has no lines for these choices.')}</div>`);
 }
 
 /* Work centers and operations (Odoo): where a part is worked on and for how long. Labour = minutes / 60 × hourly rate. */
@@ -7427,7 +7430,7 @@ function workcentersPage(){
 function workcenterEdit(id){
   const old=get(state,'workcenters',id), row=old||{};
   formModal((old?'Edit ':'Add ')+'Work Center',`<div class="item-form">${formSection('factory','Work center','Where the work is done and what one hour of it costs',
-    input('Work center name','name',row.name,{extra:'placeholder="e.g. Welding bay"'})+number('Rate (AED per hour)','rate',row.rate??0)+area('Notes','notes',row.notes))}</div>`,async f=>{
+    input('Work center name','name',row.name,{extra:'placeholder="e.g. Welding bay"'})+(isOps()&&row.id?'<input type="hidden" name="rate" value="0">':number('Rate (AED per hour)','rate',row.rate??0))+area('Notes','notes',row.notes))}</div>`,async f=>{
     const name=valOf(f,'name'), rate=qty(valOf(f,'rate')||0,'Rate',true);
     need(name,'Enter a name.');
     await commit(s=>{
@@ -8588,7 +8591,10 @@ function itemLinesCell(rows,moreAction='',max=2){
   return `<ul class="mv-lines">${shown.join('')}</ul>`+(more>0?`<button type="button" class="mv-more"${moreAction?` onclick="${moreAction}"`:''}>+ ${more} more item${more===1?'':'s'}</button>`:'');
 }
 const eventLinesCell=e=>itemLinesCell(e.lines.map(l=>({sku:l.sku,qty:l.delta,signed:true})),`eventView(${escapeArg(e.id)})`);
+/* a landed cost changes the value of the stock, not the stock: such entries are in the ledger, not in the lists of movements */
+const stockMoves=()=>state.events.filter(e=>!AMBS_COSTS.isValue(e));
 function eventsTable(events=state.events){
+  events=events.filter(e=>!AMBS_COSTS.isValue(e));
   return table(['Date','Event','Items & quantities','Location','Related company / site','Reference','Actions'],events.slice().sort(dateSort).map(e=>{
     const linked=eventLinks(state,e);
     return [
@@ -8734,7 +8740,7 @@ function inventoryPage(){
   const tab=(v,icon,label,n)=>`<button type="button" role="tab" class="inv-view${Inv.view===v?' on':''}" aria-selected="${Inv.view===v}" onclick="Inv.show('${v}')">${ic(icon)}${esc(label)}<span>${n}</span></button>`;
   const items=new Set(stockRows(state).filter(b=>Math.abs(b.qty)>EPS).map(b=>b.sku)).size;
   return head('Operations',TITLES.inventory)+stockActionCards()+
-    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',state.events.length)}${tab('scrap','trash','Scrap',state.events.filter(e=>e.type===SCRAP).length)}${tab('transfers','swap','Transfers',state.transfers.filter(t=>['Draft','Ready'].includes(t.status)).length)}</div>`+
+    `<div class="inv-views" role="tablist">${tab('','layers','Stock on hand',items)}${tab('moves','swap','Movements',stockMoves().length)}${tab('scrap','trash','Scrap',state.events.filter(e=>e.type===SCRAP).length)}${tab('transfers','swap','Transfers',state.transfers.filter(t=>['Draft','Ready'].includes(t.status)).length)}</div>`+
     (Inv.view==='transfers'?transfersList():Inv.view==='scrap'?scrapList():moves?mvWrap()+legacyMoves:invStock()+legacyChecks);
 }
 function movementsPage(){Inv.view='moves';return inventoryPage();}
@@ -8942,7 +8948,7 @@ function mvText(e){
   const [,,title]=FEED_KIND[e.type]||['','',evType(e.type)], l=eventLinks(state,e);
   return searchKey([title,e.type,e.by,e.note,l.company,l.site,...e.lines.flatMap(x=>{const it=item(state,x.sku);return [it?.name,it?.code,labelOf(state,x.sku),locName(state,x.location)];})].filter(Boolean).join(' '));
 }
-function mvBase(){return state.events.filter(e=>!Mv.month||(e.at||'').slice(0,7)===Mv.month);}
+function mvBase(){return stockMoves().filter(e=>!Mv.month||(e.at||'').slice(0,7)===Mv.month);}
 function mvSteps(){
   const base=mvBase();
   return `<div class="dl-steps mv-steps">${MV_STEPS.map(([k,t,sub],i)=>{const n=k?base.filter(e=>mvKind(e)===k).length:base.length;
@@ -9283,7 +9289,7 @@ function purchaseView(id){
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
       [isImport(state,p.partnerId)?'VAT (import: reverse charge)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],
-      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.partnerId)?nfmt(round2(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.partnerId)?nfmt(AMBS_BOOKS.orderRound(p)(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('purchases',${escapeArg(id)})`),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
@@ -9435,14 +9441,15 @@ function sentPanel(ref){
 /* Statement of account (round 18): a customer's invoices and payments (or a vendor's bills and our payments) between two dates,
    with the opening balance and a running balance. */
 function statementRows(s,type,id){
-  const out=[];
-  if(type==='customers')for(const o of s.sales.filter(o=>o.partnerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status==='Posted')){
-    out.push({date:inv.date,doc:inv.no,text:'Invoice · '+o.no+(o.reference?' · '+o.reference:''),debit:invTotal(inv),credit:0,due:inv.due});
-    for(const p of inv.payments||[])out.push({date:p.date,doc:inv.no,text:'Payment · '+p.method+(p.ref?' '+p.ref:''),debit:0,credit:p.amount});}
+  // a payment and its reversal stay on the statement, also when the invoice is cancelled afterwards
+  const out=[], paid=(d,add)=>(d.payments||[]).forEach(p=>add(p,(p.reverses!=null?'Payment reversed · '+p.reason+' · ':'Payment · ')+p.method+(p.ref?' '+p.ref:'')));
+  if(type==='customers')for(const o of s.sales.filter(o=>o.partnerId===id))for(const inv of (o.invoices||[]).filter(i=>i.status!=='Draft')){
+    if(inv.status==='Posted')out.push({date:inv.date,doc:inv.no,text:'Invoice · '+o.no+(o.reference?' · '+o.reference:''),debit:invTotal(inv),credit:0,due:inv.due});
+    paid(inv,(p,text)=>out.push({date:p.date,doc:inv.no,text,debit:p.reverses!=null?-p.amount:0,credit:p.reverses!=null?0:p.amount}));}
   if(type==='customers')for(const o of s.sales.filter(o=>o.partnerId===id))for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'))out.push({date:c.date,doc:c.no,text:'Credit note · '+o.no,debit:0,credit:invTotal(c)});
-  else for(const p of s.purchases.filter(p=>p.partnerId===id))for(const b of (p.bills||[]).filter(x=>x.status==='Posted')){
-    out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
-    for(const x of b.payments||[])if(x.method!=='Advance')out.push({date:x.date,doc:b.no,text:'Payment · '+x.method+(x.ref?' '+x.ref:''),debit:x.amount,credit:0});}
+  else for(const p of s.purchases.filter(p=>p.partnerId===id))for(const b of (p.bills||[]).filter(x=>x.status!=='Draft')){
+    if(b.status==='Posted')out.push({date:b.date,doc:b.no,text:'Bill · '+p.no+(b.ref?' · '+b.ref:''),debit:0,credit:invTotal(b),due:b.due});
+    paid(b,(x,text)=>{if(x.method!=='Advance')out.push({date:x.date,doc:b.no,text,debit:x.reverses!=null?0:x.amount,credit:x.reverses!=null?-x.amount:0});});}
   if(type!=='customers')for(const p of s.purchases.filter(p=>p.partnerId===id))for(const x of p.advances||[])
     out.push({date:x.date,doc:p.no,text:(x.type==='Refund'?'Advance refunded · ':'Advance payment · ')+(x.method||'')+(x.ref?' '+x.ref:''),debit:x.type==='Refund'?0:x.amount,credit:x.type==='Refund'?x.amount:0});
   return out.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
@@ -9491,7 +9498,7 @@ async function movementPDF(sku,from,to,locId){
   if(!PDFR._ok())return;await PDFR._prepare();
   const it=item(state,sku), ours=new Set(locId?[locId,...state.locations.filter(l=>l.parentId===locId).map(l=>l.id)]:custody().flatMap(l=>[l.id,...state.locations.filter(x=>x.parentId===l.id).map(x=>x.id)]));
   const day=e=>String(e.at).slice(0,10);
-  const moves=state.events.slice().sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(e=>({e,d:round2(e.lines.filter(l=>l.sku===sku&&ours.has(l.location)).reduce((n,l)=>n+l.delta,0)),
+  const moves=stockMoves().sort((a,b)=>String(a.at).localeCompare(String(b.at))).map(e=>({e,d:round2(e.lines.filter(l=>l.sku===sku&&ours.has(l.location)).reduce((n,l)=>n+l.delta,0)),
     lines:e.lines.filter(l=>l.sku===sku)})).filter(x=>x.lines.length);
   let bal=round2(moves.filter(x=>from&&day(x.e)<from).reduce((n,x)=>n+x.d,0));const open=bal;
   const doc=PDFR._doc(), header=PDFR._hf(doc,'Material movement');header();
@@ -9880,9 +9887,9 @@ const findBill=(s,pid,bid)=>{const p=get(s,'purchases',pid), b=p?.bills?.find(x=
    the customs value (CIF + duty) as output VAT (box 6) and recovers the same amount as input VAT (box 10), so it nets to 0
    but must be on the return. A bill keeps its own "rc" flag (set from the vendor when the bill is made) and an optional
    customs value. The VAT return adds up confirmed invoices, credit notes and vendor bills dated in the period. */
-const billRC=(s,p,b)=>b.rc!=null?b.rc===true:(!b.vat&&isImport(s,p.partnerId));
+const billRC=(s,p,b)=>!!AMBS_BOOKS.reverse(b,isImport(s,p.partnerId));
 const rcBase=b=>b.rcBase!=null?b.rcBase:invSub(b);
-const rcVat=(s,p,b)=>billRC(s,p,b)?round2(rcBase(b)*VAT_DEFAULT/100):0;
+const rcVat=(s,p,b)=>AMBS_BOOKS.reverse(b,isImport(s,p.partnerId))?.vat||0;
 const VAT_BOXES=[[1,'Standard-rated supplies (sales at 5%)'],[4,'Zero-rated supplies (sales at 0%)'],[6,'Goods imported into the UAE (reverse charge)'],
   [8,'Totals: sales and output tax'],[9,'Standard-rated expenses (local bills at 5%)'],[10,'Supplies subject to the reverse charge (recoverable)'],[11,'Totals: expenses and recoverable tax']];
 function vatQuarter(){const d=new Date(), y=d.getFullYear(), q=Math.floor(d.getMonth()/3);
@@ -9922,8 +9929,18 @@ function vatView(from,to){
       [t.net>=0?'14 · Net VAT payable':'14 · Net VAT refundable',aed(Math.abs(t.net))+' AED']])+
     note('Check before filing: on the FTA form box 1 is split by emirate (where the goods were delivered); imports go in box 6 only if you used your TRN at customs (otherwise the VAT was paid at customs and is input tax in box 9). Landed costs, expenses not entered as vendor bills, and tourist refunds (box 2) are not included.')+
     panel('Documents in this return',textTable(['Date','Document','Customer / vendor','Box','Amount (AED)','VAT (AED)'],rows.map(r=>[fmtDate(r.date),r.doc,r.party,String(r.box),aed(r.amount),aed(r.vat)]),'No confirmed invoices or bills in this period.')),
-    actionGroup(button('PDF',`vatPDF(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','pdf'),button('CSV',`vatCSV(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','download'),small('Change period','closeModal();vatAsk()')));
+    actionGroup(button('PDF',`vatPDF(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','pdf'),button('CSV',`vatCSV(${escapeArg(from)},${escapeArg(to)})`,'btn-sm','download'),small('Rounding check','vatDiffs()'),small('Change period','closeModal();vatAsk()')));
 }
+/* read only, for the accountant: documents confirmed before Dec 2026 whose VAT lost half a fil. Nothing is corrected here. */
+const vatDiffRows=()=>AMBS_BOOKS.differences(state).map(d=>[d.date,d.no,d.word[0].toUpperCase()+d.word.slice(1),get(state,'partners',d.partnerId)?.name||'',d.sub,d.saved,d.vat,d.diff]);
+const VAT_DIFF_HEAD=['Date','Document','Type','Customer / vendor','Subtotal','VAT saved','Correct VAT','Difference'];
+function vatDiffs(){
+  const rows=vatDiffRows();
+  infoModal('Rounding check',note(rows.length?rows.length+' confirmed '+(rows.length===1?'document has':'documents have')+' a VAT amount that is not rounded correctly. The amounts stay as they were confirmed. This list, in AED, is for your accountant; nothing is changed.':'Read only: compares the VAT saved on every confirmed document with the correct rounding.')+
+    textTable(VAT_DIFF_HEAD,rows.map(r=>[fmtDate(r[0]),...r.slice(1,4),...r.slice(4).map(aed)]),'Every confirmed document has the correct VAT.'),
+    rows.length&&canExport()?button('CSV','vatDiffCSV()','btn-sm','download'):'');
+}
+function vatDiffCSV(){if(canExport())csv(VAT_DIFF_HEAD,vatDiffRows(),'vat-rounding-check');}
 function vatCSV(from,to){
   const rows=vatRows(state,from,to), t=vatBoxes(rows);
   csv(['Box','Description','Date','Document','Customer / vendor','Amount (AED)','VAT (AED)'],
@@ -9989,7 +10006,7 @@ function billPost(pid,bid){
     let no;
     await commit(s=>{const {b}=findBill(s,pid,bid);need(b.status==='Draft','This bill is no longer a draft.');
       need(b.lines.length&&invTotal(b)>0,'A bill needs at least one line with a price.');
-      no=b.no=nextBillNo(s,b.date);b.status='Posted';b.postedAt=now();b.postedBy=whoami();});
+      no=b.no=nextBillNo(s,b.date);b.status='Posted';b.postedAt=now();b.postedBy=whoami();AMBS_BOOKS.seal(s,get(s,'purchases',pid),b);});
     invReopen(()=>billView(pid,bid));return 'Bill '+no+' confirmed.';
   },{text:'Confirm'});
 }
@@ -10016,7 +10033,7 @@ function billPay(pid,bid){
 function billCancel(pid,bid){
   const {b}=findBill(state,pid,bid), draft=b.status==='Draft';
   formModal(draft?'Delete draft bill':'Cancel bill '+b.no,note(draft?'The draft is removed; its quantities go back to “to bill”.':'The bill stays on record as cancelled and its quantities go back to “to bill”.'),async()=>{
-    await commit(s=>{const x=findBill(s,pid,bid);need(x.b.status===b.status&&!(x.b.payments||[]).length,'A bill with payments cannot be cancelled.');
+    await commit(s=>{const x=findBill(s,pid,bid);need(x.b.status===b.status&&!AMBS_BOOKS.openPays(x.b).length,'A bill with payments cannot be cancelled. Reverse the payment first.');
       if(draft)x.p.bills=x.p.bills.filter(y=>y.id!==bid);else{x.b.status='Cancelled';x.b.cancelledAt=now();x.b.cancelledBy=whoami();}});
     invReopen(()=>draft?purchaseView(pid):billView(pid,bid));return draft?'Draft deleted.':'Bill cancelled.';
   },{text:draft?'Delete':'Cancel Bill',danger:true});
@@ -10029,7 +10046,7 @@ function billView(pid,bid){
       b.status==='Draft'?button('Confirm',`billPost(${a})`,'btn-sm btn-primary'):'',
       b.status==='Posted'&&invDue(b)>0.005?button('Register payment',`billPay(${a})`,'btn-sm btn-primary'):'',
       b.status==='Draft'?small('Edit',`billEdit(${a})`):'',
-      b.status!=='Cancelled'&&!(b.payments||[]).length?small(b.status==='Draft'?'Delete':'Cancel bill',`billCancel(${a})`):''],
+      b.status!=='Cancelled'&&!AMBS_BOOKS.openPays(b).length?small(b.status==='Draft'?'Delete':'Cancel bill',`billCancel(${a})`):''],
       ['Draft','Posted','Paid'],st==='Partially paid'||st==='Not paid'?'Posted':st)+
     kv([['Status',st],['Vendor',label(get(state,'partners',p.partnerId))],['Purchase',p.no],['Vendor reference',b.ref],
       ['Bill date',fmtDate(b.date)],['Due date',b.due?fmtDate(b.due):''],['Untaxed',aed(invSub(b))+' AED'],
@@ -10037,7 +10054,7 @@ function billView(pid,bid){
       ['Reverse-charge VAT 5% (on your VAT return)',billRC(state,p,b)?aed(rcVat(state,p,b))+' AED on '+aed(rcBase(b))+' AED'+(b.rcBase!=null?' customs value':'')+' · box 6 due and box 10 recoverable, net 0':''],
       ['Paid',invPaid(b)?aed(invPaid(b))+' AED':''],['Amount due',b.status==='Posted'?aed(invDue(b))+' AED':'']])+
     textTable(['Item / SKU','Quantity','Unit price','Amount'],b.lines.map(l=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)]))+
-    ((b.payments||[]).length?panel('Payments',textTable(['Date','Method','Reference','Amount','By'],b.payments.map(x=>[fmtDate(x.date),x.method,x.ref||'',aed(x.amount),x.by||'']))):''),
+    ((b.payments||[]).length?panel('Payments',table(['Date','Method','Reference','Amount','By',''],b.payments.map((x,i)=>[fmtDate(x.date),(x.reverses!=null?'Reversed · '+x.reason+(x.note?': '+x.note:'')+' · ':'')+x.method,x.ref||'',aed(x.amount),x.by||''].map(esc).concat(payReverseBtn('bill',pid,bid,b,x,i))))):''),
     actionGroup(small('Purchase',`closeModal();purchaseView(${escapeArg(pid)})`)));
 }
 function billsPanel(p){
@@ -10075,12 +10092,8 @@ function billsPage(){
    its lines by value or by quantity. The landed unit cost = price + share ÷ quantity; "Use as item cost" copies it to the item. */
 const LANDED_KINDS=['Freight','Customs duty','Clearing & port','Insurance','Local transport','Other'];
 function landedShares(p){
-  const total=(p.landed||[]).reduce((n,x)=>n+x.amount,0), out=p.lines.map(()=>0);
-  if(!total)return out;
-  for(const x of p.landed||[]){
-    const w=p.lines.map(l=>x.split==='qty'?l.qty:l.qty*(+l.price||0)), sum=w.reduce((a,b)=>a+b,0)||p.lines.length;
-    p.lines.forEach((l,i)=>{out[i]+=x.amount*(sum===p.lines.length&&!w.some(Boolean)?1:w[i])/sum;});
-  }
+  const out=p.lines.map(()=>0);
+  for(const x of p.landed||[])AMBS_COSTS.shares(p,x).forEach((n,i)=>{out[i]+=n;});
   return out.map(round2);
 }
 const landedUnit=(p,i)=>{const l=p.lines[i];return l.qty?round2((+l.price||0)+landedShares(p)[i]/l.qty):0;};
@@ -10090,7 +10103,7 @@ function landedAdd(pid){
     ${number('Amount (AED, before VAT)','amount','',0,'0.01')}${input('Date','date',todayISO(),{type:'date',required:true})}
     ${input('Paid to (forwarder, customs …)','vendor','',{extra:'maxlength="120"'})}${input('Reference (bill / declaration no.)','ref','',{extra:'maxlength="120"'})}
     ${select('Split over the lines','split',[['value','By value (qty × price)'],['qty','By quantity']],'value')}</div>`+
-    note('The amount is shared over the purchase lines. The purchase then shows each line’s landed unit cost.'),async f=>{
+    note('The amount is shared over the purchase lines and becomes part of their cost: in the stock value for the pieces that are here, in the cost of sales for the pieces already sold.'),async f=>{
     const amount=round2(qty(valOf(f,'amount'),'Amount')), date=valOf(f,'date');
     need(amount>0,'Enter the amount.');need(isoDate(date),'Enter the date.');
     await commit(s=>{const r=get(s,'purchases',pid);need(r,'This purchase no longer exists.');
@@ -10098,13 +10111,30 @@ function landedAdd(pid){
     invReopen(()=>purchaseView(pid));return 'Landed cost added.';
   },{text:'Add'});
 }
-function landedRemove(pid,lid){
-  approval('Remove landed cost','The amount is taken off this purchase. Item costs already updated stay as they are.',s=>{
-    const r=get(s,'purchases',pid);r.landed=(r.landed||[]).filter(x=>x.id!==lid);});
+/* A vendor advance, a landed cost or a journal entry is never changed or removed: it is reversed (books.js). row: finds it in a state,
+   list: where the reversal goes, more: what the reversal keeps from it. */
+function moneyReverse(title,text,row,list,more,done){
+  const x=row(state);if(!x)return;
+  try{need(canReverse(),'Only the owner, an administrator or the Accounts role can reverse this.');need(x.reverses==null&&!AMBS_BOOKS.undone(list(state),x.id),'This is already reversed.');}catch(e){return toast(e.message,'warn');}
+  formModal(title,`<div class="form-grid">${input('Date','date',todayISO(),{type:'date',required:true})}${select('Reason','reason',same(x.method==='Cheque'?AMBS_BOOKS.REASONS:AMBS_BOOKS.REASONS.filter(r=>r!=='Bounced cheque')),'Typing mistake')}
+    ${input('Note (optional)','note','',{full:true,extra:'maxlength="200"'})}</div>`+note(text+' It stays on record and a reversal is added. It can be reversed once.'),async f=>{
+    const date=valOf(f,'date'), reason=valOf(f,'reason'), say=valOf(f,'note').trim().slice(0,200);
+    need(isoDate(date),'Enter the date.');need(date>=x.date,'The date cannot be before '+fmtDate(x.date)+'.');need(date<=todayISO(),'The date cannot be in the future.');
+    await commit(s=>{const o=row(s);need(o&&!AMBS_BOOKS.undone(list(s),o.id),'This is already reversed.');
+      list(s).push({id:key(),reverses:o.id,date,reason,...(say?{note:say}:{}),...more(o,s,reason),at:now(),by:whoami(),user:meKey()});});
+    done();return 'Reversed.';
+  },{text:'Reverse',danger:true});
+}
+/* the last cell of a row in these lists */
+const reverseCell=(list,x,call)=>x.reverses!=null?`<span class="sub">Reversal · ${esc(x.reason||'')}</span>`:AMBS_BOOKS.undone(list,x.id)?'<span class="sub">Reversed</span>':canReverse()?small('Reverse',call):'';
+function landedReverse(pid,lid){
+  const list=s=>get(s,'purchases',pid)?.landed||[], x=list(state).find(y=>y.id===lid);if(!x)return;
+  moneyReverse('Reverse landed cost · '+x.kind,aed(x.amount)+' AED on '+fmtDate(x.date)+' goes back out of the stock value and the cost of sales.',s=>list(s).find(y=>y.id===lid),list,
+    o=>({kind:o.kind,amount:-o.amount,vendor:o.vendor||'',ref:o.ref||'',split:o.split}),()=>invReopen(()=>purchaseView(pid)));
 }
 function landedApply(pid){
   const p=get(state,'purchases',pid);
-  approval('Use landed cost as item cost','Each item on '+p.no+' gets its landed unit cost as its cost (raw materials: rate per unit; parts: cost).',s=>{
+  approval('Use landed cost as item cost','Each item on '+p.no+' gets its landed unit cost as its cost, for price suggestions and margins (raw materials: rate per unit; parts: cost). The stock value does not change: landed costs are in it already.',s=>{
     const r=get(s,'purchases',pid);
     r.lines.forEach((l,i)=>{const c=landedUnit(r,i);if(!(c>0))return;
       const m=get(s,'materials',l.sku);if(m){if(m.unit==='KG')m.rateKg=c;else m.ratePc=c;return;}
@@ -10116,7 +10146,7 @@ function landedPanel(p){
   const list=p.landed||[], args=escapeArg(p.id), shares=landedShares(p);
   if(!list.length)return '';
   return panel('Landed costs',table(['Type','Paid to','Reference','Date','Split','Amount (AED)',''],list.map(x=>[...[x.kind,x.vendor||'',x.ref||'',fmtDate(x.date),x.split==='qty'?'By quantity':'By value',aed(x.amount)].map(esc),
-      dangerSmall('Remove',`landedRemove(${args},${escapeArg(x.id)})`)]))+
+      reverseCell(list,x,`landedReverse(${args},${escapeArg(x.id)})`)]))+
     textTable(['Item / SKU','Quantity','Unit price','Landed share','Landed unit cost'],p.lines.map((l,i)=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(+l.price||0),aed(shares[i]),aed(landedUnit(p,i))]))+
     `<div class="inv-acts">${small('Use as item cost',`landedApply(${args})`)}${p.landedApplied?`<span class="sub">Last applied ${esc(fmtDate(p.landedApplied))}</span>`:''}</div>`);
 }
@@ -10158,20 +10188,17 @@ function advancePay(pid,refund){
     invReopen(()=>purchaseView(pid));return refund?'Refund recorded.':'Advance recorded.';
   },{text:refund?'Record refund':'Record advance'});
 }
-function advanceRemove(pid,aid){
-  const p=get(state,'purchases',pid), x=(p?.advances||[]).find(a=>a.id===aid);if(!x)return;
-  formModal('Remove '+(x.type==='Refund'?'refund':'advance'),note(aed(x.amount)+' AED on '+fmtDate(x.date)+' is removed. Use this only to correct a mistake.'),async()=>{
-    await commit(s=>{const r=get(s,'purchases',pid);r.advances=(r.advances||[]).filter(a=>a.id!==aid);
-      need(advPaid(r)>=-0.005&&advUsed(r)<=advPaid(r)+0.005,'This advance is already used on a bill. Remove that payment first.');
-      if(!r.advances.length)delete r.advances;});
-    invReopen(()=>purchaseView(pid));return 'Removed.';
-  },{text:'Remove',danger:true});
+function advanceReverse(pid,aid){
+  const list=s=>get(s,'purchases',pid)?.advances||[], p=get(state,'purchases',pid), x=list(state).find(a=>a.id===aid);if(!x)return;
+  if(x.type!=='Refund'&&x.amount>advLeft(p)+0.005)return toast('Only '+aed(advLeft(p))+' AED of the advances is left. Reverse the bill payment or the refund that used it first.','warn');
+  moneyReverse('Reverse '+(x.type==='Refund'?'refund':'advance')+' · '+p.no,aed(x.amount)+' AED · '+x.method+' · '+fmtDate(x.date)+'.',s=>list(s).find(a=>a.id===aid),list,
+    o=>({type:o.type==='Refund'?'Advance':'Refund',amount:o.amount,method:o.method,ref:o.ref||''}),()=>invReopen(()=>purchaseView(pid)));
 }
 function advancePanel(p){
   const list=p.advances||[];if(!list.length)return '';
   const a=escapeArg(p.id), left=advLeft(p);
   return panel('Advance payments',table(['Date','Type','Method','Reference','Amount (AED)','By',''],list.map(x=>[esc(fmtDate(x.date)),chip(x.type==='Refund'?'Refund':'Advance'),esc(x.method||''),esc(x.ref||''),
-      `<b class="num">${esc((x.type==='Refund'?'−':'')+aed(x.amount))}</b>`,esc(x.by||''),dangerSmall('Remove',`advanceRemove(${a},${escapeArg(x.id)})`)]))+
+      `<b class="num">${esc((x.type==='Refund'?'−':'')+aed(x.amount))}</b>`,esc(x.by||''),reverseCell(list,x,`advanceReverse(${a},${escapeArg(x.id)})`)]))+
     kv([['Advance paid',aed(advPaid(p))+' AED'],['Used on bills',aed(advUsed(p))+' AED'],['Advance left',aed(left)+' AED']])+
     (left>0.005?`<div class="inv-acts">${small('Refund advance',`advancePay(${a},true)`)}${p.status==='Cancelled'?'<span class="sub">The purchase is cancelled: ask the vendor to refund it.</span>':''}</div>`:''));
 }
@@ -10227,43 +10254,68 @@ function lcsPage(){
 /* Accounting (general ledger). Nothing is posted by hand for the daily work: the journal is worked out from the documents
    every time it is shown, so it can never disagree with them. Confirmed invoices, credit notes, vendor bills, payments,
    advances, landed costs and the value of stock movements each give one balanced entry. What the documents do not know
-   (capital, salaries, rent, loans, opening balances) is typed as a manual journal entry (s.journals). Stock is valued at
-   today's unit cost (the Stock value report), so Inventory in the balance sheet always equals that report. */
+   (capital, salaries, rent, loans, opening balances) is typed as a manual journal entry (s.journals). Stock is valued at the
+   average cost saved on every movement (costs.js), so an older month never changes and Inventory equals the Stock value report. */
 const accList=s=>[...ACC_BASE.map(([code,name,type])=>({code,name,type,base:true})),...(s.accounts||[])].sort((a,b)=>a.code.localeCompare(b.code));
 const accOf=(s,code)=>accList(s).find(a=>a.code===code);
 const accLabel=(s,code)=>{const a=accOf(s,code);return a?a.code+' · '+a.name:code;};
 const accDebitSide=type=>['Asset','Cost of sales','Expense'].includes(type);
 const canAcc=()=>['Manager','Accounts'].includes(myRole())||canSeeOwner();
+/* Goods received and not billed yet: on the day of the receipt, and back on the day of the bill: [{date, amount, back}]. Receipts from
+   before the one-time step keep the older rule: what is not billed counts today. A bill takes the oldest receipts first. */
+function notBilled(p,receipts){
+  const out=[], sum=new Map(), book=(date,back,n)=>{const k=date+(back?'|1':'|0');sum.set(k,(sum.get(k)||0)+Math.round(n*100));};
+  for(const sku of new Set(p.lines.map(l=>l.sku))){
+    const price=AMBS_COSTS.priceOf(p,sku), count=list=>list.reduce((n,l)=>n+(l.sku===sku?l.qty:0),0);if(!price)continue;
+    const got=receipts.map(e=>({date:String(e.at).slice(0,10),left:e.lines.reduce((n,l)=>n+(l.sku===sku&&l.delta>0?l.delta:0),0)})).filter(r=>r.left>EPS).sort((a,b)=>a.date.localeCompare(b.date));
+    const old=Math.max(0,p.lines.reduce((n,l)=>n+(l.sku===sku?l.received||0:0),0)-got.reduce((n,r)=>n+r.left,0)), bills=(p.bills||[]).filter(b=>b.status!=='Cancelled');
+    const rest=old-bills.reduce((n,b)=>n+count(b.lines),0);if(rest>EPS)book(todayISO(),false,rest*price);
+    let skip=old;
+    for(const b of bills.filter(b=>b.status==='Posted').sort((a,b)=>String(a.date).localeCompare(String(b.date)))){
+      let n=count(b.lines);const o=Math.min(skip,n);skip-=o;n-=o;
+      for(const r of got){const q=Math.min(n,r.left);if(!(q>EPS))continue;n-=q;r.left-=q;if(b.date>r.date){book(r.date,false,q*price);book(b.date,true,q*price);}}
+    }
+    for(const r of got)if(r.left>EPS)book(r.date,false,r.left*price);
+  }
+  for(const [k,n] of sum){const [date,back]=k.split('|');if(n)out.push({date,back:back==='1',amount:n/100});}
+  return out;
+}
 function ledgerEntries(s){
-  const out=[], bank=m=>m==='Cash'?'1000':'1010';
+  const out=[], bank=m=>m==='Cash'?'1000':'1010', round2=AMBS_BOOKS.roundOld, since=s.settings?.costsSaved||'~', byBuy=new Map();   // documents bring rounded amounts
+  for(const e of s.events){const k=e.purchaseId||(e.type==='Production completion'?'service:'+AMBS_COSTS.orderOf(e):'');if(k&&String(e.at)>=since){if(!byBuy.has(k))byBuy.set(k,[]);byBuy.get(k).push(e);}}
   const E=(date,no,text,lines,id='')=>{const d=String(date||'').slice(0,10);
-    lines=lines.map(([a,dr,cr])=>[a,round2(dr),round2(cr)]).filter(l=>l[1]||l[2]);
+    lines=lines.map(([a,dr,cr])=>dr<0||cr<0?[a,round2(cr<0?-cr:0),round2(dr<0?-dr:0)]:[a,round2(dr),round2(cr)]).filter(l=>l[1]||l[2]);
     if(lines.length&&isoDate(d))out.push({date:d,no,text,lines,id});};
   for(const o of s.sales){const cu=get(s,'partners',o.partnerId)?.name||'Customer';
-    for(const i of (o.invoices||[]).filter(i=>i.status==='Posted')){
-      E(i.date,i.no,'Invoice · '+cu,[['1200',invTotal(i),0],['4000',0,invSub(i)],['2200',0,invVat(i)]]);
+    // payments of a cancelled invoice are all reversed; both stay in the books, because the money came and went
+    for(const i of (o.invoices||[]).filter(i=>i.status!=='Draft')){
+      if(i.status==='Posted')E(i.date,i.no,'Invoice · '+cu,[['1200',invTotal(i),0],['4000',0,invSub(i)],['2200',0,invVat(i)]]);
       for(const p of i.payments||[]){
-        const direct=p.method==='Cash'||(!p.pending&&!p.reconciledAt);
+        const from=p.reverses!=null?AMBS_BOOKS.paidFor(i,p):p, direct=from.method==='Cash'||(!from.pending&&!from.reconciledAt);
+        // a reversal takes the money out of the place where the payment is: still on its way, or already in the bank
+        if(p.reverses!=null){E(p.date,i.no,'Payment reversed · '+p.reason+' · '+cu,[['1200',-p.amount,0],[direct?bank(p.method):from.pending?'1150':'1010',0,-p.amount]]);continue;}
         E(p.date,i.no,'Payment received · '+p.method+' · '+cu,[[direct?bank(p.method):'1150',p.amount,0],['1200',0,p.amount]]);
         if(!direct&&!p.pending)E(p.reconciledAt,i.no,'Reconciled with the bank · '+cu,[['1010',p.amount,0],['1150',0,p.amount]]);
       }}
     for(const c of (o.credits||[]).filter(c=>c.status!=='Draft'&&c.status!=='Cancelled'))
       E(c.date,c.no,'Credit note · '+cu,[['4100',invSub(c),0],['2200',invVat(c),0],['1200',0,invTotal(c)]]);}
   for(const p of s.purchases){const v=get(s,'partners',p.partnerId)?.name||'Vendor', exp=p.serviceFor?'5100':'5000';
-    for(const b of (p.bills||[]).filter(b=>b.status==='Posted')){const rc=rcVat(s,p,b);
-      E(b.date,b.no,'Vendor bill · '+v,[[exp,invSub(b),0],['1300',invVat(b)+rc,0],['2200',0,rc],['2000',0,invTotal(b)]]);
-      for(const x of b.payments||[])E(x.date,b.no,'Paid · '+x.method+' · '+v,[['2000',x.amount,0],[x.method==='Advance'?'1250':bank(x.method),0,x.amount]]);}
+    for(const b of (p.bills||[]).filter(b=>b.status!=='Draft')){const rc=rcVat(s,p,b);
+      if(b.status==='Posted')E(b.date,b.no,'Vendor bill · '+v,[[exp,invSub(b),0],['1300',invVat(b)+rc,0],['2200',0,rc],['2000',0,invTotal(b)]]);
+      for(const x of b.payments||[])E(x.date,b.no,(x.reverses!=null?'Payment reversed · '+x.reason:'Paid')+' · '+x.method+' · '+v,[['2000',x.amount,0],[x.method==='Advance'?'1250':bank(x.method),0,x.amount]]);}
     for(const x of p.advances||[]){const back=x.type==='Refund';
-      E(x.date,p.no,(back?'Advance refunded · ':'Advance paid · ')+v,[[back?bank(x.method):'1250',x.amount,0],[back?'1250':bank(x.method),0,x.amount]]);}
-    for(const x of p.landed||[])E(x.date,p.no,'Landed cost · '+x.kind+(x.vendor?' · '+x.vendor:''),[['5200',x.amount,0],['2100',0,x.amount]]);
-    if(p.status!=='Cancelled'){const g=round2(toBill(p).reduce((n,l)=>n+l.qty*l.price,0));
-      if(g>0)E(todayISO(),p.no,'Received, not billed yet · '+v,[[exp,g,0],['2050',0,g]]);}
+      E(x.date,p.no,(x.reverses!=null?(back?'Advance reversed · ':'Refund reversed · ')+x.reason+' · ':back?'Advance refunded · ':'Advance paid · ')+v,[[back?bank(x.method):'1250',x.amount,0],[back?'1250':bank(x.method),0,x.amount]]);}
+    for(const x of p.landed||[])E(x.date,p.no,(x.reverses!=null?'Landed cost reversed · ':'Landed cost · ')+x.kind+(x.vendor?' · '+x.vendor:''),[['5200',x.amount,0],['2100',0,x.amount]]);
+    if(p.status!=='Cancelled')for(const x of notBilled(p,byBuy.get(p.serviceFor?'service:'+p.serviceFor:p.id)||[]))
+      E(x.date,p.no,(x.back?'Received earlier, billed now · ':'Received, not billed yet · ')+v,x.back?[['2050',x.amount,0],[exp,0,x.amount]]:[[exp,x.amount,0],['2050',0,x.amount]]);
   }
-  const memo=new Map(), byDay=new Map();
+  const today=AMBS_COSTS.today(s), byDay=new Map();let exact=0, booked=0;
   for(const e of s.events){let v=0;
-    for(const l of e.lines)if(item(s,l.sku))v+=l.delta*(unitCost(s,l.sku,memo)||0);
-    if(Math.abs(v)>=0.005){const k=String(e.at||'').slice(0,10)+(/opening/i.test(e.type)?'|3900':'|5900');byDay.set(k,(byDay.get(k)||0)+v);}}
-  for(const [k,v] of byDay){const [d,a]=k.split('|');
+    for(const l of e.lines)if(item(s,l.sku))v+=AMBS_COSTS.worth(l,today);
+    if(Math.abs(v)>=0.005||String(e.at)>=since&&v){const k=String(e.at||'').slice(0,10)+(/opening/i.test(e.type)?'|3900':'|5900');byDay.set(k,(byDay.get(k)||0)+v);}}
+  for(const [k,x] of [...byDay].sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)){const [d,a]=k.split('|');
+    // each day is rounded so that the total stays the exact stock value; the days up to the one-time step keep the rounding they had
+    exact+=x;const v=round2(d<=since.slice(0,10)?x:AMBS_BOOKS.round2(exact)-booked);booked=round2(booked+v);
     E(d,'STOCK',a==='3900'?'Opening stock':'Stock value change of the day',v>0?[['1400',v,0],[a,0,v]]:[[a,-v,0],['1400',0,-v]]);}
   for(const j of s.journals||[])E(j.date,j.no,j.memo||'Journal entry',j.lines.map(l=>[l.account,l.debit,l.credit]),j.id);
   return out.sort((a,b)=>a.date.localeCompare(b.date)||String(a.no).localeCompare(String(b.no)));
@@ -10346,7 +10398,7 @@ function accountingPage(){
       Acc.tab==='accounts'?button('New account','accountEdit()','btn-sm btn-primary','plus'):''}</div>
       ${table(sh.cols,rows,'Nothing in this period yet. Confirmed invoices, vendor bills and payments appear here by themselves.')}</section>`+
     (Acc.tab==='journal'&&sh.rows.length>600?note('Showing the latest entries. Choose a shorter period or download the sheet to see them all.'):'')+
-    `<p class="sub acc-how">Entries are made by themselves from confirmed invoices, credit notes, vendor bills, payments, advances, landed costs and stock movements. Stock is valued at today’s unit costs, as in Reports › Stock value. Use <b>New journal entry</b> for what AMBS cannot know: opening balances, capital, salaries, rent, loans and paying landed costs.</p>`;
+    `<p class="sub acc-how">Entries are made by themselves from confirmed invoices, credit notes, vendor bills, payments, advances, landed costs and stock movements. Stock is valued at the average cost saved on every movement, as in Reports › Stock value. Use <b>New journal entry</b> for what AMBS cannot know: opening balances, capital, salaries, rent, loans and paying landed costs.</p>`;
 }
 function accCSV(){const sh=accSheet();csv(sh.cols,sh.rows.map(r=>r.c),'accounting-'+Acc.tab+'-'+(Acc.from||'start')+'-'+Acc.to);}
 async function accPDF(){
@@ -10361,34 +10413,39 @@ async function accPDF(){
   doc.save('AMBS_'+sh.title.split(' · ')[0].replace(/[^A-Za-z]+/g,'_')+'_'+Acc.to+'.pdf');
 }
 function journalEdit(id){
-  const old=id?get(state,'journals',id):null;
-  if(id&&!old)return toast('This entry comes from a document: change the invoice, bill or payment itself.','warn');
+  if(id)return journalView(id);                                    // a saved entry is locked: it can only be reversed
   const opts=accList(state).map(a=>[a.code,a.code+' · '+a.name]);
-  const form=formModal(old?'Edit journal entry '+old.no:'New journal entry',`<div class="form-grid">${input('Date','date',old?.date||todayISO(),{type:'date',required:true})}
-    ${input('Description','memo',old?.memo||'',{required:true,extra:'maxlength="200" placeholder="e.g. Salaries for November, Opening balances, Rent"'})}</div><div data-jl data-tbl></div><div class="acc-diff" data-diff></div>`+
-    note('Each line is a debit or a credit on one account, and total debits must equal total credits. Example, paying 12,000 AED rent from the bank: debit 6100 Rent 12,000 and credit 1010 Bank 12,000. Money you put in: debit 1010 Bank, credit 3000 Owner’s capital.')+
-    (old?`<div class="erp-actions">${button('Delete entry',`journalDelete(${escapeArg(id)})`,'btn-sm btn-danger','trash')}</div>`:''),async f=>{
+  const form=formModal('New journal entry',`<div class="form-grid">${input('Date','date',todayISO(),{type:'date',required:true})}
+    ${input('Description','memo','',{required:true,extra:'maxlength="200" placeholder="e.g. Salaries for November, Opening balances, Rent"'})}</div><div data-jl data-tbl></div><div class="acc-diff" data-diff></div>`+
+    note('Each line is a debit or a credit on one account, and total debits must equal total credits. Example, paying 12,000 AED rent from the bank: debit 6100 Rent 12,000 and credit 1010 Bank 12,000. Money you put in: debit 1010 Bank, credit 3000 Owner’s capital. A saved entry cannot be changed; a mistake is reversed.'),async f=>{
     const date=valOf(f,'date'), memo=valOf(f,'memo').slice(0,200);need(isoDate(date),'Enter the date.');need(memo,'Type a description.');
     const lines=rows().map(l=>({account:fieldValue(l,'account'),debit:round2(fieldValue(l,'debit')),credit:round2(fieldValue(l,'credit')),note:fieldValue(l,'note').slice(0,120)})).filter(l=>l.account||l.debit||l.credit);
     need(lines.length>=2,'An entry needs at least two lines.');
     for(const l of lines){need(l.account,'Choose the account on every line.');need(l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0),'Type a debit or a credit (not both) on every line.');}
     const dr=round2(lines.reduce((n,l)=>n+l.debit,0)), cr=round2(lines.reduce((n,l)=>n+l.credit,0));
     need(Math.abs(dr-cr)<0.005,'Debits ('+aed(dr)+') and credits ('+aed(cr)+') must be equal.');
-    await commit(s=>{const prev=old&&get(s,'journals',id);need(!old||prev,'This entry no longer exists.');
+    await commit(s=>{
       for(const l of lines)need(accOf(s,l.account),'Account '+l.account+' no longer exists.');
-      add(s.journals,{...prev,id:id||key(),no:prev?.no||nextDocNo(s.journals.map(j=>j.no),'JV/'+date.slice(0,4)+'/'),date,memo,lines,by:prev?.by||whoami(),at:prev?.at||now(),updated:now()});});
+      add(s.journals,{id:key(),no:nextDocNo(s.journals.map(j=>j.no),'JV/'+date.slice(0,4)+'/'),date,memo,lines,by:whoami(),at:now(),updated:now()});});
     Acc.tab='journal';return 'Journal entry saved.';
   },{text:'Save entry'});
   const rows=repeat(form,'[data-jl]',(l,n)=>`<legend>Line</legend><div class="form-grid">${select('Account',n+'_account',opts,l.account||'')}${number('Debit',n+'_debit',l.debit||'',0,'0.01',false)}${number('Credit',n+'_credit',l.credit||'',0,'0.01',false)}${input('Note (optional)',n+'_note',l.note||'',{extra:'maxlength="120"'})}</div>`,
-    old?.lines||[{},{}],'Add a line',{min:2,filled:l=>!!(fieldValue(l,'account')||fieldValue(l,'debit')||fieldValue(l,'credit'))});
+    [{},{}],'Add a line',{min:2,filled:l=>!!(fieldValue(l,'account')||fieldValue(l,'debit')||fieldValue(l,'credit'))});
   const diff=()=>{const ls=rows(), dr=round2(ls.reduce((n,l)=>n+(+fieldValue(l,'debit')||0),0)), cr=round2(ls.reduce((n,l)=>n+(+fieldValue(l,'credit')||0),0));
     const box=$('[data-diff]',form);if(box)box.innerHTML=`Debit <b>${esc(aed(dr))}</b> · Credit <b>${esc(aed(cr))}</b>`+(Math.abs(dr-cr)<0.005?(dr?' · <span class="acc-ok">balanced</span>':''):` · <span class="acc-bad">difference ${esc(aed(Math.abs(dr-cr)))}</span>`);};
   form.addEventListener('input',diff);form.addEventListener('change',diff);diff();
 }
-function journalDelete(id){
+function journalView(id){
+  const j=get(state,'journals',id);if(!j)return toast('This entry comes from a document: change the invoice, bill or payment itself.','warn');
+  const back=j.reverses!=null?get(state,'journals',j.reverses):AMBS_BOOKS.undone(state.journals,id);
+  infoModal('Journal entry '+j.no,kv([['Date',fmtDate(j.date)],['Description',j.memo],['By',[j.by,j.at?stamp(j.at):''].filter(Boolean).join(' · ')],[j.reverses!=null?'Reversal of':'Reversed by',back?back.no+(j.reverses!=null?'':' · '+fmtDate(back.date)+' · '+back.reason):''],['Reason',j.reason],['Note',j.note]])+
+    textTable(['Account','Debit','Credit','Note'],j.lines.map(l=>[accLabel(state,l.account),l.debit?aed(l.debit):'',l.credit?aed(l.credit):'',l.note||'']))+
+    (j.reverses==null&&!back&&canReverse()?`<div class="inv-acts">${small('Reverse',`journalReverse(${escapeArg(id)})`)}</div>`:''));
+}
+function journalReverse(id){
   const j=get(state,'journals',id);if(!j)return;
-  formModal('Delete '+j.no,note('“'+j.memo+'” is removed from the ledger. Use this only to correct a mistake.'),async()=>{
-    await commit(s=>{s.journals=s.journals.filter(x=>x.id!==id);});setTimeout(()=>{if(App.editing)App.leaveForm();},0);return 'Deleted.';},{text:'Delete',danger:true});
+  moneyReverse('Reverse '+j.no,'“'+j.memo+'”: the opposite entry is made. Then type the right one as a new entry.',s=>get(s,'journals',id),s=>s.journals,
+    (o,s,reason)=>({no:nextDocNo(s.journals.map(x=>x.no),'JV/'+todayISO().slice(0,4)+'/'),memo:('Reversal of '+o.no+' · '+reason).slice(0,200),lines:AMBS_BOOKS.swapped(o.lines)}),()=>{Acc.tab='journal';App.render();});
 }
 function accountEdit(id){
   const old=id?(state.accounts||[]).find(a=>a.id===id):null;
@@ -10601,7 +10658,7 @@ function dispatchPage(){
 }
 
 /* Sales orders: customer orders for any stock item, delivered in one or more shipments. */
-const salesTotal=o=>o.lines.reduce((n,l)=>n+(l.price||0)*l.qty,0);
+const salesTotal=o=>{const n=AMBS_BOOKS.linesSum(o);return AMBS_BOOKS.orderRound(o)===round2?n:AMBS_BOOKS.roundOld(n);};
 const salesOpenLines=o=>o.lines.filter(l=>l.qty-l.delivered>EPS);
 const salesProgress=o=>{
   const ordered=o.lines.reduce((n,l)=>n+l.qty,0), done=o.lines.reduce((n,l)=>n+l.delivered,0);
@@ -11496,7 +11553,7 @@ function dplanSchedule(){
    location, lines [{ln, sku, qty, condition Good|Repair|Damaged, done}], eventId}). Good goes back to stock, Repair to the
    store's "Repair" location until it is repaired (to stock) or scrapped; Damaged is scrapped (SP/ number, Scrap list). A line with
    part:true is a single part of a set (kit) line. A credit note (o.credits, RINV/yyyy/00001) starts as a Draft and is posted when the
-   amount is agreed; it refunds the returned sets that were invoiced, at the order's own price (free extras and single parts credit nothing). */
+   amount is agreed; it refunds the returned sets that were invoiced, at the price and VAT % of the invoice (free extras and single parts credit nothing). */
 const RET_CONDITIONS=[['Good','Good — back to stock'],['Repair','Needs repair'],['Damaged','Damaged — cannot be sold']];
 const returnedQty=(o,ln)=>(o.returns||[]).reduce((n,r)=>n+r.lines.filter(l=>l.ln===ln&&!l.part).reduce((a,l)=>a+l.qty,0),0);
 const partReturned=(o,ln,sku)=>(o.returns||[]).reduce((n,r)=>n+r.lines.filter(l=>l.part&&l.ln===ln&&l.sku===sku).reduce((a,l)=>a+l.qty,0),0);
@@ -11507,7 +11564,6 @@ function retParts(s,o,ln,sets){
   try{for(const p of productParts(s,l.sku,sets,{...(l.options||{}),...(l.multi||{})})){const k=p.variantId||p.partId;m.set(k,roundMeasured((m.get(k)||0)+p.qty));}}catch{return [];}
   return [...m].map(([sku,qty])=>({sku,qty:roundMeasured(qty-partReturned(o,ln,sku))})).filter(x=>x.qty>EPS);
 }
-const creditedQty=(o,ln)=>(o.credits||[]).reduce((n,c)=>n+c.lines.filter(l=>l.ln===ln).reduce((a,l)=>a+l.qty,0),0);
 const creditsOf=s=>s.sales.flatMap(o=>(o.credits||[]).map(c=>({o,c})));
 const realNo=n=>n>90000&&n<100000?0:n; // 90001 and up are documents of the demo data (demo.js): they do not move the real series
 function nextDocNo(list,pre,width=5){const top=list.filter(n=>String(n||'').startsWith(pre)).reduce((m,n)=>Math.max(m,realNo(+String(n).slice(pre.length)||0)),0);return pre+String(top+1).padStart(width,'0');}
@@ -11565,29 +11621,65 @@ function returnRepair(id,rid,i,ok){
     x.done=ok?'Repaired':'Scrapped';x.doneAt=now();x.doneBy=whoami();
   });
 }
-function creditCreate(id,rid){
-  const o=get(state,'sales',id), rt=(o.returns||[]).find(x=>x.id===rid);if(!rt)return;
-  const inv=(o.invoices||[]).filter(i=>i.status==='Posted'), vat=inv[0]?.vat??VAT_DEFAULT;
-  const lines=rt.lines.filter(l=>!l.part).map(l=>{const can=Math.max(0,Math.min(l.qty,roundMeasured(invoicedQty(o,l.ln)-creditedQty(o,l.ln))));return {ln:l.ln,sku:l.sku,qty:can,price:+o.lines[l.ln].price||0};}).filter(l=>l.qty>EPS&&l.price>0);
-  if(!lines.length)return toast('Nothing on this return was invoiced at a price, so there is nothing to credit.','warn');
-  const sub=round2(lines.reduce((n,l)=>n+l.qty*l.price,0));
-  approval('Credit note for '+rt.no,'Refund '+lines.map(l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)+' at '+aed(l.price)).join(', ')+' = '+aed(sub)+' AED + VAT '+nfmt(vat,2)+'% = '+aed(round2(sub+sub*vat/100))+' AED, at the order’s own prices. It is saved as a draft: post it when the amount is agreed with the customer.',s=>{
-    const r=get(s,'sales',id);need(!(r.credits||[]).some(c=>c.returnId===rid),'This return already has a credit note.');
-    r.credits=[...(r.credits||[]),{id:key(),no:nextDocNo(creditsOf(s).map(x=>x.c.no),'RINV/'+todayISO().slice(0,4)+'/'),date:todayISO(),returnId:rid,vat,lines,status:'Draft',at:now(),by:whoami()}];
-  },'Create draft credit note');
+/* What can still be refunded of one order line, per price and VAT % on its confirmed invoices: [{ln, sku, price, vat, left, nos}].
+   Earlier credit notes are taken off, first at their own price. skip: a draft credit note that is made again. */
+function creditGroups(o,ln,skip=''){
+  const g=new Map(), k=(price,vat)=>price+'|'+(vat||0);let rest=0;
+  for(const i of (o.invoices||[]).filter(i=>i.status==='Posted'))for(const l of i.lines)if(invLineIx(o,l)===ln&&l.price>0){
+    const x=g.get(k(l.price,i.vat))||{ln,sku:l.sku,price:l.price,vat:i.vat||0,left:0,nos:[]};x.left+=l.qty;if(!x.nos.includes(i.no))x.nos.push(i.no);g.set(k(l.price,i.vat),x);}
+  for(const c of (o.credits||[]).filter(c=>c.id!==skip&&c.status!=='Cancelled'))for(const l of c.lines)if(l.ln===ln){
+    const x=g.get(k(l.price,c.vat)), take=x?Math.min(x.left,l.qty):0;if(x)x.left-=take;rest+=l.qty-take;}
+  for(const x of g.values()){const take=Math.min(rest,x.left);x.left-=take;rest-=take;}
+  return [...g.values()].map(x=>({...x,left:roundMeasured(x.left)})).filter(x=>x.left>EPS);
 }
+/* a draft credit note with a price or VAT % that is on none of the confirmed invoices (made before Dec 2026 at the order's price) */
+const creditWrong=(o,c)=>c.status==='Draft'&&c.lines.some(l=>!(o.invoices||[]).some(i=>i.status==='Posted'&&(i.vat||0)===(c.vat||0)&&i.lines.some(x=>invLineIx(o,x)===l.ln&&x.price===l.price)));
+/* The refund is always at the price and VAT % of the invoice. When the returned pieces were invoiced at different prices, nobody
+   can know which ones came back: the window shows the choices and asks. redo: the draft that is made again. */
+function creditCreate(id,rid,redo=''){
+  const o=get(state,'sales',id), rt=(o.returns||[]).find(x=>x.id===rid);if(!rt)return;
+  const sure=[], ask=[];
+  for(const l of rt.lines.filter(l=>!l.part)){const g=creditGroups(o,l.ln,redo), left=g.reduce((n,x)=>n+x.left,0), want=roundMeasured(Math.min(l.qty,left));
+    if(!(want>EPS))continue;
+    if(g.length===1)sure.push({...g[0],qty:want});else if(want>=left-EPS)sure.push(...g.map(x=>({...x,qty:x.left})));else ask.push({sku:l.sku,want,g});}
+  if(!sure.length&&!ask.length)return toast('Nothing on this return was invoiced at a price, so there is nothing to credit.','warn');
+  const say=l=>labelOf(state,l.sku)+' × '+qfmt(l.qty)+' at '+aed(l.price)+' + VAT '+nfmt(l.vat,2)+'%', total=ls=>creditSplit(ls).reduce((n,c)=>n+invTotal(c),0);
+  const save=async picked=>commit(s=>{
+    const r=get(s,'sales',id), old=(r.credits||[]).find(c=>c.id===redo);
+    need(!redo||old?.status==='Draft','This credit note is not a draft any more.');need(redo||!(r.credits||[]).some(c=>c.returnId===rid),'This return already has a credit note.');
+    for(const l of picked)need(creditGroups(r,l.ln,redo).some(x=>x.price===l.price&&x.vat===l.vat&&l.qty<=x.left+EPS),'The invoices of this order changed. Open the return again.');
+    r.credits=(r.credits||[]).filter(c=>c.id!==redo);
+    creditSplit(picked).forEach((c,i)=>r.credits.push({id:key(),no:old&&!i?old.no:nextDocNo(creditsOf(s).map(x=>x.c.no),'RINV/'+todayISO().slice(0,4)+'/'),date:todayISO(),returnId:rid,...c,status:'Draft',at:now(),by:whoami()}));
+  });
+  if(!ask.length)return formModal('Credit note for '+rt.no,note('Refund '+sure.map(say).join(', ')+' = '+aed(total(sure))+' AED with VAT, at the price on the invoice. It is saved as a draft: post it when the amount is agreed with the customer.'),
+    async()=>{await save(sure);},{text:'Create draft credit note'});
+  const rows=ask.flatMap((a,i)=>a.g.map((g,j)=>({...g,i,j})));
+  return formModal('Credit note for '+rt.no+' · choose the invoice price',note('These pieces were invoiced at different prices. Type how many of the returned pieces belong to each price.','warn')+
+    ask.map((a,i)=>`<h4 class="erp-sub-head">${esc(labelOf(state,a.sku)+' · '+qfmt(a.want,item(state,a.sku)?.unit)+' to refund')}</h4><div class="form-grid">${rows.filter(r=>r.i===i).map(r=>
+      number(aed(r.price)+' AED + VAT '+nfmt(r.vat,2)+'% · '+r.nos.join(', ')+' (max '+qfmt(r.left)+')','c'+r.i+'_'+r.j,'',0,'any',false)).join('')}</div>`).join('')+
+    (sure.length?note('Also refunded: '+sure.map(say).join(', ')+'.'):''),async f=>{
+      const picked=rows.map(r=>({...r,qty:componentQty(valOf(f,'c'+r.i+'_'+r.j)||0,item(state,r.sku).unit,'Quantity',true)}));
+      for(const r of picked)need(r.qty<=r.left+EPS,'Only '+qfmt(r.left)+' was invoiced at '+aed(r.price)+' AED.');
+      ask.forEach((a,i)=>need(Math.abs(picked.filter(r=>r.i===i).reduce((n,r)=>n+r.qty,0)-a.want)<=EPS*10,labelOf(state,a.sku)+': the pieces must add up to '+qfmt(a.want)+'.'));
+      await save([...sure,...picked.filter(r=>r.qty>EPS)]);
+    },{text:'Create draft credit note'});
+}
+/* a credit note has one VAT %: lines invoiced at another VAT % go on a credit note of their own */
+const creditSplit=lines=>[...new Set(lines.map(l=>l.vat))].map(vat=>({vat,lines:lines.filter(l=>l.vat===vat).map(({ln,sku,qty,price})=>({ln,sku,qty,price}))}));
 function creditPost(id,cid){
   const o=get(state,'sales',id), c=(o?.credits||[]).find(x=>x.id===cid);if(!c)return;
   approval('Post '+c.no,'Refund of '+aed(invTotal(c))+' AED to '+(get(state,'partners',o.partnerId)?.name||'the customer')+'. Once posted it counts in the customer statement and the VAT return.',s=>{
     const x=(get(s,'sales',id).credits||[]).find(y=>y.id===cid);need(x&&x.status==='Draft','This credit note is already posted.');
-    Object.assign(x,{status:'Posted',date:todayISO(),postedAt:now(),postedBy:whoami()});
+    need(!creditWrong(get(s,'sales',id),x),'The price of this draft is not the price on the invoice. Click Use the invoice price first.');
+    Object.assign(x,{status:'Posted',date:todayISO(),postedAt:now(),postedBy:whoami()});AMBS_BOOKS.seal(s,get(s,'sales',id),x);
   },'Post');
 }
+const creditActs=(o,c)=>creditWrong(o,c)?statusChip('warn','Wrong price')+' '+button('Use the invoice price',`creditCreate(${escapeArg(o.id)},${escapeArg(c.returnId)},${escapeArg(c.id)})`,'btn-sm btn-primary'):button('Post',`creditPost(${escapeArg(o.id)},${escapeArg(c.id)})`,'btn-sm btn-primary');
 function creditDrafts(){
   const d=creditsOf(state).filter(x=>x.c.status==='Draft');if(!d.length)return '';
   return `<section class="card erp-table"><div class="card-head"><div class="card-title">Draft credit notes</div></div>
     ${table(['Date','Credit note','Customer','Sales order','Total (AED)',''],d.map(({o,c})=>[esc(fmtDate(c.date)),`<b>${esc(c.no)}</b>`,esc(get(state,'partners',o.partnerId)?.name||'—'),
-      esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),`<b class="num">${esc(aed(invTotal(c)))}</b>`,button('Post',`creditPost(${escapeArg(o.id)},${escapeArg(c.id)})`,'btn-sm btn-primary')]))}</section>`;
+      esc(o.no)+openBtn(`salesView(${escapeArg(o.id)})`),`<b class="num">${esc(aed(invTotal(c)))}</b>`,creditActs(o,c)]))}</section>`;
 }
 async function creditPDF(id,cid){
   if(!PDFR._ok())return;await PDFR._prepare();
@@ -11609,17 +11701,17 @@ async function creditPDF(id,cid){
 function returnsPanel(o){
   const list=o.returns||[];if(!list.length)return '';
   const args=escapeArg(o.id);
-  return panel('Returns & credit notes',table(['Return','Date','Reason','Items','Credit note'],list.map(rt=>{const cr=(o.credits||[]).find(c=>c.returnId===rt.id), ra=escapeArg(rt.id);
+  return panel('Returns & credit notes',table(['Return','Date','Reason','Items','Credit note'],list.map(rt=>{const crs=(o.credits||[]).filter(c=>c.returnId===rt.id), ra=escapeArg(rt.id);
     return [`<b>${esc(rt.no)}</b>`,esc(fmtDate(rt.date)),esc(rt.reason),
       rt.lines.map((l,i)=>`<div>${esc(labelOf(state,l.sku)+(l.part?' (single part)':'')+' × '+qfmt(l.qty,item(state,l.sku)?.unit))} ${chip(l.condition==='Good'?'Received':l.condition==='Damaged'?'Rejected':l.done?(l.done==='Repaired'?'Completed':'Rejected'):'Review required')}
         <span class="sub">${esc((l.condition==='Repair'?(l.done||'In repair'):l.condition)+(l.scrapNo?' · scrapped '+l.scrapNo:''))}</span>
         ${l.condition==='Repair'&&!l.done?small('Repaired',`returnRepair(${args},${ra},${i},true)`)+small('Scrap',`returnRepair(${args},${ra},${i},false)`):''}</div>`).join(''),
-      cr?`<b>${esc(cr.no)}</b> · ${esc(aed(invTotal(cr)))} AED `+(cr.status==='Draft'?chip('Draft')+' '+button('Post',`creditPost(${args},${escapeArg(cr.id)})`,'btn-sm btn-primary'):'')+small('PDF',`creditPDF(${args},${escapeArg(cr.id)})`):
+      crs.length?crs.map(cr=>`<div><b>${esc(cr.no)}</b> · ${esc(aed(invTotal(cr)))} AED `+(cr.status==='Draft'?chip('Draft')+' '+creditActs(o,cr):'')+small('PDF',`creditPDF(${args},${escapeArg(cr.id)})`)+'</div>').join(''):
         (o.invoices||[]).some(i=>i.status==='Posted')?small('Create credit note',`creditCreate(${args},${ra})`):'<span class="sub">Not invoiced</span>'];})));
 }
 /* Sales price (Odoo): the item's Sales Price plus the Extra Price of every chosen attribute value. A variant with its own
    Sales Price uses it as it is; otherwise its part's price plus the extras of the variant's values. null = no price set. */
-const round2=x=>Math.round((+x||0)*100)/100;
+const round2=AMBS_BOOKS.round2;   // one rounding rule for the app and the server (books.js)
 function salesPriceOf(s,sku,options={},multi={}){
   const it=item(s,sku);if(!it)return null;
   const own=Number.isFinite(it.salesPrice), part=it.partId?get(s,'parts',it.partId):null;
@@ -11633,9 +11725,10 @@ function salesPriceOf(s,sku,options={},multi={}){
    invoice can be cancelled only before any payment. VAT is a percent on the invoice (5% by default). */
 const aed=x=>(Math.abs(x)<0.005?0:+x||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 const VAT_DEFAULT=5;
-const invSub=inv=>round2(inv.lines.reduce((n,l)=>n+l.qty*l.price,0));
-const invVat=inv=>round2(invSub(inv)*(inv.vat||0)/100);
-const invTotal=inv=>round2(invSub(inv)+invVat(inv));
+/* the amounts of an invoice, credit note or bill: saved on it when it is confirmed (books.js), worked out while it is a draft */
+const invSub=inv=>AMBS_BOOKS.amounts(inv).sub;
+const invVat=inv=>AMBS_BOOKS.amounts(inv).vat;
+const invTotal=inv=>AMBS_BOOKS.amounts(inv).total;
 /* Prices on purchases (Odoo: the vendor's price on the item's Purchase tab, else the item's cost). VAT 5% (UAE) on
    quotations, sales orders and purchases; an import vendor (outside the UAE) is reverse charge: no VAT on its purchases,
    it is paid at customs and recovered on the VAT return. Margin = untaxed amount − the cost of what is sold. */
@@ -11645,10 +11738,10 @@ function vendorPrice(s,partnerId,sku){
   const c=unitCost(s,sku);return c==null?0:round2(c);
 }
 const isImport=(s,partnerId)=>get(s,'partners',partnerId)?.import===true;
-const purSub=p=>round2(p.lines.reduce((n,l)=>n+l.qty*(+l.price||0),0));
-const purVat=(s,p)=>isImport(s,p.partnerId)?0:round2(purSub(p)*VAT_DEFAULT/100);
+const purSub=p=>AMBS_BOOKS.orderRound(p)(AMBS_BOOKS.linesSum(p));
+const purVat=(s,p)=>isImport(s,p.partnerId)?0:AMBS_BOOKS.orderRound(p)(purSub(p)*VAT_DEFAULT/100);
 const purTotal=(s,p)=>round2(purSub(p)+purVat(s,p));
-const salesVat=o=>round2(salesTotal(o)*VAT_DEFAULT/100);
+const salesVat=o=>AMBS_BOOKS.orderRound(o)(AMBS_BOOKS.linesSum(o)*VAT_DEFAULT/100);
 function lineCost(s,l){
   if(get(s,'products',l.sku)){try{const t=bomTree(s,'products',l.sku,l.options||{},1);return t.unpriced?null:t.total;}catch{return null;}}
   return unitCost(s,l.sku);
@@ -11663,7 +11756,7 @@ const invPaid=inv=>round2((inv.payments||[]).reduce((n,p)=>n+p.amount,0));
 const invDue=inv=>round2(invTotal(inv)-invPaid(inv));
 /* Odoo: a bank or cheque payment leaves the invoice "In Payment" until the money is seen in the bank (reconciled); cash is
    settled at once. Older payments (no pending flag) count as reconciled. */
-const invPending=inv=>(inv.payments||[]).some(p=>p.pending);
+const invPending=inv=>AMBS_BOOKS.waiting(inv).length>0;
 const invState=inv=>inv.status!=='Posted'?inv.status:invDue(inv)<=0.005?(invPending(inv)?'In Payment':'Paid'):invPaid(inv)>0?'Partially paid':'Not paid';
 /* an invoice line bills one order line: ln is its place on the order (older invoices only have the SKU) */
 const invLineIx=(o,l)=>l.ln??o.lines.findIndex(x=>x.sku===l.sku);
@@ -11735,15 +11828,38 @@ function invoicePay(salesId,invId){
 }
 /* Reconcile (Odoo bank reconciliation): the bank statement shows the money, so the pending payments are settled */
 function invoiceReconcile(salesId,invId){
-  const {inv}=findInvoice(state,salesId,invId), list=(inv.payments||[]).filter(p=>p.pending);
+  const {inv}=findInvoice(state,salesId,invId), list=AMBS_BOOKS.waiting(inv);
   if(!list.length)return toast('Nothing waits for the bank on this invoice.','ok');
   formModal('Reconcile · '+inv.no,note('Confirm that the bank statement shows '+(list.length===1?'this payment':'these payments')+': '+
     list.map(p=>aed(p.amount)+' AED · '+p.method+(p.ref?' '+p.ref:'')+' · '+fmtDate(p.date)).join('; ')+'. The invoice then counts as paid.'),async()=>{
     await commit(s=>{const x=findInvoice(s,salesId,invId);
-      for(const p of x.inv.payments||[])if(p.pending){delete p.pending;p.reconciledAt=now();p.reconciledBy=whoami();}});
+      for(const p of AMBS_BOOKS.waiting(x.inv)){delete p.pending;p.reconciledAt=now();p.reconciledBy=whoami();}});
     invReopen(()=>invoiceView(salesId,invId));
     return 'Reconciled.';
   },{text:'Reconcile'});
+}
+/* Reverse payment: a typing mistake or a bounced cheque. The payment stays as it was; a linked row takes it back (books.js), so the
+   invoice or bill is due again. kind: 'invoice' (id = sales order) or 'bill' (id = purchase). */
+const canReverse=()=>canSeeOwner()||state.settings?.roles?.[meKey()]==='Accounts';
+function payReverseBtn(kind,id,docId,d,p,i){
+  if(p.reverses!=null)return '';const key=AMBS_BOOKS.payKey(p,i);
+  if(AMBS_BOOKS.reversedBy(d).has(key))return '<span class="sub">Reversed</span>';
+  return d.status==='Posted'&&canReverse()?button('Reverse payment','invoicePayReverse('+[kind,id,docId,key].map(escapeArg).join(',')+')','btn-sm'):'';
+}
+function invoicePayReverse(kind,id,docId,key_){
+  const find=s=>{const d=kind==='bill'?findBill(s,id,docId).b:findInvoice(s,id,docId).inv, i=(d.payments||[]).findIndex((p,n)=>AMBS_BOOKS.payKey(p,n)===key_), p=d.payments?.[i];
+    need(p&&p.reverses==null,'This payment no longer exists.');need(!AMBS_BOOKS.reversedBy(d).has(key_),'This payment is already reversed.');return {d,p};};
+  let found;try{need(canReverse(),'Only the owner, an administrator or the Accounts role can reverse a payment.');found=find(state);}catch(e){return toast(e.message,'warn');}
+  const {d,p}=found, seen=String(p.reconciledAt||'').slice(0,10), first=seen>p.date?seen:p.date;
+  formModal('Reverse payment · '+d.no,`<div class="form-grid">${input('Date','date',todayISO(),{type:'date',required:true})}${select('Reason','reason',same(AMBS_BOOKS.REASONS),p.method==='Cheque'?'Bounced cheque':'Typing mistake')}
+    ${input('Note (optional)','note','',{full:true,extra:'maxlength="200"'})}</div>`+
+    note(aed(p.amount)+' AED · '+p.method+(p.ref?' '+p.ref:'')+' · '+fmtDate(p.date)+'. The payment stays on record and a reversal is added. '+(p.method==='Advance'?'The amount goes back to the advance of this purchase and the bill':'The '+(kind==='bill'?'bill':'invoice'))+' is due again. A payment can be reversed once.'),async f=>{
+    const date=valOf(f,'date'), reason=valOf(f,'reason'), more=valOf(f,'note').trim().slice(0,200);
+    need(isoDate(date),'Enter the date.');need(date>=first,'The date cannot be before '+fmtDate(first)+(seen>p.date?', when the payment was reconciled.':', the day of the payment.'));need(date<=todayISO(),'The date cannot be in the future.');
+    await commit(s=>{const x=find(s);
+      x.d.payments=[...x.d.payments,{id:key(),reverses:key_,date,amount:-x.p.amount,method:x.p.method,ref:x.p.ref||'',reason,...(more?{note:more}:{}),at:now(),by:whoami(),user:meKey()}];});
+    invReopen(()=>kind==='bill'?billView(id,docId):invoiceView(id,docId));return 'Payment reversed.';
+  },{text:'Reverse payment',danger:true});
 }
 function invoiceCancel(salesId,invId){
   const {inv}=findInvoice(state,salesId,invId), draft=inv.status==='Draft';
@@ -11751,7 +11867,8 @@ function invoiceCancel(salesId,invId){
     'The invoice stays on record as cancelled (its number is not reused) and its quantities go back to “to invoice”.'),async()=>{
     await commit(s=>{
       const x=findInvoice(s,salesId,invId);
-      need(x.inv.status===inv.status&&!(x.inv.payments||[]).length,'An invoice with payments cannot be cancelled.');
+      need(x.inv.status===inv.status&&!AMBS_BOOKS.openPays(x.inv).length,'An invoice with payments cannot be cancelled. Reverse the payment first.');
+      need(draft||!AMBS_BOOKS.creditNeeds(x.o,invId),'This invoice has a posted credit note, so it cannot be cancelled.');
       if(draft)x.o.invoices=x.o.invoices.filter(i=>i.id!==invId);else{x.inv.status='Cancelled';x.inv.cancelledAt=now();x.inv.cancelledBy=whoami();}
     });
     invReopen(()=>draft?salesView(salesId):invoiceView(salesId,invId));
@@ -12303,24 +12420,29 @@ function unitCost(s,sku,memo=new Map()){
     if(c==null&&partId)c=ownCost(s,partId,it?.partId?sku:'');}
   memo.set(sku,c);return c;
 }
+/* what is in stock at its average cost (costs.js); est: the value still has the estimated cost of the one-time step in it */
 function stockValueRows(s){
-  const memo=new Map();
-  return stockRows(s).filter(r=>r.qty>EPS&&item(s,r.sku)).map(r=>{const c=unitCost(s,r.sku,memo);return {...r,cost:c,value:c==null?null:c*r.qty};})
+  const pools=AMBS_COSTS.pools(s);
+  return stockRows(s).filter(r=>r.qty>EPS&&item(s,r.sku)).map(r=>{const p=pools.get(r.sku), c=p?.known?(p.q>EPS?p.v/p.q:p.last):null;return {...r,cost:c,value:c==null?null:c*r.qty,est:!!p?.est};})
     .sort((a,b)=>String(item(s,a.sku).code).localeCompare(String(item(s,b.sku).code),undefined,{numeric:true})||locName(s,a.location).localeCompare(locName(s,b.location)));
 }
 /* Production analysis (Odoo Moves Analysis + MO costs): per order with pieces received, what the BOM planned for those pieces
    against what was really used, and the planned cost against the real cost (material + labour minutes + subcontractor). */
 function productionRows(s){
-  const memo=new Map(), rate=sku=>unitCost(s,sku,memo)||0;
+  const memo=new Map(), today=sku=>unitCost(s,sku,memo)||0;
   return s.orders.filter(o=>o.status==='Completed'||(o.received||0)>0).map(o=>{
     const made=o.received??o.qty, share=o.qty?made/o.qty:1;
     const planned=new Map(aggregate(o.source||[]).map(m=>[m.sku,roundMeasured(m.qty*share)]));
-    const actual=new Map();for(const e of orderEvents(s,o.id))for(const l of e.lines)if(l.delta<0)actual.set(l.sku,roundMeasured((actual.get(l.sku)||0)-l.delta));
+    // costs that were saved with the movements stay; only what has none counts at today's cost
+    const actual=new Map(), spent=new Map();let work=0,mins=0,charge=null;
+    for(const e of orderEvents(s,o.id)){for(const l of e.lines)if(l.delta<0){actual.set(l.sku,roundMeasured((actual.get(l.sku)||0)-l.delta));spent.set(l.sku,(spent.get(l.sku)||0)-l.delta*(l.cost??today(l.sku)));}
+      work+=e.workCost||0;mins+=e.workMins||0;if(e.subCost)charge=(charge||0)+e.subCost;}
+    const rate=sku=>actual.get(sku)?spent.get(sku)/actual.get(sku):today(sku), labour=(m,x)=>mins?m*work/mins:opCost(s,m,x);
     const skus=[...new Set([...planned.keys(),...actual.keys()])];
     const lines=skus.map(sku=>({sku,planned:planned.get(sku)||0,actual:actual.get(sku)||0}));
-    const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId), sub=r?.subcontractorId?(+r.subPrice||0)*made:0;
-    const labourPlan=(o.steps||[]).reduce((n,x)=>n+opCost(s,x.minutes*share,x),0);
-    const labourReal=(o.steps||[]).filter(x=>x.done).reduce((n,x)=>n+opCost(s,x.actual??x.minutes,x),0);
+    const r=partRecipe(s,o.partId,o.sku===o.partId?'':o.sku,o.bomId), sub=charge??(r?.subcontractorId?(+r.subPrice||0)*made:0);
+    const labourPlan=(o.steps||[]).reduce((n,x)=>n+labour(x.minutes*share,x),0);
+    const labourReal=(o.steps||[]).filter(x=>x.done).reduce((n,x)=>n+labour(x.actual??x.minutes,x),0);
     return {o,made,lines,planCost:lines.reduce((n,l)=>n+l.planned*rate(l.sku),0)+labourPlan+sub,realCost:lines.reduce((n,l)=>n+l.actual*rate(l.sku),0)+labourReal+sub};
   }).sort((a,b)=>String(b.o.at).localeCompare(String(a.o.at)));
 }
@@ -12335,8 +12457,8 @@ function reportPage(){
     button('Stock CSV',"csv(STOCK_COLUMNS,balanceData(),'stock')",'','download'),
     button('Ledger CSV','ledgerCSV()','','download'),button('VAT return','vatAsk()','','invoice'))+
     panel('Stock status',textTable(STOCK_COLUMNS,balanceData()))+
-    panel('Stock value · '+aed(total),textTable(['Item','Location','On hand','Unit cost','Value'],val.map(r=>{const it=item(state,r.sku);
-      return [label(it),locName(state,r.location),qfmt(r.qty,it.unit),r.cost==null?'—':nfmt(r.cost,2),r.value==null?'— (no cost: set the part cost or material rate)':nfmt(r.value,2)];}),'No stock.'))+
+    panel('Stock value · '+aed(total),textTable(['Item','Location','On hand','Average cost','Value',''],val.map(r=>{const it=item(state,r.sku);
+      return [label(it),locName(state,r.location),qfmt(r.qty,it.unit),r.cost==null?'—':nfmt(r.cost,2),r.value==null?'— (no cost: set the part cost or material rate)':nfmt(r.value,2),r.est?'Estimated':''];}),'No stock.')+(val.some(r=>r.est)?note('Estimated: movements from before '+fmtDate(state.settings.costsSaved)+' had no saved cost, so they got the cost of that day.'):''))+
     panel('Production: planned vs actual',textTable(['Order','Item made','Component','Planned (BOM)','Actual','Difference'],prod.flatMap(x=>x.lines.map(l=>{const u=item(state,l.sku)?.unit, d=roundMeasured(l.actual-l.planned);
       return [x.o.no,labelOf(state,x.o.sku)+' × '+x.made,labelOf(state,l.sku),qfmt(l.planned,u),qfmt(l.actual,u),Math.abs(d)>EPS?(d>0?'+':'')+qfmt(d,u)+(d>0?' more':' less'):'as planned'];})),'No production received yet.'))+
     panel('Production cost: BOM vs real',textTable(['Order','Item made','Pieces','BOM cost','Real cost','Difference'],prod.map(x=>{const d=x.realCost-x.planCost;
@@ -12347,7 +12469,7 @@ function reportPage(){
     panel('Movement ledger',eventsTable());
 }
 function ledgerCSV(){
-  csv(['Date','Event','SKU','Location','Quantity change','Unit','Related company','Related site','Processor','Processing site','Document','Reference','By'],state.events.flatMap(e=>{
+  csv(['Date','Event','SKU','Location','Quantity change','Unit','Related company','Related site','Processor','Processing site','Document','Reference','By'],stockMoves().flatMap(e=>{
     const linked=eventLinks(state,e);
     return e.lines.map(l=>[
     e.at,e.type,labelOf(state,l.sku),locName(state,l.location),l.delta,item(state,l.sku)?.unit,
@@ -12693,6 +12815,7 @@ function validateState(s){
   for(const r of [...s.materials,...s.parts,...s.products])need((r.putaway==null||ourLoc(r.putaway)&&!!get(s,'locations',r.putaway).parentId)&&(r.removal==null||['lifo','fefo'].includes(r.removal)),
     'Invalid putaway or removal strategy on '+r.code+'.');
   for(const e of s.events)need(e.lines.every(l=>l.exp==null||typeof l.exp==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(l.exp)),'A stock line has an invalid expiry date.');
+  for(const e of s.events)need(AMBS_COSTS.sound(e),'A stock movement has an invalid cost.');
   for(const t of s.transfers)need((t.salesId==null||!!get(s,'sales',t.salesId))&&(t.orderId==null||!!get(s,'orders',t.orderId))&&(t.then==null||ourLoc(t.then)),'Invalid transfer link on '+t.no+'.');
   for(const o of s.orders)need((o.consumeAt==null||ourLoc(o.consumeAt))&&(o.receiveAt==null||ourLoc(o.receiveAt)),'Invalid production step location on '+o.no+'.');
   for(const r of [...s.materials,...s.parts,...s.variants])need((r.reorderLocation==null||ourLoc(r.reorderLocation))&&(r.reorderFrom==null||ourLoc(r.reorderFrom))&&
@@ -12708,9 +12831,9 @@ function validateState(s){
       need(i&&typeof i.id==='string'&&['Draft','Posted','Cancelled'].includes(i.status)&&typeof i.date==='string'&&Number.isFinite(i.vat)&&i.vat>=0&&i.vat<=100&&
         (i.status==='Draft'?!i.no:typeof i.no==='string'&&/^INV\/\d{4}\/\d{5,}$/.test(i.no)&&!invNos.has(i.no))&&
         Array.isArray(i.lines)&&i.lines.every(l=>(l?.ln==null?o.lines.some(x=>x.sku===l?.sku):Number.isInteger(l.ln)&&o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
-        Array.isArray(pays)&&pays.every(p=>Number.isFinite(p?.amount)&&p.amount>0&&typeof p.date==='string')&&(i.status==='Posted'||!pays.length),'Invalid customer invoice.');
+        AMBS_BOOKS.paysSound(i),'Invalid customer invoice.');
       if(i.no)invNos.add(i.no);
-      const sub=i.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*i.vat)/100;
+      const total=AMBS_BOOKS.amounts(i).total;need(AMBS_BOOKS.sound(i),'The saved amounts of an invoice are not right.');
       need(pays.reduce((n,p)=>n+p.amount,0)<=total+0.02,'An invoice is paid more than its total.');
       if(i.status!=='Cancelled')for(const l of i.lines){const ix=l.ln??o.lines.findIndex(x=>x.sku===l.sku);billed.set(ix,(billed.get(ix)||0)+l.qty);}
     }
@@ -12729,7 +12852,7 @@ function validateState(s){
     need(o.returns==null||Array.isArray(o.returns)&&o.returns.every(r=>r&&typeof r.id==='string'&&typeof r.no==='string'&&typeof r.date==='string'&&Array.isArray(r.lines)&&
       r.lines.every(l=>Number.isInteger(l?.ln)&&(l.part?!!o.lines[l.ln]&&typeof l.sku==='string'&&!!l.sku:o.lines[l.ln]?.sku===l.sku)&&Number.isFinite(l.qty)&&l.qty>0&&['Good','Repair','Damaged'].includes(l.condition))),'Invalid customer return on '+o.no+'.');
     need(o.credits==null||Array.isArray(o.credits)&&o.credits.every(c=>c&&typeof c.id==='string'&&/^RINV\/\d{4}\/\d{5,}$/.test(c.no)&&Number.isFinite(c.vat)&&c.vat>=0&&c.vat<=100&&
-      Array.isArray(c.lines)&&c.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)),'Invalid credit note on '+o.no+'.');
+      Array.isArray(c.lines)&&c.lines.every(l=>Number.isInteger(l?.ln)&&!!o.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&AMBS_BOOKS.sound(c)),'Invalid credit note on '+o.no+'.');
     o.lines.forEach((l,ln)=>{const back=(o.returns||[]).reduce((n,r)=>n+r.lines.filter(x=>x.ln===ln&&!x.part).reduce((a,x)=>a+x.qty,0),0);
       need(back<=l.delivered+EPS*10,'A return is more than was delivered on '+o.no+'.');});
   }
@@ -12746,7 +12869,7 @@ function validateState(s){
     (a.note==null||typeof a.note==='string'&&a.note.length<=300)&&Array.isArray(a.sent)&&a.sent.length<=300&&a.sent.every(x=>x&&typeof x.driverId==='string'&&typeof x.at==='string')),'Invalid driver trip request.');
     need((s.journals||[]).every(j=>typeof j.no==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(j.date)&&typeof j.memo==='string'&&j.memo.length<=200&&Array.isArray(j.lines)&&j.lines.length>=2&&j.lines.length<=80&&
       j.lines.every(l=>l&&codes.has(l.account)&&Number.isFinite(l.debit)&&Number.isFinite(l.credit)&&l.debit>=0&&l.credit>=0&&(l.debit>0)!==(l.credit>0))&&
-      Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005),'Invalid journal entry.');}
+      Math.abs(j.lines.reduce((n,l)=>n+l.debit-l.credit,0))<0.005)&&AMBS_BOOKS.reversalsSound('journals',s.journals),'Invalid journal entry.');}
   for(const o of s.sales)need((o.salesperson==null||typeof o.salesperson==='string'&&o.salesperson.length<=80)&&(o.expMonth==null||/^\d{4}-\d{2}$/.test(o.expMonth)),'Invalid salesperson or expected month on '+o.no+'.');
   const filesOk=(list,max)=>list==null||Array.isArray(list)&&list.length<=max&&list.every(d=>d&&typeof d.id==='string'&&typeof d.name==='string'&&d.name.length<=200&&
     (d.note==null||typeof d.note==='string'&&d.note.length<=500)&&(d.sent==null||/^\d{4}-\d{2}-\d{2}$/.test(d.sent))&&
@@ -12778,14 +12901,14 @@ function validateState(s){
   // vendor bills on a purchase: received quantities only; landed costs
   const billNos=new Set();
   for(const p of s.purchases){
-    need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&x.amount>0&&typeof x.kind==='string'&&x.kind.length<=60&&
-      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid landed cost on '+p.no+'.');
+    need(p.landed==null||Array.isArray(p.landed)&&p.landed.every(x=>x&&typeof x.id==='string'&&Number.isFinite(x.amount)&&(x.reverses==null?x.amount>0:x.amount<0)&&typeof x.kind==='string'&&x.kind.length<=60&&
+      ['value','qty'].includes(x.split)&&typeof x.date==='string'&&['vendor','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120))&&AMBS_BOOKS.reversalsSound('landed',p.landed),'Invalid landed cost on '+p.no+'.');
     need(p.shipments==null||Array.isArray(p.shipments)&&p.shipments.every(x=>x&&typeof x.id==='string'&&['On the way','Arrived','Cancelled'].includes(x.status)&&
       ['container','bl','booking','vessel'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=80)&&typeof x.eta==='string'&&(x.etd==null||typeof x.etd==='string')&&
       Array.isArray(x.lines)&&x.lines.every(l=>Number.isInteger(l?.ln)&&!!p.lines[l.ln]&&Number.isFinite(l.qty)&&l.qty>0)),'Invalid container on '+p.no+'.');
     need(p.balanceCancelled==null||Array.isArray(p.balanceCancelled),'Invalid cancelled balance on '+p.no+'.');
     need(p.advances==null||Array.isArray(p.advances)&&p.advances.every(x=>x&&typeof x.id==='string'&&['Advance','Refund'].includes(x.type)&&Number.isFinite(x.amount)&&x.amount>0&&
-      typeof x.date==='string'&&['method','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120)),'Invalid advance payment on '+p.no+'.');
+      typeof x.date==='string'&&['method','ref'].every(k=>x[k]==null||typeof x[k]==='string'&&x[k].length<=120))&&AMBS_BOOKS.reversalsSound('advances',p.advances),'Invalid advance payment on '+p.no+'.');
     need(p.lcDoc==null||!!p.lcDoc&&typeof p.lcDoc.no==='string'&&!!p.lcDoc.no.trim()&&p.lcDoc.no.length<=60&&['Open','Closed','Cancelled'].includes(p.lcDoc.status)&&
       Number.isFinite(p.lcDoc.amount)&&p.lcDoc.amount>=0&&['bank','opened','expiry','lastShip','note'].every(k=>p.lcDoc[k]==null||typeof p.lcDoc[k]==='string'&&p.lcDoc[k].length<=300),
       'Invalid letter of credit on '+p.no+'.');
@@ -12802,10 +12925,10 @@ function validateState(s){
         (b.ref==null||typeof b.ref==='string'&&b.ref.length<=60)&&
         (b.status==='Draft'?!b.no:typeof b.no==='string'&&/^BILL\/\d{4}\/\d{5,}$/.test(b.no)&&!billNos.has(b.no))&&
         Array.isArray(b.lines)&&b.lines.every(l=>Number.isInteger(l?.ln)&&p.lines[l.ln]?.sku===l.sku&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0)&&
-        Array.isArray(pays)&&pays.every(x=>Number.isFinite(x?.amount)&&x.amount>0&&typeof x.date==='string')&&(b.status==='Posted'||!pays.length),'Invalid vendor bill.');
+        AMBS_BOOKS.paysSound(b),'Invalid vendor bill.');
       if(b.no)billNos.add(b.no);
       need(b.rc==null||typeof b.rc==='boolean'&&(!b.rc||b.vat===0)&&(b.rcBase==null||Number.isFinite(b.rcBase)&&b.rcBase>=0),'Invalid reverse charge on vendor bill '+(b.no||'')+'.');
-      const sub=b.lines.reduce((n,l)=>n+l.qty*l.price,0), total=Math.round(sub*100)/100+Math.round(sub*b.vat)/100;
+      const total=AMBS_BOOKS.amounts(b).total;need(AMBS_BOOKS.sound(b),'The saved amounts of a vendor bill are not right.');
       need(pays.reduce((n,x)=>n+x.amount,0)<=total+0.02,'A vendor bill is paid more than its total.');
       if(b.status!=='Cancelled')for(const l of b.lines)billed.set(l.ln,(billed.get(l.ln)||0)+l.qty);
     }
@@ -13026,7 +13149,7 @@ const Example={
     for(const e of s.events)if(e.salesId===o1.id)e.example=true;
     // invoice confirmed and paid (bank, reconciled)
     const inv={id:key(),no:nextInvoiceNo(s,todayISO()),status:'Posted',date:todayISO(),due:'',vat:VAT_DEFAULT,lines:toInvoice(o1),payments:[],at:now(),by:whoami(),postedAt:now(),postedBy:whoami()};
-    o1.invoices=[inv];
+    o1.invoices=[AMBS_BOOKS.seal(s,o1,inv)];
     if(invTotal(inv)>0)inv.payments=[{id:key(),date:todayISO(),amount:invTotal(inv),method:'Bank',ref:'DEMO-TT-001',at:now(),by:whoami(),reconciledAt:now(),reconciledBy:whoami()}];
   },
   load(){
@@ -13088,7 +13211,7 @@ const Sample={
       need(this.allowed(),'Only an administrator can load sample data.');
       const file=await this.file();
       const days=Math.round((Date.parse(todayISO())-Date.parse(file._anchor))/864e5);
-      const sample=this.shift(file.state,days);
+      const sample=this.shift(file.state,days);AMBS_BOOKS.freeze(sample);
       await this.put(cur=>{
         need(!cur.settings?.sample,'The sample data is already loaded.');
         if(this.empty(cur))return {...sample,settings:{...cur.settings,sample:todayISO()}};
@@ -13172,6 +13295,7 @@ async function previewBackup(input){
           const empty=LIVE.every(n=>n==='parts'?next.parts.every(isDefaultWorkbookPart):!next[n].length);
           const old=Object.fromEntries(LEGACY.map(n=>[n,mergeRows(stored[n],rows[n],n)]));
           if(data){
+            AMBS_COSTS.adopt(next,data);AMBS_BOOKS.freeze(data);   // a file from before the amounts were saved on confirmed documents: they get the amounts they had
             prepareWorkbookPartBackupMerge(next,data);
             for(const n of LIVE)next[n]=mergeRows(next[n],data[n],n);
             if(empty){
@@ -14399,7 +14523,7 @@ function activity(){
     if(r.editedAt&&r.createdAt&&Date.parse(r.editedAt)-Date.parse(r.createdAt)>5000)
       out.push({at:r.editedAt,by:r.editedBy,what:'Updated '+kind,ref,open,kind:'edit'});
   }
-  for(const e of state.events)out.push({at:e.at,by:e.by,what:evType(e.type),kind:'stock',open:`eventView(${escapeArg(e.id)})`,
+  for(const e of stockMoves())out.push({at:e.at,by:e.by,what:evType(e.type),kind:'stock',open:`eventView(${escapeArg(e.id)})`,
     ref:e.note||e.lines.slice(0,2).map(l=>labelOf(state,l.sku)).join(', ')});
   return out.filter(x=>x.at).map(x=>({...x,by:x.by||'—'})).sort((x,y)=>String(y.at).localeCompare(String(x.at)));
 }
@@ -14439,7 +14563,7 @@ function teamPage(){
 }
 function itemsPage(){
   const rows=stockRows(state), last=new Map();
-  for(const e of state.events)for(const l of e.lines){const p=last.get(l.sku);if(!p||String(e.at)>String(p.at))last.set(l.sku,e);}
+  for(const e of stockMoves())for(const l of e.lines){const p=last.get(l.sku);if(!p||String(e.at)>String(p.at))last.set(l.sku,e);}
   const items=[...current(state,'materials').map(r=>['Raw material',r]),...current(state,'parts').map(r=>['Part',r]),...current(state,'products').map(r=>['Product',r])];
   return head('Inventory','Items & stock')+
     searchableTable(['Item','Type','On hand','Where it is','Last movement'],items.map(([kind,r])=>{
@@ -14511,7 +14635,7 @@ const skuKind=id=>get(state,'materials',id)?'Raw material':get(state,'parts',id)
 function ledger(){
   // Every stock line in time order, with the balance left at that location right after it.
   const run=new Map(), rows=[];
-  for(const e of state.events.slice().sort((a,b)=>(a.at||'').localeCompare(b.at||''))){
+  for(const e of stockMoves().sort((a,b)=>(a.at||'').localeCompare(b.at||''))){
     const transfer=e.lines.length===2&&e.lines[0].sku===e.lines[1].sku&&e.lines[0].delta===-e.lines[1].delta;
     e.lines.forEach((l,i)=>{
       const k=l.sku+'|'+l.location, bal=(run.get(k)||0)+l.delta;run.set(k,bal);
@@ -14714,10 +14838,10 @@ const Trk={
 function trackingPage(){
   Live.start();
   const f=Trk.f, opt=(rows,sel,all)=>`<option value="">${esc(all)}</option>`+rows.map(([v,l])=>`<option value="${esc(v)}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
-  const types=[...new Set(state.events.map(e=>evType(e.type)))].sort();
+  const types=[...new Set(stockMoves().map(e=>evType(e.type)))].sort();
   const locs=state.locations.filter(l=>l.stock||stockRows(state).some(b=>b.location===l.id)).map(l=>[l.id,locName(state,l.id)]);
   const moving=state.trips.filter(t=>t.status==='On the way'), today=todayISO();
-  const todayMoves=state.events.filter(e=>(e.at||'').slice(0,10)===today);
+  const todayMoves=stockMoves().filter(e=>(e.at||'').slice(0,10)===today);
   const waiting=pendingDeliveries(), docs=new Set(waiting.map(p=>p.doc)).size;
   const inStock=new Set(stockRows(state).filter(b=>b.qty>EPS).map(b=>b.sku)).size;
   const view=Trk.view||(moving.length?'road':'history');
@@ -14728,7 +14852,7 @@ function trackingPage(){
     ${step(2,'waiting','Waiting to be delivered','Orders not delivered yet',docs,docs?'warn':'')}
     ${step(3,'delivered','Delivered','Completed trips',state.trips.filter(t=>t.status==='Delivered').length)}
     ${step(4,'items','Where items are now','Stock in each store and site',inStock)}
-    ${step(5,'history','Movement history','Every stock in / out · '+todayMoves.length+' today',state.events.length)}</div>`;
+    ${step(5,'history','Movement history','Every stock in / out · '+todayMoves.length+' today',stockMoves().length)}</div>`;
   const list=view==='items'||view==='history';
   const search=`<div class="card trk-filters"><div class="toolbar">
       <div class="search">${ic('search')}<input class="inp" aria-label="Search items" placeholder="Search item, trip, driver, customer, order…" value="${esc(f.q)}" data-suggest="item,trip,order,driver,customer,move" oninput="Trk.set('q',this.value)"></div>
@@ -15098,7 +15222,7 @@ function dashboard(){
   const todoRow=([n,text,go,actText,,,bad])=>{const t=Notify.plain(text).replace(/^[^\p{L}\d]*\d+\s+/u,'').replace(/^./,c=>c.toUpperCase());
     return `<button type="button" class="db-todo${bad?' bad':''}" onclick="App.go('${go}')${go==='sales'?`;Sal.set('${{'Add prices':'Request',Send:'Quotation',Open:'Sent'}[actText]||''}')`:''}">${APP_ART[go]?`<span class="db-todo-ic">${APP_ART[go]}</span>`:''}<b class="db-todo-n">${esc(n)}</b><span class="db-todo-t">${esc(t)}</span><span class="db-todo-a">${esc(actText)} →</span></button>`;};
   const urgent=todo.filter(x=>x[6]), rest=todo.filter(x=>!x[6]), sorted=[...urgent,...rest], SHOW=7;
-  const road=[...moving,...ready].slice(0,6), events=state.events.slice().sort(dateSort).slice(0,6);
+  const road=[...moving,...ready].slice(0,6), events=stockMoves().sort(dateSort).slice(0,6);
   // deliveries per day, last 7 days (today last)
   const days=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-(6-i));const iso=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
     return {iso,day:d.toLocaleDateString('en-GB',{weekday:'short'}),n:state.trips.filter(t=>t.status==='Delivered'&&String(t.deliveredAt||t.date||'').slice(0,10)===iso).length};});
@@ -15342,7 +15466,7 @@ function pageSuggest(q,kinds){
       .map(d=>({title:d.name,sub:vehicleLabel(d)||d.phone||'',pic:companyAvatar(d,''),el:go(()=>driverView(d.id))}))),
     customer:()=>add('Customer',current(state,'customers').filter(c=>m([c.name,c.customerCode].join(' ')))
       .map(c=>({title:c.name,sub:c.customerCode||'',pic:companyAvatar(c,''),el:go(()=>companyView('customers',c.id))}))),
-    move:()=>add('Movement',state.events.slice().sort(dateSort).filter(e=>m(mvText(e)))
+    move:()=>add('Movement',stockMoves().sort(dateSort).filter(e=>m(mvText(e)))
       .map(e=>{const [,icon,title]=FEED_KIND[e.type]||['','pulse',evType(e.type)];
         return {title:title+' · '+fmtDate(e.at),pic:ic(icon),sub:e.lines.map(l=>(item(state,l.sku)?.name||labelOf(state,l.sku))+' '+(l.delta>0?'+':'')+qfmt(l.delta)).slice(0,2).join(', '),el:go(()=>eventView(e.id))};}))
   };

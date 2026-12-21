@@ -2,5 +2,5 @@
   "name": "ambs-production-system",
   "private": true,
   "type": "module",
-  "scripts": {"start":"node server.mjs"}
+  "scripts": {"start":"node server.mjs","test":"node scripts/run-tests.mjs"}
 }

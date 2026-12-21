@@ -8,7 +8,7 @@ const Web={
   /* the link of one quotation; empty in the local copy, when it is switched off, or when the server cannot be reached */
   async ask(id){if(CLOUD.demo||!this.on())return '';try{return (await Promise.race([CLOUD.raw('POST',{id},'/quote-link'),new Promise((_,no)=>setTimeout(()=>no(Error('too slow')),7000))])).link||'';}catch(e){console.warn('online link',e.message);return '';}},
   sheet(o){
-    const priced=o.lines.some(l=>l.price>0), sub=round2(salesTotal(o)), vat=round2(salesVat(o));
+    const priced=o.lines.some(l=>l.price>0), sub=round2(salesTotal(o)), vat=salesVat(o);
     return {lines:o.lines.map(l=>{const it=item(state,l.sku), more=l.options||l.multi||l.custom?optText(state,l):'';
       return [[it?.code,it?.name||labelOf(state,l.sku)].filter(Boolean).join(' · ').concat(more?' ('+more+')':'').slice(0,400),l.qty,it?.unit||'',priced?l.price||0:null,priced?round2(l.qty*(l.price||0)):null];}),
       ...(priced?{sub,vat,total:round2(sub+vat)}:{}),...(saleBare(o).length?{bare:true}:{})};},

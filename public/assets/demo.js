@@ -10,7 +10,7 @@
 (function (root) {
   const DAY = 86400000, TAG = { demo: true, example: true }, BY = 'Demo';
   const newId = () => (root.crypto?.randomUUID ? root.crypto.randomUUID() : 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 12));
-  const r2 = n => Math.round(n * 100) / 100, r4 = n => Math.round(n * 10000) / 10000;
+  const r2 = root.AMBS_BOOKS.round2, r4 = n => Math.round(n * 10000) / 10000;
 
   const VENDORS = [['Gulf Tube & Steel', 'Industrial Area 6, Sharjah'], ['Ningbo Net Works', 'Ningbo, China', { import: true, leadTime: 35 }], ['Emirates Fixing Supplies', 'Deira, Dubai'], ['Bright Coat Finishing', 'Al Quoz, Dubai', { details: 'Subcontractor: powder coating' }],
     ['Desert Timber & Boards', 'Ras Al Khor, Dubai'], ['Paint House Trading', 'Al Quoz, Dubai'], ['Quick Haul Transport', 'Jebel Ali, Dubai', { details: 'Transporter' }]];
@@ -211,11 +211,14 @@
     if (!gone.size) stop('There is no demo data.');
     const items = new Set(['materials', 'parts', 'products', 'variants'].flatMap(t => (s[t] || []).filter(r => gone.has(r.id) || gone.has(r.partId)).map(r => r.id)));
     const ids = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+    // a real order with a confirmed invoice or bill stays, also when somebody agreed to remove it (books.js)
+    const closed = r => { if (!r.example && [...(r.invoices || []), ...(r.credits || []), ...(r.bills || [])].some(root.AMBS_BOOKS.confirmed)) stop((r.no || 'An order') + ' is a real order with a confirmed invoice or bill, so it cannot be removed with the demo data.'); };
     for (let more = true; more;) { more = false;
       for (const t of FOLLOW) for (const r of s[t] || []) if (r && !gone.has(r.id) && LINKS.some(k => r[k] && gone.has(r[k]))) {
         // practice on a demo order may have moved real goods: a person must undo that first, in the right order
         if (t === 'events' && (r.lines || []).some(l => !items.has(l.sku))) stop('Real stock was moved for a demo order (' + (r.note || r.type) + '). Cancel that first, then remove the demo data.');
         if (['purchases', 'orders', 'transfers'].includes(t) && !['Draft', 'Ready', 'Cancelled', 'To approve'].includes(r.status) && !(r.lines || r.materials || []).every(l => items.has(l.sku))) stop((r.no || 'A document') + ' was made for a demo order and already has work in progress. Cancel that first, then remove the demo data.');
+        if (!gone.has(r.partnerId)) closed(r);
         gone.add(r.id); more = true; }
       if (more) continue;
       // a BOM has the id of its part, so it goes with the part
@@ -223,6 +226,7 @@
         const name = r.no || r.code || r.name || r.company || r.note || r.type || 'A record';
         if (!CAN.includes(t) || also && !also.includes(r.id)) stop(name + ' uses something of the demo data. Change or remove that first.');
         if (t === 'events' && (r.lines || []).some(l => !items.has(l.sku))) stop('Real stock was moved together with demo goods (' + name + '). Cancel that first, then remove the demo data.');
+        closed(r);
         used.push({ t, id: r.id, name }); gone.add(r.id); more = true; } }
     return { tables, gone, used };
   }
