@@ -2,7 +2,7 @@
    What may a save do to confirmed invoices, credit notes, vendor bills and their payments? */
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {openApp,order,purchase,demo,test,finish,TODAY,LEGACY} from './lib/erp.mjs';
+import {openApp,order,purchase,demo,test,knownBug,finish,TODAY,LEGACY} from './lib/erp.mjs';
 
 const people={'owner@x.ae':'owner','admin@x.ae':'admin','staff@x.ae':'staff','ops@x.ae':'staff','sales@x.ae':'staff','acc@x.ae':'staff'};
 const db={revision:1,snapshot:null,backups:[],fail:''}, copy=x=>x===undefined?x:structuredClone(x);
@@ -253,6 +253,15 @@ await test('a new, empty workspace opens and takes its first save',async()=>{
   const got=await ask('owner@x.ae','GET');assert.equal(got.status,200,got.message);
   const r=await ask('owner@x.ae','PUT',{revision:got.revision,snapshot:first});assert.equal(r.status,200,r.message);
 });
+/* ---- for Phase 3: money that is not protected yet. The server accepts these changes today from an office user without a role ---- */
+const extras=s=>{const p=s.purchases[0];p.advances=[{id:'a1',type:'Advance',date:'2026-12-01',amount:300,method:'Bank',ref:'TT',at,by:'T'}];p.landed=[{id:'l1',kind:'Freight',amount:100,date:'2026-12-02',vendor:'',ref:'',split:'value',at,by:'T'}];
+  s.journals=[{id:'j1',no:'JV/2026/00001',date:'2026-11-30',memo:'Rent',lines:[{account:'6100',debit:500,credit:0,note:''},{account:'1010',debit:0,credit:500,note:''}],by:'T',at,updated:at}];};
+for(const [name,change] of [
+  ['the amount of a vendor advance is changed',s=>{s.purchases[0].advances[0].amount=1;}],['a vendor advance is deleted',s=>{delete s.purchases[0].advances;}],
+  ['the amount of a landed cost is changed',s=>{s.purchases[0].landed[0].amount=1;}],['a landed cost is deleted',s=>{delete s.purchases[0].landed;}],
+  ['the amount of a manual journal entry is changed',s=>{for(const l of s.journals[0].lines){if(l.debit)l.debit=1;else l.credit=1;}}],['a manual journal entry is deleted',s=>{s.journals=[];}]])
+  await knownBug('Phase 3: refused when '+name,async()=>{reset(extras);assert.equal((await save('staff@x.ae',change)).status,422);});
+await knownBug('Phase 3: item costs are not sent to Operations',async()=>{reset();const got=await ask('ops@x.ae','GET');assert.equal(got.status,200,got.message);assert.equal(got.snapshot.state.parts.filter(p=>p.cost!=null).length,0);});
 await test('a file that exists twice is the same in both places',()=>{
   for(const f of ['books.js','privacy.js','demo.js'])assert.equal(readFileSync(new URL('../public/assets/'+f,import.meta.url),'utf8'),readFileSync(new URL('../supabase/functions/ambs-erp/'+f,import.meta.url),'utf8'),f);
 });
