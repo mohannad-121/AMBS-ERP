@@ -68,7 +68,7 @@ const Find={
   tags:{},at:'',   // the words that were kept, per box, until something is opened or the page changes
   path:(...p)=>['AMBS',...p.filter(Boolean)].filter((x,i,a)=>x!==a[i-1]),
   trail:(path,words)=>path.map((p,i)=>i===path.length-1?`<b class="hs-last">${markWords(p,words)}</b>`:markWords(p,words)).join('<i> / </i>'),
-  routes(){return new Set(['home',...navGroups().flatMap(([,rows])=>rows.map(([r])=>r)),...(isAdmin()&&!isSalesman()?['users','places']:[]),...(navGroups().some(([,rows])=>rows.some(([r])=>r==='tools'))?['steel','market','prodcalc','nesting']:[])]);},
+  routes(){return new Set(['home',...navGroups().flatMap(([,rows])=>rows.map(([r])=>r)),...(isAdmin()&&!isSalesman()?['users','places']:[])]);},
   /* how well a word is found: 4 a word starts with it, 3 it is inside, 1 only nearly the same (a typing mistake), 0 not there */
   hit(t,key){return !key.includes(t)?key.split(' ').some(w=>nearWord(t,w))?1:0:key.startsWith(t)||key.includes(' '+t)?4:3;},
   /* in the other words of a record, two letters must start a word and a short number must be the whole word (not a piece of a phone number) */
