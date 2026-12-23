@@ -23,12 +23,12 @@ const context=vm.createContext({
   salesTotal:o=>o.lines.reduce((v,l)=>v+l.price*l.qty,0),salesVat:()=>105.5,VAT_DEFAULT:5,round2:n=>Math.round(n*100)/100,
   comboText:()=>'',fmtDate:String,fmt2:n=>n.toFixed(2),todayISO:()=> '2026-12-19',qfmt:String,docFile:()=>'',esc:String,
 });
-const send=source('send'),quote=source('quote'),productCode=source('product');
-vm.runInContext(productCode.slice(0,productCode.indexOf('/* "Sales"'))+quote.slice(0,quote.indexOf('const Quo='))+
+const send=source('send'),quote=source('quote'),productCode=source('product'),place=source('place');
+vm.runInContext(place+productCode.slice(0,productCode.indexOf('/* "Sales"'))+quote.slice(0,quote.indexOf('const Quo='))+
   send.slice(send.indexOf('const AED_WORDS'),send.indexOf('/* a picture for jsPDF'))+
   send.slice(send.indexOf('function quoteGroup'),send.indexOf('/* ================= Send'))+
-  'globalThis.api={quotationPaper,Q_PAPERS,QL}',context);
-const {quotationPaper,Q_PAPERS,QL}=context.api;
+  'globalThis.api={quotationPaper,Q_PAPERS,QL,QPAPER,QPlace}',context);
+const {quotationPaper,Q_PAPERS,QL,QPAPER,QPlace}=context.api;
 assert.equal(QL.text('p'),product.salesDesc);
 assert.equal(QL.layout({picHeight:900}).picHeight,320);
 assert.equal(QL.layout({picPosition:'invalid'}).picPosition,undefined);
@@ -54,4 +54,26 @@ for(const [paper] of Q_PAPERS){
   await render(paper,[{...line,desc:'Galvanized\n'.repeat(100)+'Last',picHeight:228}]);
   assert(printed.includes('Last')&&printed.includes('Product details'),paper+' long description');
 }
-console.log('Passed',Q_PAPERS.length,'quotation layouts, product text, photo positions, scaling and pagination');
+// pictures moved and resized on the live paper (place.js): a photo off its line, stamps and signatures placed by hand
+assert.deepEqual({...QL.layout({at:{p:0,x:'5',y:2000,w:2}}).at},{p:1,x:5,y:1200,w:8});
+assert.equal(QL.layout({at:{p:1,x:'',y:1,w:9}}).at,undefined);
+assert.deepEqual(JSON.parse(JSON.stringify(QPlace.clean([{k:'stamp',p:1,x:1,y:2,w:30},{k:'logo',p:1,x:1,y:1,w:9},{k:'sign',p:2,x:1,y:1,w:20,src:'pic'}]).map(m=>m.k+(m.src||'')))),['stamp','signpic']);
+const at=(o,k)=>QPAPER.last.log.filter(e=>e.k===k).map(e=>({...e}));
+const quote0={date:'2026-12-19',no:'Q-1',terms:'',lines:[]};
+for(const [paper] of Q_PAPERS){
+  await quotationPaper({...quote0,paper,lines:[line,{...line,at:{p:1,x:300,y:500,w:100}}]},{name:'B'},null);
+  const ph=at(0,'photo');assert.equal(ph.length,2,paper);assert.deepEqual([ph[1].free,ph[1].row,ph[1].x,ph[1].y,ph[1].w,ph[1].h],[true,1,300,500,100,75],paper);
+  assert(images.some(i=>i.join()==='300,500,100,75'),paper+' the moved photo is drawn where it was put');
+}
+context.SET.doc={stamp:'s',sign:'g'};context.pdfPng=async src=>src?photo:null;
+for(const [paper] of Q_PAPERS){
+  await quotationPaper({...quote0,paper,lines:[line]},{name:'B'},null);
+  const plain=['words','innovo'].includes(paper);
+  assert.equal(at(0,'stamp').length+at(0,'sign').length,plain?0:2,paper+' default stamp and signature');
+  await quotationPaper({...quote0,paper,lines:[line],marks:[{k:'stamp',p:1,x:50,y:60,w:200},{k:'stamp',p:1,x:250,y:60,w:200},{k:'sign',src:'other',p:1,x:10,y:10,w:40}]},{name:'B'},null);
+  assert.deepEqual(JSON.parse(JSON.stringify(QPAPER.last.log.filter(e=>e.k!=='photo').map(e=>[e.k,e.i,e.x,e.w,e.h]))),[['stamp',0,50,200,150],['stamp',1,250,200,150],['sign',2,10,40,30]],paper);
+  assert(images.some(i=>i.join()==='250,60,200,150'),paper+' the second stamp');
+  await quotationPaper({...quote0,paper,lines:[line],marks:[]},{name:'B'},null);
+  assert.equal(QPAPER.last.log.filter(e=>e.k!=='photo').length,0,paper+' every stamp removed');
+}
+console.log('Passed',Q_PAPERS.length,'quotation layouts, product text, photo positions, scaling and pagination, moved pictures, stamps and signatures');

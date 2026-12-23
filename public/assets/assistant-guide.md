@@ -2282,6 +2282,16 @@ The AM ONE formats include **Executive**, **Visual catalogue** (two cards per ro
 - **ALBA Shaft Gate (Q918)**: clean list, the photo centred under its line, the amount in words beside the total, terms without colons, no stamp.
 - **Innovo Safety Net (Q923)**: compact clean list with small description text, a bold **line above the total** (type it in the box under the lines, e.g. the warranty), the amount in words, no stamp.
 
+## Move and resize photos, stamps and signatures on the quotation paper (Dec 2026) 🖼️
+Keywords: move photo, drag picture, resize image, bigger, smaller, corner, stamp, signature, another stamp, second signature, plus, remove stamp, picture size, same size
+
+On the live paper beside a quotation you are writing, every photo, stamp and signature has a thin blue frame.
+- **Move**: drag it anywhere on its page. A moved photo leaves its line and stays where you put it; **↩** puts it back on its line.
+- **Bigger or smaller**: drag a corner; the picture keeps its shape. A photo made bigger or smaller on its line stays on its line (its Picture height changes too).
+- **Another stamp or signature**: click **+** on the stamp or the signature: **Same stamp** (or signature) or **Another…** to upload a different picture. **×** removes one. When all are removed, **+ Stamp** / **+ Signature** at the top of the paper puts one back.
+- **Same size for the next one**: the last size you changed (photo, stamp or signature) is the size of the next stamp, signature or line photo you add.
+- The PDF you send or download looks exactly like the paper on the screen. The ALBA (Q918) and Innovo (Q923) formats have no stamp.
+
 ## Product form like Odoo (Dec 2026) 📦
 Keywords: product form, sales description, description on quotation, barcode, tags, product type, service, combo, sales purchase tick, track inventory
 
