@@ -3618,6 +3618,7 @@ async function commit(change){
         }else
         change(data);
         AMBS_TRAIL.record(was,data,whoami(),now());   // who changed what (the server writes its own: the one that counts)
+        AMBS_RULES.check(state,data,meKey(),{manager:canApprove(),boss:isAdmin()});   // the same control rules as the server (rules.js)
         if(!isSalesman(data)&&!isOps(data))AMBS_COSTS.post(null,data);   // the cost of new stock movements; the server works it out again. Operations never receives costs
         _numData=null;
         store.put({id:'state',data});
@@ -6125,7 +6126,7 @@ function masterDuplicate(type,id){
       if(!copy.reorderBom)delete copy.reorderBom;
       codeCheck(s,type,copy);addRow(s,type,copy);
       const main=get(s,'recipes',id);if(main)add(s.recipes,{...structuredClone(main),id:nid,at:now()});
-      for(const a of alts)add(s.recipes,{...structuredClone(a),id:ids.get(a.id),partId:nid,at:now()});
+      for(const a of alts)add(s.recipes,altSave(null,{...structuredClone(a),id:ids.get(a.id),partId:nid,at:now()}));   // a copied alternative is signed off again
     });
     setTimeout(()=>masterView(type,nid),50);
     return 'Copy saved as '+get(state,type,nid)?.code+'.';
@@ -7539,11 +7540,11 @@ function recipeView(type,id){
     }));
   infoModal('BOM · '+label(owner),`<div class="co-hero">${recordPicture(owner,'thumb-record')}<div class="co-hero-main">
       <div class="co-hero-name">${esc(owner.name)}</div><div class="co-hero-sub">${esc(owner.code)}${recipe.alt?' · Alternative BOM':''}${recipe.ref?' · '+esc(recipe.ref):''} · ${type==='variants'?'Variant → Components (own BOM)':isPart?'Part → Components':'Product → Parts'}${recipe.subcontractorId?' · made by '+esc(get(state,'partners',recipe.subcontractorId)?.name||'subcontractor'):''}
-      ${chip(recipe.approved?'Approved':'Review required')}${recipe.controlled?' '+statusChip('warn','Change control'+(recipe.drawing?' · '+recipe.drawing:'')):''}</div></div></div>`+
+      ${recipe.alt&&!recipe.approved?statusChip('warn','Waiting for sign-off'+(recipe.editBy?' · made by '+recipe.editBy:'')):chip(recipe.approved?'Approved':'Review required')}${recipe.alt&&recipe.signed?' '+statusChip('ok','Signed off · '+recipe.signed.by):''}${recipe.controlled?' '+statusChip('warn','Change control'+(recipe.drawing?' · '+recipe.drawing:'')):''}</div></div></div>`+
     note(isPart?(makes===1?'Quantities are for one part.':'Quantities are for '+nfmt(makes,2)+' parts (the BoM quantity).')+' Wastage is added on top.':'Quantities are for one complete product.')+
     panel((isPart?'Components':'Parts')+' in this BOM · '+recipe.lines.length+' lines',body),
     actionGroup(button('Propose a change',`closeModal();Eco.edit(${escapeArg(id)})`,'btn-sm'+(recipe.controlled?' btn-primary':'')),...(recipe.controlled&&!isAdmin()?[]:[button('Edit BOM',`closeModal();recipeEdit(${escapeArg(type)},${escapeArg(owner.id)},${escapeArg(recipe.alt?id:'')})`,'btn-sm'+(recipe.controlled?'':' btn-primary'))]),
-      dangerSmall('Delete BOM',`deleteRecipe(${escapeArg(id)})`)));
+      altSignBtn(recipe),dangerSmall('Delete BOM',`deleteRecipe(${escapeArg(id)})`)));
 }
 /* Compare BoMs (Odoo Actions › Compare BoMs): the main BOM, its alternatives and the variants' own BOMs of one part side
    by side, per one part (wastage included), with operation minutes, lead time and by-products. */
@@ -7637,7 +7638,7 @@ function recipeEdit(type,id,alt=''){
     '<div data-recipe></div>'+(isPart?formSection('box','By-products (optional)','What else comes out when this BOM is made, like usable offcuts. It comes into stock with the pieces received.',
       '<div data-byp data-tbl class="full"></div>'):'')+(isPart?formSection('factory','Operations (optional)','The work steps to make one part: cutting, welding, painting… Each runs at a work center for a number of minutes, or at its own rate per hour when no work center is chosen. Production orders list them as steps, and their time adds labour cost.',
       '<div data-ops data-tbl class="full"></div>'):'')+
-    '<div style="margin-top:12px">'+tick('Approve for operational use','approve',old?.approved??!old)+'</div>',async f=>{
+    (alt?note('An alternative BOM is signed off by a second Manager (open it › Sign off) before production can use it. A change sends it for sign-off again.'):'<div style="margin-top:12px">'+tick('Approve for operational use','approve',old?.approved??!old)+'</div>'),async f=>{
     const raw=lines().map(l=>({...(isPart?{sku:fieldValue(l,'sku'),unit:unit(fieldValue(l,'unit')),formula:fieldValue(l,'formula'),
       wastage:fieldValue(l,'wastage')||0,notes:fieldValue(l,'notes'),opName:fieldValue(l,'op')}:{partId:fieldValue(l,'part'),variantId:fieldValue(l,'variant'),count:fieldValue(l,'count')}),apply:readApply(l)}));
     need(raw.length,'Add at least one BOM line.');
@@ -7671,9 +7672,9 @@ function recipeEdit(type,id,alt=''){
       need(new Set(byproducts.map(b=>b.sku)).size===byproducts.length,'Use one by-product line per item.');
       need(sameCloudRecord(get(s,'recipes',recId)||null,old||null),'This BOM changed in another tab. Reopen it to edit.');
       need(!old?.controlled||isAdmin(),'This BOM is under change control: propose a change order (Manufacturing › Change orders).');
-      add(s.recipes,{id:recId,kind:isPart?'part':'product',...(isVariant?{partId:row.partId}:{}),...(alt?{alt:true,partId:id}:{}),approved:checked(f,'approve'),lines:records,...(ops.length?{ops}:{}),
+      add(s.recipes,altSave(old,{id:recId,kind:isPart?'part':'product',...(isVariant?{partId:row.partId}:{}),...(alt?{alt:true,partId:id}:{}),approved:checked(f,'approve'),lines:records,...(ops.length?{ops}:{}),
         ...(prepDays!=null?{prepDays}:{}),...(leadDays!=null?{leadDays}:{}),...(readiness?{readiness}:{}),...(byproducts.length?{byproducts}:{}),
-        ...(makes!==1?{makes}:{}),...(ref?{ref}:{}),...(subcontractorId?{subcontractorId}:{}),...(subPrice!=null?{subPrice}:{}),...(old?.controlled?{controlled:true}:{}),...(old?.drawing?{drawing:old.drawing}:{}),at:now()});
+        ...(makes!==1?{makes}:{}),...(ref?{ref}:{}),...(subcontractorId?{subcontractorId}:{}),...(subPrice!=null?{subPrice}:{}),...(old?.controlled?{controlled:true}:{}),...(old?.drawing?{drawing:old.drawing}:{}),at:now()}));
     });
     return old?'BOM updated.':'BOM created.';
   },{text:old?'Save BOM':'Create BOM'});
@@ -9980,10 +9981,12 @@ function billEdit(pid,bid){
   },{text:'Save bill'});
 }
 function billPost(pid,bid){
-  formModal('Confirm bill',note('The bill gets its number (BILL/year/00001) and can no longer be edited. Payments to the vendor can then be registered.'),async()=>{
-    let no;
+  const g=billGate(state,pid,bid);if(!g)return;
+  formModal('Confirm bill',note('The bill gets its number (BILL/year/00001) and can no longer be edited. Payments to the vendor can then be registered.')+g.html,async f=>{
+    let no;const why=g.over.length?valOf(f,'why').trim().slice(0,200):'';need(!g.over.length||why,'Write why the price is higher than the purchase.');
     await commit(s=>{const {b}=findBill(s,pid,bid);need(b.status==='Draft','This bill is no longer a draft.');
       need(b.lines.length&&invTotal(b)>0,'A bill needs at least one line with a price.');
+      if(why)b.over={by:whoami(),key:meKey(),at:now(),why};else delete b.over;
       no=b.no=nextBillNo(s,b.date);b.status='Posted';b.postedAt=now();b.postedBy=whoami();AMBS_BOOKS.seal(s,get(s,'purchases',pid),b);});
     invReopen(()=>billView(pid,bid));return 'Bill '+no+' confirmed.';
   },{text:'Confirm'});
@@ -10031,6 +10034,7 @@ function billView(pid,bid){
       [b.vat?'VAT '+nfmt(b.vat,2)+'%':billRC(state,p,b)?'VAT charged by the vendor (reverse charge)':'VAT 0%',aed(invVat(b))+' AED'],['Total',aed(invTotal(b))+' AED'],
       ['Reverse-charge VAT 5% (on your VAT return)',billRC(state,p,b)?aed(rcVat(state,p,b))+' AED on '+aed(rcBase(b))+' AED'+(b.rcBase!=null?' customs value':'')+' · box 6 due and box 10 recoverable, net 0':''],
       ['Paid',invPaid(b)?aed(invPaid(b))+' AED':''],['Amount due',b.status==='Posted'?aed(invDue(b))+' AED':'']])+
+    billCheckPanel(p,b)+
     textTable(['Item / SKU','Quantity','Unit price','Amount'],b.lines.map(l=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)]))+
     ((b.payments||[]).length?panel('Payments',table(['Date','Method','Reference','Amount','By',''],b.payments.map((x,i)=>[fmtDate(x.date),(x.reverses!=null?'Reversed · '+x.reason+(x.note?': '+x.note:'')+' · ':'')+x.method,x.ref||'',aed(x.amount),x.by||''].map(esc).concat(payReverseBtn('bill',pid,bid,b,x,i))))):''),
     actionGroup(small('Purchase',`closeModal();purchaseView(${escapeArg(pid)})`)));
@@ -12706,6 +12710,9 @@ function validateState(s){
   need(globalThis.AMBS_TRAIL?AMBS_TRAIL.sound(s.changes):Array.isArray(s.changes),'Invalid record history.');
   for(const p of s.purchases)need(p.approvals==null||Array.isArray(p.approvals)&&p.approvals.length<=10&&p.approvals.every(a=>a&&['by','key','at'].every(k=>typeof a[k]==='string'))&&new Set(p.approvals.map(a=>a.key)).size===p.approvals.length,'Invalid approvals on '+p.no+'.');
   need(s.settings.poLimit2==null||Number.isFinite(s.settings.poLimit2)&&s.settings.poLimit2>=0,'Invalid second approval limit.');
+  need(s.settings.billTol==null||Number.isFinite(s.settings.billTol)&&s.settings.billTol>=0&&s.settings.billTol<=100,'Invalid bill price tolerance.');
+  for(const p of s.purchases)for(const b of p.bills||[])need(b.over==null||b.over&&typeof b.over.key==='string'&&typeof b.over.why==='string'&&b.over.why.trim(),'Invalid bill price approval.');
+  for(const r of s.recipes)need((r.signed==null||r.signed&&typeof r.signed.key==='string')&&(r.editKey==null||typeof r.editKey==='string'),'Invalid BOM sign-off.');
   need(s.settings.alerts==null||Array.isArray(s.settings.alerts)&&s.settings.alerts.length<=50&&s.settings.alerts.every(a=>a&&['id','title','doc','when','to'].every(k=>typeof a[k]==='string')&&a.title.length<=80&&
     ['due','nodate','value','old'].includes(a.when)&&Number.isFinite(a.days)&&a.days>=0&&Number.isFinite(a.amount)&&a.amount>=0&&typeof a.on==='boolean'),'Invalid alert rule.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};

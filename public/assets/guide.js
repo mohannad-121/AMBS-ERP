@@ -396,7 +396,7 @@ const CH=[
     {t:'Make RFQs',at:'btn:^Ordered → RFQ',say:'Click <b>Ordered → RFQ</b> to make draft purchases for what is short.',tip:'Click here'}],
    recap:'You buy ahead of demand instead of in a rush.'},
   {id:'twoapprove',min:2,t:'Two approvals for large purchases',
-   why:['Settings › <b>Second approval</b> is an amount (AED, VAT incl.). A purchase at or above it needs <b>two different Managers</b>: the first approval keeps it <b>To approve</b>, the second makes it <b>Ordered</b>. The purchase shows who has approved.',
+   why:['Settings › <b>Second approval</b> is an amount (AED, before VAT). A purchase at or above it needs <b>two different Managers</b>: the first approval keeps it <b>To approve</b>, the second makes it <b>Ordered</b>. The purchase shows who has approved.',
         'Below that amount the usual approval limit applies. When an approved purchase is changed to a higher amount, both approvals start again.'],
    steps:[go('purchase','Purchasing','Purchase')],
    recap:'Large purchases always pass two pairs of eyes.'}

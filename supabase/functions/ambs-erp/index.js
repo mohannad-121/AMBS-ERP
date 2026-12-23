@@ -5,7 +5,7 @@ import './privacy.js';
 import './trail.js';
 const PRIVACY = globalThis.AMBS_PRIVACY;
 const BOOKS = globalThis.AMBS_BOOKS;
-const TRAIL = globalThis.AMBS_TRAIL;
+const TRAIL = globalThis.AMBS_TRAIL, RULES = globalThis.AMBS_RULES;
 
 const maximumBytes = 12 * 1024 * 1024;
 const endpoint = Deno.env.get('SUPABASE_URL');
@@ -784,6 +784,9 @@ async function handle(request) {
               return answer({ message: 'Change order ' + (e.no || '') + ' is decided by another Manager.' }, 403);
           }
         }
+        // Bills against purchases, sign-offs, checklists, counts, pieces (rules.js, the same file the browser runs)
+        try { RULES.check(prior, candidate, email, { manager, boss }); }
+        catch (error) { return answer({ message: error.message }, 403); }
       }
     } catch (error) {
       return answer({ message: error.message || 'Invalid AMBS workspace.' }, 422);
