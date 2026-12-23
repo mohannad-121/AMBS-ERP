@@ -4,7 +4,7 @@ import './books.js';
 import './costs.js';
 const AMBS_BOOKS=globalThis.AMBS_BOOKS, AMBS_COSTS=globalThis.AMBS_COSTS;
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders','holds'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -191,6 +191,10 @@ function validateState(s){
   for(const t of s.tenders)need(typeof t.no==='string'&&!!item(s,t.sku)&&Number.isFinite(t.qty)&&t.qty>0&&(!t.due||/^\d{4}-\d{2}-\d{2}$/.test(t.due))&&Array.isArray(t.offers)&&t.offers.length<=30&&t.offers.every(o=>o&&typeof o.id==='string'&&!!get(s,'partners',o.partnerId)&&
     ['price','rate'].every(k=>Number.isFinite(o[k])&&o[k]>0)&&['freight','tool','reject'].every(k=>Number.isFinite(o[k])&&o[k]>=0)&&o.reject<=90&&(o.max==null||Number.isFinite(o.max)&&o.max>0)&&/^[A-Z]{3}$/.test(o.cur)&&(!o.ready||/^\d{4}-\d{2}-\d{2}$/.test(o.ready)))&&
     (t.won==null||t.offers.some(o=>o.id===t.won)&&typeof t.purchaseId==='string'),'Invalid vendor offer '+(t.no||'')+'.');
+  for(const h of s.holds)need(typeof h.no==='string'&&!!item(s,h.sku)&&!!get(s,'locations',h.location)&&Number.isFinite(h.qty)&&h.qty>0&&Number.isFinite(h.used)&&h.used>=0&&h.used<=h.qty+1e-6&&
+    ['partnerId','siteId','saleId'].every(k=>typeof h[k]==='string')&&!!h.partnerId&&(h.note==null||typeof h.note==='string'&&h.note.length<=200)&&
+    (h.end==null||!!h.end&&typeof h.end.at==='string'&&typeof h.end.by==='string'),'Invalid stock hold '+(h.no||'')+'.');
+  for(const r of [...s.materials,...s.parts,...s.products,...s.variants])need(['kgEach','m3Each'].every(k=>r[k]==null||Number.isFinite(r[k])&&r[k]>0),'Invalid weight on '+r.code+'.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
   for(const o of s.orders)need((o.bomId==null||altOf(o.bomId,o.partId))&&(o.byproducts==null||Array.isArray(o.byproducts)&&o.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&b.sku!==o.sku)),
     'A production order has an invalid BOM choice or by-product.');

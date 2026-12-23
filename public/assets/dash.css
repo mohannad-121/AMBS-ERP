@@ -94,3 +94,11 @@ html[data-theme=dark] .dsh-more summary{color:#f0918c}
 .of-pur{padding:4px 0;border-top:1px solid rgba(120,130,150,.18)}
 .of-per[hidden]{display:none}.of-per{margin:8px 0}
 .of-paste{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+/* stock holds, labels and load planning (yard.js) */
+.yd-scan{min-width:260px}.yd-scan .inp{width:100%}
+.yd-form{padding:0 0 6px}.yd-truck{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:14px 16px}.yd-truck .field{margin:0;min-width:150px}
+.yd-acts{display:flex;gap:8px;align-items:center}
+.yd-n{width:110px;padding:5px 8px}.yd-miss{border-color:#e5a03a}
+.yd-load{padding:12px 16px;border-top:1px solid rgba(120,130,150,.18)}.yd-load-h{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:8px}
+.yd-bar{position:relative;display:inline-block;width:220px;height:20px;border-radius:10px;background:rgba(120,130,150,.18);overflow:hidden}
+.yd-bar i{position:absolute;inset:0 auto 0 0;background:#3aa17e;opacity:.55}.yd-bar b{position:relative;display:block;text-align:center;font-size:12px;line-height:20px}
