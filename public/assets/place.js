@@ -33,7 +33,7 @@ const QPlace={
     b.className='qbox';b.dataset.k=e.k;
     Object.assign(b.style,{left:pc(e.x,info.W),top:pc(e.y,info.H),width:pc(e.w,info.W),height:pc(e.h,info.H)});
     b.title='Drag to move the '+what+' · drag a corner to make it bigger or smaller';
-    b.innerHTML=['nw','ne','sw','se'].map(c=>`<i data-c="${c}" aria-hidden="true"></i>`).join('')+(e.k==='photo'?
+    b.innerHTML=(e.src?`<img src="${e.src}" alt="" draggable="false">`:'')+['nw','ne','sw','se'].map(c=>`<i data-c="${c}" aria-hidden="true"></i>`).join('')+(e.k==='photo'?
       (e.free?`<button type="button" class="qbox-b" data-a="back" title="Back on its line" aria-label="Put the photo back on its line">↩</button>`:''):
       `<button type="button" class="qbox-b qbox-add" data-a="add" title="Add another ${what}" aria-label="Add another ${what}">+</button><button type="button" class="qbox-b qbox-x" data-a="del" title="Remove this ${what}" aria-label="Remove this ${what}">×</button>`);
     b.addEventListener('click',ev=>{ev.stopPropagation();const a=ev.target.closest('[data-a]')?.dataset.a;if(a==='back')this.back(e);if(a==='del')this.del(e,info);if(a==='add')this.menu(b,e,info);});
@@ -56,6 +56,8 @@ const QPlace={
       this.put(e,{p:e.page,x:b.offsetLeft*k,y:b.offsetTop*k,w:b.offsetWidth*k,h:b.offsetHeight*k},c?'size':'move',info);};
     b.addEventListener('pointermove',move);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);
   },
+  /* draw the paper now (not after the typing pause): the text around a moved photo follows at once */
+  now(){Quo.touch();clearTimeout(Quo.pt);Quo.paper();},
   row(e){const f=Quo.form();return f?Quo.rows(f)[e.row]:null;},
   put(e,box,how,info){
     if(how==='size')this.remember(box.w);
@@ -63,15 +65,15 @@ const QPlace={
       if(how==='move'||e.free)tr.querySelector('[data-qat]').value=JSON.stringify(this.spot(box));
       else this.height(tr,box.h);
     }else{const list=this.marks(info), m=list[e.i];if(!m)return;Object.assign(m,this.spot(box));this.set(list);}
-    Quo.touch();
+    this.now();
   },
   /* the Picture height of a line, in screen pixels (1 px = 0.75 point) */
   height(tr,pt){const s=tr.querySelector('[data-auto-height]');if(!s)return;const px=Math.min(320,Math.max(24,Math.round(pt/.75)));
     s.value=px;s.dataset.autoHeight='0';const o=s.closest('label')?.querySelector('output');if(o)o.textContent=px+' px';},
-  back(e){const tr=this.row(e);if(!tr)return;tr.querySelector('[data-qat]').value='';Quo.touch();},
+  back(e){const tr=this.row(e);if(!tr)return;tr.querySelector('[data-qat]').value='';this.now();},
   marks(info){return Array.isArray(Quo.d?.marks)?Quo.d.marks.map(m=>({...m})):info.log.filter(x=>x.k!=='photo').map(x=>({k:x.k,p:x.page,x:this.r1(x.x),y:this.r1(x.y),w:this.r1(x.w)}));},
   set(list){Quo.d={...Quo.d,marks:this.clean(list)};},
-  del(e,info){const list=this.marks(info);list.splice(e.i,1);this.set(list);Quo.touch();},
+  del(e,info){const list=this.marks(info);list.splice(e.i,1);this.set(list);this.now();},
   /* "+": the same picture again, or another one */
   menu(b,e,info){
     b.querySelector('.qbox-menu')?.remove();const what=e.k==='stamp'?'stamp':'signature', m=document.createElement('div');m.className='qbox-menu';
@@ -84,7 +86,7 @@ const QPlace={
   },
   add(e,info,src){const list=this.marks(info), base=list[e.i];if(!base)return;
     const w=Math.min(this.size()||base.w,info.W-20), inside=(v,size,of)=>Math.max(10,Math.min(v,of-size-10));   // the new one stays on the page
-    list.push({k:base.k,...(src?{src}:base.src?{src:base.src}:{}),p:base.p,x:inside(base.x+18,w,info.W),y:inside(base.y+18,w,info.H-60),w});this.set(list);Quo.touch();},
+    list.push({k:base.k,...(src?{src}:base.src?{src:base.src}:{}),p:base.p,x:inside(base.x+18,w,info.W),y:inside(base.y+18,w,info.H-60),w});this.set(list);this.now();},
   /* a picture of a stamp or signature: small, transparent parts kept */
   async read(f){need(/^image\/(png|jpeg|webp)$/.test(f.type),'Use a PNG, JPEG or WebP picture.');
     const src=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(r.error);r.readAsDataURL(f);});
@@ -99,7 +101,7 @@ const QPlace={
     el.innerHTML=miss.map(([k,t])=>`<button type="button" class="btn btn-sm" data-k="${k}">+ ${t}</button>`).join('');
     el.addEventListener('click',ev=>{ev.stopPropagation();const k=ev.target.closest('[data-k]')?.dataset.k;if(!k)return;
       const pages=box.querySelectorAll('.qpg').length||1, w=Math.min(this.size()||(k==='stamp'?105:95),info.W-20);
-      this.set([...Quo.d.marks,{k,p:pages,x:Math.max(10,info.W-w-40),y:Math.min(620,info.H-w-80),w}]);Quo.touch();});
+      this.set([...Quo.d.marks,{k,p:pages,x:Math.max(10,info.W-w-40),y:Math.min(620,info.H-w-80),w}]);this.now();});
     box.prepend(el);},
   /* a new photo on a line takes the last size */
   fitNew(tr,src){const w=this.size();if(!w||!src||!validImage(src))return;

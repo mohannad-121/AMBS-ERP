@@ -92,7 +92,7 @@ const pdfPng=(src,px=420)=>!validImage(src)?Promise.resolve(null):new Promise(ok
 /* the product group of a quotation, for the corner: the category most of its lines are in */
 function quoteGroup(o){const n=new Map();for(const l of o.lines){const it=item(state,l.sku), p=it?.productId?get(state,'products',it.productId):null, c=String(it?.category||p?.category||'').trim();if(c)n.set(c,(n.get(c)||0)+1);}
   return [...n].sort((a,b)=>b[1]-a[1])[0]?.[0]||'';}
-const QPAPER={last:null};
+const QPAPER={last:null,live:false};
 async function quotationPaper(o,customer,site){
   const doc=PDFR._doc(), W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), L=30, R=W-30, look=DocLook.get(), lay=DocLook.trial||SET.doc||{};
   const [logo,stamp,sign]=await Promise.all([pdfPng(DocLook.logo(),360),pdfPng(lay.stamp,360),pdfPng(lay.sign,360)]);
@@ -113,8 +113,9 @@ async function quotationPaper(o,customer,site){
   /* where each photo, stamp and signature lands, for the frames on the live paper (place.js). A moved one is drawn at its own place at the end. */
   const LOG=[], marks=Array.isArray(o.marks)?QPlace.clean(o.marks):null, pageNo=()=>doc.internal.getCurrentPageInfo().pageNumber, rowOf=i=>o.lines[i]?._row??i;
   QPAPER.last={log:LOG,W,H};
-  const seal=(k,p,x,y,w,h)=>{if(marks||!p)return;pic(p,x,y,w,h);const s=Math.min(w/p.w,h/p.h);LOG.push({k,page:pageNo(),x,y:y+(h-p.h*s)/2,w:p.w*s,h:p.h*s});};
-  const shot=(i,x,y,w,h)=>LOG.push({k:'photo',row:rowOf(i),page:pageNo(),x,y,w,h});
+  const live=QPAPER.live, put=(data,fmt,x,y,w,h)=>{if(!live)doc.addImage(data,fmt,x,y,w,h);}, src=d=>live?{src:d}:{};   // live: the frames on the screen show the pictures, so they follow the mouse at once
+  const seal=(k,p,x,y,w,h)=>{if(marks||!p)return;if(!live)pic(p,x,y,w,h);const s=Math.min(w/p.w,h/p.h);LOG.push({k,page:pageNo(),x,y:y+(h-p.h*s)/2,w:p.w*s,h:p.h*s,...src(p.data)});};
+  const shot=(i,x,y,w,h,d)=>LOG.push({k:'photo',row:rowOf(i),page:pageNo(),x,y,w,h,...src(d)});
   // who sells it, and the contact of the customer
   const who=crmOwnerOf(o)||PRIV.lc(o.createdBy||''), emp=(state.employees||[]).find(e=>PRIV.lc(e.email)===who||PRIV.lc(e.name)===who), seller=who?ownerLabel(who):'';
   const sellerName=seller?seller.charAt(0).toUpperCase()+seller.slice(1):'', person=saleContact(o)||{};
@@ -163,8 +164,8 @@ async function quotationPaper(o,customer,site){
     if(y!==H)foot();
     // the photos moved off their line, and the stamps and signatures placed by hand
     const total=doc.getNumberOfPages(), onPage=p=>doc.setPage(Math.min(Math.max(1,Math.round(p)||1),total));
-    for(const [i,p] of loose.entries())if(p){const a=QPlace.spot(o.lines[i].at);onPage(a.p);const h=a.w*p.h/p.w;try{doc.addImage(p.data,'JPEG',a.x,a.y,a.w,h);}catch{}LOG.push({k:'photo',row:rowOf(i),free:true,page:pageNo(),x:a.x,y:a.y,w:a.w,h});}
-    if(marks)for(const [i,m] of marks.entries()){const p=m.src?await pdfPng(m.src,360):m.k==='stamp'?stamp:sign;if(!p)continue;onPage(m.p);const h=m.w*p.h/p.w;try{doc.addImage(p.data,'PNG',m.x,m.y,m.w,h);}catch{}LOG.push({k:m.k,i,page:pageNo(),x:m.x,y:m.y,w:m.w,h});}
+    for(const [i,p] of loose.entries())if(p){const a=QPlace.spot(o.lines[i].at);onPage(a.p);const h=a.w*p.h/p.w;try{put(p.data,'JPEG',a.x,a.y,a.w,h);}catch{}LOG.push({k:'photo',row:rowOf(i),free:true,page:pageNo(),x:a.x,y:a.y,w:a.w,h,...src(p.data)});}
+    if(marks)for(const [i,m] of marks.entries()){const p=m.src?await pdfPng(m.src,360):m.k==='stamp'?stamp:sign;if(!p)continue;onPage(m.p);const h=m.w*p.h/p.w;try{put(p.data,'PNG',m.x,m.y,m.w,h);}catch{}LOG.push({k:m.k,i,page:pageNo(),x:m.x,y:m.y,w:m.w,h,...src(p.data)});}
     doc.save(docFile('Quotation',o.no));
   }
   // One layout calculation for both the original papers and the AM ONE designs.
@@ -186,7 +187,7 @@ async function quotationPaper(o,customer,site){
     const th=names.length*11+lines.length*10, h=side?Math.max(th,ih):th+ih+gap;
     return {h,paint(x,y){
       const tx=x+(pos==='left'?pw+gap:0), ty=y+(side?(h-th)/2:pos==='above'?ih+gap:0);
-      if(ph){const px=x+(side?(pos==='right'?width-pw:0):(width-pw)/2), py=y+(side?(h-ih)/2:pos==='below'?th+gap:0);doc.addImage(ph.data,'JPEG',px,py,pw,ih);shot(o.lines.indexOf(l),px,py,pw,ih);}
+      if(ph){const px=x+(side?(pos==='right'?width-pw:0):(width-pw)/2), py=y+(side?(h-ih)/2:pos==='below'?th+gap:0);put(ph.data,'JPEG',px,py,pw,ih);shot(o.lines.indexOf(l),px,py,pw,ih,ph.data);}
       font('bold',8.5);names.forEach((t,i)=>doc.text(t,tx,ty+9+i*11));
       drawRich(lines,tx,ty+9+names.length*11,10,undefined,z);
     }};
@@ -346,18 +347,18 @@ async function quotationPaper(o,customer,site){
     if(r.kind==='specs'){if(!open){cols(top,y);}font('bold',8.3);doc.text('System Specs.',L+4,y+14);doc.text('System Accessories',L+90,y+14);let sy=y+26;
       for(const x of r.items){font('normal',8.3);if(x.k)doc.text(one(x.k,82),L+4,sy);doc.text(x.v,L+90,sy);sy+=x.v.length*10;}
       y+=h;if(!open){doc.setDrawColor(...grid);doc.setLineWidth(.7);X.filter((x,i)=>i!==1).forEach(x=>doc.line(x,y-h,x,y));doc.setLineWidth(.5);doc.line(L,y,R,y);top=y;}continue;}
-    if(r.kind==='pic'){try{doc.addImage(r.ph.data,'JPEG',(X[1]+X[2])/2-r.pw/2,y+8,r.pw,r.phh);shot(r.ln,(X[1]+X[2])/2-r.pw/2,y+8,r.pw,r.phh);}catch{}y+=h;if(!open){doc.setDrawColor(...grid);doc.setLineWidth(.5);doc.line(L,y,R,y);}continue;}
+    if(r.kind==='pic'){try{put(r.ph.data,'JPEG',(X[1]+X[2])/2-r.pw/2,y+8,r.pw,r.phh);shot(r.ln,(X[1]+X[2])/2-r.pw/2,y+8,r.pw,r.phh,r.ph.data);}catch{}y+=h;if(!open){doc.setDrawColor(...grid);doc.setLineWidth(.5);doc.line(L,y,R,y);}continue;}
     if(r.custom){
       r.custom.paint(X[1]+4,y+8);font('bold',8.3);
       [String(r.n),'',r.uom,r.qty,r.unit,r.total].forEach((v,i)=>{if(v)doc.text(v,(X[i]+X[i+1])/2,y+h/2+3,{align:'center'});});
       y+=h;doc.setDrawColor(...grid);doc.line(L,y,R,y);continue;
     }
     if(open&&r.kind==='line'){font('bold',8.5);doc.text(String(r.n),X[0]+6,y+12);doc.text(r.name,X[1]+4,y+12);[[r.uom,2],[r.qty,3],[r.unit,4],[r.total,5]].forEach(([v,i])=>doc.text(v,(X[i]+X[i+1])/2,y+12,{align:'center'}));
-      if(r.spec.length)drawRich(r.spec,X[1]+4,y+14+r.name.length*10.5,LH,undefined,DZ);if(r.ph)try{doc.addImage(r.ph.data,'JPEG',X[1]+4,y+8+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh);shot(r.n-1,X[1]+4,y+8+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh);}catch{}
+      if(r.spec.length)drawRich(r.spec,X[1]+4,y+14+r.name.length*10.5,LH,undefined,DZ);if(r.ph)try{put(r.ph.data,'JPEG',X[1]+4,y+8+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh);shot(r.n-1,X[1]+4,y+8+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh,r.ph.data);}catch{}
       y+=h;continue;}
     if(r.kind==='head'){font(r.bold?'bold':'normal',8.3);doc.text(r.lines,X[1]+4,y+12);}
     else{font('bold',8.3);doc.text(r.name,X[1]+4,y+12);if(r.spec.length)drawRich(r.spec,X[1]+4,y+12+r.name.length*10.5,LH,undefined,DZ);
-      if(r.ph)try{doc.addImage(r.ph.data,'JPEG',X[1]+4,y+6+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh);shot(r.n-1,X[1]+4,y+6+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh);}catch{}
+      if(r.ph)try{put(r.ph.data,'JPEG',X[1]+4,y+6+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh);shot(r.n-1,X[1]+4,y+6+r.name.length*10.5+r.spec.length*LH+4,r.pw,r.phh,r.ph.data);}catch{}
       const cy=y+h/2+3;font('normal',8.3);doc.text(String(r.n),(X[0]+X[1])/2,cy,{align:'center'});doc.text(r.uom,(X[2]+X[3])/2,cy,{align:'center'});doc.text(r.qty,(X[3]+X[4])/2,cy,{align:'center'});
       doc.text(r.unit,(X[4]+X[5])/2,cy,{align:'center'});doc.text(r.total,(X[5]+X[6])/2,cy,{align:'center'});}
     y+=h;doc.setDrawColor(...grid);doc.setLineWidth(.5);if(r.kind==='line')doc.line(L,y,R,y);}

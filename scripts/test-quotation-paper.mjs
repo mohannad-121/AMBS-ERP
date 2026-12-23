@@ -76,4 +76,10 @@ for(const [paper] of Q_PAPERS){
   await quotationPaper({...quote0,paper,lines:[line],marks:[]},{name:'B'},null);
   assert.equal(QPAPER.last.log.filter(e=>e.k!=='photo').length,0,paper+' every stamp removed');
 }
+// the live paper on the screen: the frames show the pictures (so they follow the mouse), the canvas does not draw them
+for(const [paper] of Q_PAPERS){
+  QPAPER.live=true;await quotationPaper({...quote0,paper,lines:[line,{...line,at:{p:1,x:300,y:500,w:100}}],marks:[{k:'stamp',p:1,x:50,y:60,w:200}]},{name:'B'},null);QPAPER.live=false;
+  assert.equal(images.length,0,paper+' live: no pictures in the canvas');
+  assert.deepEqual(JSON.parse(JSON.stringify(QPAPER.last.log.map(e=>[e.k,!!e.src]))),[['photo',true],['photo',true],['stamp',true]],paper);
+}
 console.log('Passed',Q_PAPERS.length,'quotation layouts, product text, photo positions, scaling and pagination, moved pictures, stamps and signatures');

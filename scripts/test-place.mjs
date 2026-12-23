@@ -7,8 +7,8 @@ const data=new Map(), touched=[];
 const field=(v='')=>({value:v,dataset:{},closest:()=>({querySelector:()=>out}),}), out={textContent:''};
 const row=()=>{const at=field(), slider=field('120');slider.dataset.autoHeight='1';return {at,slider,querySelector:q=>q==='[data-qat]'?at:q==='[data-auto-height]'?slider:null};};
 const rows=[row(),row()];
-const ctx={localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v))},validImage:v=>typeof v==='string'&&v.length>0,toast(){},need(ok,m){if(!ok)throw Error(m);},
-  Quo:{d:{lines:[]},form:()=>({}),rows:()=>rows,touch(){touched.push(1);}},SET:{doc:{stamp:'s',sign:'g'}},DocLook:{}};
+const ctx={clearTimeout,localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v))},validImage:v=>typeof v==='string'&&v.length>0,toast(){},need(ok,m){if(!ok)throw Error(m);},
+  Quo:{d:{lines:[]},form:()=>({}),rows:()=>rows,touch(){touched.push(1);},paper(){}},SET:{doc:{stamp:'s',sign:'g'}},DocLook:{}};
 vm.runInNewContext(readFileSync(new URL('../public/assets/place.js',import.meta.url),'utf8')+';globalThis.QPlace=QPlace',ctx);
 const {QPlace,Quo}=ctx, plain=x=>JSON.parse(JSON.stringify(x));
 const info={W:595,H:842,log:[{k:'photo',row:1,page:1,x:40,y:200,w:120,h:90},{k:'stamp',page:2,x:400,y:600,w:105,h:105},{k:'sign',page:2,x:450,y:640,w:95,h:62}]};
