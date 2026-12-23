@@ -2,9 +2,10 @@
 /* AMBS workspace domain model. */
 import './books.js';
 import './costs.js';
+import './trail.js';
 const AMBS_BOOKS=globalThis.AMBS_BOOKS, AMBS_COSTS=globalThis.AMBS_COSTS;
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders','holds'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders','holds','ecos','changes'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -195,6 +196,14 @@ function validateState(s){
     ['partnerId','siteId','saleId'].every(k=>typeof h[k]==='string')&&!!h.partnerId&&(h.note==null||typeof h.note==='string'&&h.note.length<=200)&&
     (h.end==null||!!h.end&&typeof h.end.at==='string'&&typeof h.end.by==='string'),'Invalid stock hold '+(h.no||'')+'.');
   for(const r of [...s.materials,...s.parts,...s.products,...s.variants])need(['kgEach','m3Each'].every(k=>r[k]==null||Number.isFinite(r[k])&&r[k]>0),'Invalid weight on '+r.code+'.');
+  for(const e of s.ecos)need(typeof e.no==='string'&&typeof e.recipeId==='string'&&Number.isInteger(e.ln)&&e.ln>=0&&['amount','swap','remove'].includes(e.kind)&&['Proposed','Released','Rejected','Cancelled'].includes(e.status)&&
+    ['amount','sku','drawing','effective','reason','before','by','byKey','at'].every(k=>typeof e[k]==='string')&&e.reason.length<=200&&(e.status==='Proposed'||typeof e.decidedKey==='string'&&typeof e.decidedBy==='string')&&
+    (e.status==='Proposed'||e.status==='Cancelled'?true:e.decidedKey!==e.byKey),'Invalid change order '+(e.no||'')+'.');
+  need(globalThis.AMBS_TRAIL?AMBS_TRAIL.sound(s.changes):Array.isArray(s.changes),'Invalid record history.');
+  for(const p of s.purchases)need(p.approvals==null||Array.isArray(p.approvals)&&p.approvals.length<=10&&p.approvals.every(a=>a&&['by','key','at'].every(k=>typeof a[k]==='string'))&&new Set(p.approvals.map(a=>a.key)).size===p.approvals.length,'Invalid approvals on '+p.no+'.');
+  need(s.settings.poLimit2==null||Number.isFinite(s.settings.poLimit2)&&s.settings.poLimit2>=0,'Invalid second approval limit.');
+  need(s.settings.alerts==null||Array.isArray(s.settings.alerts)&&s.settings.alerts.length<=50&&s.settings.alerts.every(a=>a&&['id','title','doc','when','to'].every(k=>typeof a[k]==='string')&&a.title.length<=80&&
+    ['due','nodate','value','old'].includes(a.when)&&Number.isFinite(a.days)&&a.days>=0&&Number.isFinite(a.amount)&&a.amount>=0&&typeof a.on==='boolean'),'Invalid alert rule.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
   for(const o of s.orders)need((o.bomId==null||altOf(o.bomId,o.partId))&&(o.byproducts==null||Array.isArray(o.byproducts)&&o.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&b.sku!==o.sku)),
     'A production order has an invalid BOM choice or by-product.');

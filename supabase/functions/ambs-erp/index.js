@@ -2,8 +2,10 @@ import { validateSnapshot, TABLES } from './validation.js';
 import './books.js';
 import './demo.js';
 import './privacy.js';
+import './trail.js';
 const PRIVACY = globalThis.AMBS_PRIVACY;
 const BOOKS = globalThis.AMBS_BOOKS;
+const TRAIL = globalThis.AMBS_TRAIL;
 
 const maximumBytes = 12 * 1024 * 1024;
 const endpoint = Deno.env.get('SUPABASE_URL');
@@ -710,6 +712,8 @@ async function handle(request) {
         data.snapshot = { ...data.snapshot, state: PRIVACY.opsMerge(current.snapshot.state, data.snapshot.state, email) };
       }
       if (current.snapshot?.state && data.snapshot?.state) data.snapshot.state = PRIVACY.finish(current.snapshot.state, data.snapshot.state, { email, role: current.role }, new Date().toISOString());
+      // Record history (trail.js): written here, from the saved workspace and the new one, with the signed-in email. Never from the browser.
+      if (data.snapshot?.state) TRAIL.record(current.snapshot?.state || null, data.snapshot.state, email, new Date().toISOString());
       // Confirmed invoices, credit notes and vendor bills, and their payments, are closed (see books.js).
       BOOKS.guard(current.snapshot?.state, data.snapshot?.state, { boss, who: email,
         money: boss || current.snapshot?.state?.settings?.roles?.[email] === 'Accounts' });
@@ -755,6 +759,29 @@ async function handle(request) {
               (!was || ['Draft', 'To approve'].includes(was.status) || sub(p) > sub(was) + 1e-9);
             const raised = p.approvedBy && was && p.approvedBy === was.approvedBy && limit > 0 && sub(p) >= limit - 1e-9 && sub(p) > sub(was) + 1e-9;
             if (approved || skipped || raised) return answer({ message: 'Only a Manager can approve purchase ' + (p.no || '') + '.' }, 403);
+          }
+        }
+        // Approvals are given by the person signed in, one at a time; from the second limit two different people approve (control.js).
+        const limit2 = Number.isFinite(candidate.settings?.poLimit2) ? candidate.settings.poLimit2 : 0;
+        const net = p => (p.lines || []).reduce((n, l) => n + (+l.qty || 0) * (+l.price || 0), 0);
+        const was2 = new Map((prior.purchases || []).map(p => [p.id, p]));
+        for (const p of candidate.purchases || []) {
+          const was = was2.get(p.id), had = new Set((was?.approvals || []).map(a => a?.key));
+          const added = (p.approvals || []).filter(a => !had.has(a?.key));
+          if (added.length > 1 || added.some(a => a?.key !== email)) return answer({ message: 'An approval of ' + (p.no || '') + ' can only be given by the person signed in.' }, 403);
+          const ordering = ['Ordered', 'Received'].includes(p.status) && (!was || ['Draft', 'To approve'].includes(was.status));
+          if (ordering && limit2 > 0 && net(p) >= limit2 - 0.005 && new Set((p.approvals || []).map(a => a?.key)).size < 2)
+            return answer({ message: 'Purchase ' + (p.no || '') + ' needs the approval of two different Managers.' }, 403);
+        }
+        // Change orders: proposed as yourself; released or rejected by another Manager; withdrawn only by the person who proposed it.
+        const ecosWas = new Map((prior.ecos || []).map(e => [e.id, e])), manager = boss || !Object.keys(roles).length || ['Manager', 'Operations'].includes(roles[email]);
+        for (const e of candidate.ecos || []) {
+          const w = ecosWas.get(e.id);
+          if (!w && (e.status !== 'Proposed' || e.byKey !== email)) return answer({ message: 'A change order is proposed by the person signed in.' }, 403);
+          if (w && w.status !== e.status) {
+            if (w.status !== 'Proposed') return answer({ message: 'Change order ' + (e.no || '') + ' was already decided.' }, 409);
+            if (e.status === 'Cancelled' ? e.byKey !== email : e.decidedKey !== email || e.byKey === email || !manager)
+              return answer({ message: 'Change order ' + (e.no || '') + ' is decided by another Manager.' }, 403);
           }
         }
       }

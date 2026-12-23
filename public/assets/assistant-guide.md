@@ -5,12 +5,12 @@ The AMBS Production System is the production planning and stock control web app 
 ## The menu, grouped by app (Dec 2026) 🗂️
 Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigation, القائمة
 - The left menu (and the home apps and the phone's More) is grouped like Odoo apps:
-  - **Overview**: Dashboard
+  - **Overview**: Dashboard, Alerts
   - **CRM**: Pipeline, Customers, Contact Tree, Visits & check-ins (owner), Marketing (owner only), Sales Control. A salesman's CRM folder holds Pipeline, Customers, **Daily Visits**, **Time Clock** and Permissions.
   - **Operations** (Utrkash): **Overview › Sales orders** lists every confirmed order (SO, with the customer's PO / LPO) to give it a driver.
   - **Sales**: Quotations & Orders, Invoices
   - **Purchase**: Purchasing, Vendor offers, Vendors
-  - **Manufacturing**: Production, Bills of Materials, Work Centers
+  - **Manufacturing**: Production, Bills of Materials, Work Centers, Change orders
   - **Inventory**: Inventory, Deliveries, Packing & Dispatch, Replenishment, Quality, Lots & Serials, Stock holds
   - **Tracking**: Stock by Location, Stock Movements
   - **Transport**: Live Tracking, Load planning, Drivers, WhatsApp (the Transport report is on Deliveries)
@@ -577,10 +577,10 @@ Keywords: menu, sidebar, navigation, pages, where is, find page, القائمة,
 
 The left sidebar is grouped by app, in the order of the work:
 
-1. **Overview**: **Dashboard** (`#/dashboard`).
+1. **Overview**: **Dashboard** (`#/dashboard`), **Alerts** (`#/alerts`).
 2. **CRM**: **Pipeline** (`#/pipeline`), **Customers** (`#/customers`). **Sales**: **Quotations & Orders** (`#/sales`), **Invoices** (`#/invoices`).
 3. **Purchase**: **Purchasing** (`#/purchase`), **Vendor offers** (`#/offers`), **Vendors** (`#/suppliers`, previously Suppliers; processing companies are vendors now).
-4. **Manufacturing**: **Production** (`#/production`), **Bills of Materials** (`#/bom`), **Work Centers** (`#/workcenters`).
+4. **Manufacturing**: **Production** (`#/production`), **Bills of Materials** (`#/bom`), **Work Centers** (`#/workcenters`), **Change orders** (`#/ecos`).
 5. **Inventory**: **Inventory** (`#/inventory`), **Deliveries** (`#/deliveries`), **Packing & Dispatch** (`#/dispatch`), **Replenishment** (`#/replenish`), **Lots & Serials** (`#/lots`), **Stock holds** (`#/holds`).
 6. **Tracking**: **Stock by Location** (`#/stockloc`), **Stock Movements** (`#/movement`).
 7. **Transport**: **Live Tracking** (`#/tracking`), **Load planning** (`#/loads`), **Drivers** (`#/drivers`).
@@ -2114,6 +2114,14 @@ Keywords: hold, hold stock, held, reserve, reserve stock, reservation, keep stoc
 - Held stock cannot be delivered to another customer, transferred, sent to a subcontractor or used in production; the message names the hold. Counts, scrap and returns are never stopped. The delivery of that order (or to that customer and project) takes the held stock and the hold goes down by itself. A hold ends when it is used up, when its order is delivered or cancelled, or with **Release**. Held stock also counts as reserved in the production material check.
 - **Barcode labels** (Lots & Serials): **Print labels** prints one label for each lot or serial number of an item in stock (label printer 100 × 50 mm, or A4 sheet of 12), with a Code 128 barcode of the number. One lot: open it → **Print label**. The box at the top of Lots & Serials takes a scan (or typed number) and opens that lot with its history; an item code opens the item. Lot numbers must use plain letters, digits and signs to be printed as a barcode.
 - **Load planning** (`#/loads`, Transport): the deliveries waiting for a driver, with weight (kg) and space (m³). Choose the truck (its capacity fills in, change it if needed), tick the deliveries, check the area and click **Make loads**: deliveries of the same area go together, heaviest first, within the truck's weight and space. A delivery too big for one truck is named. On each truck, **Assign driver** makes the trip of the first delivery; **Put … on …** adds the others to the same truck (shared trip, cost split). The weight of one piece is kept on the item: KG and T items need none, a set adds up its parts, and **Item weights** asks once for what is missing.
+
+## Change orders, alerts, record history and two approvals (Dec 2026) 🛡️
+Keywords: change order, eco, engineering change, bom change, change control, controlled bom, drawing, revision, release, reject, withdraw, alert, alerts, rule, due, late, overdue, notify, history, record history, audit, audit trail, who changed, changed by, log, second approval, two approvals, approval limit, approve twice
+
+- **Change orders** (`#/ecos`, Manufacturing): to change a BOM line, open the BOM and click **Propose a change**: the line, the change (another quantity, another component, or remove the line), the drawing revision, the date it starts and the reason. The BOM is then under change control (a "Change control" chip on it): only an admin can still edit it directly; everybody else proposes a change. Another Manager (never the person who proposed it) clicks **Release** to apply it from its start date, or **Reject** with a reason; the proposer can **Withdraw** it. One line has one waiting change at a time. If the BOM was changed after the proposal, Release refuses and the change must be proposed again. Released and rejected change orders stay under the **Decided** tab.
+- **Alerts** (`#/alerts`, Overview): an admin clicks **New alert** and chooses the documents (sales orders, quotations, purchases, containers, production orders, bills), the condition (due within … days or late, has no date, worth at least … AED, open for more than … days) and who sees it (everybody except salesmen, or one role). Matching documents appear in the bell and on the Alerts page; an alert can be switched off or removed. Alerts are silent: no sound, no repeated reminder.
+- **Record history**: every save is recorded: who, when, which record and each field from the old value to the new one (a very large import is one line with the count). Open a record and click the **History** clock at the top; the owner sees everybody's changes in **Team activity**. Nobody can change or delete the history. Operations sees it without prices or quotation lines; salesmen do not receive it.
+- **Two approvals**: Settings › **Second approval** is an amount (AED, VAT incl.; empty = off; it must be at least the first approval limit). A purchase at or above it needs two different Managers: the first approval keeps it **To approve** and shows who approved; the second makes it **Ordered**. The same person cannot approve twice. If the amount of an approved purchase goes up, the approvals start again.
 
 ## Quality check (QC) and lot certificates (Dec 2026) 🔍
 Keywords: quality check, qc, inspection, pass, fail, reject, receive anyway, certificate, mill certificate, en 1263, lot certificate, فحص

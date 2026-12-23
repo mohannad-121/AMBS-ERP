@@ -196,7 +196,13 @@ const CH=[
    why:['Sometimes a part that already has stock needs a new attribute (say, a finish). <b>Add attribute</b> on the part’s Variants view does it safely: existing variants get the value you choose, and stock of the plain part is moved into the new variant with a <b>Variant conversion</b> stock move. Its BOM lines, open purchases and min / max follow that variant too; the new values start at 0 with no rule.'],
    steps:[go('parts','Parts','Products'),
     {t:'Add attribute',at:'btn:^Add attribute$',say:'Open a part → <b>Variants</b> → <b>Add attribute</b>. Choose the attribute, its values and the value for what you already have.',tip:'On the Variants view'}],
-   recap:'The part gained an attribute without losing its stock history.'}
+   recap:'The part gained an attribute without losing its stock history.'},
+  {id:'ecos',min:3,t:'Change orders: a BOM changes only when approved',
+   why:['To change a BOM line (another quantity, another component, or remove it), open the BOM and click <b>Propose a change</b>: the line, the change, the drawing revision, the start date and the reason. The BOM is then under <b>change control</b>: only an admin can still edit it directly.',
+        'Another Manager opens <b>Change orders</b> and clicks <b>Release</b> (the BOM and its drawing change from the start date) or <b>Reject</b> with a reason. Nobody releases their own proposal. If the BOM was changed in the meantime, the change order must be made again.'],
+   steps:[go('ecos','Change orders','Manufacturing'),
+    {t:'Propose a change',at:'btn:^Propose a change$',say:'Click <b>Propose a change</b>, choose the BOM and the line, then what changes and why.',tip:'Click here'}],
+   recap:'Every BOM change is proposed, checked by a second person and kept.'}
  ]},
  {id:'sell',icon:'🧾',t:'Sell',d:'Sales orders, confirming, planning what is missing, duplicating.',lessons:[
   {id:'leads',min:3,t:'Opportunities: somebody might buy',
@@ -388,7 +394,12 @@ const CH=[
         'For a supplier with a long lead time, <b>New plan</b> makes a <b>supplier plan</b> (PLAN/0001): its items, expected orders per customer and prospects, per month × months and min stock give <b>To order</b>. <b>Confirm</b> freezes it; type what the supplier confirmed in <b>Ordered</b> and click <b>Create RFQ</b>.'],
    steps:[go('planning','Purchase Planning','Planning'),
     {t:'Make RFQs',at:'btn:^Ordered → RFQ',say:'Click <b>Ordered → RFQ</b> to make draft purchases for what is short.',tip:'Click here'}],
-   recap:'You buy ahead of demand instead of in a rush.'}
+   recap:'You buy ahead of demand instead of in a rush.'},
+  {id:'twoapprove',min:2,t:'Two approvals for large purchases',
+   why:['Settings › <b>Second approval</b> is an amount (AED, VAT incl.). A purchase at or above it needs <b>two different Managers</b>: the first approval keeps it <b>To approve</b>, the second makes it <b>Ordered</b>. The purchase shows who has approved.',
+        'Below that amount the usual approval limit applies. When an approved purchase is changed to a higher amount, both approvals start again.'],
+   steps:[go('purchase','Purchasing','Purchase')],
+   recap:'Large purchases always pass two pairs of eyes.'}
  ]},
  {id:'make',icon:'🏭',t:'Make',d:'Production orders, work steps, subcontracting and plans.',lessons:[
   {id:'mo',min:4,t:'Production orders: create and release',
@@ -615,7 +626,17 @@ const CH=[
    why:['<b>Planning Sheets</b> shows every open order as a column filled with its status colour, items grouped by category: what is delivered, waiting for stock, in production or on order. A second sheet lists what is waiting. Export to CSV.',
         'The Dashboard’s <b>Needs your attention</b> list counts planned deliveries ready or short, purchases to approve, containers arriving or late, receipts waiting for QC, purchases to bill and more. Click a row to open the list.'],
    steps:[go('sheets','Planning Sheets','Planning'),go('dashboard','Dashboard','Overview')],
-   recap:'One look tells you where every order stands.'}
+   recap:'One look tells you where every order stands.'},
+  {id:'alerts',min:2,t:'Alerts: rules that watch for you',
+   why:['An admin opens <b>Alerts</b> and clicks <b>New alert</b>: which documents (sales orders, quotations, purchases, containers, production orders or bills), when (due within some days or late, no date, worth at least an amount, or open too long) and for whom (everybody or one role; never salesmen).',
+        'The matching documents appear in the bell and on the Alerts page; click one to open it. Alerts are silent: no sound and no repeated reminders.'],
+   steps:[go('alerts','Alerts','Overview')],
+   recap:'What needs attention comes to you.'},
+  {id:'history',min:1,t:'Record history: who changed what',
+   why:['AMBS keeps every change: who, when, and each field from the old value to the new one. Open a record and click the <b>History</b> clock at the top. The owner sees the changes of everybody in <b>Team activity</b>.',
+        'Nobody can edit or remove this history. Operations never sees prices in it, and salesmen do not receive it.'],
+   steps:[go('purchase','Purchasing','Purchase')],
+   recap:'Every change can be traced back to a person and a time.'}
  ]}
 ];
 const ALL=CH.flatMap(c=>c.lessons.map(l=>({...l,ch:c})));
