@@ -172,11 +172,42 @@
     }
   }
 
+  /* ---- stage 10: frozen forecasts approved by another Manager; a due service stops its work center ---- */
+  function stage10(prior, next, who, ctx) {
+    const wp = byId(prior.fcPlans);
+    for (const p of next.fcPlans || []) {
+      const w = wp.get(p.id);
+      if (!w) { if (!ctx.boss) need(p.status === 'Frozen' && p.key === who && !p.approved, 'A forecast is frozen by the person signed in.'); continue; }
+      need(same(w.rows, p.rows) && w.key === p.key && w.at === p.at, 'A frozen forecast does not change.');
+      if (w.status !== p.status) {
+        if (p.status === 'Approved') need(w.status === 'Frozen' && signedBy(p.approved, who) && p.approved.key !== p.key && ctx.manager, 'Another Manager approves a frozen forecast.');
+        else need(w.status === 'Approved' && p.status === 'Replaced' && (next.fcPlans || []).some(x => x.status === 'Approved' && wp.get(x.id)?.status === 'Frozen'), 'Invalid forecast version.');
+      } else need(same(w.approved, p.approved), 'Invalid forecast version.');
+    }
+    const ws = byId(prior.services);
+    for (const x of next.services || []) {
+      const w = ws.get(x.id);
+      if (!w) { if (!ctx.boss) need(x.status === 'Open', 'A new service starts open.'); continue; }
+      if (w.status === x.status) { need(same(w.done, x.done) && same(w.signed, x.signed), 'Invalid service.'); continue; }
+      if (x.status === 'Done') need(w.status === 'Open' && signedBy(x.done, who), 'A service is marked done by the person signed in.');
+      else need(x.status === 'Signed' && w.status === 'Done' && signedBy(x.signed, who) && ctx.manager, 'A Manager signs off a service.');
+    }
+    const blocked = (wc, day) => wc && (next.services || []).find(x => x.workcenterId === wc && x.status !== 'Signed' && x.due <= day);
+    const wo = byId(prior.orders);
+    for (const o of next.orders || []) for (const st of o.steps || []) {
+      const ws2 = (wo.get(o.id)?.steps || []).find(x => x.id === st.id), runs = st.runs || [], was = ws2?.runs || [];
+      if (runs.length <= was.length) continue;
+      const r = runs[runs.length - 1], sv = !r.to && blocked(st.workcenterId, String(r.from || '').slice(0, 10));
+      need(!sv, 'The work center needs its service first: ' + (sv && sv.no) + '.');
+    }
+  }
+
   function check(prior, next, who, ctx = {}) {
     if (!prior || !next) return;
     stage7(prior, next, String(who || ''), ctx);
     stage8(prior, next, String(who || ''), ctx);
     stage9(prior, next, String(who || ''), ctx);
+    stage10(prior, next, String(who || ''), ctx);
   }
   root.AMBS_RULES = { check, stamp, twin, over, altBody, canon, refKey, flowTpl, runDone, FLOW };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

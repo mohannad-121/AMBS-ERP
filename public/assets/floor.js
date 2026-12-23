@@ -33,6 +33,7 @@ function orderStart(id,stepId=''){
       const o=get(s,'orders',id), st=o?.steps?.find(x=>x.id===st0.id);
       need(o?.status==='Released'&&!o.subcontract,'Release this order before starting it.');
       need(st&&!st.done,'This step is already done.');need(!stepRun(st),'This step is already running.');
+      const sv=svcBlock(s,st.workcenterId);need(!sv,(get(s,'workcenters',st.workcenterId)?.name||'This work center')+' needs its service first: '+(sv&&sv.no+' · '+sv.title)+' (Manufacturing › Maintenance).');
       if(who)for(const p of s.orders)for(const x of p.steps||[])need(stepRun(x)?.who.trim().toLowerCase()!==who.toLowerCase(),
         who+' is still working on '+p.no+' · '+x.name+'. Pause or finish that step first.');
       begin(o);st.startedAt=st.startedAt||now();(st.runs=st.runs||[]).push({who,from:now()});
@@ -170,7 +171,7 @@ function wcRead(f){
 const daysBetween=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/864e5);
 function capacityPlan(s,{dispatch=1,spare=2,delay=null,stops=[]}={}){
   const today=todayISO(), p=planToOrder(s,{dispatch,spare,delay}), jobs=new Map(), used=new Map(), HORIZON=400, later=(a,b)=>a.d!==b.d?(a.d>b.d?a:b):a.t>=b.t?a:b, wday=d=>new Date(d+'T12:00:00Z').getUTCDay();
-  const wc=new Map(s.workcenters.map(w=>{const all=[...(w.stops||[]),...stops.filter(x=>!x.wc||x.wc===w.id)], places=Math.min(w.machines||1,w.people||999), len=(w.hours||8)*60, days=w.days||WWEEK;
+  const wc=new Map(s.workcenters.map(w=>{const all=[...(w.stops||[]),...stops.filter(x=>!x.wc||x.wc===w.id),...svcStops(s,w.id)], places=Math.min(w.machines||1,w.people||999), len=(w.hours||8)*60, days=w.days||WWEEK;
     return [w.id,{w,len,open(day){if(!days.includes(wday(day)))return 0;let n=w.machines||1;for(const x of all)if(x.from<=day&&day<=x.to)n-=x.machines||n;return Math.max(0,Math.min(n,places));}}];}));
   const free={len:480,open:d=>WWEEK.includes(wday(d))?1e6:0};   // a step without a work center: nobody else waits for it
   // put `minutes` on a work center from {d,t} on; one job uses one machine at a time
