@@ -2107,6 +2107,15 @@ Keywords: vendor offer, offers, compare vendors, compare prices, best price, che
 - **Change many dates** (Upcoming shipments): paste one line per container: container number (or BL / booking), date (27/01/2027 or 2027-01-27), note. If one line is wrong, nothing is changed.
 - **Split a freight bill** (Purchasing): one freight or customs bill for goods of several purchases. Type the amount, tick the purchases and choose weight, volume, value or quantity. Every purchase gets its part as a landed cost, exact to the fil. A bill number can be used once for the same company and cost type. To correct it, use **Reverse** on each purchase.
 
+## Container tracking by the shipping lines (Dec 2026) 🛰️
+Keywords: tracking, track container, container tracking, shipment tracking, automatic eta, shipping line, shipsgo, vessel position, where is my container, map, check now
+
+- AMBS asks the shipping lines (through ShipsGo) about every container that is **On the way**, by itself every 6 hours while AMBS is open on any computer. Salesmen are never part of it.
+- When the line gives a new arrival date, the ETA changes with **Shipping line (name of the line)** as the reason, so the first date and every change stay on record. Vessel, voyage, the two ports and the line are filled in too.
+- **Purchasing → Upcoming shipments** shows under the vessel what the line says now, e.g. *Sailing · Left the port NINGBO 11 Dec*, and a **Map** link. **Check now** asks at once. Receiving is still done by hand with **Receive**.
+- A container needs its container number (4 letters + 7 digits), or a BL / booking number. Each container uses one ShipsGo credit the first time; later checks are free.
+- **Tracking is off** means the ShipsGo key is not on the server yet. It works on the website only, not in the local copy.
+
 ## Stock holds, barcode labels and load planning (Dec 2026) 📦
 Keywords: hold, hold stock, held, reserve, reserve stock, reservation, keep stock for a project, allocate, release, free stock, barcode, label, labels, print labels, sticker, scan, scanner, piece, load, loads, load planning, truck, trucks, weight, kg, m3, shared truck
 

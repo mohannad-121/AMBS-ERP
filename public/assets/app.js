@@ -3235,6 +3235,7 @@ const CLOUD = {
       if (path === '/staff-link') return { token: '' };
       if (path.startsWith('/staff-route')) { const all = JSON.parse(localStorage.getItem('ambs-demo-routes') || '{}')[path.slice(-10)] || {}; return { routes: salesman ? { [me]: all[me] || [] } : all }; }   // practice routes of the local copy
       if (path === '/places') { if (data.check) return { taken: PRIV.taken(full, data.check) }; throw Object.assign(Error('Companies on Google Maps can be searched on the website, not in this local copy.'), { status: 501 }); }
+      if (path === '/track') throw Object.assign(Error('Tracking by the shipping lines works on the website, not in this local copy.'), { status: 501 });
       if (path === '/mail-check') return { ok: !/\.(test|invalid)$/i.test(data.email), reason: 'domain' };
       if (path.startsWith('?rev=') && local.revision === Number(path.slice(5))) return { unchanged: true };
       const boss = who.role !== 'staff', checked = next => { AMBS_BOOKS.guard(full, next, { boss }); return next; };
@@ -3707,7 +3708,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.23-1822';
+const AMBS_VERSION='2026.12.23-1900';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -9381,7 +9382,7 @@ function shipmentsPanel(p){
   // shown once containers exist, or once part of the purchase has arrived (the rest is then a balance that can be cancelled)
   if(!(p.shipments||[]).length&&!p.balanceCancelled&&!(bal.length&&p.lines.some(l=>l.received>EPS)))return '';
   return panel(list.length?'Containers':'Balance',table(['Container','BL / booking','Vessel','ETD','ETA','Items','Status',''],list.map(x=>[
-      `<b>${esc(x.container||'—')}</b>`,esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),shipWayCell(x),esc(x.etd?fmtDate(x.etd):'—'),
+      `<b>${esc(x.container||'—')}</b>`,esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),shipWayCell(x)+trackCell(x),esc(x.etd?fmtDate(x.etd):'—'),
       (shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:esc(fmtDate(x.eta)))+etaWas(x),
       esc(x.lines.map(l=>(item(state,p.lines[l.ln]?.sku)?.code||'')+' × '+qfmt(l.qty)).join(', ')),chip(x.status==='Arrived'?'Received':x.status),
       x.status==='On the way'?`<div class="inv-acts">${button('Receive',`receiptEdit(${args},${escapeArg(x.id)})`,'btn-sm btn-primary','download')}${small('New date',`etaEdit(${args},${escapeArg(x.id)})`)}${small('Edit',`shipmentEdit(${args},${escapeArg(x.id)})`)}${small('Cancel',`shipmentCancel(${args},${escapeArg(x.id)})`)}</div>`:'']))+
@@ -9409,12 +9410,12 @@ function upcomingPanel(){
   const rows=upcomingRows();
   if(!rows.length)return '';
   const tab=(v,l)=>`<button type="button" class="mv-tab${ShipV.v===v?' on':''}" onclick="ShipV.set('${v}')">${esc(l)}</button>`;
-  return `<section class="card erp-table" id="ship-list"><div class="card-head"><div class="card-title">Upcoming shipments (${rows.length})</div><div class="inv-acts">${small('Change many dates','etaMany()')}${button('Download sheet','upcomingCSV()','btn-sm','download')}</div></div>
+  return `<section class="card erp-table" id="ship-list"><div class="card-head"><div class="card-title">Upcoming shipments (${rows.length})</div><div class="inv-acts"><span class="inv-acts" id="tr-head">${ShipTrack.head()}</span>${small('Change many dates','etaMany()')}${button('Download sheet','upcomingCSV()','btn-sm','download')}</div></div>
     <div class="mv-tabs">${tab('list','Containers')}${tab('sheet','Sheet: items × containers')}</div>
     ${ShipV.v==='sheet'?upcomingSheet(rows):table(['ETA','Container','Vendor','Purchase','BL / booking','Vessel','Items',''],rows.map(({p,x})=>[
       (shipLate(x)?`<span class="sales-late">${esc(fmtDate(x.eta))}<small> late</small></span>`:`<span class="mv-date">${esc(fmtDate(x.eta))}</span>`)+etaWas(x),
       `<b>${esc(x.container||'—')}</b>`,esc(get(state,'partners',p.partnerId)?.name||'—'),esc(p.no)+openBtn(`purchaseView(${escapeArg(p.id)})`),
-      esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),shipWayCell(x),
+      esc([x.bl&&'BL '+x.bl,x.booking&&'Bk '+x.booking].filter(Boolean).join(' · ')||'—'),shipWayCell(x)+trackCell(x),
       esc(x.lines.map(l=>labelOf(state,p.lines[l.ln]?.sku)+' × '+qfmt(l.qty,item(state,p.lines[l.ln]?.sku)?.unit)).join(', ')),
       `<div class="inv-acts">${button('Receive',`receiptEdit(${escapeArg(p.id)},${escapeArg(x.id)})`,'btn-sm btn-primary','download')}${small('New date',`etaEdit(${escapeArg(p.id)},${escapeArg(x.id)})`)}</div>`]),'',
       rows.map(({p,x})=>[x.container,x.bl,x.booking,x.vessel,x.line,x.voyage,x.pol,x.pod,p.no,get(state,'partners',p.partnerId)?.name].join(' ')))}</section>`;

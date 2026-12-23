@@ -205,6 +205,65 @@ async function places(body, email) {
   }
 }
 
+/* Container tracking (Dec 2026): ShipsGo API v2 (api.shipsgo.com/docs/v2). The token stays here (secret SHIPSGO_API_TOKEN); the browser never sees it.
+   POST /track {} = every container on the way in AMBS is asked about, and the answer says what the shipping line tells now, for each
+   shipment id: {track:{id,status,eta,etd,pol,pod,line,vessel,voyage,last,map}}. A container is added to ShipsGo once (one credit
+   there); its ShipsGo id is kept on the container (x.track.id) and later questions only read it. Nothing is saved here: the browser
+   writes the new dates with the normal save, so the arrival date history (moves) keeps them. Salesmen cannot ask. */
+const shipsgoKey = Deno.env.get('SHIPSGO_API_TOKEN') || '';
+async function shipsgo(path, body) {
+  const r = await fetch('https://api.shipsgo.com/v2' + path, { method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Shipsgo-User-Token': shipsgoKey }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(10000) });
+  const data = await r.json().catch(() => ({}));
+  if (r.ok || r.status === 409 && data?.shipment?.id) return data;                      // 409 = it was added before: its id comes back, no credit is used
+  console.error('shipsgo', r.status, String(data?.message || '').slice(0, 200));
+  throw Object.assign(new Error(String(data?.message || 'ShipsGo')), { status: r.status });
+}
+const trackNo = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/* the ShipsGo shipment in the few words AMBS keeps */
+function tracked(sh) {
+  const t = (v, n = 80) => typeof v === 'string' ? v.trim().slice(0, n) : '', day = v => /^\d{4}-\d{2}-\d{2}/.test(t(v, 40)) ? v.slice(0, 10) : '';
+  const pol = sh?.route?.port_of_loading, pod = sh?.route?.port_of_discharge;
+  const moves = (sh?.containers || []).flatMap(c => c?.movements || []).filter(m => m && typeof m.timestamp === 'string').sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const done = moves.filter(m => m.status === 'ACT'), last = done.at(-1);
+  const ship = [...done].reverse().find(m => m.vessel?.name) || moves.find(m => m.status === 'EST' && m.vessel?.name);       // the vessel it is on, or the next one
+  const id = Number(sh?.id), map = t(sh?.tokens?.map, 60);
+  return { id: Number.isSafeInteger(id) ? id : 0, status: t(sh?.status, 20), eta: day(pod?.date_of_discharge), etd: day(pol?.date_of_loading),
+    pol: t(pol?.location?.name), pod: t(pod?.location?.name), line: t(sh?.carrier?.name), vessel: t(ship?.vessel?.name), voyage: t(ship?.voyage, 40),
+    last: last ? { event: t(last.event, 8), where: t(last.location?.name), at: day(last.timestamp) } : null,
+    map: Number.isSafeInteger(id) && /^[\w-]{8,60}$/.test(map) ? 'https://map.shipsgo.com/ocean/shipments/' + id + '?token=' + map : '' };
+}
+async function trackOne(x) {
+  let id = Number(x.track?.id) || 0;
+  if (!id) {
+    const box = trackNo(x.container), book = trackNo(x.booking || x.bl);
+    const made = await shipsgo('/ocean/shipments', /^[A-Z]{4}\d{7}$/.test(box) ? { container_number: box, ...(book ? { booking_number: book } : {}) } : { booking_number: book });
+    id = Number(made?.shipment?.id) || 0;
+    if (!id) throw Object.assign(new Error('no id'), { status: 502 });
+  }
+  return tracked((await shipsgo('/ocean/shipments/' + id)).shipment || { id });
+}
+async function track(email) {
+  const w = await rpc('read', { p_email: email }), s = w?.snapshot?.state;
+  if (!s) return answer({ message: 'This account does not have AMBS access.' }, 403);
+  if (w.role === 'staff' && PRIVACY.isSalesman(s.settings, email)) return answer({ message: 'This is not part of your work.' }, 403);
+  if (!shipsgoKey) return answer({ message: 'Tracking is not switched on yet: the ShipsGo key is missing on the server.', off: true }, 501);
+  if (tooOften(email + ' track', 6)) return answer({ message: 'Asked a moment ago. Wait a minute.' }, 429);
+  // only containers that are really on the way in AMBS, so nobody can spend the credits on other numbers
+  const open = (s.purchases || []).flatMap(p => (p.shipments || []).filter(x => x?.status === 'On the way' && (/^[A-Z]{4}\d{7}$/.test(trackNo(x.container)) || trackNo(x.booking || x.bl).length >= 6)));
+  const seen = new Map();                                                                   // one container on several purchases is asked once
+  for (const x of open) { const k = trackNo(x.container) || trackNo(x.booking || x.bl); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(x); }
+  const list = [...seen.values()].slice(0, 60), out = {}, failed = [];
+  let credits = false;
+  for (let i = 0; i < list.length; i += 4) await Promise.all(list.slice(i, i + 4).map(async rows => {
+    const x = rows.find(r => r.track?.id) || rows[0];
+    try { const t = await trackOne(x); for (const r of rows) out[r.id] = t; }
+    catch (error) { if (error.status === 402) credits = true; failed.push(x.container || x.booking || x.bl); }
+  }));
+  if (!Object.keys(out).length && failed.length) return answer({ message: credits ? 'ShipsGo has no credits left. Buy credits on shipsgo.com.' : 'The tracking service does not answer right now. Try again later.' }, 502);
+  return answer({ tracks: out, failed: failed.slice(0, 20), credits });
+}
+
 /* Real time: open AMBS pages of members hear this on the private channel and look whether something changed (no data is in it).
    sales = somebody saved something, anywhere in AMBS · route = a salesman's phone moved · location = a driver's phone moved ·
    offer = a trip request was sent, answered or cancelled · people = a sign-in was switched on or off */
@@ -347,6 +406,7 @@ async function crm(request, path, user, email) {
   let body;
   try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
   if (path.endsWith('/places')) return await places(body, email);
+  if (path.endsWith('/track')) return await track(email);
   if (path.endsWith('/mfa-reset')) return await mfaReset(body, email);
   if (path.endsWith('/mail-check')) {
     if (!await rpc('member', { p_email: email })) return answer({ message: 'This account does not have AMBS access.' }, 403);
@@ -558,7 +618,7 @@ async function handle(request) {
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
   const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
-  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups|member|quote-link|mfa-reset)$/.test(new URL(request.url).pathname);
+  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups|member|quote-link|mfa-reset|track)$/.test(new URL(request.url).pathname);
   if (!['GET', 'PUT'].includes(request.method) && !crmCall && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
