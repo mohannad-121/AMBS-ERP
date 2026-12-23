@@ -62,6 +62,7 @@ export function openApp(data,{read=file=>readFileSync(new URL(file,root),'utf8')
       const next=structuredClone(run('state'));change(next);
       globalThis.AMBS_TRAIL.record(structuredClone(run('state')),next,run('meKey()')||'tester',new Date().toISOString());   // the server writes the record history
       globalThis.AMBS_BOOKS.guard(structuredClone(run('state')),next,{boss,money:boss||money});
+      globalThis.AMBS_RULES.stamp(run('state'),next,new Date().toISOString());
       globalThis.AMBS_RULES.check(structuredClone(run('state')),next,run('meKey()')||'tester',{manager:run('canApprove()'),boss});   // the control rules of the server
       validateSnapshot({state:structuredClone(next),legacy:Object.fromEntries(LEGACY.map(k=>[k,[]]))});
       page.__next=next;run('reflect(__next)');

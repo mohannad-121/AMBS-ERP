@@ -714,6 +714,8 @@ async function handle(request) {
       if (current.snapshot?.state && data.snapshot?.state) data.snapshot.state = PRIVACY.finish(current.snapshot.state, data.snapshot.state, { email, role: current.role }, new Date().toISOString());
       // Record history (trail.js): written here, from the saved workspace and the new one, with the signed-in email. Never from the browser.
       if (data.snapshot?.state) TRAIL.record(current.snapshot?.state || null, data.snapshot.state, email, new Date().toISOString());
+      // a finished checklist is used up by the action it protects (rules.js; checked further down)
+      if (data.snapshot?.state) RULES.stamp(current.snapshot?.state || null, data.snapshot.state, new Date().toISOString());
       // Confirmed invoices, credit notes and vendor bills, and their payments, are closed (see books.js).
       BOOKS.guard(current.snapshot?.state, data.snapshot?.state, { boss, who: email,
         money: boss || current.snapshot?.state?.settings?.roles?.[email] === 'Accounts' });

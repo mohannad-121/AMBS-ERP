@@ -3618,7 +3618,7 @@ async function commit(change){
         }else
         change(data);
         AMBS_TRAIL.record(was,data,whoami(),now());   // who changed what (the server writes its own: the one that counts)
-        AMBS_RULES.check(state,data,meKey(),{manager:canApprove(),boss:isAdmin()});   // the same control rules as the server (rules.js)
+        AMBS_RULES.stamp(state,data,now());AMBS_RULES.check(state,data,meKey(),{manager:canApprove(),boss:isAdmin()});   // the same control rules as the server (rules.js)
         if(!isSalesman(data)&&!isOps(data))AMBS_COSTS.post(null,data);   // the cost of new stock movements; the server works it out again. Operations never receives costs
         _numData=null;
         store.put({id:'state',data});
@@ -3684,7 +3684,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   sales:'Quotations & Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings',users:'Users & sign-ins',places:'Locations',import:'Import from Excel',dups:'Duplicates',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
-  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',offers:'Vendor offers',holds:'Stock holds',counts:'Stock counts',loads:'Load planning',ecos:'Change orders',alerts:'Alerts',
+  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',offers:'Vendor offers',holds:'Stock holds',counts:'Stock counts',loads:'Load planning',ecos:'Change orders',alerts:'Alerts',flows:'Checklists',
   'plan-new':'Production','purchase-new':'Purchasing',
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
@@ -3732,7 +3732,7 @@ const navGroups=()=>{const g=isOwner()?OWNER_GROUPS:isSalesman()?SALES_GROUPS:is
 /* Operations (business role): products, purchasing, production, stock, customers, vendors, drivers and deliveries. The server sends no
    quotations, prices of sales, leads or accounting (opsView in privacy.js); here their pages and buttons are left out as well. */
 const isOps=(s=state)=>typeof CLOUD!=='undefined'&&(CLOUD.demo?CLOUD.role!=='owner':CLOUD.role==='staff')&&!!s&&PRIV.isOps(s.settings,meKey());
-const opsGroups=()=>[['Overview',[['dashboard','dashboard'],['sos','invoice'],['alerts','bell']]],['Lists',[['contacts','users']],true],...GROUPS.filter(([g])=>['Purchase','Planning','Manufacturing','Cutting','Inventory','Tracking','Transport','Products'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>!['bills','lcs'].includes(r))])];
+const opsGroups=()=>[['Overview',[['dashboard','dashboard'],['sos','invoice'],['alerts','bell'],['flows','check']]],['Lists',[['contacts','users']],true],...GROUPS.filter(([g])=>['Purchase','Planning','Manufacturing','Cutting','Inventory','Tracking','Transport','Products'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>!['bills','lcs'].includes(r))])];
 const opsMay=r=>['home','customers','plan-new','purchase-new','prodcalc-new'].includes(r)||opsGroups().some(([,rows])=>rows.some(([x])=>x===r));
 const OPS_OFF=/(^|[^\w.'])(sales(View|Edit|New|Status|Lost|Requote|Shipment|Changes|CloseRest|Deliver|Duplicate|OrderPDF)|lead[A-Z]\w*|invoice[A-Z]\w*|bill(Create|Edit|View|Pay|Post|Cancel)|credit[A-Z]\w*|return(Edit|Repair)|statementAsk|vat[A-Z]\w*|advance(Pay|Reverse)|landedReverse|lcEdit|journal[A-Z]\w*|account(Edit|Delete)|crm[A-Z]\w*|pipeOpen|(Act|Cust|Chat|Pipe|Opp|Sal|Quo|Lists|Win)\.\w+)\(/;
 const opsOff=act=>OPS_OFF.test(act||'')||[...(act||'').matchAll(/(?:App|Mobile)\.go\('([\w-]+)'/g)].some(m=>!opsMay(m[1]));
@@ -3781,7 +3781,7 @@ function stripWrites(root){
 /* The menu is grouped by Odoo app (Sales, Purchase, Manufacturing, Inventory …), with the menus used inside each one.
    Tracking and Transport are inside Inventory in Odoo; here they are their own groups so they are one click away. */
 const GROUPS=[
-  ['Overview',[['dashboard','dashboard'],['alerts','bell']]],
+  ['Overview',[['dashboard','dashboard'],['alerts','bell'],['flows','check']]],
   ['Lists',[['contacts','users'],['quotations','invoice']],true],   // true: no folder, the pages stand by themselves in the menu
   ['CRM',[['crmdash','dashboard'],['pipeline','chart'],['customers','users'],['tree','tree'],['teamday','clock'],['marketing','send'],['control','ok']]],
   ['Sales',[['sales','invoice'],['invoices','invoice']]],
@@ -3799,7 +3799,7 @@ const GROUPS=[
 /* the owner starts with Dashboard and Team activity at the top, then the folders of the salesmen, then every other menu of AMBS.
    Quotations and orders are his Quotation List, so the Sales menu keeps the invoices only. */
 const OWNER_GROUPS=[
-  ['Overview',[['dashboard','dashboard'],['team','users'],['alerts','bell']],true],
+  ['Overview',[['dashboard','dashboard'],['team','users'],['alerts','bell'],['flows','check']],true],
   GROUPS.find(([g])=>g==='Lists'),
   ['CRM',GROUPS.find(([g])=>g==='CRM')[1].flatMap(x=>x[0]==='customers'?[x,['acts','ok'],['teams','users']]:[x]).concat([['crmrep','chart'],['crmset','gear']])],
   ...GROUPS.filter(([g])=>!['Overview','Lists','CRM'].includes(g)).map(([g,rows])=>[g,rows.filter(([r])=>r!=='sales').concat(g==='Inventory'?[['items','box']]:[])])
@@ -8013,7 +8013,7 @@ function orderView(id){
     ...(sub?[['Service purchase',servicePO(state,o.id)?servicePO(state,o.id).no+' · '+(purBillStatus(servicePO(state,o.id))||'')+' · '+aed(subCharge(state,o))+' AED per piece':subCharge(state,o)>0?'Made at the first Receive pieces ('+aed(subCharge(state,o))+' AED per piece)':'']]:[]),[sub?'Material goes to':'Processing site',sub?locName(state,o.processorSiteId):get(state,'locations',o.processorSiteId)?.name],
     ['Notes',o.notes]])+
     (sub&&o.status!=='Completed'&&o.status!=='Cancelled'&&subMissing(state,o)?note(subMissing(state,o),'warn'):'')+(sub?subPanel(o):'')+
-    stepsPanel(o)+jobPanel(o)+
+    flowPanels('orders',o)+stepsPanel(o)+jobPanel(o)+
     (sub&&(orderSends(state,id).length||dropBuys(state,id).length)?'':panel('Component requirements',requireTable(state,o.materials,o.location,o.id)))+
     (sub&&dropBuys(state,id).length?panel('Dropship purchase requests',table(['Request','Vendor','Items','Status'],dropBuys(state,id).map(p=>[
       `<b>${esc(p.no)}</b>`+openBtn(`purchaseView(${escapeArg(p.id)})`),esc(get(state,'partners',p.partnerId)?.name||'—'),
@@ -9264,7 +9264,7 @@ function purchaseView(id){
       return [labelOf(state,l.sku),qfmt(l.qty,unit),qfmt(l.received,unit),qfmt(l.qty-l.received,unit),l.price?nfmt(l.price,2):'—',l.price?nfmt(l.price*l.qty,2):'—'];
     }))+(purSub(p)?kv([['Untaxed amount',nfmt(purSub(p),2)+' AED'],
       [isImport(state,p.partnerId)?'VAT (import: reverse charge)':'VAT 5%',nfmt(purVat(state,p),2)+' AED'],
-      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.partnerId)?nfmt(AMBS_BOOKS.orderRound(p)(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
+      ['Reverse-charge VAT 5% (on your VAT return)',isImport(state,p.partnerId)?nfmt(AMBS_BOOKS.orderRound(p)(purSub(p)*VAT_DEFAULT/100),2)+' AED, declared and recovered, net 0':''],['Total',nfmt(purTotal(state,p),2)+' AED'],['Billing',purBillStatus(p)]]):'')+flowPanels('purchases',p)+lcPanel(p)+advancePanel(p)+shipmentsPanel(p)+billsPanel(p)+landedPanel(p)+sentPanel(p.no)+receiptsTransportPanel(id)+panel('Receipts',eventsTable(state.events.filter(e=>e.purchaseId===id))),
     actionGroup(button('PDF',`recordPDF('purchases',${escapeArg(id)})`,'btn-sm','pdf'),small('Send',`sendDoc('purchases',${escapeArg(id)})`),
       p.lines.every(l=>l.received===0)?dangerSmall('Delete',`deleteOperation('purchases',${escapeArg(id)})`):''));
   studioAttach('purchases',p);
@@ -10034,7 +10034,7 @@ function billView(pid,bid){
       [b.vat?'VAT '+nfmt(b.vat,2)+'%':billRC(state,p,b)?'VAT charged by the vendor (reverse charge)':'VAT 0%',aed(invVat(b))+' AED'],['Total',aed(invTotal(b))+' AED'],
       ['Reverse-charge VAT 5% (on your VAT return)',billRC(state,p,b)?aed(rcVat(state,p,b))+' AED on '+aed(rcBase(b))+' AED'+(b.rcBase!=null?' customs value':'')+' · box 6 due and box 10 recoverable, net 0':''],
       ['Paid',invPaid(b)?aed(invPaid(b))+' AED':''],['Amount due',b.status==='Posted'?aed(invDue(b))+' AED':'']])+
-    billCheckPanel(p,b)+
+    flowPanels('bill',b,p)+billCheckPanel(p,b)+
     textTable(['Item / SKU','Quantity','Unit price','Amount'],b.lines.map(l=>[labelOf(state,l.sku),qfmt(l.qty,item(state,l.sku)?.unit),aed(l.price),aed(l.qty*l.price)]))+
     ((b.payments||[]).length?panel('Payments',table(['Date','Method','Reference','Amount','By',''],b.payments.map((x,i)=>[fmtDate(x.date),(x.reverses!=null?'Reversed · '+x.reason+(x.note?': '+x.note:'')+' · ':'')+x.method,x.ref||'',aed(x.amount),x.by||''].map(esc).concat(payReverseBtn('bill',pid,bid,b,x,i))))):''),
     actionGroup(small('Purchase',`closeModal();purchaseView(${escapeArg(pid)})`)));
@@ -12714,6 +12714,8 @@ function validateState(s){
   for(const p of s.purchases)for(const b of p.bills||[])need(b.over==null||b.over&&typeof b.over.key==='string'&&typeof b.over.why==='string'&&b.over.why.trim(),'Invalid bill price approval.');
   for(const r of s.recipes)need((r.signed==null||r.signed&&typeof r.signed.key==='string')&&(r.editKey==null||typeof r.editKey==='string'),'Invalid BOM sign-off.');
   for(const c of s.counts||[])need(typeof c.no==='string'&&typeof c.location==='string'&&['Open','Done','Cancelled'].includes(c.status)&&Array.isArray(c.lines)&&c.lines.length&&c.lines.every(l=>l&&typeof l.sku==='string'&&(l.final==null||Number.isFinite(l.final))&&(l.sys==null||Number.isFinite(l.sys))),'Invalid stock count.');
+  for(const f of s.settings.flows||[])need(f&&typeof f.id==='string'&&typeof f.name==='string'&&f.name.trim()&&['purchase','receipt','delivery','bill','production'].includes(f.cls)&&typeof f.on==='boolean'&&Array.isArray(f.steps)&&f.steps.length&&f.steps.length<=30&&f.steps.every(x=>x&&typeof x.id==='string'&&typeof x.t==='string'&&x.t.trim()&&typeof x.mgr==='boolean'),'Invalid checklist.');
+  for(const d of [...s.purchases,...s.purchases.flatMap(p=>p.bills||[]),...s.sales,...s.orders])need(d.runs==null||d.runs&&typeof d.runs==='object'&&Object.values(d.runs).every(r=>r&&Array.isArray(r.steps)&&r.ticks&&typeof r.ticks==='object'),'Invalid checklist on '+(d.no||'a document')+'.');
   need(s.settings.alerts==null||Array.isArray(s.settings.alerts)&&s.settings.alerts.length<=50&&s.settings.alerts.every(a=>a&&['id','title','doc','when','to'].every(k=>typeof a[k]==='string')&&a.title.length<=80&&
     ['due','nodate','value','old'].includes(a.when)&&Number.isFinite(a.days)&&a.days>=0&&Number.isFinite(a.amount)&&a.amount>=0&&typeof a.on==='boolean'),'Invalid alert rule.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
@@ -15762,7 +15764,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   control:`<path d="M24 4l17 6v13c0 11-8 18-17 21C15 41 7 34 7 23V10z" fill="${c.d}"/><path d="M16 23l6 6 11-12" fill="none" stroke="${c.y}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
-Object.assign(APP_ART,{quality:APP_ART.confirm,offers:APP_ART.quotations||APP_ART.sales,holds:APP_ART.inventory||APP_ART.items,counts:APP_ART.confirm||APP_ART.inventory,ecos:APP_ART.bom,alerts:APP_ART.bell,loads:APP_ART.deliveries||APP_ART.dispatch,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
+Object.assign(APP_ART,{quality:APP_ART.confirm,offers:APP_ART.quotations||APP_ART.sales,holds:APP_ART.inventory||APP_ART.items,counts:APP_ART.confirm||APP_ART.inventory,ecos:APP_ART.bom,alerts:APP_ART.bell,flows:APP_ART.confirm||APP_ART.bell,loads:APP_ART.deliveries||APP_ART.dispatch,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
 APP_ART.teamday=APP_ART.clock;APP_ART.sos=APP_ART.sales;
 const appArt=(r,i)=>APP_ART[r]||ic(i);
 /* phone bottom tabs: Home is a house, Stock the inventory boxes, Deliveries the truck */
@@ -16274,7 +16276,7 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,crmdash:crmDashboardPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,teamday:teamDayPage,sos:()=>Sos.page(),contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      team:teamPage,items:itemsPage,quality:()=>Qc.page(),offers:()=>Offers.page(),holds:()=>Holds.page(),counts:()=>Counts.page(),loads:()=>Loads.page(),ecos:()=>Eco.page(),alerts:()=>Alerts.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
+      team:teamPage,items:itemsPage,quality:()=>Qc.page(),offers:()=>Offers.page(),holds:()=>Holds.page(),counts:()=>Counts.page(),loads:()=>Loads.page(),ecos:()=>Eco.page(),alerts:()=>Alerts.page(),flows:()=>Flow.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
     if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
     if(['import','dups','users'].includes(this.route)&&!isAdmin()||['export','marketing'].includes(this.route)&&!canExport()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}

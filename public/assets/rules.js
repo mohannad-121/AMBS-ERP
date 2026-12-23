@@ -103,10 +103,80 @@
     }
   }
 
+  /* ---- stage 9: approval checklists (settings.flows) ----
+     A template {id,name,cls,on,rev,steps:[{id,t,mgr}]} protects one action. The run lives on the document: doc.runs[cls] =
+     {tid,rev,name,steps,ticks:{stepId:{by,key,at}},restarts:[{by,key,at,why}],usedAt}. The action is allowed when the run of the
+     active template was complete before the save; the save then marks the run used (stamp), so the next receipt or delivery needs a
+     new one. Documents created already past the step (e.g. a purchase made as Ordered) are not held. */
+  const FLOW = { purchase: 'confirm this purchase', receipt: 'receive goods on this purchase', delivery: 'deliver this order',
+    bill: 'confirm this bill', production: 'finish this production order' };
+  const flowTpl = (s, cls) => (s.settings?.flows || []).find(f => f && f.cls === cls && f.on);
+  const runDone = r => !!r && !r.usedAt && (r.steps || []).length > 0 && r.steps.every(st => r.ticks && r.ticks[st.id]);
+  const sum = (lines, k) => (lines || []).reduce((n, l) => n + (+l[k] || 0), 0);
+  // every document that can carry a checklist: [key, doc, the classes it carries]
+  function docs(s) {
+    const out = [];
+    for (const p of s.purchases || []) { out.push(['p:' + p.id, p, ['purchase', 'receipt']]); for (const b of p.bills || []) out.push(['b:' + p.id + ':' + b.id, b, ['bill']]); }
+    for (const o of s.sales || []) out.push(['s:' + o.id, o, ['delivery']]);
+    for (const o of s.orders || []) out.push(['o:' + o.id, o, ['production']]);
+    return out;
+  }
+  // the protected actions in this save: [key, cls]
+  function moves(prior, next) {
+    const was = new Map(docs(prior).map(([k, d]) => [k, d])), out = [];
+    for (const [k, d] of docs(next)) {
+      const w = was.get(k); if (!w) continue;
+      if (k[0] === 'p') {
+        if (w.status === 'Draft' && ['To approve', 'Ordered', 'Received'].includes(d.status)) out.push([k, 'purchase']);
+        if (sum(d.lines, 'received') > sum(w.lines, 'received') + 1e-9) out.push([k, 'receipt']);
+      }
+      if (k[0] === 'b' && w.status === 'Draft' && d.status === 'Posted') out.push([k, 'bill']);
+      if (k[0] === 's' && sum(d.lines, 'delivered') > sum(w.lines, 'delivered') + 1e-9) out.push([k, 'delivery']);
+      if (k[0] === 'o' && w.status !== 'Completed' && d.status === 'Completed') out.push([k, 'production']);
+    }
+    return out;
+  }
+  // marks the run used by a protected action (browser and server, before check)
+  function stamp(prior, next, at) {
+    if (!prior || !next) return;
+    const now = new Map(docs(next).map(([k, d]) => [k, d]));
+    for (const [k, cls] of moves(prior, next)) { const r = now.get(k)?.runs?.[cls]; if (flowTpl(next, cls) && runDone(r)) r.usedAt = at; }
+  }
+  function stage9(prior, next, who, ctx) {
+    const was = new Map(docs(prior).map(([k, d]) => [k, d]));
+    for (const [k, cls] of moves(prior, next)) {
+      const tpl = flowTpl(next, cls); if (!tpl) continue;
+      const before = was.get(k).runs?.[cls];
+      need(runDone(before) && docs(next).find(([x]) => x === k)[1].runs?.[cls]?.usedAt, 'Finish the checklist "' + tpl.name + '" before you ' + FLOW[cls] + '.');
+    }
+    for (const [k, d, list] of docs(next)) for (const cls of list) {
+      const r = d.runs?.[cls]; if (!r) continue;
+      const wd = was.get(k), w = wd?.runs?.[cls];
+      if (!wd && ctx.boss) continue;                      // a restored backup
+      const restarted = (r.restarts || []).length > (w?.restarts || []).length;
+      if (restarted) {
+        const x = r.restarts[r.restarts.length - 1];
+        need(signedBy(x, who) && (w?.usedAt || ctx.manager && String(x.why || '').trim()), 'Only a Manager starts an unfinished checklist again, with the reason.');
+        need(same(r.restarts.slice(0, -1), w?.restarts || []), 'Invalid checklist.');
+      } else if (w) need(same(r.restarts, w.restarts), 'Invalid checklist.');
+      const fresh = !w || restarted, tpl = flowTpl(next, cls);
+      if (fresh) need(tpl && r.tid === tpl.id && same(r.steps, tpl.steps) && !r.usedAt, 'Start the checklist from its template.');
+      else need(same(r.steps, w.steps) && r.tid === w.tid, 'The steps of a started checklist do not change.');
+      const had = fresh ? {} : w.ticks || {};
+      for (const [id, t] of Object.entries(had)) need(same(r.ticks?.[id], t), 'A ticked step stays ticked.');
+      for (const [id, t] of Object.entries(r.ticks || {})) {
+        if (had[id]) continue;
+        const st = (r.steps || []).find(x => x.id === id);
+        need(st && signedBy(t, who) && (!st.mgr || ctx.manager) && !(w?.usedAt && !restarted), st?.mgr ? 'A Manager ticks "' + st.t + '".' : 'A step is ticked by the person signed in.');
+      }
+    }
+  }
+
   function check(prior, next, who, ctx = {}) {
     if (!prior || !next) return;
     stage7(prior, next, String(who || ''), ctx);
     stage8(prior, next, String(who || ''), ctx);
+    stage9(prior, next, String(who || ''), ctx);
   }
-  root.AMBS_RULES = { check, twin, over, altBody, canon, refKey };
+  root.AMBS_RULES = { check, stamp, twin, over, altBody, canon, refKey, flowTpl, runDone, FLOW };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
