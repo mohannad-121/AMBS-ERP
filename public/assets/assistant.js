@@ -16,6 +16,7 @@
   ];
   /* Chips for the page the user is on — each is a guide section title, so it always finds the right answer. */
   const PAGE_TIPS={
+    counts:['Bill check, stock counts, checklists, forecast, maintenance, piece register, server alerts, two-step sign-in (Dec 2026)'],flows:['Bill check, stock counts, checklists, forecast, maintenance, piece register, server alerts, two-step sign-in (Dec 2026)'],forecast:['Bill check, stock counts, checklists, forecast, maintenance, piece register, server alerts, two-step sign-in (Dec 2026)'],services:['Bill check, stock counts, checklists, forecast, maintenance, piece register, server alerts, two-step sign-in (Dec 2026)'],marks:['Bill check, stock counts, checklists, forecast, maintenance, piece register, server alerts, two-step sign-in (Dec 2026)'],
     dashboard:['📋 What is waiting for me?','The Dashboard: one clear order (Dec 2026)','Planning sheets and Today at a glance (Dec 2026)','Stock alerts and warnings'],
     tracking:['Live Tracking: where every item is and where it went','Delivery and driver reports (PDF / Excel)'],
     customers:['Contact lists: filters, sort, board, priority and interests (Dec 2026)','Locked contacts, Ask to edit and Sales Control (Dec 2026)','Add a customer or vendor','Contacts and documents (Dec 2026)','Customer and vendor page (smart buttons)'],

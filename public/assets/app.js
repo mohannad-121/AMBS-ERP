@@ -3201,6 +3201,7 @@ const CLOUD = {
     if (!response.ok) {
       const error = new Error(body.message || body.msg || body.error_description || 'Unable to reach the AMBS service.');
       error.status = response.status;
+      error.mfa = !!body.mfa;
       throw error;
     }
     return body;
@@ -3320,8 +3321,7 @@ const CLOUD = {
         this.keep=!!form.elements.keep?.checked;
         try{localStorage.removeItem(this.keepKey);}catch{}   // a fresh sign-in starts a fresh 30 days (or none)
         this.saveSession(data);
-        await this.connect();
-        renderConnectedApp();
+        await this.enter();
       }catch(error){
         this.session=null;
         sessionStorage.removeItem(this.sessionKey);
@@ -3377,8 +3377,7 @@ const CLOUD = {
         const data=await this.request('/verify',{method:'POST',body:JSON.stringify({email,token,type:'email'})});
         if(!data.access_token){this.showLogin('Email confirmed. Sign in with your password.');return;}
         this.saveSession(data);
-        await this.connect();
-        renderConnectedApp();
+        await this.enter();
       }catch(error){status.textContent=error.message;}
       finally{controls.forEach(button=>{button.disabled=false;});}
     });
@@ -3448,17 +3447,36 @@ const CLOUD = {
         await this.request('/user',{method:'PUT',headers:{Authorization:'Bearer '+session.access_token},
           body:JSON.stringify({password})});
         this.saveSession(session);
-        await this.connect();
-        renderConnectedApp();
+        await this.enter();
       }catch(error){status.textContent=error.message;}
       finally{button.disabled=false;}
+    });
+  },
+  /* after the password: the code screen when two-step sign-in is on for this person (mfa.js), else the workspace */
+  async enter() {
+    try{if(!this.demo&&Mfa.aal()!=='aal2'&&(await Mfa.factors()).some(f=>f.status==='verified'))return this.showCode();}catch{}
+    try{await this.connect();renderConnectedApp();}
+    catch(e){if(e.mfa)return this.showCode();throw e;}
+  },
+  showCode(message = '') {
+    $('#app').classList.add('cloud-login-mode');
+    $('#view').innerHTML=authShell(`<h1 class="h1">Enter your code</h1><p>Open the authenticator app on your phone and type the 6-digit code for AMBS.</p>
+      <form id="ambs-mfa">${input('Code','code','',{required:true,extra:'inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" autofocus'})}
+        <p id="ambs-mfa-status" role="status">${esc(message)}</p><button type="submit" class="btn btn-primary">Sign in</button><button type="button" class="btn" id="ambs-mfa-back">Back to sign in</button></form>`);
+    const form=$('#ambs-mfa'), status=$('#ambs-mfa-status');
+    $('#ambs-mfa-back').addEventListener('click',()=>{this.forget();this.showLogin();});
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();const controls=[...form.querySelectorAll('button')];controls.forEach(b=>{b.disabled=true;});
+      try{const f=(await Mfa.factors()).find(x=>x.status==='verified');if(!f)throw Error('Two-step sign-in is off for this account. Sign in again.');
+        await Mfa.verify(f.id,valOf(form,'code').replace(/\s/g,''));await this.connect();renderConnectedApp();}
+      catch(error){status.textContent=/invalid|expired/i.test(error.message||'')?'That code is not right. Type the code the app shows now.':error.message;}
+      finally{controls.forEach(b=>{b.disabled=false;});}
     });
   },
   async start() {
     if (this.demo) {
       try {
-        await this.connect();
-        renderConnectedApp();
+        await this.enter();
       } catch (error) {
         $('#view').innerHTML = `<section class="card card-pad startup-card"><h1 class="h1">Workspace unavailable</h1><p>${esc(error.message)}</p></section>`;
       }
@@ -3479,8 +3497,7 @@ const CLOUD = {
       const k=this.kept();
       if(k){this.keep=true;if(!this.session||k.session.expires_at>this.session.expires_at)this.session=k.session;}
       if(!this.session){this.showLogin();return;}
-      await this.connect();
-      renderConnectedApp();
+      await this.enter();
     }catch(error){
       if(error.status===401||error.status===400||/refresh|token|JWT/i.test(error.message||''))this.forget();
       else {this.session=null;sessionStorage.removeItem(this.sessionKey);}
@@ -3618,7 +3635,8 @@ async function commit(change){
         }else
         change(data);
         AMBS_TRAIL.record(was,data,whoami(),now());   // who changed what (the server writes its own: the one that counts)
-        AMBS_RULES.stamp(state,data,now());AMBS_RULES.check(state,data,meKey(),{manager:canApprove(),boss:isAdmin()});   // the same control rules as the server (rules.js)
+        AMBS_RULES.stamp(state,data,now());AMBS_RULES.check(state,data,meKey(),{manager:canApprove(),boss:isAdmin()});
+        if(!isSalesman(data)&&!isOps(data))AMBS_WATCH.record(state,data,now(),todayISO());   // the alert log (the server writes its own: the one that counts)   // the same control rules as the server (rules.js)
         if(!isSalesman(data)&&!isOps(data))AMBS_COSTS.post(null,data);   // the cost of new stock movements; the server works it out again. Operations never receives costs
         _numData=null;
         store.put({id:'state',data});
@@ -3689,7 +3707,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.23-1342';
+const AMBS_VERSION='2026.12.23-1418';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();

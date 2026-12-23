@@ -21,6 +21,7 @@ const OSet={
     const general=['General Settings','gear',[
       ...(boss?[['Users',[S('Users & sign-ins','users people sign in password role job access add user','Add a person, give a job, switch a sign-in off. '+stN(stPeople().length,'person','people')+' now.','Manage Users',"App.go('users')"),
         S('Employees','employees staff team people','The people of AMBS, with their department. '+stN((state.employees||[]).filter(e=>e.active!==false).length,'employee')+'.','Manage Employees',"App.go('employees')")]]]:[]),
+      ['Security',[S('Two-step sign-in','two step sign in security code authenticator phone 2fa mfa otp lost phone','After the password, a 6-digit code from an app on your phone.'+(isOwner()?' You can also remove the code of a person who lost the phone.':''),'Set up','Mfa.open()')]],
       ['Companies',[company,S('Document layout','document layout pdf paper quotation invoice look logo colours footer','How quotations, orders and invoices look on paper.','Configure Document Layout','docLookEdit()'),
         S('Locations','locations stores warehouse places projects sites',stN(places.length,'place')+': your stores, the customers’ projects and the vendors’ sites.','Manage Locations',"App.go('places')")]],
       ...(boss?[['Studio',[S('Add, rename or hide fields','studio fields screens customize form','Change the screens yourself: customers, quotations, items, deliveries and more.','Open Studio','studioPick()'),
