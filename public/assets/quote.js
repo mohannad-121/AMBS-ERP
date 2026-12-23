@@ -213,7 +213,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
   sideGo(k){const o=this.id&&get(state,'sales',this.id);crmStore.set('qside-'+(!o||o.status==='Draft'?'q':'o'),k);const box=$('#view .od-chat');
     box.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.k===k));box.querySelectorAll('[data-side]').forEach(x=>x.hidden=x.dataset.side!==k);box.parentNode.classList.toggle('has-paper',k==='paper');this.paper();},
   /* a click on the paper: the same page over the whole screen */
-  large(){if(this.shot?.file&&!PdfView.el)Paper.large(this.shot.file,'Quotation');},
+  async large(){if(!this.shot?.file||PdfView.el)return;let file=this.shot.file;if(this.shot.info&&this.form()){try{file=await DocLook.blob(()=>salesOrderPDF(this.id,this.live()));}catch{}}Paper.large(file,'Quotation');},   // the screen paper has no pictures in it (the frames show them)
   soon(){clearTimeout(this.pt);this.pt=setTimeout(()=>this.paper(),450);},
   async paper(){
     const box=$('#view .qp:not(.dn)');if(!box||box.hidden||!window.jspdf)return;
@@ -221,7 +221,8 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
     const x=this.live();if(!x.o)return;const sig=JSON.stringify([x.o,x.customer,SET.doc,SET.address,SET.company,String(SET.logo||'').length]), top=box.scrollTop;
     if(this.shot?.sig===sig){if(!box.contains(this.shot.pages[0]))box.replaceChildren(...this.shot.pages);QPlace.bar(box,this.shot.info);return;}
     if(this.shot?.key===this.key&&!box.firstChild)box.replaceChildren(...this.shot.pages);   // the page was drawn again: the last paper stays until the new one is ready
-    this.drawing=true;try{await PDFR._prepare();QPAPER.last=null;const file=await DocLook.blob(()=>salesOrderPDF(this.id,x)), info=x.o.status==='Draft'?QPAPER.last:null, pages=QPlace.wrap(await Paper.pages(file,box.clientWidth*1.12),info,!!this.form()&&saleEditable(x.o.id?get(state,'sales',x.o.id):null));
+    this.drawing=true;try{await PDFR._prepare();const edit=x.o.status==='Draft'&&!!this.form()&&saleEditable(x.o.id?get(state,'sales',x.o.id):null);QPAPER.last=null;QPAPER.live=edit;let file;try{file=await DocLook.blob(()=>salesOrderPDF(this.id,x));}finally{QPAPER.live=false;}
+      const info=x.o.status==='Draft'?QPAPER.last:null, pages=QPlace.wrap(await Paper.pages(file,box.clientWidth*1.12),info,edit);
       this.shot={sig,key:this.key,pages,file,info};if(box.isConnected){box.replaceChildren(...pages);QPlace.bar(box,info);box.scrollTop=top;}else this.again=true;
     }catch(e){console.warn(e);if(box.isConnected&&!box.firstChild)box.innerHTML='<p class="od-new">The paper could not be shown here. Click Preview.</p>';}finally{this.drawing=false;if(this.again){this.again=false;this.soon();}}
   },

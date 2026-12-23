@@ -441,8 +441,8 @@ html body .modal-back.pj-win .ct-proj select option{background:var(--o-bg,#1f232
 .product-description{margin:16px 0;min-width:0}.product-description h3{font-size:.95rem;margin:0 0 6px}.product-description p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}.product-desc-preview{display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal!important}
 /* photos, stamps and signatures moved and resized on the live paper (place.js) */
 .qpg{position:relative;width:108%;margin-left:-4%}.qp .qpg canvas{width:100%;margin-left:0}.qp .qpg+.qpg{border-top:8px solid #d9dbe0}
-.qbox{position:absolute;z-index:2;cursor:move;touch-action:none;outline:1px dashed rgba(37,99,235,.5);outline-offset:1px}
-.qbox:hover,.qbox.is-on{outline:2px solid #2563eb;background:rgba(37,99,235,.06)}
+.qbox{position:absolute;z-index:2;cursor:move;touch-action:none;outline:1px dashed rgba(37,99,235,.35);outline-offset:1px}.qbox>img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;user-select:none}
+.qbox:hover,.qbox.is-on{outline:2px solid #2563eb}
 .qbox>i{position:absolute;width:11px;height:11px;background:#fff;border:2px solid #2563eb;border-radius:3px;opacity:0;box-sizing:border-box}
 .qbox:hover>i,.qbox.is-on>i{opacity:1}.qbox>i[data-c=nw]{left:-6px;top:-6px;cursor:nwse-resize}.qbox>i[data-c=ne]{right:-6px;top:-6px;cursor:nesw-resize}.qbox>i[data-c=sw]{left:-6px;bottom:-6px;cursor:nesw-resize}.qbox>i[data-c=se]{right:-6px;bottom:-6px;cursor:nwse-resize}
 .qbox-b{position:absolute;top:-12px;left:calc(50% - 11px);width:22px;height:22px;padding:0;border:0;border-radius:50%;background:#2563eb;color:#fff;font:700 15px/22px system-ui,sans-serif;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)}
