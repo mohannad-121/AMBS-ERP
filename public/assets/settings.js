@@ -33,7 +33,9 @@ const OSet={
         ['Rules',[S('Time limits and work hours','time limits sleeping floating work hours start end late','Sleeping after '+t.sleep+' days, floating after '+t.float+' days · work '+h.start+' to '+h.end+'.','Change the limits',"stControl('times')"),
           S('Who changed what','log history changes audit who','Everything important, with the person and the time.','Open the log',"stControl('log')")]]]],
       ['Purchase','cart',[['Approval',[S('Purchase approval','purchase approval limit approve manager amount','A purchase from this amount (AED, before VAT) waits until a Manager approves it.','','',
-          {tick:'poOn',on:poLimit()>0,fields:`<label class="os-f"><span>From (AED)</span><input class="inp" type="number" min="0" step="0.01" name="poLimit" value="${poLimit()>0?poLimit():''}" data-was="${poLimit()>0?poLimit():''}" aria-label="Approval amount"></label>`})]]]],
+          {tick:'poOn',on:poLimit()>0,fields:`<label class="os-f"><span>From (AED)</span><input class="inp" type="number" min="0" step="0.01" name="poLimit" value="${poLimit()>0?poLimit():''}" data-was="${poLimit()>0?poLimit():''}" aria-label="Approval amount"></label>`}),
+          S('Second approval','second two approvals approvers large purchase limit manager','From this amount (AED, before VAT) two different Managers must approve. Empty = one approval is enough.','','',
+          {fields:`<label class="os-f"><span>From (AED)</span><input class="inp" type="number" min="0" step="0.01" name="poLimit2" value="${poLimit2()||''}" data-was="${poLimit2()||''}" aria-label="Second approval amount"></label>`})]]]],
       ['Data','sheet',[['Import and export',[S('Import from Excel','import excel csv upload sheet customers contacts vendors items','Bring in customers, contacts, vendors or items from a sheet.','Import',"App.go('import')"),
           ...(canExport()?[S('Export and backup','export backup odoo excel download zip','All data for Odoo or Excel, and the automatic backup of every night.','Export',"App.go('export')")]:[]),
           S('Duplicates','duplicates copies merge double',dups?stN(dups,'possible copy','possible copies')+' to look at.':'No copies: every customer, vendor and item is there once.','Find duplicates',"App.go('dups')",{n:dups})]],
@@ -62,6 +64,7 @@ const OSet={
     try{const e=f.elements, next={};
       if(e.company){for(const n of ['company','phone','email','address','trn'])next[n]=e[n].value.trim();need(next.company,'The company name is needed.');need(!next.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.email),'Enter a valid email address.');}
       if(e.poLimit){const on=e.poOn.checked, v=e.poLimit.value.trim(), n=on?(v===''?PO_LIMIT_DEFAULT:round2(+v)):0;need(Number.isFinite(n)&&n>=0,'The approval amount must be 0 or more.');next.poLimit=n;}
+      if(e.poLimit2){const v=e.poLimit2.value.trim(), n=v===''?0:round2(+v), first=next.poLimit??poLimit();need(Number.isFinite(n)&&n>=0,'The second approval amount must be 0 or more.');need(!n||!first||n>=first,'The second approval amount must be at or above the first.');next.poLimit2=n;}
       await commit(s=>{s.settings={...s.settings,...next};});toast('Saved.','ok');App.render();}
     catch(err){toast(err.message,'bad');}},
   discard(){App.render();toast('Changes discarded.','ok');}

@@ -135,7 +135,7 @@
     return { hidden, a, part };
   }
   const LINKED = ['trips', 'transfers', 'jobs', 'plans', 'orders'];
-  const NONE = ['pplans', 'planSnaps', 'journals', 'accounts', 'certs', 'reviews', 'waCards', 'waAsks', 'checks', 'tenders', 'holds'];   // not a salesman's business: never sent
+  const NONE = ['pplans', 'planSnaps', 'journals', 'accounts', 'certs', 'reviews', 'waCards', 'waAsks', 'checks', 'tenders', 'holds', 'ecos', 'changes'];   // not a salesman's business: never sent
   const GUARDED = ['partners', 'locations', 'sales', 'leads', 'sendLog', ...LINKED];
   const TEXT_KEYS = ['notes', 'note', 'address', 'address2', 'phone', 'email', 'contact', 'reference', 'mapUrl', 'url',
     'remarks', 'customerName', 'project', 'description', 'system', 'toLocation', 'receiver', 'receiverPhone', 'lat', 'lng'];
@@ -238,6 +238,7 @@
     for (const t of ['materials', 'parts', 'products', 'variants', 'workcenters']) if (Array.isArray(s[t])) out[t] = s[t].map(noCost);
     out.events = (s.events || []).filter(e => !root.AMBS_COSTS.isValue(e)).map(noCost);
     if (s.settings?.goals) out.settings = without(s.settings, ['goals']);
+    out.changes = root.AMBS_TRAIL ? root.AMBS_TRAIL.forOps(out, s.changes) : [];   // record history without prices (trail.js)
     return out;
   }
   /* put the changes between `sent` and `got` on top of `cur` */
