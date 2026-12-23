@@ -481,3 +481,12 @@ html:root:root body .modal-back.erp-form .modal .modal-head h3{font-size:18px;fo
 html:root:root body .modal-back.erp-form .modal .modal-foot{flex-direction:row-reverse;justify-content:flex-end!important;gap:8px}
 html:root:root body .modal-back.erp-form .modal .modal-foot .btn{border-radius:4px!important;min-height:34px;padding:6px 14px;box-shadow:none!important}
 @media(max-width:640px){.erp-modal-body .field.fo-lr{grid-template-columns:1fr;gap:0}.erp-modal-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select,textarea){font-size:16px!important;min-height:42px}}
+/* the name at the top of a form stays big, like Odoo's title (the shared field size above must not shrink it) */
+html:root:root body :is(#view,.modal) .erp-modal-body input.cf-name:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]){font-size:30px!important;font-weight:500;line-height:1.25;min-height:48px;padding:2px 2px 4px!important;margin-bottom:8px}
+:is(#view,.cm) .ct .cf-top input.cf-name:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]){font-size:27px!important;font-weight:650}
+html body .modal-back.pj-win .ct-proj .field:first-child input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]){font-size:26px!important;border-bottom:1px solid var(--od-acc)!important}
+@media(max-width:640px){html:root:root body :is(#view,.modal) .erp-modal-body input.cf-name:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]){font-size:24px!important}:is(#view,.cm) .ct .cf-top input.cf-name:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]){font-size:22px!important}}
+/* tick boxes beside their text, and line-table headings in normal letters (Odoo) */
+html:root:root body .erp-modal-body .field>label:has(>input[type=checkbox]){display:flex!important;align-items:flex-start;gap:8px;font-size:13.5px;font-weight:500;color:var(--o-text);cursor:pointer;padding:6px 0}
+html:root:root body .erp-modal-body .field>label>input[type=checkbox]{display:inline-block!important;flex:none;width:16px!important;height:16px!important;min-height:0!important;margin:2px 0 0!important;accent-color:var(--od-acc)}
+html:root:root body .erp-modal-body .fo-l{text-transform:none!important;letter-spacing:normal!important}
