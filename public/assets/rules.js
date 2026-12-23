@@ -202,12 +202,49 @@
     }
   }
 
+  /* ---- stage 11: the piece register and the reads of an offline scanner ---- */
+  const MARK_MOVES = { Inspect: ['Released', 'Hold', 'Scrapped'], Hold: ['Released', 'Scrapped'], Released: ['Cut', 'Joined', 'Dispatched', 'Hold', 'Scrapped'], Dispatched: ['Inspect'] };
+  function stage11(prior, next, who, ctx) {
+    const wm = byId(prior.marks), nm = byId(next.marks), codes = new Set();
+    const kidsOf = id => (next.marks || []).filter(k => (k.parents || []).includes(id) && !wm.has(k.id));
+    for (const m of next.marks || []) {
+      need(!codes.has(m.mark), 'Mark ' + m.mark + ' is used twice.'); codes.add(m.mark);
+      const w = wm.get(m.id), added = (m.log || []).slice((w?.log || []).length);
+      if (w) need(same((m.log || []).slice(0, (w.log || []).length), w.log || []), 'The history of a piece does not change.');
+      if (!w && ctx.boss) continue;                       // a restored backup
+      for (const l of added) need(signedBy(l, who), 'The history of a piece is written by the person signed in.');
+      if (!w) {
+        need(m.status === 'Inspect' && m.key === who, 'A new piece starts in Inspect.');
+        need((m.parents || []).every(id => { const p = nm.get(id); return p && wm.get(id)?.status === 'Released' && ['Cut', 'Joined'].includes(p.status) && p.sku === m.sku; }),
+          'A piece is made only from passed pieces of the same item.');
+        continue;
+      }
+      need(w.mark === m.mark && w.sku === m.sku && w.len === m.len && same(w.parents, m.parents), 'A registered piece keeps its mark, item and length.');
+      if (w.status === m.status) { need(same(w.cut, m.cut), 'Invalid piece.'); continue; }
+      need((MARK_MOVES[w.status] || []).includes(m.status) && added.length, 'Piece ' + m.mark + ' cannot go from ' + w.status + ' to ' + m.status + '.');
+      if (m.status === 'Released') need(ctx.manager, 'A Manager passes a piece.');
+      const kids = kidsOf(m.id);
+      if (m.status === 'Cut') need(m.cut && kids.length >= 1 && kids.length <= 2 && kids.every(k => k.parents.length === 1) &&
+        near(kids.reduce((n, k) => n + k.len, 0) + (+m.cut.loss || 0), m.len), 'A cut keeps every millimetre: part + loss + off-cut = the piece.');
+      if (m.status === 'Joined') need(kids.length === 1 && kids[0].parents.length === 2 &&
+        near(kids[0].len, kids[0].parents.reduce((n, id) => n + (nm.get(id)?.len || 0), 0)), 'A joined piece is as long as the two pieces.');
+    }
+    for (const w of prior.marks || []) need(nm.has(w.id) || ctx.boss, 'A piece is never deleted: scrap it.');
+    const ws = byId(prior.scans), ns = byId(next.scans);
+    for (const w of prior.scans || []) need(same(ns.get(w.id), w) || ctx.boss && !ns.has(w.id), 'Scanner reads do not change.');
+    for (const x of next.scans || []) if (!ws.has(x.id)) {
+      const m = nm.get(x.mark);
+      need(x.id === 'r:' + x.read && m && (wm.get(m.id)?.status === 'Released' || ctx.boss && !wm.has(m.id)), 'A read is only of a passed piece.');
+    }
+  }
+
   function check(prior, next, who, ctx = {}) {
     if (!prior || !next) return;
     stage7(prior, next, String(who || ''), ctx);
     stage8(prior, next, String(who || ''), ctx);
     stage9(prior, next, String(who || ''), ctx);
     stage10(prior, next, String(who || ''), ctx);
+    stage11(prior, next, String(who || ''), ctx);
   }
   root.AMBS_RULES = { check, stamp, twin, over, altBody, canon, refKey, flowTpl, runDone, FLOW };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
