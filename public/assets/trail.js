@@ -11,7 +11,8 @@
   const KEEP = 5000, CUT = 90, MANY = 200;
   const TRACK = { sales: 'Sales order', purchases: 'Purchase', orders: 'Production order', plans: 'Production plan', recipes: 'BOM', jobs: 'Dispatch job',
     trips: 'Trip', transfers: 'Transfer', holds: 'Stock hold', ecos: 'Change order', materials: 'Raw material', parts: 'Part', products: 'Product',
-    variants: 'Variant', partners: 'Contact', locations: 'Location', drivers: 'Driver', tenders: 'Vendor offers', workcenters: 'Work center' };
+    variants: 'Variant', partners: 'Contact', locations: 'Location', drivers: 'Driver', tenders: 'Vendor offers', workcenters: 'Work center',
+    counts: 'Stock count', checks: 'Quality check', forecasts: 'Forecast', services: 'Maintenance', marks: 'Piece' };
   /* stamps and noise: they change on every save, or have their own log (the CRM) */
   const SKIP = new Set(['editedAt', 'editedBy', 'updated', 'touchedAt', 'createdAt', 'createdBy', 'addedAt', 'ownedAt', 'at', 'by', 'example', 'guide', 'demo',
     'log', 'acts', 'next', 'nextWhat', 'proposals', 'sharedWith', 'owner', 'masked', 'sums', 'offerToken', 'linkSentAt', 'linkSentBy', 'acceptedAt']);

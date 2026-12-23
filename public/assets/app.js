@@ -113,7 +113,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders','holds','ecos','changes'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders','holds','ecos','changes','counts','forecasts','fcPlans','services','marks','scans'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -3684,7 +3684,7 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   sales:'Quotations & Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings',users:'Users & sign-ins',places:'Locations',import:'Import from Excel',dups:'Duplicates',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
-  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',offers:'Vendor offers',holds:'Stock holds',loads:'Load planning',ecos:'Change orders',alerts:'Alerts',
+  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',offers:'Vendor offers',holds:'Stock holds',counts:'Stock counts',loads:'Load planning',ecos:'Change orders',alerts:'Alerts',
   'plan-new':'Production','purchase-new':'Purchasing',
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
@@ -3790,7 +3790,7 @@ const GROUPS=[
   ['Planning',[['opplan','cal'],['capacity','factory'],['planning','chart'],['sheets','list'],['leadtimes','history']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['ecos','edit'],['workcenters','factory']]],
   ['Cutting',[['prodcalc','calc'],['nesting','bom'],['steel','calc'],['market','grid']]],
-  ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['quality','ok'],['lots','tag'],['holds','box']]],
+  ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['quality','ok'],['lots','tag'],['holds','box'],['counts','check']]],
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
   ['Transport',[['tracking','route'],['loads','truck'],['drivers','driver'],['whatsapp','phone']]],
   ['Products',[['attributes','list'],['materials','stack'],['parts','nut'],['products','box']]],
@@ -12713,6 +12713,7 @@ function validateState(s){
   need(s.settings.billTol==null||Number.isFinite(s.settings.billTol)&&s.settings.billTol>=0&&s.settings.billTol<=100,'Invalid bill price tolerance.');
   for(const p of s.purchases)for(const b of p.bills||[])need(b.over==null||b.over&&typeof b.over.key==='string'&&typeof b.over.why==='string'&&b.over.why.trim(),'Invalid bill price approval.');
   for(const r of s.recipes)need((r.signed==null||r.signed&&typeof r.signed.key==='string')&&(r.editKey==null||typeof r.editKey==='string'),'Invalid BOM sign-off.');
+  for(const c of s.counts||[])need(typeof c.no==='string'&&typeof c.location==='string'&&['Open','Done','Cancelled'].includes(c.status)&&Array.isArray(c.lines)&&c.lines.length&&c.lines.every(l=>l&&typeof l.sku==='string'&&(l.final==null||Number.isFinite(l.final))&&(l.sys==null||Number.isFinite(l.sys))),'Invalid stock count.');
   need(s.settings.alerts==null||Array.isArray(s.settings.alerts)&&s.settings.alerts.length<=50&&s.settings.alerts.every(a=>a&&['id','title','doc','when','to'].every(k=>typeof a[k]==='string')&&a.title.length<=80&&
     ['due','nodate','value','old'].includes(a.when)&&Number.isFinite(a.days)&&a.days>=0&&Number.isFinite(a.amount)&&a.amount>=0&&typeof a.on==='boolean'),'Invalid alert rule.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
@@ -15761,7 +15762,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   control:`<path d="M24 4l17 6v13c0 11-8 18-17 21C15 41 7 34 7 23V10z" fill="${c.d}"/><path d="M16 23l6 6 11-12" fill="none" stroke="${c.y}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
-Object.assign(APP_ART,{quality:APP_ART.confirm,offers:APP_ART.quotations||APP_ART.sales,holds:APP_ART.inventory||APP_ART.items,ecos:APP_ART.bom,alerts:APP_ART.bell,loads:APP_ART.deliveries||APP_ART.dispatch,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
+Object.assign(APP_ART,{quality:APP_ART.confirm,offers:APP_ART.quotations||APP_ART.sales,holds:APP_ART.inventory||APP_ART.items,counts:APP_ART.confirm||APP_ART.inventory,ecos:APP_ART.bom,alerts:APP_ART.bell,loads:APP_ART.deliveries||APP_ART.dispatch,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
 APP_ART.teamday=APP_ART.clock;APP_ART.sos=APP_ART.sales;
 const appArt=(r,i)=>APP_ART[r]||ic(i);
 /* phone bottom tabs: Home is a house, Stock the inventory boxes, Deliveries the truck */
@@ -16273,7 +16274,7 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,crmdash:crmDashboardPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,teamday:teamDayPage,sos:()=>Sos.page(),contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      team:teamPage,items:itemsPage,quality:()=>Qc.page(),offers:()=>Offers.page(),holds:()=>Holds.page(),loads:()=>Loads.page(),ecos:()=>Eco.page(),alerts:()=>Alerts.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
+      team:teamPage,items:itemsPage,quality:()=>Qc.page(),offers:()=>Offers.page(),holds:()=>Holds.page(),counts:()=>Counts.page(),loads:()=>Loads.page(),ecos:()=>Eco.page(),alerts:()=>Alerts.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
     if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
     if(['import','dups','users'].includes(this.route)&&!isAdmin()||['export','marketing'].includes(this.route)&&!canExport()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}

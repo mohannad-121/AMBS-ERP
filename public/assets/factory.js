@@ -6,7 +6,9 @@
    Two kinds: the checks of received goods (a store that receives in 3 steps: a transfer with t.qc, see qcDecide in app.js) and the
    checks made by hand on goods in a store (state.checks: {id,no,sku,location,qty,failed,result,note,orderId,eventId,by,at}).
    What fails moves to the store's "Rejected (QC)" location. A failure stays open until it says what is done about it (fix:
-   {what,who,due,note,by,at,doneAt,doneBy}). */
+   {what,who,due,note,cause,action,by,at,doneAt,doneBy,doneKey,verified:{by,key,at},reopened:[{by,key,at,why}]}).
+   Stage 8: the root cause and the corrective action are written down; somebody other than the person who did it checks the result
+   (Verify) or sends it back (Reopen). Checks closed before (no doneKey) need no second look. */
 const QC_FIX=['Repair','Return to vendor','Scrap','Use as it is','Make again','Other'];
 const Qc={
   tab:'',set(k){this.tab=k;App.render();},
@@ -18,20 +20,25 @@ const Qc={
   },
   bad:r=>['Failed','Partly failed'].includes(r.result),
   open(s=state){return this.rows(s).filter(r=>this.bad(r)&&!r.fix?.doneAt);},
+  toVerify(s=state){return this.rows(s).filter(r=>this.bad(r)&&r.fix?.doneAt&&r.fix.doneKey&&!r.fix.verified);},
   late:r=>!!r.fix?.due&&!r.fix.doneAt&&r.fix.due<todayISO(),
   nextNo(s){return 'QC/'+String((s.checks||[]).reduce((n,c)=>Math.max(n,+String(c.no).slice(3)||0),0)+1).padStart(5,'0');},
   rejected(s=state){const ids=new Set(s.locations.filter(l=>l.qcReject).map(l=>l.id));return stockRows(s).filter(b=>ids.has(b.location)&&b.qty>EPS);},
   page(){
     const all=this.rows(), open=this.open(), wait=qcWaiting(), rej=this.rejected();
-    const list=this.tab==='open'?open:this.tab==='pass'?all.filter(r=>!this.bad(r)):this.tab==='bad'?all.filter(r=>this.bad(r)):all;
+    const check=this.toVerify(), list=this.tab==='open'?open:this.tab==='check'?check:this.tab==='pass'?all.filter(r=>!this.bad(r)):this.tab==='bad'?all.filter(r=>this.bad(r)):all;
     const tab=(k,l,n)=>`<button type="button" class="mv-tab${this.tab===k?' on':''}" onclick="Qc.set('${k}')">${esc(l)} <b>${n}</b></button>`;
     const fixCell=r=>{if(!this.bad(r))return '<span class="sub">—</span>';const f=r.fix, a=`${escapeArg(r.t)},${escapeArg(r.id)}`;
-      if(f?.doneAt)return statusChip('ok','Done · '+f.what)+`<div class="sub">${esc(stamp(f.doneAt)+' · '+f.doneBy)}</div>`;
-      return (f?`<b>${esc(f.what)}</b><div class="sub">${esc([f.who,f.due&&'by '+fmtDate(f.due)].filter(Boolean).join(' · '))}</div>${this.late(r)?statusChip('bad','Late'):''}`:'')+
+      const why=f&&(f.cause||f.action)?`<div class="sub">${esc([f.cause&&'Cause: '+f.cause,f.action&&'Action: '+f.action].filter(Boolean).join(' · '))}</div>`:'';
+      if(f?.verified)return statusChip('ok','Verified · '+f.what)+`<div class="sub">${esc('done '+stamp(f.doneAt)+' · '+f.doneBy+' · checked by '+f.verified.by)}</div>`+why;
+      if(f?.doneAt&&f.doneKey)return statusChip('warn','Done · '+f.what+' · to verify')+`<div class="sub">${esc(stamp(f.doneAt)+' · '+f.doneBy)}</div>`+why+
+        `<div class="inv-acts">${f.doneKey!==meKey()?small('Verify',`Qc.verify(${a})`):'<span class="sub">Somebody else verifies</span>'}${small('Reopen',`Qc.reopen(${a})`)}</div>`;
+      if(f?.doneAt)return statusChip('ok','Done · '+f.what)+`<div class="sub">${esc(stamp(f.doneAt)+' · '+f.doneBy)}</div>`+why;
+      return (f?`<b>${esc(f.what)}</b><div class="sub">${esc([f.who,f.due&&'by '+fmtDate(f.due)].filter(Boolean).join(' · '))}</div>${why}${f.reopened?.length?statusChip('warn','Reopened · '+f.reopened.at(-1).why):''}${this.late(r)?statusChip('bad','Late'):''}`:'')+
         `<div class="inv-acts">${f?small('Done',`Qc.done(${a})`):small('Decide what to do',`Qc.fix(${a})`)}</div>`;};
     return head('Inventory',TITLES.quality,button('New check','Qc.edit()','btn-primary','plus'))+qcPanel()+
       `<section class="card erp-table"><div class="card-head"><div class="card-title">Quality checks</div></div>
-      <div class="mv-tabs">${tab('','All',all.length)}${tab('open','Failed, still open',open.length)}${tab('bad','Failed',all.filter(r=>this.bad(r)).length)}${tab('pass','Passed',all.filter(r=>!this.bad(r)).length)}</div>
+      <div class="mv-tabs">${tab('','All',all.length)}${tab('open','Failed, still open',open.length)}${check.length||this.tab==='check'?tab('check','To verify',check.length):''}${tab('bad','Failed',all.filter(r=>this.bad(r)).length)}${tab('pass','Passed',all.filter(r=>!this.bad(r)).length)}</div>
       ${table(['Date','Check','Items checked','Result','What is wrong','What we do about it'],list.map(r=>[esc(stamp(r.at)),`<b>${esc(r.no)}</b>${r.from?`<div class="sub">${esc(r.from)}</div>`:''}`+(r.t==='transfers'?openBtn(`transferView(${escapeArg(r.id)})`):''),
         r.lines.map(l=>esc(labelOf(state,l.sku)+' × '+qfmt(l.qty,item(state,l.sku)?.unit))+(l.failed>EPS?` <span class="sales-late">${esc(qfmt(l.failed))} failed</span>`:'')).join('<br>'),
         statusChip(this.bad(r)?'bad':r.result==='Passed'?'ok':'warn',r.result)+`<div class="sub">${esc(r.by||'')}</div>`,esc(r.note||'—'),fixCell(r)]),
@@ -64,12 +71,21 @@ const Qc={
   target(s,t,id){const r=t==='checks'?(s.checks||[]).find(c=>c.id===id):get(s,'transfers',id)?.qc;need(r&&this.bad(r),'This check changed. Open the page again.');return r;},
   fix(t,id){
     formModal('What do we do about it?',`<div class="form-grid">${select('Decision','what',same(QC_FIX),'Repair')}${suggestedInput('Who does it?','who','',(state.employees||[]).filter(e=>e.active!==false).map(e=>e.name))}
-      ${input('Finish by','due','',{type:'date'})}${input('Note (optional)','note','',{full:true,extra:'maxlength="200"'})}</div>`,async f=>{
+      ${input('Finish by','due','',{type:'date'})}${input('Root cause: why did it happen?','cause','',{full:true,extra:'maxlength="200" placeholder="e.g. Welding wire of the wrong grade"'})}
+      ${input('Corrective action: so it does not happen again','action','',{full:true,extra:'maxlength="200" placeholder="e.g. Wire grade checked at receipt"'})}${input('Note (optional)','note','',{full:true,extra:'maxlength="200"'})}</div>`,async f=>{
       const what=valOf(f,'what'), due=valOf(f,'due');need(QC_FIX.includes(what),'Choose what to do.');need(!due||isoDate(due),'Enter a valid date.');
-      await commit(s=>{const r=this.target(s,t,id);need(!r.fix,'Somebody already decided this one.');r.fix={what,who:valOf(f,'who').slice(0,120),due,note:valOf(f,'note').slice(0,200),by:whoami(),at:now()};});return 'Saved.';
+      await commit(s=>{const r=this.target(s,t,id);need(!r.fix,'Somebody already decided this one.');r.fix={what,who:valOf(f,'who').slice(0,120),due,note:valOf(f,'note').slice(0,200),cause:valOf(f,'cause').slice(0,200),action:valOf(f,'action').slice(0,200),by:whoami(),at:now()};});return 'Saved.';
     },{text:'Save',page:false});
   },
-  done(t,id){approval('Mark as done','The failed goods are dealt with. If they moved, record it with Move or Scrap at the bottom of this page.',s=>{const r=this.target(s,t,id);need(r.fix&&!r.fix.doneAt,'This one is already done.');Object.assign(r.fix,{doneAt:now(),doneBy:whoami()});},'Mark as done');}
+  done(t,id){approval('Mark as done','The failed goods are dealt with. If they moved, record it with Move or Scrap at the bottom of this page.',s=>{const r=this.target(s,t,id);need(r.fix&&!r.fix.doneAt,'This one is already done.');Object.assign(r.fix,{doneAt:now(),doneBy:whoami(),doneKey:meKey()});},'Mark as done');},
+  // somebody other than the person who did it looks at the result
+  verify(t,id){approval('Verify','You checked the result: the problem is solved.',s=>{const r=this.target(s,t,id);need(r.fix?.doneAt&&!r.fix.verified,'This one changed. Open the page again.');
+    need(r.fix.doneKey!==meKey(),'Somebody else verifies what you did.');r.fix.verified={by:whoami(),key:meKey(),at:now()};},'Verify');},
+  reopen(t,id){formModal('Reopen',`<div class="form-grid">${input('What is still wrong?','why','',{full:true,required:true,extra:'maxlength="200"'})}</div>`,async f=>{
+    const why=valOf(f,'why').trim().slice(0,200);need(why,'Write what is still wrong.');
+    await commit(s=>{const r=this.target(s,t,id);need(r.fix?.doneAt,'This one is not done.');need(!r.fix.verified||canApprove(),'Only a Manager reopens a verified one.');
+      r.fix.reopened=[...(r.fix.reopened||[]),{by:whoami(),key:meKey(),at:now(),why}];for(const k of ['doneAt','doneBy','doneKey','verified'])delete r.fix[k];});return 'Reopened.';
+  },{text:'Reopen',page:false});}
 };
 /* the "Rejected (QC)" location of a store, made the first time it is needed */
 function rejectAt(s,storeId){

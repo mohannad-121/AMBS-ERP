@@ -135,7 +135,7 @@
     return { hidden, a, part };
   }
   const LINKED = ['trips', 'transfers', 'jobs', 'plans', 'orders'];
-  const NONE = ['pplans', 'planSnaps', 'journals', 'accounts', 'certs', 'reviews', 'waCards', 'waAsks', 'checks', 'tenders', 'holds', 'ecos', 'changes'];   // not a salesman's business: never sent
+  const NONE = ['pplans', 'planSnaps', 'journals', 'accounts', 'certs', 'reviews', 'waCards', 'waAsks', 'checks', 'tenders', 'holds', 'ecos', 'changes', 'counts', 'forecasts', 'fcPlans', 'services', 'marks', 'scans'];   // not a salesman's business: never sent
   const GUARDED = ['partners', 'locations', 'sales', 'leads', 'sendLog', ...LINKED];
   const TEXT_KEYS = ['notes', 'note', 'address', 'address2', 'phone', 'email', 'contact', 'reference', 'mapUrl', 'url',
     'remarks', 'customerName', 'project', 'description', 'system', 'toLocation', 'receiver', 'receiverPhone', 'lat', 'lng'];

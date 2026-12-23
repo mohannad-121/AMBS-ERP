@@ -55,9 +55,58 @@
     }
   }
 
+  /* ---- stage 8: quality follow-up and stock counted by two people ---- */
+  const fixes = s => [...(s.checks || []).map(c => [c.id, c.fix]), ...(s.transfers || []).filter(t => t.qc).map(t => ['t:' + t.id, t.qc.fix])];
+  const avail = (s, sku, loc) => (s.events || []).reduce((n, e) => n + (e.lines || []).reduce((m, l) => m + (l.sku === sku && l.location === loc ? +l.delta || 0 : 0), 0), 0);
+  const same = (a, b) => canon(a ?? null) === canon(b ?? null), near = (a, b) => Math.abs(a - b) < 1e-6;
+  function stage8(prior, next, who, ctx) {
+    const was = new Map(fixes(prior));
+    for (const [id, f] of fixes(next)) {
+      const w = was.get(id);
+      if (!f || !w && ctx.boss) continue;
+      if (f.doneAt && f.doneKey && f.doneKey !== w?.doneKey) need(f.doneKey === who, 'A quality decision is marked done by the person signed in.');
+      if (f.verified && !same(f.verified, w?.verified))
+        need(signedBy(f.verified, who) && f.verified.key !== f.doneKey && !!w?.doneAt, 'Somebody other than the person who did it verifies a quality decision.');
+      if (w?.verified && !f.verified) need(ctx.manager, 'Only a Manager reopens a verified quality decision.');
+    }
+    const wc = byId(prior.counts), events = byId(next.events);
+    for (const c of next.counts || []) {
+      const w = wc.get(c.id);
+      if (!w && ctx.boss) continue;                       // a restored backup
+      if (!w) need(c.status === 'Open' && c.key === who && (c.lines || []).every(l => !l.first && !l.second && l.final == null), 'A new count starts empty, by the person signed in.');
+      else {
+        need(w.status === 'Open' || same(w, c), 'Count ' + c.no + ' is closed.');
+        need(same(w.lines.map(l => l.sku), c.lines.map(l => l.sku)) && w.location === c.location, 'The items of a count do not change.');
+      }
+      (c.lines || []).forEach((l, i) => {
+        const o = w?.lines?.[i] || {}, f1 = !same(o.first, l.first), f2 = !same(o.second, l.second), f3 = !same(o.decided, l.decided);
+        if (f1) {
+          need(!o.first && signedBy(l.first, who), 'A count is entered by the person signed in, once.');
+          need(near(l.sys, avail(next, l.sku, c.location)) && !!l.diff === !near(l.sys, l.first.qty) && (l.diff ? l.final == null : l.final === l.first.qty), 'Invalid count line.');
+        }
+        if (f2) {
+          need(!o.second && o.first && o.diff && signedBy(l.second, who) && l.second.key !== l.first.key, 'Lines that differ are counted again by somebody else.');
+          need(near(l.second.qty, l.first.qty) ? l.final === l.second.qty : l.final == null, 'Invalid count line.');
+        }
+        if (f3) need(!o.decided && o.second && o.final == null && Number.isFinite(l.final) && signedBy(l.decided, who) && ctx.manager, 'A Manager decides a count.');
+        if (!f1 && !f2 && !f3) need(same(o.final, l.final) && same(o.sys, l.sys) && !!o.diff === !!l.diff, 'Invalid count line.');
+      });
+      if (w?.status === 'Open' && c.status === 'Done') {
+        need(ctx.manager && c.doneKey === who, 'A Manager posts a count.');
+        for (const l of c.lines) {
+          need(l.final != null, 'Count ' + c.no + ' is not ready.');
+          const e = events.get(l.eventId);
+          need(near(l.final, l.sys) ? !l.eventId : e && e.physicalCount === l.final && near((e.lines || []).reduce((n, x) => n + x.delta, 0), l.final - l.sys), 'Count ' + c.no + ' must post what was counted.');
+        }
+      }
+      if (w?.status === 'Open' && c.status === 'Cancelled') need(ctx.manager || c.key === who, 'Only the person who started it or a Manager cancels a count.');
+    }
+  }
+
   function check(prior, next, who, ctx = {}) {
     if (!prior || !next) return;
     stage7(prior, next, String(who || ''), ctx);
+    stage8(prior, next, String(who || ''), ctx);
   }
   root.AMBS_RULES = { check, twin, over, altBody, canon, refKey };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
