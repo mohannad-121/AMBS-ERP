@@ -3,9 +3,11 @@
 import './books.js';
 import './costs.js';
 import './trail.js';
+import './rules.js';
+import './watch.js';
 const AMBS_BOOKS=globalThis.AMBS_BOOKS, AMBS_COSTS=globalThis.AMBS_COSTS;
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders','holds','ecos','changes'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders','holds','ecos','changes','counts','forecasts','fcPlans','services','marks','scans'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -202,6 +204,17 @@ function validateState(s){
   need(globalThis.AMBS_TRAIL?AMBS_TRAIL.sound(s.changes):Array.isArray(s.changes),'Invalid record history.');
   for(const p of s.purchases)need(p.approvals==null||Array.isArray(p.approvals)&&p.approvals.length<=10&&p.approvals.every(a=>a&&['by','key','at'].every(k=>typeof a[k]==='string'))&&new Set(p.approvals.map(a=>a.key)).size===p.approvals.length,'Invalid approvals on '+p.no+'.');
   need(s.settings.poLimit2==null||Number.isFinite(s.settings.poLimit2)&&s.settings.poLimit2>=0,'Invalid second approval limit.');
+  need(s.settings.billTol==null||Number.isFinite(s.settings.billTol)&&s.settings.billTol>=0&&s.settings.billTol<=100,'Invalid bill price tolerance.');
+  for(const p of s.purchases)for(const b of p.bills||[])need(b.over==null||b.over&&typeof b.over.key==='string'&&typeof b.over.why==='string'&&b.over.why.trim(),'Invalid bill price approval.');
+  for(const r of s.recipes)need((r.signed==null||r.signed&&typeof r.signed.key==='string')&&(r.editKey==null||typeof r.editKey==='string'),'Invalid BOM sign-off.');
+  for(const c of s.counts||[])need(typeof c.no==='string'&&typeof c.location==='string'&&['Open','Done','Cancelled'].includes(c.status)&&Array.isArray(c.lines)&&c.lines.length&&c.lines.every(l=>l&&typeof l.sku==='string'&&(l.final==null||Number.isFinite(l.final))&&(l.sys==null||Number.isFinite(l.sys))),'Invalid stock count.');
+  for(const f of s.settings.flows||[])need(f&&typeof f.id==='string'&&typeof f.name==='string'&&f.name.trim()&&['purchase','receipt','delivery','bill','production'].includes(f.cls)&&typeof f.on==='boolean'&&Array.isArray(f.steps)&&f.steps.length&&f.steps.length<=30&&f.steps.every(x=>x&&typeof x.id==='string'&&typeof x.t==='string'&&x.t.trim()&&typeof x.mgr==='boolean'),'Invalid checklist.');
+  for(const d of [...s.purchases,...s.purchases.flatMap(p=>p.bills||[]),...s.sales,...s.orders])need(d.runs==null||d.runs&&typeof d.runs==='object'&&Object.values(d.runs).every(r=>r&&Array.isArray(r.steps)&&r.ticks&&typeof r.ticks==='object'),'Invalid checklist on '+(d.no||'a document')+'.');
+  for(const f of s.forecasts||[])need(typeof f.no==='string'&&typeof f.sku==='string'&&Number.isFinite(f.qty)&&f.qty>0&&/^\d{4}-\d{2}$/.test(f.month)&&Number.isFinite(f.prob)&&f.prob>=0&&f.prob<=100&&['Open','Ordered','Lost'].includes(f.status),'Invalid forecast.');
+  for(const p of s.fcPlans||[])need(typeof p.no==='string'&&['Frozen','Approved','Replaced'].includes(p.status)&&Array.isArray(p.rows)&&p.rows.every(r=>r&&typeof r.sku==='string'&&Number.isFinite(r.weighted)&&Number.isFinite(r.full)),'Invalid frozen forecast.');
+  for(const x of s.services||[])need(typeof x.no==='string'&&typeof x.workcenterId==='string'&&typeof x.title==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.due)&&Number.isSafeInteger(x.every)&&x.every>=0&&['Open','Done','Signed'].includes(x.status),'Invalid service.');
+  for(const m of s.marks||[])need(typeof m.mark==='string'&&/^[A-Z0-9][A-Z0-9._/-]{0,39}$/.test(m.mark)&&typeof m.sku==='string'&&typeof m.location==='string'&&Number.isSafeInteger(m.len)&&m.len>0&&['Inspect','Released','Hold','Cut','Joined','Dispatched','Scrapped'].includes(m.status)&&Array.isArray(m.parents)&&Array.isArray(m.log),'Invalid piece '+(m.mark||'')+'.');
+  need(new Set((s.scans||[]).map(x=>x.read)).size===(s.scans||[]).length&&(s.scans||[]).every(x=>typeof x.read==='string'&&typeof x.mark==='string'&&typeof x.station==='string'&&typeof x.time==='string'),'Invalid scanner read.');
   need(s.settings.alerts==null||Array.isArray(s.settings.alerts)&&s.settings.alerts.length<=50&&s.settings.alerts.every(a=>a&&['id','title','doc','when','to'].every(k=>typeof a[k]==='string')&&a.title.length<=80&&
     ['due','nodate','value','old'].includes(a.when)&&Number.isFinite(a.days)&&a.days>=0&&Number.isFinite(a.amount)&&a.amount>=0&&typeof a.on==='boolean'),'Invalid alert rule.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};

@@ -354,7 +354,7 @@ const Quo={key:'',id:'',d:null,base:null,files:[],dirty:false,n:0,busy:null,stas
       ${off?`<span class="od-ribbon is-lost">Cancelled</span>`:''}<h1 class="od-no">${esc(o?.no||'New')}${o&&draft&&qRev(o)-(sent?1:0)>0?`<small>Rev ${qRev(o)-(sent?1:0)}</small>`:''}</h1>${o?.lost?`<p class="od-lostwhy">${esc(o.lost.reason+(o.lost.note?' — '+o.lost.note:''))}</p>`:''}
       <div class="od-cols"><div>${left}</div><div>${right}</div></div>
       ${odTabs([['lines','Order Lines',this.lines(o,edit)],['info','Other Info',info],['files','Drawings'+(draws.length?` <b>${draws.length}</b>`:''),files]])}</form>
-      ${o&&!draft?dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+linkedDocsPanel(o.id):''}`;
+      ${o&&!draft?flowPanels('sales',o)+dplanPanel(o)+invoicesPanel(o)+returnsPanel(o)+linkedDocsPanel(o.id):''}`;
     const view=odPage(o?.no||'New',[acts.join(''),odSteps(SALE_STEPS,off?'':saleStep(o))],body,(!o?'':'<button type="button" class="btn btn-sm" onclick="salesEdit()">New</button>')+gear,this.side(o,Chat.html('sales',o)));
     view.querySelector('.od-wrap').classList.toggle('has-paper',this.sideTab(o)==='paper');setTimeout(()=>this.paper());
     if(this.splitOff&&this.splitOff!=='pending'&&this.splitOff!==k)this.splitOff='';

@@ -21,6 +21,7 @@ const OSet={
     const general=['General Settings','gear',[
       ...(boss?[['Users',[S('Users & sign-ins','users people sign in password role job access add user','Add a person, give a job, switch a sign-in off. '+stN(stPeople().length,'person','people')+' now.','Manage Users',"App.go('users')"),
         S('Employees','employees staff team people','The people of AMBS, with their department. '+stN((state.employees||[]).filter(e=>e.active!==false).length,'employee')+'.','Manage Employees',"App.go('employees')")]]]:[]),
+      ['Security',[S('Two-step sign-in','two step sign in security code authenticator phone 2fa mfa otp lost phone','After the password, a 6-digit code from an app on your phone.'+(isOwner()?' You can also remove the code of a person who lost the phone.':''),'Set up','Mfa.open()')]],
       ['Companies',[company,S('Document layout','document layout pdf paper quotation invoice look logo colours footer','How quotations, orders and invoices look on paper.','Configure Document Layout','docLookEdit()'),
         S('Locations','locations stores warehouse places projects sites',stN(places.length,'place')+': your stores, the customers’ projects and the vendors’ sites.','Manage Locations',"App.go('places')")]],
       ...(boss?[['Studio',[S('Add, rename or hide fields','studio fields screens customize form','Change the screens yourself: customers, quotations, items, deliveries and more.','Open Studio','studioPick()'),
@@ -35,7 +36,9 @@ const OSet={
       ['Purchase','cart',[['Approval',[S('Purchase approval','purchase approval limit approve manager amount','A purchase from this amount (AED, before VAT) waits until a Manager approves it.','','',
           {tick:'poOn',on:poLimit()>0,fields:`<label class="os-f"><span>From (AED)</span><input class="inp" type="number" min="0" step="0.01" name="poLimit" value="${poLimit()>0?poLimit():''}" data-was="${poLimit()>0?poLimit():''}" aria-label="Approval amount"></label>`}),
           S('Second approval','second two approvals approvers large purchase limit manager','From this amount (AED, before VAT) two different Managers must approve. Empty = one approval is enough.','','',
-          {fields:`<label class="os-f"><span>From (AED)</span><input class="inp" type="number" min="0" step="0.01" name="poLimit2" value="${poLimit2()||''}" data-was="${poLimit2()||''}" aria-label="Second approval amount"></label>`})]]]],
+          {fields:`<label class="os-f"><span>From (AED)</span><input class="inp" type="number" min="0" step="0.01" name="poLimit2" value="${poLimit2()||''}" data-was="${poLimit2()||''}" aria-label="Second approval amount"></label>`})]],
+        ['Vendor bills',[S('Bill price check','bill price check tolerance purchase price vendor invoice match three way','A bill line priced above the purchase price by more than this (%) is confirmed only by a Manager, with the reason. 0 = any higher price.','','',
+          {fields:`<label class="os-f"><span>Tolerance (%)</span><input class="inp" type="number" min="0" max="100" step="0.1" name="billTol" value="${billTol()}" data-was="${billTol()}" aria-label="Bill price tolerance"></label>`})]]]],
       ['Data','sheet',[['Import and export',[S('Import from Excel','import excel csv upload sheet customers contacts vendors items','Bring in customers, contacts, vendors or items from a sheet.','Import',"App.go('import')"),
           ...(canExport()?[S('Export and backup','export backup odoo excel download zip','All data for Odoo or Excel, and the automatic backup of every night.','Export',"App.go('export')")]:[]),
           S('Duplicates','duplicates copies merge double',dups?stN(dups,'possible copy','possible copies')+' to look at.':'No copies: every customer, vendor and item is there once.','Find duplicates',"App.go('dups')",{n:dups})]],
@@ -64,7 +67,8 @@ const OSet={
     try{const e=f.elements, next={};
       if(e.company){for(const n of ['company','phone','email','address','trn'])next[n]=e[n].value.trim();need(next.company,'The company name is needed.');need(!next.email||/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(next.email),'Enter a valid email address.');}
       if(e.poLimit){const on=e.poOn.checked, v=e.poLimit.value.trim(), n=on?(v===''?PO_LIMIT_DEFAULT:round2(+v)):0;need(Number.isFinite(n)&&n>=0,'The approval amount must be 0 or more.');next.poLimit=n;}
-      if(e.poLimit2){const v=e.poLimit2.value.trim(), n=v===''?0:round2(+v), first=next.poLimit??poLimit();need(Number.isFinite(n)&&n>=0,'The second approval amount must be 0 or more.');need(!n||!first||n>=first,'The second approval amount must be at or above the first.');next.poLimit2=n;}
+      if(e.billTol){const v=e.billTol.value.trim(), n=v===''?0:Math.round(+v*10)/10;need(Number.isFinite(n)&&n>=0&&n<=100,'The bill price tolerance is between 0 and 100%.');next.billTol=n;}
+    if(e.poLimit2){const v=e.poLimit2.value.trim(), n=v===''?0:round2(+v), first=next.poLimit??poLimit();need(Number.isFinite(n)&&n>=0,'The second approval amount must be 0 or more.');need(!n||!first||n>=first,'The second approval amount must be at or above the first.');next.poLimit2=n;}
       await commit(s=>{s.settings={...s.settings,...next};});toast('Saved.','ok');App.render();}
     catch(err){toast(err.message,'bad');}},
   discard(){App.render();toast('Changes discarded.','ok');}

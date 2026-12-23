@@ -5,7 +5,7 @@ import './privacy.js';
 import './trail.js';
 const PRIVACY = globalThis.AMBS_PRIVACY;
 const BOOKS = globalThis.AMBS_BOOKS;
-const TRAIL = globalThis.AMBS_TRAIL;
+const TRAIL = globalThis.AMBS_TRAIL, RULES = globalThis.AMBS_RULES, WATCH = globalThis.AMBS_WATCH;
 
 const maximumBytes = 12 * 1024 * 1024;
 const endpoint = Deno.env.get('SUPABASE_URL');
@@ -317,10 +317,37 @@ async function isSales(email) {
   try { return await rpc('is_sales', { p_email: email }); }
   catch { const w = await rpc('read', { p_email: email }); return w?.role === 'staff' && PRIVACY.isSalesman(w.snapshot?.state?.settings, email); }   // before the Dec 2026 migration
 }
+function tokenAal(token) {
+  try { return JSON.parse(atob(token.slice(7).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal || 'aal1'; } catch { return 'aal1'; }
+}
+/* a person lost the phone with the code app: the super admin removes the code, the person signs in with the password and sets it up again */
+async function mfaReset(body, email) {
+  if (await rpc('member', { p_email: email }) !== 'owner') return answer({ message: 'Only the super admin can remove a code.' }, 403);
+  const who = typeof body?.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
+  if (!who.includes('@')) return answer({ message: 'Type the email of the person.' }, 400);
+  const admin = { apikey: serviceKey, Authorization: 'Bearer ' + serviceKey };
+  let found = null;
+  for (let page = 1; page <= 20 && !found; page++) {
+    const r = await fetch(endpoint + '/auth/v1/admin/users?page=' + page + '&per_page=200', { headers: admin });
+    if (!r.ok) return answer({ message: 'The sign-in service is not reachable. Nothing was changed.' }, 503);
+    const list = (await r.json()).users || [];
+    found = list.find(u => (u.email || '').toLowerCase() === who);
+    if (list.length < 200) break;
+  }
+  if (!found) return answer({ message: 'No account with this email.' }, 404);
+  const codes = (found.factors || []).filter(f => f.factor_type === 'totp');
+  if (!codes.length) return answer({ message: 'This person has no code to remove.' }, 404);
+  for (const f of codes) {
+    const r = await fetch(endpoint + '/auth/v1/admin/users/' + found.id + '/factors/' + f.id, { method: 'DELETE', headers: admin });
+    if (!r.ok) return answer({ message: 'The code could not be removed. Try again.' }, 503);
+  }
+  return answer({ ok: true });
+}
 async function crm(request, path, user, email) {
   let body;
   try { body = await readBody(request); } catch { return answer({ message: 'Invalid request.' }, 400); }
   if (path.endsWith('/places')) return await places(body, email);
+  if (path.endsWith('/mfa-reset')) return await mfaReset(body, email);
   if (path.endsWith('/mail-check')) {
     if (!await rpc('member', { p_email: email })) return answer({ message: 'This account does not have AMBS access.' }, 403);
     const address = typeof body?.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
@@ -531,7 +558,7 @@ async function handle(request) {
   const driverReview = request.method === 'POST' && new URL(request.url).pathname.endsWith('/driver-review');
   const picturesCall = request.method === 'POST' && new URL(request.url).pathname.endsWith('/pictures');
   const offerCall = request.method === 'POST' && /\/trip-(offer|cancel)$/.test(new URL(request.url).pathname);
-  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups|member|quote-link)$/.test(new URL(request.url).pathname);
+  const crmCall = request.method === 'POST' && /\/(crm|places|mail-check|vault|people|access|staff-link|backups|member|quote-link|mfa-reset)$/.test(new URL(request.url).pathname);
   if (!['GET', 'PUT'].includes(request.method) && !crmCall && !driverLink && !driverReview && !picturesCall && !offerCall) return answer({ message: 'Method not allowed.' }, 405);
   const token = request.headers.get('authorization');
   if (!token?.startsWith('Bearer ')) return answer({ message: 'Sign in to AMBS.' }, 401);
@@ -543,6 +570,8 @@ async function handle(request) {
       return answer({ message: 'Confirm your account email before signing in.' }, 403);
     }
     if (!await verifiedEmailRequired()) return answer({message:'Verified-email access is temporarily unavailable.'},503);
+    // two-step sign-in (Dec 2026): a person who turned it on must have typed the code of his phone app in this session
+    if ((user.factors || []).some(f => f.status === 'verified') && tokenAal(token) !== 'aal2') return answer({ message: 'Enter the 6-digit code from your authenticator app.', mfa: true }, 401);
     const email = user.email.toLowerCase();
     const path = new URL(request.url).pathname;
     // Drivers, trips and delivery photos are not a salesman's work: closed to him here too, not only in the menu.
@@ -714,6 +743,10 @@ async function handle(request) {
       if (current.snapshot?.state && data.snapshot?.state) data.snapshot.state = PRIVACY.finish(current.snapshot.state, data.snapshot.state, { email, role: current.role }, new Date().toISOString());
       // Record history (trail.js): written here, from the saved workspace and the new one, with the signed-in email. Never from the browser.
       if (data.snapshot?.state) TRAIL.record(current.snapshot?.state || null, data.snapshot.state, email, new Date().toISOString());
+      // a finished checklist is used up by the action it protects (rules.js; checked further down)
+      if (data.snapshot?.state) RULES.stamp(current.snapshot?.state || null, data.snapshot.state, new Date().toISOString());
+      // the alert log: when each alert opened and closed, from the documents after this save (watch.js); never from the browser
+      if (data.snapshot?.state) WATCH.record(current.snapshot?.state || null, data.snapshot.state, new Date().toISOString(), new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10));
       // Confirmed invoices, credit notes and vendor bills, and their payments, are closed (see books.js).
       BOOKS.guard(current.snapshot?.state, data.snapshot?.state, { boss, who: email,
         money: boss || current.snapshot?.state?.settings?.roles?.[email] === 'Accounts' });
@@ -784,6 +817,9 @@ async function handle(request) {
               return answer({ message: 'Change order ' + (e.no || '') + ' is decided by another Manager.' }, 403);
           }
         }
+        // Bills against purchases, sign-offs, checklists, counts, pieces (rules.js, the same file the browser runs)
+        try { RULES.check(prior, candidate, email, { manager, boss }); }
+        catch (error) { return answer({ message: error.message }, 403); }
       }
     } catch (error) {
       return answer({ message: error.message || 'Invalid AMBS workspace.' }, 422);

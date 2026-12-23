@@ -111,6 +111,7 @@ function code128(text){
 /* a scanned or typed code: a lot / serial number, else an item code */
 function pieceFind(s,text){
   const v=String(text||'').trim().toLowerCase();if(!v)return null;
+  const mk=(s.marks||[]).find(m=>m.mark.toLowerCase()===v);if(mk)return {mark:mk};   // a piece of the piece register
   const lots=lotRows(s).filter(r=>r.lot.toLowerCase()===v).sort((a,b)=>(b.qty>EPS)-(a.qty>EPS));
   if(lots.length)return {lot:lots[0],more:lots.length-1};
   const it=skus(s).find(r=>String(r.code||'').toLowerCase()===v);
@@ -121,11 +122,12 @@ const Pieces={
   scan(text){
     const hit=pieceFind(state,text);
     if(!hit)return toast('Nothing has the code “'+String(text||'').trim()+'”.','warn');
+    if(hit.mark)return Marks.view(hit.mark.id);
     if(hit.item)return trackItem(hit.item.id);
     if(hit.more)toast('This number is used by '+(hit.more+1)+' items. The one in stock is shown.','warn');
     lotView(hit.lot.sku,hit.lot.lot);
   },
-  box:()=>`<div class="search yd-scan">${ic('search')}<input class="inp" aria-label="Scan a barcode" placeholder="Scan or type a lot / serial number" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();Pieces.scan(this.value);this.value='';}"></div>`,
+  box:()=>`<div class="search yd-scan">${ic('search')}<input class="inp" aria-label="Scan a barcode" placeholder="Scan or type a lot, serial number or piece mark" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();Pieces.scan(this.value);this.value='';}"></div>`,
   /* the labels of one item: every lot or serial number in stock, `copies` labels each */
   rows(s,sku,copies=1){
     const lots=lotRows(s,[sku]).filter(r=>r.qty>EPS).sort((a,b)=>String(a.first.at).localeCompare(String(b.first.at))||a.lot.localeCompare(b.lot));

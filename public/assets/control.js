@@ -107,24 +107,17 @@ Eco.decide=function(id,status){
    match show in the bell and on the Dashboard of the people it is for (to: '' everybody, a role such as Manager, or one email).
    Nothing is stored: an alert goes away by itself when the document no longer matches. Silent, like every notification. */
 const ALERT_WHEN={due:'Due within … days (or late)',nodate:'Has no date',value:'Worth at least … AED',old:'Open for more than … days'};
-const ALERT_DOCS={
-  sales:{name:'Sales orders to deliver',route:'sales',when:['due','nodate','value','old'],rows:s=>s.sales.filter(o=>['Confirmed','Partially delivered'].includes(o.status)).map(o=>({id:o.id,no:o.no,who:partnerLabel(s,o.partnerId),date:o.due||'',value:salesTotal(o)||0,at:o.at,open:`salesView(${escapeArg(o.id)})`}))},
-  quotes:{name:'Quotations sent, no answer',route:'sales',when:['value','old'],rows:s=>s.sales.filter(o=>qStage(o)==='Sent').map(o=>({id:o.id,no:o.no,who:partnerLabel(s,o.partnerId),date:'',value:salesTotal(o)||0,at:o.sentAt||o.at,open:`salesView(${escapeArg(o.id)})`}))},
-  purchases:{name:'Open purchases',route:'purchase',when:['due','nodate','value','old'],rows:s=>s.purchases.filter(p=>OPEN_PUR.includes(p.status)).map(p=>({id:p.id,no:p.no,who:partnerLabel(s,p.partnerId),
-    date:(p.shipments||[]).filter(x=>x.status==='On the way').map(x=>x.eta).sort()[0]||'',value:purSub(p),at:p.at,open:`purchaseView(${escapeArg(p.id)})`}))},
-  containers:{name:'Containers on the way',route:'purchase',when:['due'],rows:s=>upcomingRows(s).map(({p,x})=>({id:p.id+':'+x.id,no:x.container||x.bl||p.no,who:partnerLabel(s,p.partnerId),date:x.eta,value:0,at:x.at,open:`purchaseView(${escapeArg(p.id)})`}))},
-  orders:{name:'Production orders',route:'production',when:['old'],rows:s=>s.orders.filter(o=>['Draft','Released'].includes(o.status)).map(o=>({id:o.id,no:o.no,who:labelOf(s,o.sku),date:'',value:0,at:o.at,open:`orderView(${escapeArg(o.id)})`}))},
-  bills:{name:'Vendor bills to pay',route:'bills',when:['due','value'],rows:s=>billsOf(s).filter(x=>x.b.status==='Posted'&&invDue(x.b)>0.005).map(x=>({id:x.b.id,no:x.b.no,who:partnerLabel(s,x.p.partnerId),date:x.b.due||'',value:invDue(x.b),at:x.b.date,open:`purchaseView(${escapeArg(x.p.id)})`}))}
-};
+// the documents and the rule come from watch.js (the server checks the same); here: the page each opens and the words
+const ALERT_OPEN={sales:r=>`salesView(${escapeArg(r.pid)})`,quotes:r=>`salesView(${escapeArg(r.pid)})`,purchases:r=>`purchaseView(${escapeArg(r.pid)})`,containers:r=>`purchaseView(${escapeArg(r.pid)})`,
+  orders:r=>`orderView(${escapeArg(r.pid)})`,bills:r=>`purchaseView(${escapeArg(r.pid)})`};
+const ALERT_DOCS=Object.fromEntries(Object.entries({sales:['Sales orders to deliver','sales',['due','nodate','value','old']],quotes:['Quotations sent, no answer','sales',['value','old']],
+  purchases:['Open purchases','purchase',['due','nodate','value','old']],containers:['Containers on the way','purchase',['due']],orders:['Production orders','production',['old']],bills:['Vendor bills to pay','bills',['due','value']]})
+  .map(([k,[name,route,when]])=>[k,{name,route,when,rows:s=>AMBS_WATCH.rows(s,k).map(r=>({...r,who:r.who||(r.sku?labelOf(s,r.sku):''),open:ALERT_OPEN[k](r)}))}]));
 const ALERT_TO=[['','Everybody (not salesmen)'],['Manager','Managers and administrators'],['Operations','Operations'],['Purchase','Purchase'],['Store','Store'],['Accounts','Accounts']];
 const addDays=(d,n)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10);};
 function alertHits(s,a,today=todayISO()){
-  const d=ALERT_DOCS[a.doc];if(!d||!a.on)return [];
-  let rows=[];try{rows=d.rows(s);}catch{return [];}
-  return rows.filter(r=>a.when==='due'?!!r.date&&r.date<=addDays(today,a.days||0):a.when==='nodate'?!r.date:a.when==='value'?r.value>=(a.amount||0)-0.005:
-    a.when==='old'?!!r.at&&String(r.at).slice(0,10)<=addDays(today,-(a.days||0)):false);
-}
-const alertMine=(s,a)=>!isSalesman(s)&&(!a.to||a.to===myRole(s)||a.to.includes('@')&&a.to===meKey()||isOwner());
+  return AMBS_WATCH.hits(s,a,today).map(r=>({...r,who:r.who||(r.sku?labelOf(s,r.sku):''),open:ALERT_OPEN[a.doc](r)}));
+}const alertMine=(s,a)=>!isSalesman(s)&&(!a.to||a.to===myRole(s)||a.to.includes('@')&&a.to===meKey()||isOwner());
 const alertWhen=a=>a.when==='due'?'due within '+a.days+' days':a.when==='old'?'open for more than '+a.days+' days':a.when==='value'?'worth at least '+aed(a.amount)+' AED':'without a date';
 const Alerts={
   mine(s=state){return (s.settings.alerts||[]).filter(a=>a.on&&alertMine(s,a));},
@@ -136,10 +129,13 @@ const Alerts={
       `<details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">An administrator makes a rule: which documents, when (due soon, no date, a large amount, open too long) and for whom. Every matching document shows here and in the bell of those people, silently. It goes away by itself when the document no longer matches.</div></details>`+
       (mine.length?mine.map(a=>{const hits=alertHits(state,a);
         return `<section class="card erp-table"><div class="card-head"><div><div class="card-title">${esc(a.title)} <b>${hits.length}</b></div><div class="sub">${esc(ALERT_DOCS[a.doc]?.name+' · '+alertWhen(a))}</div></div></div>
-          ${table(['Document','Company / item','Date','Amount (AED)',''],hits.slice(0,200).map(r=>[`<b>${esc(r.no)}</b>`,esc(r.who||'—'),esc(r.date?fmtDate(r.date):'—'),r.value?esc(aed(r.value)):'—',openBtn(r.open)]),'Nothing matches now.')}</section>`;}).join(''):
+          ${table(['Document','Company / item','Date','Amount (AED)','Open since',''],hits.slice(0,200).map(r=>{const since=state.watch?.open?.[a.id]?.[r.id]?.since;
+            return [`<b>${esc(r.no)}</b>`,esc(r.who||'—'),esc(r.date?fmtDate(r.date):'—'),r.value?esc(aed(r.value)):'—',since?esc(stamp(since)):'<span class="sub">next save</span>',openBtn(r.open)];}),'Nothing matches now.')}</section>`;}).join(''):
         `<section class="card"><div class="card-body sub">${rules.length?'No alert is for you.':'No alert yet.'+(admin?' Click “New alert”.':' An administrator makes them.')}</div></section>`)+
       (admin&&rules.length?panel('Rules',table(['Alert','Documents','When','For','',''],rules.map(a=>[esc(a.title),esc(ALERT_DOCS[a.doc]?.name||a.doc),esc(alertWhen(a)),esc(ALERT_TO.find(t=>t[0]===a.to)?.[1]||a.to),
-        a.on?statusChip('ok','On'):statusChip('warn','Paused'),`<div class="inv-acts">${small(a.on?'Pause':'Turn on',`Alerts.toggle(${escapeArg(a.id)})`)}${small('Edit',`Alerts.edit(${escapeArg(a.id)})`)}${dangerSmall('Delete',`Alerts.remove(${escapeArg(a.id)})`)}</div>`]))):'');
+        a.on?statusChip('ok','On'):statusChip('warn','Paused'),`<div class="inv-acts">${small(a.on?'Pause':'Turn on',`Alerts.toggle(${escapeArg(a.id)})`)}${small('Edit',`Alerts.edit(${escapeArg(a.id)})`)}${dangerSmall('Delete',`Alerts.remove(${escapeArg(a.id)})`)}</div>`]))):'')+
+      (state.watch?.at?`<p class="sub">${esc('Checked by the server at every save · last '+stamp(state.watch.at))}</p>`:'')+
+      (state.watch?.closed?.length?`<details class="mv-legacy"><summary>Closed alerts (${state.watch.closed.length})</summary>${textTable(['Alert','Document','Open since','Closed'],state.watch.closed.slice(-100).reverse().map(c=>[c.title+(c.off?' (rule off)':''),c.no,stamp(c.since),stamp(c.until)]))}</details>`:'');
   },
   edit(id=''){
     if(!isAdmin())return toast('Only an administrator makes alerts.','warn');

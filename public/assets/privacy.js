@@ -135,7 +135,7 @@
     return { hidden, a, part };
   }
   const LINKED = ['trips', 'transfers', 'jobs', 'plans', 'orders'];
-  const NONE = ['pplans', 'planSnaps', 'journals', 'accounts', 'certs', 'reviews', 'waCards', 'waAsks', 'checks', 'tenders', 'holds', 'ecos', 'changes'];   // not a salesman's business: never sent
+  const NONE = ['pplans', 'planSnaps', 'journals', 'accounts', 'certs', 'reviews', 'waCards', 'waAsks', 'checks', 'tenders', 'holds', 'ecos', 'changes', 'counts', 'forecasts', 'fcPlans', 'services', 'marks', 'scans'];   // not a salesman's business: never sent
   const GUARDED = ['partners', 'locations', 'sales', 'leads', 'sendLog', ...LINKED];
   const TEXT_KEYS = ['notes', 'note', 'address', 'address2', 'phone', 'email', 'contact', 'reference', 'mapUrl', 'url',
     'remarks', 'customerName', 'project', 'description', 'system', 'toLocation', 'receiver', 'receiverPhone', 'lat', 'lng'];
@@ -180,7 +180,7 @@
   function view(s, me, today) {
     me = lc(me);
     const p = plan(s, me, today), out = { ...s };
-    for (const table of NONE) if (Array.isArray(s[table])) out[table] = [];
+    for (const table of NONE) if (Array.isArray(s[table])) out[table] = []; delete out.watch;   // the alert log names quotations
     for (const table of GUARDED) if (Array.isArray(s[table])) out[table] = s[table].map(r => p.hidden(table, r) ? mask(table, r, p.part) : r);
     for (const table of ['materials', 'parts', 'products', 'variants', 'recipes', 'workcenters', 'events', ...LINKED]) if (Array.isArray(out[table])) out[table] = out[table].map(noCost);
     const vend = vendIds(s), buy = l => (l || []).map(x => { const o = noCost(x); delete o.price; return o; });
@@ -239,6 +239,7 @@
     out.events = (s.events || []).filter(e => !root.AMBS_COSTS.isValue(e)).map(noCost);
     if (s.settings?.goals) out.settings = without(s.settings, ['goals']);
     out.changes = root.AMBS_TRAIL ? root.AMBS_TRAIL.forOps(out, s.changes) : [];   // record history without prices (trail.js)
+    delete out.watch;   // the alert log names quotations; Operations sees his alerts on the page
     return out;
   }
   /* put the changes between `sent` and `got` on top of `cur` */

@@ -94,7 +94,7 @@ await test('a part gets variants: the stock and its value move to the variant',a
 await test('goods received, billed in another month: the cost is in the month of the receipt',async()=>{
   const app=nets();await receive(app,'oct',{qty0:100});await when(app,'2026-10-10');await app.act('billCreate','oct');const p=()=>app.row('purchases','oct'), id=p().bills[0].id;
   assert.deepEqual([acc(app,'2026-10-31')['5000'],acc(app,'2026-10-31')['2050']],[9000,-9000]);
-  await app.fill('billEdit',['oct',id],{date:'2026-11-05',q0:60,p0:92});await app.fill('billPost',['oct',id]);
+  await app.fill('billEdit',['oct',id],{date:'2026-11-05',q0:60,p0:92});await app.fill('billPost',['oct',id],{why:'Price went up'});   // above the purchase price: the reason is asked
   assert.deepEqual([acc(app,'2026-10-31')['5000'],acc(app,'2026-10-31')['2050']],[9000,-9000]);
   const nov=acc(app,'2026-11-30');assert.deepEqual([nov['5000'],nov['2050'],nov['2000']],[9000-5400+5520,-3600,-5796]);agree(app);
 });
