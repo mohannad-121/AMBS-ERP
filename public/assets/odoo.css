@@ -450,3 +450,34 @@ html body .modal-back.pj-win .ct-proj select option{background:var(--o-bg,#1f232
 .qbox-menu{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:5;display:flex;flex-direction:column;min-width:160px;padding:4px;border:1px solid var(--od-line);border-radius:8px;background:#fff;box-shadow:0 6px 18px rgba(20,24,50,.18);cursor:default}
 .qbox-menu>*{display:block;padding:7px 10px;border:0;border-radius:6px;background:none;color:#1f2937;font:inherit;font-size:13px;text-align:left;white-space:nowrap;cursor:pointer}.qbox-menu>*:hover{background:#eef2ff}
 .qp-add{position:sticky;top:0;z-index:3;display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid var(--od-line);background:#fff;cursor:default}
+/* ===== Every form that is filled in looks like Odoo (Dec 2026, the owner): plain fields with one line under them, no boxes and
+   no icons inside, label on the left, quiet notes, a small "More details" link, Save and Discard at the bottom left. ===== */
+.erp-modal-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color])),.erp-modal-body .field select,.erp-modal-body select.sel,.erp-modal-body select,.erp-modal-body textarea{min-height:34px;height:auto;padding:5px 2px!important;border:0!important;border-bottom:1px solid var(--od-line)!important;border-radius:0!important;background-color:transparent!important;background-image:none!important;box-shadow:none!important;font-size:14px!important;color:var(--o-text)}
+.erp-modal-body select.sel,.erp-modal-body .field select,.erp-modal-body form select,.erp-modal-body div select{padding-right:22px!important;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6z' fill='%23888'/></svg>")!important;background-repeat:no-repeat!important;background-position:right 4px center!important;appearance:none}
+.erp-modal-body textarea{border:1px solid transparent!important;border-bottom-color:var(--od-line)!important;resize:vertical}
+.erp-modal-body :is(input,select,textarea):hover{border-bottom-color:var(--od-mut)!important}
+.erp-modal-body :is(input,select,textarea):focus{outline:0!important;border-bottom-color:var(--od-acc)!important;box-shadow:0 1px 0 var(--od-acc)!important}
+.erp-modal-body .inp::placeholder,.erp-modal-body textarea::placeholder{color:#adb5bd}
+.erp-modal-body .erp-pick::before,.erp-modal-body .ico-in>svg,.erp-modal-body .field>.ico,.erp-modal-body .inp-ico{display:none!important}
+.erp-modal-body .form-grid{gap:2px 44px!important}
+.erp-modal-body .field.fo-lr{display:grid!important;grid-template-columns:150px minmax(0,1fr);align-items:center;gap:12px;min-height:38px;margin:0!important}
+.erp-modal-body .field.fo-lr>label{padding:0!important}
+.erp-modal-body .fo-l{font-size:13.5px!important;font-weight:600!important;color:var(--o-text)!important;padding-top:0!important}
+.erp-modal-body .fo-l .opt{font-weight:400;color:var(--od-mut);font-size:11.5px;margin-left:6px}
+/* notes: grey text, no card */
+.erp-modal-body .note{background:none!important;border:0!important;box-shadow:none!important;padding:2px 0!important;margin:8px 0!important;color:var(--od-mut)!important;font-size:12.5px!important;border-radius:0!important}
+.erp-modal-body .note.warn,.erp-modal-body .note.bad{color:#b45309!important}
+/* "More details": a small link like Odoo's, no big bar */
+.erp-modal-body details.qs-more{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;padding:0!important;margin-top:10px!important}
+.erp-modal-body details.qs-more>summary{list-style:none;cursor:pointer;padding:6px 0!important;border:0!important;border-top:1px solid var(--od-line)!important}
+.erp-modal-body details.qs-more>summary::-webkit-details-marker{display:none}.erp-modal-body details.qs-more>summary::after{content:none!important;display:none!important}
+.erp-modal-body details.qs-more .qs-n,.erp-modal-body details.qs-more .qs-head small,.erp-modal-body details.qs-more>summary svg,.erp-modal-body details.qs-more>summary .qs-chev{display:none!important}
+.erp-modal-body details.qs-more .qs-head{display:inline!important;padding:0!important}.erp-modal-body details.qs-more .qs-head b{font-size:13px!important;font-weight:600!important;color:var(--od-acc)!important}
+.erp-modal-body details.qs-more .qs-head b::after{content:' ▸'}.erp-modal-body details.qs-more[open] .qs-head b::after{content:' ▾'}
+/* the window: plain white, Save and Discard bottom left */
+html:root:root body .modal-back.erp-form .modal{background:var(--g-solid,#fff)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:8px!important}
+html:root:root body .modal-back.erp-form .modal :is(.modal-head,.modal-foot){background:transparent!important}
+html:root:root body .modal-back.erp-form .modal .modal-head h3{font-size:18px;font-weight:600}
+html:root:root body .modal-back.erp-form .modal .modal-foot{flex-direction:row-reverse;justify-content:flex-end!important;gap:8px}
+html:root:root body .modal-back.erp-form .modal .modal-foot .btn{border-radius:4px!important;min-height:34px;padding:6px 14px;box-shadow:none!important}
+@media(max-width:640px){.erp-modal-body .field.fo-lr{grid-template-columns:1fr;gap:0}.erp-modal-body :is(input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]),select,textarea){font-size:16px!important;min-height:42px}}
