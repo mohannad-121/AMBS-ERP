@@ -113,7 +113,7 @@ function startClock(){ const set=()=>{ const c=$('#clock'); if(!c)return; const 
 
 /* AMBS workspace domain model. */
 const LEGACY=['meta','materials','products','bom','plans','purchaseRequests','receipts','movements','stockChecks','weighDocs'];
-const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders'];
+const LIVE=['partners','locations','materials','parts','products','variants','recipes','plans','orders','purchases','jobs','events','reviews','sales','drivers','trips','attributes','workcenters','transfers','certs','employees','sendLog','planSnaps','pplans','accounts','journals','waCards','waAsks','crmReqs','shifts','visits','crmLog','crmMail','crmMsgs','checks','tenders','holds'];
 /* Accounting: the built-in chart of accounts. Custom accounts are in s.accounts, manual journal entries in s.journals. */
 const ACC_TYPES=['Asset','Liability','Equity','Income','Cost of sales','Expense'];
 const ACC_BASE=[['1000','Cash','Asset'],['1010','Bank','Asset'],['1150','Payments in transit (not yet in the bank)','Asset'],['1200','Accounts receivable (customers)','Asset'],
@@ -346,7 +346,8 @@ function splitLots(s,lines){
   }
   return out;
 }
-function event(s,id,type,lines,note=''){
+/* ctx: the delivery this stock goes out for ({saleId,partnerId,siteId}); its own stock holds may be taken (yard.js) */
+function event(s,id,type,lines,note='',ctx=null){
   need(!get(s,'events',id),'This action has already been recorded.');
   lines=splitLots(s,lines);
   const lotTotals=new Map();
@@ -369,7 +370,9 @@ function event(s,id,type,lines,note=''){
     need(Number.isFinite(balance+delta) && balance+delta>=-EPS,
       'Insufficient stock for '+label(item(s,sku))+' at '+locName(s,location)+'. Available '+nfmt(balance,6)+' '+item(s,sku).unit+'.');
   }
+  holdGuard(s,type,totals,ctx);
   s.events.push({id,type,lines,note,at:now(),by:whoami()});
+  holdUse(s,totals,ctx);
 }
 function stockEventContext(s,lines,rawParty='',selectedSite=''){
   // rawParty: the partner id chosen on the form (older forms sent JSON ["customers", id])
@@ -547,7 +550,8 @@ function reserved(s,sku,location,exclude=''){
   const plans=s.plans.filter(p=>p.status==='Reserved' && p.location===location && p.id!==exclude);
   const left=p=>p.qty?Math.max(0,1-orderMade(p)/p.qty):1; // orders partly received reserve only the rest
   // a subcontracted order's material already sent out is at the subcontractor, no longer reserved here
-  return orders.concat(plans).reduce((n,p)=>n+p.materials.filter(l=>l.sku===sku).reduce((sum,l)=>sum+Math.max(0,l.qty*left(p)-(p.subcontract?atSub(s,p,sku):0)),0),0);
+  return orders.concat(plans).reduce((n,p)=>n+p.materials.filter(l=>l.sku===sku).reduce((sum,l)=>sum+Math.max(0,l.qty*left(p)-(p.subcontract?atSub(s,p,sku):0)),0),0)+
+    heldQty(s,sku,location); // stock held for a project (yard.js)
 }
 function emptyStateData(settings={}){
   return {...Object.fromEntries(LIVE.map(k=>[k,[]])),settings:{...DEFAULTS,...settings},deletedWorkbookParts:[],schema:3};
@@ -3677,12 +3681,12 @@ const TITLES={home:'Home',team:'Team activity',items:'Items & stock',dashboard:'
   sales:'Quotations & Orders',purchase:'Purchasing',replenish:'Replenishment',whatsapp:'WhatsApp',lots:'Lots & Serials',stockloc:'Stock by Location',inventory:'Inventory',movement:'Stock Movements',dispatch:'Packing & Dispatch',reports:'Reports',
   tools:'Tools',settings:'Settings',users:'Users & sign-ins',places:'Locations',import:'Import from Excel',dups:'Duplicates',market:'Market Sections',steel:'Steel Weight Calculator',
   prodcalc:'Product Calculator','prodcalc-new':'Product Take-off',nesting:'Product Nesting',
-  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',offers:'Vendor offers',
+  opplan:'Plan to order',capacity:'Capacity plan',leadtimes:'Part lead times',quality:'Quality',offers:'Vendor offers',holds:'Stock holds',loads:'Load planning',
   'plan-new':'Production','purchase-new':'Purchasing',
   visits:'Daily Visits',crmdash:'CRM Dashboard',pipeline:'Pipeline',marketing:'Marketing',requests:'Permissions',control:'Sales Control',tree:'Contact Tree',clock:'Time Clock',teamday:'Visits & check-ins',sos:'Sales orders',contacts:'Contact List',quotations:'Quotation List',export:'Export & import',acts:'My Activities',teams:'Teams',crmrep:'Forecast & Reports',crmset:'CRM Configuration'};
 /* Owner (super admin): everything an administrator can do, plus his own pages (the team's work, the folder of each salesman). */
 /* Build version: stamped by scripts/bump-version.py together with the ?v= links in index.html. */
-const AMBS_VERSION='2026.12.21-2331';
+const AMBS_VERSION='2026.12.23-1317';
 const isOwner=()=>typeof CLOUD!=='undefined'&&CLOUD.role==='owner';
 /* only the super admin (Moaath) takes contacts or data out of AMBS: Excel, ZIP or backup file. Nobody else, administrators included. */
 const canExport=()=>isOwner();
@@ -3783,9 +3787,9 @@ const GROUPS=[
   ['Planning',[['opplan','cal'],['capacity','factory'],['planning','chart'],['sheets','list'],['leadtimes','history']]],
   ['Manufacturing',[['production','wrench'],['bom','tree'],['workcenters','factory']]],
   ['Cutting',[['prodcalc','calc'],['nesting','bom'],['steel','calc'],['market','grid']]],
-  ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['quality','ok'],['lots','tag']]],
+  ['Inventory',[['inventory','layers'],['deliveries','route'],['dispatch','truck'],['replenish','refresh'],['quality','ok'],['lots','tag'],['holds','box']]],
   ['Tracking',[['stockloc','pin'],['movement','swap']]],
-  ['Transport',[['tracking','route'],['drivers','driver'],['whatsapp','phone']]],
+  ['Transport',[['tracking','route'],['loads','truck'],['drivers','driver'],['whatsapp','phone']]],
   ['Products',[['attributes','list'],['materials','stack'],['parts','nut'],['products','box']]],
   ['System',[['reports','chart'],['employees','users'],['import','sheet'],['dups','ok'],['export','download'],['settings','gear']]]
 ];
@@ -10545,7 +10549,7 @@ function deliveryEdit(id){
           {sku:l.sku,location:job.location,delta:-l.qty},
           ...(job.trackAtDestination?[{sku:l.sku,location:job.destination,delta:l.qty}]:[])
         ]);
-        event(s,eventId,'Customer delivery',lines,job.no+' · '+ref);
+        event(s,eventId,'Customer delivery',lines,job.no+' · '+ref,{partnerId:job.partnerId,siteId:job.destination||''});
         Object.assign(get(s,'events',eventId),{jobId:id,deliveredQty:count,reference:ref,destination:job.destination,
           partnerId:job.partnerId,siteId:job.destination});
         job.delivered+=count; job.status=job.delivered===job.qty?'Delivered':'Partially delivered';
@@ -10865,7 +10869,7 @@ let Lots={q:'',all:false};
 function lotsPage(){
   const all=lotRows(state).filter(r=>Lots.all||r.qty>EPS).sort((a,b)=>String(b.first.at).localeCompare(String(a.first.at)));
   const tracked=[...current(state,'materials'),...current(state,'parts'),...current(state,'products')].filter(r=>trackingOf(state,r.id));
-  return head('Operations',TITLES.lots)+
+  return head('Operations',TITLES.lots,Pieces.box(),button('Print labels','Pieces.choose()','btn-sm','tag'))+
     `<section class="card erp-table"><div class="card-head"><div class="card-title">Lots &amp; serial numbers</div>
       <label class="sub"><input type="checkbox" ${Lots.all?'checked':''} onchange="Lots.all=this.checked;App.render()"> Show used and delivered lots</label></div>
     <details class="pg-help"${PGH.o?' open':''} ontoggle="PGH.o=this.open"><summary>${ic('help')}How this page works</summary><div class="pg-help-b">Turn on <b>Tracking</b> (by lot or by serial number) on a raw material, part or product. Stock received from then on gets a lot or serial number: type it on the receipt, or leave it empty and AMBS names it. Stock going out uses the oldest lots first unless you choose one. Click a lot to see where it came from and where it went.
@@ -10884,7 +10888,7 @@ function lotView(sku,lot){
         esc(mine.map(l=>locName(state,l.location)).join(' → ')),
         esc(mine.map(l=>(l.delta>0?'+':'')+qfmt(l.delta,it?.unit)).join(' / ')),esc(linked.company||'—'),esc(e.note||'—')];}),'No movements.')+
     certsPanel(sku,lot)+lotGenealogy(state,sku,lot),
-    actionGroup(button('Add certificate',`certEdit(${escapeArg(sku)},${escapeArg(lot)})`,'btn-sm','plus')));
+    actionGroup(button('Print label',`Pieces.one(${escapeArg(sku)},${escapeArg(lot)})`,'btn-sm','tag'),button('Add certificate',`certEdit(${escapeArg(sku)},${escapeArg(lot)})`,'btn-sm','plus')));
 }
 /* Production traceability (Odoo: a finished serial points back to the component lots and vendor receipts). A production
    receipt holds the component lots it used (stock out) and the lot / serial it made (stock in), so:
@@ -11338,7 +11342,7 @@ function salesDeliver(id){
         const ship=salesShipment(s,r,amounts,location), stock=ship.stock;
         need(stock.length,'Enter a delivered quantity.');
         const out=Dlv.out(s,r);
-        event(s,eventId,'Sales delivery',stock,r.no+' · '+ref);
+        event(s,eventId,'Sales delivery',stock,r.no+' · '+ref,{saleId:r.id,partnerId:r.partnerId,siteId:r.siteId||''});
         Object.assign(get(s,'events',eventId),{salesId:id,reference:ref,out,partnerId:r.partnerId,siteId:r.siteId||''});
         postShipment(s,r,eventId,ship);
         r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
@@ -12684,6 +12688,10 @@ function validateState(s){
   for(const t of s.tenders)need(typeof t.no==='string'&&!!item(s,t.sku)&&Number.isFinite(t.qty)&&t.qty>0&&(!t.due||/^\d{4}-\d{2}-\d{2}$/.test(t.due))&&Array.isArray(t.offers)&&t.offers.length<=30&&t.offers.every(o=>o&&typeof o.id==='string'&&!!get(s,'partners',o.partnerId)&&
     ['price','rate'].every(k=>Number.isFinite(o[k])&&o[k]>0)&&['freight','tool','reject'].every(k=>Number.isFinite(o[k])&&o[k]>=0)&&o.reject<=90&&(o.max==null||Number.isFinite(o.max)&&o.max>0)&&/^[A-Z]{3}$/.test(o.cur)&&(!o.ready||/^\d{4}-\d{2}-\d{2}$/.test(o.ready)))&&
     (t.won==null||t.offers.some(o=>o.id===t.won)&&typeof t.purchaseId==='string'),'Invalid vendor offer '+(t.no||'')+'.');
+  for(const h of s.holds)need(typeof h.no==='string'&&!!item(s,h.sku)&&!!get(s,'locations',h.location)&&Number.isFinite(h.qty)&&h.qty>0&&Number.isFinite(h.used)&&h.used>=0&&h.used<=h.qty+1e-6&&
+    ['partnerId','siteId','saleId'].every(k=>typeof h[k]==='string')&&!!h.partnerId&&(h.note==null||typeof h.note==='string'&&h.note.length<=200)&&
+    (h.end==null||!!h.end&&typeof h.end.at==='string'&&typeof h.end.by==='string'),'Invalid stock hold '+(h.no||'')+'.');
+  for(const r of [...s.materials,...s.parts,...s.products,...s.variants])need(['kgEach','m3Each'].every(k=>r[k]==null||Number.isFinite(r[k])&&r[k]>0),'Invalid weight on '+r.code+'.');
   const altOf=(id,partId)=>{const r=get(s,'recipes',id);return !!r&&r.alt===true&&r.partId===partId;};
   for(const o of s.orders)need((o.bomId==null||altOf(o.bomId,o.partId))&&(o.byproducts==null||Array.isArray(o.byproducts)&&o.byproducts.every(b=>item(s,b?.sku)&&Number.isFinite(b.qty)&&b.qty>0&&b.sku!==o.sku)),
     'A production order has an invalid BOM choice or by-product.');
@@ -14313,7 +14321,7 @@ function deliveryInfo(kind,d,s=state){
     description:open.map(l=>item(s,l.sku)?.name+' × '+qfmt(l.qty-l.delivered)).join(', '),items:open.map(l=>({sku:l.sku,qty:l.qty-l.delivered}))};
 }
 const shareable=()=>state.trips.filter(t=>t.status==='Next'&&(t.salesId||t.jobId)).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
-function assignDelivery(kind,docId,tripId='',planKey=''){
+function assignDelivery(kind,docId,tripId='',planKey='',share=''){   // share: the trip of the same truck to preselect (Load planning)
   const old=tripId?get(state,'trips',tripId):null, doc=get(state,kind==='job'?'jobs':'sales',docId);
   if(!doc)return toast('This order no longer exists.','warn');
   if(!state.drivers.length)return infoModal('Assign driver',note('Add a driver first (Master Data → Drivers).','warn'),button('New driver','closeModal();driverEdit()','btn-primary'));
@@ -14336,7 +14344,7 @@ function assignDelivery(kind,docId,tripId='',planKey=''){
       dlvTruck(truck)):''}
     ${formSection('driver','Driver','Who drives and in which vehicle — our own driver or a hired transporter\'s',
       `<div class="field full trip-papers" data-papers></div>`+
-      (!old&&shareable().length?select('Same truck as (shared trip)','shareWith',shareable().map(t=>[t.id,t.no+' · '+(get(state,'drivers',t.driverId)?.name||'')+' · '+(t.customerName||'')+' · '+fmtDate(t.date)]),'',false,'No — its own trip'):'')+
+      (!old&&shareable().length?select('Same truck as (shared trip)','shareWith',shareable().map(t=>[t.id,t.no+' · '+(get(state,'drivers',t.driverId)?.name||'')+' · '+(t.customerName||'')+' · '+fmtDate(t.date)]),share,false,'No — its own trip'):'')+
       select('Driver','driverId',drivers.map(d=>[d.id,d.name+(transporterOf(state,d)?' · '+transporterOf(state,d).name:'')+(vehicleLabel(d)?' · '+vehicleLabel(d):'')+(papersOk(d)?'':'  ⚠ papers missing')]),old?.driverId||'',false,'Choose a driver…')+
       tripVehicleFields(old))}
     ${formSection('route','Trip','When it goes and the distance (worked out by itself)',
@@ -14436,7 +14444,7 @@ function postJobDelivery(s,job,ref){
   const lines=dispatchRows(s,job,count).flatMap(l=>[{sku:l.sku,location:job.location,delta:-l.qty},
     ...(job.trackAtDestination?[{sku:l.sku,location:job.destination,delta:l.qty}]:[])]);
   const eventId=key();
-  event(s,eventId,'Customer delivery',lines,job.no+' · '+ref);
+  event(s,eventId,'Customer delivery',lines,job.no+' · '+ref,{partnerId:job.partnerId,siteId:job.destination||''});
   Object.assign(get(s,'events',eventId),{jobId:job.id,deliveredQty:count,reference:ref,destination:job.destination,
     partnerId:job.partnerId,siteId:job.destination});
   job.delivered+=count;job.status='Delivered';
@@ -14450,7 +14458,7 @@ function postSalesDelivery(s,r,location,ref,qtys=null,planId='',by={}){
   const ship=salesShipment(s,r,amounts,location), stock=ship.stock;
   if(!stock.length)return;
   const eventId=key(), out=Dlv.out(s,r,by.k||(by.trip?'t:'+by.trip:planId||'rest'));
-  event(s,eventId,'Sales delivery',stock,r.no+' · '+ref);
+  event(s,eventId,'Sales delivery',stock,r.no+' · '+ref,{saleId:r.id,partnerId:r.partnerId,siteId:r.siteId||''});
   Object.assign(get(s,'events',eventId),{salesId:r.id,reference:ref,out,...(by.trip?{tripId:by.trip}:{}),partnerId:r.partnerId,siteId:r.siteId||''});
   postShipment(s,r,eventId,ship);
   r.lines.forEach((l,i)=>{l.delivered=measured(item(s,l.sku).unit)?roundMeasured(l.delivered+amounts[i]):l.delivered+amounts[i];});
@@ -15727,7 +15735,7 @@ const APP_ART=(()=>{const c={o:'#F7931E',p:'#9B4F96',t:'#17BEBB',y:'#FFC145',r:'
   control:`<path d="M24 4l17 6v13c0 11-8 18-17 21C15 41 7 34 7 23V10z" fill="${c.d}"/><path d="M16 23l6 6 11-12" fill="none" stroke="${c.y}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   items:`<rect x="5" y="14" width="24" height="24" rx="4" fill="${c.y}"/><rect x="14" y="14" width="6" height="9" fill="${c.o}"/><circle cx="32" cy="26" r="9" fill="none" stroke="${c.d}" stroke-width="4.5"/><path d="M38.5 32.5L44 38" stroke="${c.d}" stroke-width="5" stroke-linecap="round"/>`};
   for(const k in A)A[k]=`<svg class="app-art" viewBox="0 0 48 48" aria-hidden="true">${A[k]}</svg>`;return A;})();
-Object.assign(APP_ART,{quality:APP_ART.confirm,offers:APP_ART.quotations||APP_ART.sales,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
+Object.assign(APP_ART,{quality:APP_ART.confirm,offers:APP_ART.quotations||APP_ART.sales,holds:APP_ART.inventory||APP_ART.items,loads:APP_ART.deliveries||APP_ART.dispatch,opplan:APP_ART.calendar,capacity:APP_ART.workcenters,leadtimes:APP_ART.history,prodcalc:APP_ART.tools,nesting:APP_ART.pipeline,steel:APP_ART.materials,market:APP_ART.bom});
 APP_ART.teamday=APP_ART.clock;APP_ART.sos=APP_ART.sales;
 const appArt=(r,i)=>APP_ART[r]||ic(i);
 /* phone bottom tabs: Home is a house, Stock the inventory boxes, Deliveries the truck */
@@ -16239,7 +16247,7 @@ const App={
     $('#topbar').innerHTML=this.top();wireGlobalSearch();
     const screens={home:homePage,dashboard,tracking:trackingPage,drivers:driversPage,deliveries:deliveriesPage,invoices:invoicesPage,bills:billsPage,lcs:lcsPage,accounting:accountingPage,employees:employeesPage,leads:()=>zlPage('leads'),visits:crmVisitsPage,crmdash:crmDashboardPage,pipeline:crmPipelinePage,marketing:crmMarketingPage,requests:crmRequestsPage,control:crmControlPage,tree:crmTreePage,clock:clockPage,teamday:teamDayPage,sos:()=>Sos.page(),contacts:()=>Contacts.page(),quotations:()=>Lists.page('quotations'),planning:planningPage,sheets:sheetsPage,sales:salesPage,production:productionPage,purchase:purchasingPage,inventory:inventoryPage,movement:movementsPage,
       dispatch:dispatchPage,whatsapp:whatsappPage,reports:reportPage,settings:settingsPage,bom:recipePage,replenish:replenishPage,lots:lotsPage,stockloc:stockLocPage,attributes:attributesPage,workcenters:workcentersPage,tools:toolsPage,
-      team:teamPage,items:itemsPage,quality:()=>Qc.page(),offers:()=>Offers.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
+      team:teamPage,items:itemsPage,quality:()=>Qc.page(),offers:()=>Offers.page(),holds:()=>Holds.page(),loads:()=>Loads.page(),opplan:()=>POrder.page(),capacity:()=>Cap.page(),leadtimes:()=>Times.page(),export:()=>Exp.page(),import:()=>Imp.page(),dups:()=>Dup.page(),users:usersPage,places:placesPage,acts:()=>Acts.page(),teams:crmTeamsPage,crmrep:()=>Rep.page(),crmset:()=>Cfg.page()};
     if(['team','items','acts','teams','crmrep','crmset'].includes(this.route)&&!isOwner())this.route='dashboard';
     if(['import','dups','users'].includes(this.route)&&!isAdmin()||['export','marketing'].includes(this.route)&&!canExport()||['control','requests','tree','clock','contacts','quotations'].includes(this.route)&&!isSalesman()&&!crmBoss()&&!(isOps()&&this.route==='contacts')||this.route==='requests'&&!isSalesman())this.route='dashboard';
     if(isSalesman()&&!SALES_ROUTES.has(this.route)){this.route='dashboard';this.record=null;history.replaceState(null,'','#/dashboard');}

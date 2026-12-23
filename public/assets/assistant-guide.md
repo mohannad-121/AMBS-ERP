@@ -11,9 +11,9 @@ Keywords: menu, left menu, sidebar, where is, find a page, apps, groups, navigat
   - **Sales**: Quotations & Orders, Invoices
   - **Purchase**: Purchasing, Vendor offers, Vendors
   - **Manufacturing**: Production, Bills of Materials, Work Centers
-  - **Inventory**: Inventory, Deliveries, Packing & Dispatch, Replenishment, Lots & Serials
+  - **Inventory**: Inventory, Deliveries, Packing & Dispatch, Replenishment, Quality, Lots & Serials, Stock holds
   - **Tracking**: Stock by Location, Stock Movements
-  - **Transport**: Live Tracking, Drivers, WhatsApp (the Transport report is on Deliveries)
+  - **Transport**: Live Tracking, Load planning, Drivers, WhatsApp (the Transport report is on Deliveries)
   - **Products**: Attributes, Raw Materials, Parts, Products
   - **Planning**: Plan to order, Purchase Planning, Planning Sheets, Part lead times
   - **Cutting**: Product Calculator, Product Nesting, Steel Weight Calculator, Market Sections
@@ -581,9 +581,9 @@ The left sidebar is grouped by app, in the order of the work:
 2. **CRM**: **Pipeline** (`#/pipeline`), **Customers** (`#/customers`). **Sales**: **Quotations & Orders** (`#/sales`), **Invoices** (`#/invoices`).
 3. **Purchase**: **Purchasing** (`#/purchase`), **Vendor offers** (`#/offers`), **Vendors** (`#/suppliers`, previously Suppliers; processing companies are vendors now).
 4. **Manufacturing**: **Production** (`#/production`), **Bills of Materials** (`#/bom`), **Work Centers** (`#/workcenters`).
-5. **Inventory**: **Inventory** (`#/inventory`), **Deliveries** (`#/deliveries`), **Packing & Dispatch** (`#/dispatch`), **Replenishment** (`#/replenish`), **Lots & Serials** (`#/lots`).
+5. **Inventory**: **Inventory** (`#/inventory`), **Deliveries** (`#/deliveries`), **Packing & Dispatch** (`#/dispatch`), **Replenishment** (`#/replenish`), **Lots & Serials** (`#/lots`), **Stock holds** (`#/holds`).
 6. **Tracking**: **Stock by Location** (`#/stockloc`), **Stock Movements** (`#/movement`).
-7. **Transport**: **Live Tracking** (`#/tracking`), **Drivers** (`#/drivers`).
+7. **Transport**: **Live Tracking** (`#/tracking`), **Load planning** (`#/loads`), **Drivers** (`#/drivers`).
 8. **Products**: **Attributes** (`#/attributes`), **Raw Materials** (`#/materials`), **Parts** (`#/parts`), **Products** (`#/products`).
 9. **Planning**: **Plan to order** (`#/opplan`), **Capacity plan** (`#/capacity`), **Purchase Planning** (`#/planning`), **Planning Sheets** (`#/sheets`), **Part lead times** (`#/leadtimes`).
 10. **Cutting**: **Product Calculator** (`#/prodcalc`), **Product Nesting** (`#/nesting`), **Steel Weight Calculator** (`#/steel`), **Market Sections** (`#/market`).
@@ -2106,6 +2106,14 @@ Keywords: vendor offer, offers, compare vendors, compare prices, best price, che
 - **New date** (Purchasing → Upcoming shipments, or on the purchase): type the new arrival date and why. The first date and every change stay on record. A container that is on several purchases gets the new date on all of them.
 - **Change many dates** (Upcoming shipments): paste one line per container: container number (or BL / booking), date (27/01/2027 or 2027-01-27), note. If one line is wrong, nothing is changed.
 - **Split a freight bill** (Purchasing): one freight or customs bill for goods of several purchases. Type the amount, tick the purchases and choose weight, volume, value or quantity. Every purchase gets its part as a landed cost, exact to the fil. A bill number can be used once for the same company and cost type. To correct it, use **Reverse** on each purchase.
+
+## Stock holds, barcode labels and load planning (Dec 2026) 📦
+Keywords: hold, hold stock, held, reserve, reserve stock, reservation, keep stock for a project, allocate, release, free stock, barcode, label, labels, print labels, sticker, scan, scanner, piece, load, loads, load planning, truck, trucks, weight, kg, m3, shared truck
+
+- **Stock holds** (`#/holds`, Inventory): **Hold stock** keeps a quantity of one item in one of our stores for a customer: for a sales order, or for a customer (and project) when there is no order yet. Only free stock can be held (in the store and not held for somebody else).
+- Held stock cannot be delivered to another customer, transferred, sent to a subcontractor or used in production; the message names the hold. Counts, scrap and returns are never stopped. The delivery of that order (or to that customer and project) takes the held stock and the hold goes down by itself. A hold ends when it is used up, when its order is delivered or cancelled, or with **Release**. Held stock also counts as reserved in the production material check.
+- **Barcode labels** (Lots & Serials): **Print labels** prints one label for each lot or serial number of an item in stock (label printer 100 × 50 mm, or A4 sheet of 12), with a Code 128 barcode of the number. One lot: open it → **Print label**. The box at the top of Lots & Serials takes a scan (or typed number) and opens that lot with its history; an item code opens the item. Lot numbers must use plain letters, digits and signs to be printed as a barcode.
+- **Load planning** (`#/loads`, Transport): the deliveries waiting for a driver, with weight (kg) and space (m³). Choose the truck (its capacity fills in, change it if needed), tick the deliveries, check the area and click **Make loads**: deliveries of the same area go together, heaviest first, within the truck's weight and space. A delivery too big for one truck is named. On each truck, **Assign driver** makes the trip of the first delivery; **Put … on …** adds the others to the same truck (shared trip, cost split). The weight of one piece is kept on the item: KG and T items need none, a set adds up its parts, and **Item weights** asks once for what is missing.
 
 ## Quality check (QC) and lot certificates (Dec 2026) 🔍
 Keywords: quality check, qc, inspection, pass, fail, reject, receive anyway, certificate, mill certificate, en 1263, lot certificate, فحص
