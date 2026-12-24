@@ -141,6 +141,51 @@ function etaMany(){
   },{text:'Change dates',page:false});
 }
 
+/* ---------------- Tracking by the shipping lines (Dec 2026) ----------------
+   The AMBS server asks ShipsGo about every container on the way (POST /track; the key is a secret there). A new arrival date goes
+   through etaMove, so the history shows it with “Shipping line” as the reason; vessel, voyage, ports and the line are filled in.
+   x.track = {id (ShipsGo), status, last:{event,where,at}, map, at}. It runs by itself in any open AMBS tab (not salesmen) when a
+   container was not checked for 6 hours; “Check now” asks at once. Receiving stays by hand. */
+const TRACK_EVENT={EMSH:'Empty box at the vendor',GTIN:'In the port',LOAD:'Loaded on the vessel',DEPA:'Left the port',ARRV:'Arrived at the port',DISC:'Unloaded at the port',GTOT:'Out of the port',EMRT:'Empty box returned'};
+const TRACK_STATUS={NEW:'Looking it up',INPROGRESS:'Looking it up',BOOKED:'Booked',LOADED:'Loaded',SAILING:'Sailing',ARRIVED:'At the port',DISCHARGED:'Unloaded at the port',UNTRACKED:'Not found by the line'};
+const TRACK_EVERY=6*3600e3;
+function trackApply(x,t){
+  if(!t||typeof t!=='object')return false;
+  const eta=isoDate(t.eta)?t.eta:'', etd=isoDate(t.etd)?t.etd:'';let moved=false;
+  if(etd&&etd<=(eta||x.eta))x.etd=etd;
+  if(eta&&eta!==x.eta){if(x.etd&&x.etd>eta)x.etd='';moved=etaMove(x,eta,'Shipping line'+(t.line?' ('+String(t.line).slice(0,60)+')':''));}
+  for(const k of ['vessel','voyage','pol','pod','line'])if(typeof t[k]==='string'&&t[k].trim())x[k]=t[k].trim().slice(0,k==='voyage'?40:80);
+  const l=t.last&&typeof t.last==='object'?{event:String(t.last.event||'').slice(0,8),where:String(t.last.where||'').slice(0,80),at:isoDate(t.last.at)?t.last.at:''}:null;
+  x.track={id:Number.isSafeInteger(t.id)?t.id:x.track?.id||0,status:String(t.status||'').slice(0,20),last:l,map:/^https:\/\/map\.shipsgo\.com\//.test(t.map||'')?String(t.map).slice(0,200):'',at:now()};
+  return moved;
+}
+const trackCell=x=>{const t=x.track;if(!t)return '';const l=t.last, what=[TRACK_STATUS[t.status]||'',l&&[TRACK_EVENT[l.event]||l.event,l.where,l.at&&fmtDate(l.at)].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  return what||t.map?`<div class="sub tr-line">${esc(what)}${t.map?` <a href="${esc(t.map)}" target="_blank" rel="noopener">Map</a>`:''}</div>`:'';};
+const ShipTrack={
+  busy:false, off:'', at:0,
+  may(){return typeof CLOUD!=='undefined'&&!!state&&!isSalesman();},
+  due(s=state){const old=Date.now()-TRACK_EVERY;return upcomingRows(s).some(({x})=>!x.track||new Date(x.track.at).getTime()<old);},
+  head(){
+    if(!this.may())return '';
+    const last=upcomingRows().map(({x})=>x.track?.at||'').sort().at(-1);
+    return (this.off?`<span class="sub" title="${esc(this.off)}">Tracking is off</span>`:last?`<span class="sub">Lines checked ${esc(stamp(last))}</span>`:'')+
+      (this.off?'':small(this.busy?'Checking…':'Check now','ShipTrack.run()'));
+  },
+  async run(auto=false){
+    if(this.busy||!this.may())return;this.busy=true;this.at=Date.now();this.show();
+    try{
+      const r=await CLOUD.raw('POST',{},'/track'), got=r?.tracks&&typeof r.tracks==='object'?r.tracks:{};let n=0;
+      if(Object.keys(got).length)await commit(s=>{n=0;for(const {x} of upcomingRows(s))if(got[x.id])try{if(trackApply(x,got[x.id]))n++;}catch(e){console.warn('track',x.container,e.message);}});
+      const miss=(r?.failed||[]).length?' Not found: '+r.failed.join(', ')+'.':'';
+      if(!auto||n)toast((n?n+' arrival date'+(n===1?'':'s')+' changed by the shipping lines.':'The shipping lines have no new dates.')+miss+(r?.credits?' ShipsGo has no credits left.':''),miss||r?.credits?'warn':'ok');
+    }catch(e){if(e.status===501)this.off=e.message;if(!auto)toast(e.status?e.message:'No internet: the shipping lines cannot be asked now.','warn');}
+    finally{this.busy=false;this.show();}
+  },
+  auto(){if(!this.off&&!this.busy&&this.may()&&Date.now()-this.at>15*60e3&&this.due())this.run(true);},
+  show(){const b=$('#tr-head');if(b)b.innerHTML=this.head();}
+};
+if(typeof window!=='undefined'&&typeof setInterval==='function'){setTimeout(()=>ShipTrack.auto(),30e3);setInterval(()=>ShipTrack.auto(),5*60e3);}
+
 /* ---------------- Freight by weight or volume ----------------
    A landed cost with split 'kg' or 'm3' keeps the weight or volume of ONE unit of every item: per = {sku: number} (costs.js counts
    with it). People type the total of the line. A raw material in KG needs no typing, and what was typed the last time is filled in. */
