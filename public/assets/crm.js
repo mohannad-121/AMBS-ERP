@@ -587,9 +587,21 @@ const TREE_IC={
   doc:'<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"/>',file:'<path d="M4 7a2 2 0 012-2h4l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2z"/>',
   person:'<circle cx="12" cy="8" r="4"/><path d="M4.500 20a7.500 7.500 0 0115 0"/>',visit:'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4M9 15l2 2 4-4"/>',down:'<path d="M6 9l6 6 6-6"/>'};
 const treeIc=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TREE_IC[k]||TREE_IC.doc}</svg>`;
-const Tree={who:null,open:'',q:'',more:{},
-  start(){const p=treePeople();if(this.who===null||this.who&&!p.includes(this.who==='-'?'':this.who))this.who=p.length?p[0]||'-':'';},
-  set(k){this.who=k;this.open='';this.draw();},
+const TREE_MEMBERS=[
+  {name:'Sanoob', match:/\bsanoob\b/},
+  {name:'Noaman', match:/\b(?:noaman|noman)\b/},
+  {name:'Abu Bakar', match:/\babu *bakar\b/},
+  {name:'Utkarsh', match:/\b(?:utkarsh|utrkash)\b/}
+];
+function treeMember(owner){
+  const normalize=value=>value.toLowerCase().replace(/[^a-z]+/g,' ').trim();
+  const names=[ownerLabel(owner),owner.split('@')[0]].map(normalize);
+  return TREE_MEMBERS.find(member=>names.some(name=>member.match.test(name)))?.name;
+}
+const Tree={who:'',open:'',q:'',more:{},
+  set(k){this.who=k;this.open='';this.q='';
+    const search=document.querySelector('.ct-bar input');if(search)search.value='';
+    this.draw();},
   find(v){this.q=v;this.open='';this.draw();},
   /* open or close one contact; its branch appears under it */
   show(id){this.open=this.open===id?'':id;this.draw();const e=[...document.querySelectorAll('.ct-c')].find(x=>x.dataset.k===id);e?.focus({preventScroll:true});
@@ -607,12 +619,11 @@ const Tree={who:null,open:'',q:'',more:{},
     confirmModal(on?{title:'Add demo data for everyone?',message:'Four months of practice work are added next to your real data: customers, leads, quotations, orders, purchases, production, deliveries, invoices, payments and visits. The names end in (Demo) and the codes start with DEMO. <b>Everyone signed in will see it, and the totals and reports count it</b> until you remove it. Your own stock and records do not change.',confirmText:'Add demo data',onConfirm:()=>this.fill(true)}
       :{title:'Remove the demo data?',message:'All demo records go, with everything made on top of them for practice. '+(docs.length?'<br><br>These use demo items, so they are deleted too: <b>'+names+'</b>.<br><br>All other records stay.':'Your real records stay.'),confirmText:'Remove demo data',onConfirm:()=>this.fill(false,used.map(u=>u.id))});
   },
-  async fill(on,also=[]){this.open='';this.who=null;await crmDo({op:'demo',on,full:true,also},on?'The demo data is added.':'The demo data is removed.');},
+  async fill(on,also=[]){this.open='';this.who='';await crmDo({op:'demo',on,full:true,also},on?'The demo data is added.':'The demo data is removed.');},
 };
-const treePeople=()=>[...new Set([...salesmen(),...roleRows(state,'customers').map(c=>PRIV.lc(c.owner)),...(state.leads||[]).map(c=>PRIV.lc(c.owner))])].filter(Boolean).concat([...roleRows(state,'customers'),...(state.leads||[])].some(r=>!r.owner)?['']:[]);
 const treeText=r=>[r.name,r.company,r.code,r.no,r.phone,r.email,r.contact,...contactPeople(r).flatMap(p=>[p.name,p.job,p.phone,p.mobile]),r.mobile,...(r.interests||[]),...(crmIndex().sites.get(r.id)||[]).flatMap(l=>[l.name,l.address,siteName(l),sitePhone(l)]),...(crmIndex().sales.get(r.id)||[]).map(o=>o.no)].filter(Boolean).join(' ').toLowerCase();
-function treeContacts(t,who){const q=Tree.q.trim().toLowerCase(), name=r=>String(crmName(t,r));
-  return (t==='customers'?roleRows(state,'customers').filter(r=>r.active!==false):(state.leads||[]).filter(leadOpen)).filter(r=>PRIV.lc(r.owner)===who&&(!q||treeText(r).includes(q))).sort((a,b)=>name(a).localeCompare(name(b)));}
+function treeContacts(t){const q=Tree.q.trim().toLowerCase(), name=r=>String(crmName(t,r));
+  return (t==='customers'?roleRows(state,'customers').filter(r=>r.active!==false):(state.leads||[]).filter(leadOpen)).filter(r=>!q||treeText(r).includes(q)).sort((a,b)=>name(a).localeCompare(name(b)));}
 /* one line inside an open branch */
 const treeLine=({icon,title,sub,tag,act,tel})=>{const inner=`<i>${treeIc(icon)}</i><span><b>${esc(title)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${tag||''}`;
   return tel?`<a class="ct-r" href="tel:${esc(tel.replace(/[^\d+]/g,''))}">${inner}</a>`:`<button type="button" data-ok class="ct-r" onclick="${act}">${inner}</button>`;};
@@ -639,20 +650,38 @@ function treeContact(t,r){
     <span class="ct-tags">${crmLevel(r.priority)}${a.state==='Active'?'':statusChip(a.state==='Floating'?'neutral':'warn',a.state)}${r.hold?statusChip('warn',r.hold.state):''}</span></span><i class="ct-v">${treeIc('down')}</i></button>${on?treeBranch(t,r):''}`;
 }
 function treeHtml(){
-  Tree.start();const order=treePeople(), name=k=>k?ownerLabel(k):'Office', cols=k=>{const c=TREE_COLORS[order.indexOf(k)%TREE_COLORS.length];return `--t1:${c[0]};--t2:${c[1]}`;}, q=Tree.q.trim();
-  const team=order.map(k=>({k,c:treeContacts('customers',k),l:treeContacts('leads',k),aed:crmPipeRows().filter(x=>!x.won&&x.owner===k).reduce((n,x)=>n+x.value,0)})), total=team.reduce((n,x)=>n+x.c.length+x.l.length,0), key=k=>k||'-';
-  const shown=q?team.filter(x=>x.c.length+x.l.length):Tree.who?team.filter(x=>key(x.k)===Tree.who):team;
+  const customers=treeContacts('customers'), leads=treeContacts('leads');
+  const owners=new Map();
+  const memberOf=owner=>{
+    const key=PRIV.lc(owner);
+    if(!owners.has(key))owners.set(key,treeMember(key));
+    return owners.get(key);
+  };
+  const team=TREE_MEMBERS.map(({name},index)=>{
+    const [first,second]=TREE_COLORS[index];
+    return {k:name,c:customers.filter(r=>memberOf(r.owner)===name),l:leads.filter(r=>memberOf(r.owner)===name),
+      style:`--t1:${first};--t2:${second}`,aed:0};
+  });
+  for(const row of crmPipeRows()){
+    const member=!row.won&&team.find(x=>x.k===memberOf(row.owner));
+    if(member)member.aed+=row.value;
+  }
+  const all={k:'',c:customers,l:leads,style:'--t1:#a13030;--t2:#ed8175'};
+  const selected=team.find(x=>x.k===Tree.who)||all;
+  const department=(title,members)=>`<section class="ct-dept"><h3>${title}</h3><div class="ct-team">${members.map(x=>`<button type="button" data-ok class="ct-man${selected===x?' is-on':''}" style="${x.style}" aria-pressed="${selected===x}" onclick="Tree.set(${escapeArg(x.k)})"><span class="ct-f">${esc(initials(x.k))}</span><span class="ct-t"><b>${esc(x.k)}</b><small>${crmN(x.c.length,'customer')} ? ${crmN(x.l.length,'opportunity','opportunities')}</small>${x.aed?`<small class="ct-aed">${esc(nfmt(x.aed,0))} AED open</small>`:''}</span></button>`).join('')}</div></section>`;
   const group=(x,t)=>{const l=t==='customers'?x.c:x.l, id=t+x.k, max=Tree.more[id]||24;if(!l.length)return '';
     return `<h4 class="ct-h">${treeIc(t==='customers'?'building':'lead')}${t==='customers'?'Customers':'Opportunities'}<b>${l.length}</b></h4><div class="ct-grid">${l.slice(0,max).map(r=>treeContact(t,r)).join('')}</div>${l.length>max?okBtn('Show '+(l.length-max)+' more',`Tree.more[${escapeArg(id)}]=${max+60};Tree.draw()`):''}`;};
-  return `<div class="ct-top"><button type="button" data-ok class="ct-root${!q&&!Tree.who?' is-on':''}" aria-pressed="${!q&&!Tree.who}" onclick="Tree.set('')"><span>AM</span><b>${esc(SET.company||'AM Building Solutions')}</b><small>${crmN(total,q?'match':'contact',q?'matches':'contacts')} · show everyone</small></button>
-      <div class="ct-team">${team.map(x=>`<button type="button" data-ok class="ct-man${shown.includes(x)&&(q||Tree.who)?' is-on':''}" style="${cols(x.k)}" aria-pressed="${shown.includes(x)}" onclick="Tree.set(${escapeArg(key(x.k))})"><span class="ct-f">${esc(initials(name(x.k)))}</span><span class="ct-t"><b>${esc(name(x.k))}</b><small>${crmN(x.c.length,'customer')} · ${crmN(x.l.length,'opportunity','opportunities')}</small>${x.aed?`<small class="ct-aed">${esc(nfmt(x.aed,0))} AED open</small>`:''}</span></button>`).join('')}</div></div>
-    ${shown.map(x=>`<section class="ct-branch" style="${cols(x.k)}">${shown.length>1||q?`<h3>${esc(name(x.k))}</h3>`:''}${group(x,'customers')+group(x,'leads')||'<div class="ld-empty">No contacts yet.</div>'}</section>`).join('')||`<div class="ld-empty big">${q?'Nothing matches “'+esc(Tree.q)+'”.':'No contacts yet.'}</div>`}`;
+  return `<div class="ct-top"><h2 class="ct-company">AM BUILDING SOLUTIONS</h2>
+    <button type="button" data-ok class="ct-root${selected===all?' is-on':''}" aria-pressed="${selected===all}" onclick="Tree.set('')"><span>M</span><b>Moath (Owner)</b><small>Show all contacts</small></button>
+    <div class="ct-departments">${department('Sales Team',team.slice(0,3))}${department('Production Team',team.slice(3))}</div></div>
+    <section class="ct-branch" style="${selected.style}"><h3>${selected.k||'All contacts'}</h3>${group(selected,'customers')+group(selected,'leads')||`<div class="ld-empty">${Tree.q?'No matching contacts.':'No contacts yet.'}</div>`}</section>`;
+
 }
 function crmTreePage(){
   if(!crmBoss())return note('Only the owner and the administrator can open this page.');
   const has=Tree.full();
   return head('Sales',TITLES.tree,crmBoss()?okBtn(has?'Remove demo data':'Add demo data',`Tree.demo(${!has})`,''):'')+
-    `<div class="ct-bar"><input class="inp" type="search" aria-label="Search the tree" placeholder="Search a contact, project or phone" value="${esc(Tree.q)}" oninput="Tree.find(this.value)"><span class="sub">Choose a salesman, then click a contact to see what is behind it.</span></div><div class="ct">${treeHtml()}</div>`;
+    `<div class="ct-bar"><input class="inp" type="search" aria-label="Search the tree" placeholder="Search a contact, project or phone" value="${esc(Tree.q)}" oninput="Tree.find(this.value)"><span class="sub">Choose Moath for all contacts or a team member for their contacts.</span></div><div class="ct">${treeHtml()}</div>`;
 }
 
 /* ================= Home and notifications ================= */
