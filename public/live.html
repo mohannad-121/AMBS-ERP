@@ -123,7 +123,7 @@ button,select,input{font:inherit;color:inherit}
 .tcard em{display:block;font-style:normal;font-weight:600;font-size:12.5px;font-variant-numeric:tabular-nums}
 .far .tcard{width:auto;padding:5px 8px}.far .tcard small,.far .tcard em,.far .tcard .bar{display:none}.far .tcard .pc{position:static;margin-left:8px}
 .tcard.full{border-color:#34d399}.tcard.full em,.tcard.full .pc{color:#34d399}
-#near{left:50%;bottom:182px;transform:translateX(-50%);padding:0;overflow:hidden}
+#near{left:50%;bottom:182px;z-index:4;transform:translateX(-50%);padding:0;overflow:hidden}
 #near[hidden],#joy[hidden]{display:none}
 #near button{height:40px;padding:0 16px;border:0;background:var(--yellow);color:#1a1200;cursor:pointer;font:700 12.5px/1 var(--display);letter-spacing:.06em;text-transform:uppercase}
 #joy{position:fixed;left:22px;bottom:170px;width:124px;height:124px;border-radius:50%;background:rgba(16,22,31,.6);border:1px solid var(--line);touch-action:none}
@@ -163,7 +163,7 @@ button,select,input{font:inherit;color:inherit}
   <h2 id="stepTitle">Lead in the Pipeline</h2>
   <p id="stepText">A salesman checks in at a visit and moves the deal along the Pipeline.</p>
   <div id="steps"></div>
-  <small id="storyNote">Document numbers are examples. Drag to orbit, scroll to zoom, click a building to open it.</small>
+  <small id="storyNote">Document numbers are examples. Drag to orbit, scroll to zoom, click a building and enter it.</small>
 </section>
 
 <style>
@@ -218,12 +218,67 @@ button,select,input{font:inherit;color:inherit}
   <button type="button" id="gateDemo">Watch the demo loop instead</button>
 </section>
 
+<style>
+#fade{position:fixed;inset:0;background:#05070b;opacity:0;pointer-events:none;transition:opacity .34s ease;z-index:9}
+#fade.on{opacity:1}
+.inside #labels>:not(.in),body:not(.inside) #labels>.in{display:none!important}
+.inside #story,.inside #targets,.inside #panel,.inside #btnFollow,.inside #btnOrbit{display:none}
+#where{left:50%;bottom:16px;transform:translateX(-50%);width:min(520px,calc(100% - 32px));padding:12px 16px;display:none}
+.inside #where{display:block}
+#where .eyebrow{margin:0 0 6px;font:600 11px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#where h2{margin:0 0 4px;font:700 18px/1.2 var(--display);letter-spacing:.02em}
+#where p{margin:0 0 10px;color:#c7d0dd;font-size:13px}
+#leave,#pEnter{height:38px;padding:0 16px;border-radius:8px;border:0;background:var(--yellow);color:#1a1200;cursor:pointer;font:700 12.5px/1 var(--display);letter-spacing:.06em;text-transform:uppercase}
+#leave{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid var(--line)}
+#pEnter{width:100%;margin:2px 0 14px}
+#pEnter[hidden]{display:none}
+#desk{right:16px;top:86px;width:400px;max-width:calc(100% - 32px);max-height:calc(100% - 118px);overflow:auto;padding:16px;z-index:3}
+#desk[hidden]{display:none}
+#desk .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+#desk h2{margin:0;font:700 21px/1.1 var(--display);letter-spacing:.03em}
+#desk h2 small{font:500 12px/1 var(--body);color:var(--muted);margin-left:8px;letter-spacing:0}
+#desk .x{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer;flex:none}
+#desk h3{margin:14px 0 8px;font:600 11px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#desk .chips{display:flex;flex-wrap:wrap;gap:6px}
+#desk .chips span{border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12.5px;font-variant-numeric:tabular-nums}
+#desk .chips b{color:var(--yellow);font-weight:600}
+#desk ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+#desk .row{width:100%;text-align:left;border:1px solid var(--line);border-radius:8px;background:rgba(255,255,255,.04);padding:8px 10px;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+#desk .row:hover,#desk .row[aria-expanded="true"]{background:rgba(255,255,255,.09)}
+#desk .row b{font:600 13.5px/1.2 var(--display);letter-spacing:.02em}
+#desk .row span{color:var(--muted);font-size:12px}
+#desk .row em{font-style:normal;font-weight:600;font-size:13px;font-variant-numeric:tabular-nums;text-align:right}
+#desk .pill{justify-self:end;font:600 10.5px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:3px 7px;background:rgba(255,176,0,.16);color:var(--yellow)}
+#desk .pill.ok{background:rgba(52,211,153,.16);color:#34d399}#desk .pill.off{background:rgba(255,75,62,.16);color:#ff8a80}
+#desk .more{border:1px solid var(--line);border-top:0;border-radius:0 0 8px 8px;margin-top:-8px;padding:10px;font-size:12.5px}
+#desk table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#desk th{font:600 10.5px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;padding:0 0 6px}
+#desk td{padding:4px 0;border-top:1px solid var(--line);vertical-align:top}
+#desk th:nth-child(n+2),#desk td:nth-child(n+2){text-align:right;padding-left:10px;white-space:nowrap}
+#desk tfoot td{font-weight:600}
+#desk .meta{margin:8px 0 0;color:var(--muted)}
+#desk .note{display:block;margin-top:10px;color:var(--muted);font-size:11.5px}
+@media (max-width:860px){#desk{left:16px;right:16px;width:auto;top:72px;max-height:48%}}
+</style>
+<div id="fade"></div>
+<section id="where" class="hud" aria-live="polite">
+  <div class="eyebrow">Inside the building</div>
+  <h2 id="whereName"></h2>
+  <p id="whereHint"></p>
+  <button type="button" id="leave">← Leave the building</button>
+</section>
+<aside id="desk" class="hud" hidden aria-live="polite">
+  <div class="head"><h2 id="deskName"></h2><button class="x" id="deskClose" type="button" aria-label="Close">✕</button></div>
+  <div id="deskBody"></div>
+</aside>
+
 <aside id="panel" class="hud" hidden aria-live="polite">
   <div class="head">
     <h2 id="pName"><i></i><span></span></h2>
     <button class="x" id="pClose" type="button" aria-label="Close app details">✕</button>
   </div>
   <p id="pJob"></p>
+  <button type="button" id="pEnter" hidden></button>
   <ul class="tg" id="pTargets"></ul>
   <h3>Pages in this app</h3>
   <ul class="pages" id="pPages"></ul>
@@ -936,7 +991,8 @@ plaza.position.set(Math.cos(plazaA) * 33, 0, Math.sin(plazaA) * 33); plaza.rotat
 nodePos[TARGET] = new THREE.Vector3(plaza.position.x, 15, plaza.position.z);
 cyl(plaza, 13, 0.3, MAT.darker, 0, 0.15, 0); cyl(plaza, 13.2, 0.1, glow(0xffb000, 1.6), 0, 0.08, 0); cyl(plaza, 11.6, 0.06, MAT.dark, 0, 0.32, 0);
 { // a standing target board with an arrow in the middle
-  const b = grp(plaza, 0, 0, 8.8); b.rotation.y = Math.PI; box(b, 0.3, 5, 0.3, MAT.steel, -2.6, 2.5, 0); box(b, 0.3, 5, 0.3, MAT.steel, 2.6, 2.5, 0);
+  block(plaza, 0xffb000, 17, 7.5, 6, 0, 9.4, 0.3, {lit: 0.6}); sign(plaza, 'Targets', 0xffb000, 9, 0, 5.6, 6.34).rotation.y = Math.PI;
+  const b = grp(plaza, 0, 5.2, 9.4); b.rotation.y = Math.PI; box(b, 0.3, 5, 0.3, MAT.steel, -2.6, 2.5, 0); box(b, 0.3, 5, 0.3, MAT.steel, 2.6, 2.5, 0);
   [[3.3, 0xff4b3e], [2.4, 0xf4f6f9], [1.5, 0xff4b3e], [0.6, 0xffb000]].forEach(([r, c], k) => { const m = cyl(b, r * 0.62, 0.12, glow(c, k === 3 ? 1.6 : 0.42), 0, 6.4, 0.05 * k); m.rotation.x = Math.PI / 2; });
   const arrow = grp(b, 0, 6.4, 0.3); const sh = cyl(arrow, 0.07, 3, MAT.steel, 0, 0, 1.5); sh.rotation.x = Math.PI / 2; box(arrow, 0.5, 0.5, 0.06, glow(0xffb000, 2), 0, 0, 3);
   updaters.push(t => { const f = (t * 0.35) % 1; arrow.position.z = 0.3 + (f < 0.25 ? (1 - f / 0.25) * 9 : 0); arrow.visible = f < 0.9; });
@@ -945,25 +1001,27 @@ cyl(plaza, 13, 0.3, MAT.darker, 0, 0.15, 0); cyl(plaza, 13.2, 0.1, glow(0xffb000
   SOLID.push({x: plaza.position.x, z: plaza.position.z, r: 3}); const lamp = new THREE.PointLight(0xffb000, 40, 34, 1.5); lamp.position.set(0, 9, 3); plaza.add(lamp);
 }
 const fireworks = makeSparks(plaza, 260, 0xffd24a), TOWER_H = 14, towers = [];
-for (let k = 0; k < 6; k++) { // a pool of towers; one per salesman who has a target
-  const g = grp(plaza); g.visible = false;
+function makeTower(parent, list) { // one per salesman who has a target
+  const g = grp(parent); g.visible = false;
   cyl(g, 1.9, 0.5, MAT.dark, 0, 0.55, 0); cyl(g, 2.0, 0.1, glow(0xffb000, 1.4), 0, 0.36, 0);
   const glass = cyl(g, 1.45, TOWER_H, new THREE.MeshStandardMaterial({color: 0x9fd8ff, transparent: true, opacity: 0.13, roughness: 0.08, metalness: 0.5, depthWrite: false}), 0, 0.8 + TOWER_H / 2, 0); glass.castShadow = false;
   const fillMat = glow(0xff4b3e, 1.7), fill = cyl(g, 1.25, 1, fillMat, 0, 0.8, 0); fill.castShadow = false;
   const goalRing = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.09, 8, 48), glow(0xf4f6f9, 2.4)); goalRing.rotation.x = Math.PI / 2; goalRing.position.y = 0.8 + TOWER_H; g.add(goalRing);
   for (let j = 1; j < 4; j++) { const tick = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.03, 6, 40), glow(0x9fb4c9, 0.9)); tick.rotation.x = Math.PI / 2; tick.position.y = 0.8 + TOWER_H * j / 4; g.add(tick); }
   const el = document.createElement('div'); el.className = 'tcard'; const card = new CSS2DObject(el); card.position.set(0, TOWER_H + 3, 0); g.add(card);
-  el.addEventListener('click', () => select(TARGET));
-  towers.push({g, fill, fillMat, goalRing, el, card, pct: 0, want: 0, burst: 0});
+  const tw = {g, fill, fillMat, goalRing, el, card, pct: 0, want: 0, burst: 0}; list.push(tw);
+  el.addEventListener('click', () => inside >= 0 ? Inside.open(list.indexOf(tw)) : select(TARGET));
 }
+for (let k = 0; k < 6; k++) makeTower(plaza, towers);
+const TSETS = [{list: towers, gap: 7.4, span: 21, z: 1.5, fw: fireworks}];
 const Targets = {month: '', rows: [], example: true,
   /* rows: [{name, goal, won}] in AED without VAT; example = the made-up numbers of the demo loop */
   set(month, rows, example) {
     this.month = month; this.rows = rows; this.example = example;
     const withGoal = rows.filter(r => r.goal > 0).slice(0, 6), n = withGoal.length;
-    towers.forEach((t, k) => {
+    for (const S of TSETS) S.list.forEach((t, k) => {
       const r = withGoal[k]; t.g.visible = t.card.visible = !!r; if (!r) return;
-      t.g.position.set((k - (n - 1) / 2) * Math.min(7.4, 21 / Math.max(1, n - 1)), 0, 1.5 - Math.abs(k - (n - 1) / 2) * 0.9); t.card.position.y = TOWER_H + 3 + (k % 2) * 3.6;
+      t.g.position.set((k - (n - 1) / 2) * Math.min(S.gap, S.span / Math.max(1, n - 1)), 0, S.z - Math.abs(k - (n - 1) / 2) * 0.9); t.card.position.y = TOWER_H + 3 + (k % 2) * 3.6;
       t.want = r.won / r.goal; const pc = Math.floor(r.won / r.goal * 100 + 1e-9), left = Math.max(0, r.goal - r.won);
       t.el.innerHTML = '<b></b><span class="pc">' + pc + '%</span><div class="bar"><i style="width:' + Math.min(100, pc) + '%"></i></div><small>' + money(r.won) + ' of ' + money(r.goal) + ' AED</small><em>' + (left ? money(left) + ' AED left' : 'Target reached') + '</em>';
       t.el.firstChild.textContent = r.name; t.el.classList.toggle('full', !left);
@@ -975,22 +1033,41 @@ const Targets = {month: '', rows: [], example: true,
         '<small>' + money(w) + (g ? ' of ' + money(g) : '') + ' AED' + (g ? ' · <strong>' + (left ? money(left) + ' left' : 'reached') + '</strong>' : ' · no target') + '</small></li>'; };
     const html = rows.length ? rows.map(r => line(r.name, r.goal, r.won)).join('') + (rows.filter(r => r.goal).length > 1 ? line('All', goal, won, 'sum') : '') : '<li><small>No target is set for this month. Set them in CRM › Sales Control › Targets.</small></li>';
     for (const id of ['tgList', 'pTargets']) { const ul = $(id); ul.innerHTML = html; [...ul.querySelectorAll('li > div:first-child b')].forEach((b, k) => b.textContent = k < rows.length ? rows[k].name : 'All'); }
-    $('tgMonth').textContent = name; $('tgNote').textContent = example ? 'Example numbers. On the AMBS site this shows the real targets.' : 'Reached = orders confirmed this month, without VAT.';
+    Inside.refresh(); $('tgMonth').textContent = name; $('tgNote').textContent = example ? 'Example numbers. On the AMBS site this shows the real targets.' : 'Reached = orders confirmed this month, without VAT.';
   },
   update(t, dt) {
-    for (const tw of towers) {
+    for (const S of TSETS) for (const tw of S.list) {
       if (!tw.g.visible) continue;
       tw.pct += (tw.want - tw.pct) * Math.min(1, dt * 1.4);
       const h = Math.max(0.05, Math.min(1, tw.pct) * TOWER_H); tw.fill.scale.y = h; tw.fill.position.y = 0.8 + h / 2;
       const full = tw.want >= 1; tw.fillMat.emissive.setHex(full ? 0xffc93c : tw.pct > 0.66 ? 0x34d399 : tw.pct > 0.33 ? 0xffb000 : 0xff4b3e);
       tw.fillMat.emissiveIntensity = 1.5 + Math.sin(t * 3 + tw.g.position.x) * 0.25 + (full ? 0.8 : 0); tw.goalRing.rotation.z = t * 0.8;
-      if (full && (tw.burst -= dt) <= 0) { tw.burst = rnd(0.9, 1.8); fireworks.emit(tw.g.position.x, TOWER_H + 1.2, tw.g.position.z, 26, 4.2); }
+      if (full && (tw.burst -= dt) <= 0) { tw.burst = rnd(0.9, 1.8); S.fw.emit(tw.g.position.x, TOWER_H + 1.2, tw.g.position.z, 26, 4.2); }
     }
-    fireworks.update(dt);
-    document.body.classList.toggle('far', camera.position.distanceTo(plaza.position) > 90);
+    for (const S of TSETS) S.fw.update(dt);
+    document.body.classList.toggle('far', inside < 0 && camera.position.distanceTo(plaza.position) > 90);
   },
 };
-const DEMO_TARGETS = [{name: 'Sanoob', goal: 500000, won: 310000}, {name: 'Noman', goal: 400000, won: 344000}, {name: 'Abu Bakar', goal: 350000, won: 122500}];
+/* Example data of the demo loop. Item names come from the AMBS guide; customers, numbers and prices are made up. */
+const DEMO = (() => {
+  const cust = ['Example Contracting LLC', 'Sample Towers Co.', 'Demo Builders', 'Test Projects FZE', 'Specimen Engineering'], NET = 'K-003 Safety Net set', BOLT = 'Anchor bolt 110 MM';
+  let n = 100; const doc = (status, c, day, lines) => ({no: (status === 'Draft' ? 'QTN-' : 'SO-') + String(++n).padStart(4, '0'), customer: cust[c], date: '2026-12-' + String(day).padStart(2, '0'), status, ref: status === 'Draft' ? '' : 'PO-' + (5200 + n),
+    notes: '', lines: lines.map(([name, qty, price]) => ({name, qty, price})), total: lines.reduce((a, l) => a + l[1] * l[2], 0)});
+  const people = [
+    {key: 'sanoob', name: 'Sanoob', goal: 500000, orders: [doc('Confirmed', 0, 4, [[NET, 40, 2500], [BOLT, 120, 350]]), doc('Delivered', 1, 9, [['RPC set', 50, 1650], [BOLT, 40, 350]]), doc('Confirmed', 2, 17, [['BPC set', 26, 2750]])],
+      quotes: [doc('Draft', 3, 20, [[NET, 30, 2500], ['YHD set', 12, 2900]]), doc('Draft', 4, 22, [['RPC set', 18, 1650]]), doc('Draft', 0, 23, [[NET, 60, 2450], ['Anchor bolt 120 MM', 200, 380]])]},
+    {key: 'noman', name: 'Noman', goal: 400000, orders: [doc('Confirmed', 1, 3, [[NET, 64, 2500], [BOLT, 80, 350]]), doc('Partially delivered', 3, 11, [['YHD set', 40, 2600]]), doc('Confirmed', 4, 19, [['YHD set', 20, 2600]])],
+      quotes: [doc('Draft', 2, 21, [['BPC set', 22, 2750]]), doc('Draft', 0, 23, [[NET, 16, 2500], [BOLT, 60, 350]])]},
+    {key: 'abubakar', name: 'Abu Bakar', goal: 350000, orders: [doc('Confirmed', 2, 8, [[NET, 30, 2500], [BOLT, 10, 350]]), doc('Confirmed', 4, 15, [['BPC set', 16, 2750]])],
+      quotes: [doc('Draft', 1, 18, [['RPC set', 44, 1650]]), doc('Draft', 3, 22, [[NET, 24, 2500]]), doc('Draft', 0, 24, [['YHD set', 10, 2900], [BOLT, 90, 350]]), doc('Cancelled', 2, 12, [['BPC set', 8, 2750]])]}];
+  const rows = () => people.map(p => ({key: p.key, name: p.name, goal: p.goal, won: p.orders.reduce((a, o) => a + o.total, 0)}));
+  return {people, rows,
+    /* one more confirmed order for the next salesman; a full tower starts the month again */
+    win(turn, no) { const p = people[turn % 3], won = p.orders.reduce((a, o) => a + o.total, 0);
+      if (won > p.goal * 1.12) p.orders = [doc('Confirmed', turn % 5, 2, [[NET, Math.round(p.goal * 0.3 / 2500), 2500]])];
+      else { const o = doc('Confirmed', turn % 5, 24, [[NET, 4 + turn % 9, 2500]]); o.no = no; p.orders.unshift(o); } }};
+})();
+const DEMO_TARGETS = DEMO.rows();
 
 /* ------------------------------------------------------------------ scenery: skyline, mountains, moon, trees, lamps, cars */
 {
@@ -1139,7 +1216,7 @@ function updateHero(t, dt) {
     if (hero.timer > 1.6 + s.msgs.length * 1.5 + 1.2) {
       hero.timer = 0; hero.sent = 0;
       if (hero.step === STORY.length - 1) { hero.st = 'done'; ping(hero.bot.position, 0x34d399, 12); ping(hero.bot.position, 0xffb000, 8); }
-      else { if (hero.step === 1 && Targets.example) { const r = DEMO_TARGETS[hero.order % 3]; r.won = r.won > r.goal * 1.12 ? Math.round(r.goal * 0.3) : r.won + 9000 + (hero.order * 7919) % 26000; Targets.set(Targets.month, DEMO_TARGETS, true); }
+      else { if (hero.step === 1 && Targets.example) { DEMO.win(hero.order, so()); Targets.set(Targets.month, DEMO.rows(), true); }
         hero.step++; hero.st = 'run'; showStep(); }
     }
   } else if (hero.st === 'run') {
@@ -1177,7 +1254,7 @@ function updateHeroLive(t, dt) { // live: the yellow robot runs to wherever the 
 
 /* ------------------------------------------------------------------ rendering */
 const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
+const renderPass = new RenderPass(scene, camera); composer.addPass(renderPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.65, 1.0);
 composer.addPass(bloom); composer.addPass(new OutputPass());
 let useBloom = true;
@@ -1201,7 +1278,7 @@ function flyTo(pos, tgt, dur = 1.5) { fly = {p0: camera.position.clone(), t0: co
 function overview() { const far = innerWidth < innerHeight ? 1.35 : 1; flyTo(new THREE.Vector3(52 * far, 82 * far, -150 * far), new THREE.Vector3(0, -2, 0)); }
 function select(i, stay = false) {
   selected = i; if (!stay) setFollow(false);
-  $('pTargets').style.display = i === TARGET ? '' : 'none'; $('targets').style.visibility = 'hidden';
+  $('pTargets').style.display = i === TARGET ? '' : 'none'; $('pEnter').hidden = !Inside.can(i); $('pEnter').textContent = 'Enter ' + NODES[i].name; $('targets').style.visibility = 'hidden';
   const nd = NODES[i], pn = $('panel'); pn.hidden = false; pn.style.setProperty('--c', hex(nd.color === 0xffffff ? 0xff4b3e : nd.color));
   $('pName').lastChild.textContent = nd.name; $('pJob').textContent = nd.job;
   $('pPages').replaceChildren(...nd.pages.map(x => { const li = document.createElement('li'); li.textContent = x; return li; }));
@@ -1234,40 +1311,256 @@ $('btnFull').addEventListener('click', () => { try { (document.fullscreenElement
 controls.addEventListener('start', () => { fly = null; if (mode === 'follow') setFollow(false); });
 
 
+
+/* ------------------------------------------------------------------ inside the buildings
+   Every district building can be entered. The room is its own small scene; the world keeps running outside.
+   Sales: a desk per salesman, click one for his quotations and orders. Sales targets: a hall with the towers.
+   The other apps: their machinery up close and the latest records of that app. */
+const roomScene = new THREE.Scene(); roomScene.background = new THREE.Color(0x0a0e15); roomScene.environment = scene.environment;
+{ const key = new THREE.DirectionalLight(0xfff0dd, 1.9); key.position.set(12, 34, 22); key.castShadow = true; key.shadow.mapSize.set(2048, 2048);
+  Object.assign(key.shadow.camera, {left: -30, right: 30, top: 30, bottom: -30, near: 5, far: 90}); key.shadow.bias = -0.0006;
+  roomScene.add(key, new THREE.HemisphereLight(0xa9bfe6, 0x1c1610, 1.0)); }
+let inside = -1, room = null;
+const RW_ = 42, RD_ = 28, RH_ = 10, INWALL = std(0x202a39, {roughness: 0.7, metalness: 0.15}), FLOOR = std(0x18202c, {roughness: 0.55, metalness: 0.3}), CARPET = std(0x243044, {roughness: 0.95, metalness: 0});
+const lcx = v => String(v || '').trim().toLowerCase();
+function screenTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const paint = () => { draw(c.getContext('2d'), w, h); t.needsUpdate = true; }; paint(); return {t, paint}; }
+
+/* ---- what a room shows: people, their documents, the records of an app ---- */
+const Data = {
+  people() {
+    if (Targets.example || !Live.lastState) return DEMO.people.map(p => ({key: p.key, name: p.name}));
+    const st = Live.lastState, who = k => (st.employees || []).find(e => lcx(e.email) === k || lcx(e.name) === k)?.name || Live.names[k] || k.split('@')[0];
+    let keys = Object.entries(st.settings?.roles || {}).filter(([, r]) => r === 'Sales').map(([k]) => lcx(k));
+    if (!keys.length) keys = Targets.rows.map(r => r.key);
+    if (!keys.length) { const partner = new Map((st.partners || []).map(p => [p.id, p])); keys = [...new Set((st.sales || []).filter(o => o && !o.masked).map(o => lcx(o.owner || partner.get(o.partnerId)?.owner)).filter(Boolean))]; }
+    return keys.map(k => ({key: k, name: who(k)})).sort((a, b) => a.name.localeCompare(b.name));
+  },
+  /* the quotations (Draft) and the orders of one salesman, newest first */
+  docs(key) {
+    if (Targets.example || !Live.lastState) { const p = DEMO.people.find(p => p.key === key); return p ? [...p.quotes, ...p.orders] : []; }
+    const st = Live.lastState, partner = new Map((st.partners || []).map(p => [p.id, p])), items = new Map();
+    for (const t of ['materials', 'parts', 'products', 'variants']) for (const r of st[t] || []) if (r?.id) items.set(r.id, [r.code, r.name].filter(Boolean).join(' · '));
+    return (st.sales || []).filter(o => o && !o.masked && !o.guide && lcx(o.owner || partner.get(o.partnerId)?.owner) === key).map(o => {
+      const lines = (o.lines || []).map(l => ({name: items.get(l.sku) || l.name || l.desc || 'Item', qty: +l.qty || 0, price: +l.price || 0}));
+      const wonAt = String([...(o.talks || [])].reverse().find(t => t.kind === 'accepted')?.at || o.date || o.at || '');
+      return {no: o.no || '', customer: partner.get(o.partnerId)?.name || '—', date: String(o.date || o.at || wonAt || '').slice(0, 10), status: o.status || '', sent: !!o.web?.at, ref: o.reference || '', due: o.due || '', notes: o.notes || '',
+        lines, total: Math.round(lines.reduce((a, l) => a + l.qty * l.price, 0) * 100) / 100, month: wonAt.length <= 10 ? wonAt.slice(0, 7) : new Date(Date.parse(wonAt) + 4 * 36e5).toISOString().slice(0, 7)};
+    }).sort((a, b) => b.date.localeCompare(a.date));
+  },
+  /* the latest records of an app, without prices */
+  records(id) {
+    const T = {crm: ['partners', 'Contacts'], planning: ['plans', 'Production plans'], products: ['products', 'Products'], purchase: ['purchases', 'Purchases'], mfg: ['orders', 'Production orders'],
+      inventory: ['transfers', 'Transfers'], tracking: ['locations', 'Locations'], ops: ['sales', 'Confirmed orders waiting for delivery'], transport: ['trips', 'Trips']}[id];
+    if (!T || Targets.example || !Live.lastState) return null;
+    const rows = (Live.lastState[T[0]] || []).filter(r => r && !r.masked && !r.archived && (id !== 'ops' || ['Confirmed', 'Partially delivered'].includes(r.status)));
+    return {title: T[1], count: rows.length, rows: rows.slice(-40).reverse().map(r => ({no: String(r.no || r.code || r.name || '—'), sub: String(r.no || r.code ? r.name || r.date || '' : r.kind || r.date || ''), status: String(r.status || '')}))};
+  },
+};
+
+/* ---- furniture ---- */
+function plant(g, x, z, sc = 1) { cyl(g, 0.55 * sc, 0.9 * sc, MAT.dark, x, 0.45 * sc, z); for (let k = 0; k < 3; k++) { const m = mesh(g, G.cone, std(0x1d5a3f, {roughness: 0.9, metalness: 0}), (1 - k * 0.22) * sc, 1.5 * sc, (1 - k * 0.22) * sc, x, (1.6 + k * 0.8) * sc, z); m.rotation.y = k; } }
+function shell(g, nd, c, R) { // floor, three walls (the fourth is open, like a doll's house), windows, lamps, the way out
+  box(g, RW_, 0.3, RD_, FLOOR, 0, -0.15, 0); box(g, RW_ - 9, 0.03, RD_ - 9, CARPET, 0, 0.015, 0).castShadow = false;
+  box(g, RW_, RH_, 0.4, INWALL, 0, RH_ / 2, -RD_ / 2); box(g, 0.4, RH_, RD_, INWALL, -RW_ / 2, RH_ / 2, 0); box(g, 0.4, RH_, RD_, INWALL, RW_ / 2, RH_ / 2, 0);
+  for (const [w, d, x, z] of [[RW_, 0.14, 0, -RD_ / 2 + 0.3], [0.14, RD_, -RW_ / 2 + 0.3, 0], [0.14, RD_, RW_ / 2 - 0.3, 0]]) { box(g, w, 0.12, d, glow(c, 1.5), x, 0.08, z).castShadow = false; box(g, w, 0.1, d, glow(c, 0.9), x, RH_ - 0.1, z).castShadow = false; }
+  for (const x of [-15, 15]) { box(g, 7, 4.6, 0.1, glow(0x16335e, 0.8), x, 5.4, -RD_ / 2 + 0.26); box(g, 7.4, 0.14, 0.16, MAT.steel, x, 7.75, -RD_ / 2 + 0.3); box(g, 7.4, 0.14, 0.16, MAT.steel, x, 3.05, -RD_ / 2 + 0.3); box(g, 0.14, 4.6, 0.16, MAT.steel, x, 5.4, -RD_ / 2 + 0.3);
+    for (let k = 0; k < 14; k++) box(g, 0.16, 0.22, 0.04, glow(k % 3 ? 0xffd9a0 : 0x9fd8ff, 1.6), x - 3.1 + rnd(6.2), 3.4 + rnd(3.9), -RD_ / 2 + 0.33).castShadow = false; }
+  sign(g, nd.name, c, 12, 0, RH_ - 2, -RD_ / 2 + 0.26);
+  for (const [x, z] of [[-12, -4], [0, -4], [12, -4], [-12, 6], [0, 6], [12, 6]]) { box(g, 0.05, 2.2, 0.05, MAT.dark, x, RH_ + 0.4, z).castShadow = false; box(g, 3.4, 0.14, 0.7, MAT.lamp, x, RH_ - 0.7, z).castShadow = false; }
+  for (const x of [-13, 13]) { const l = new THREE.PointLight(new THREE.Color(c).lerp(new THREE.Color(0xfff2d8), 0.6), 70, 46, 1.6); l.position.set(x, 8, 2); g.add(l); }
+  for (const [x, z] of [[-19, -12], [19, -12], [-19, 11]]) { plant(g, x, z, 1.15); R.solids.push({x, z, r: 1.1}); }
+  // the way out
+  box(g, 0.4, 6.2, 0.4, MAT.steel, 15.4, 3.1, RD_ / 2 - 0.6); box(g, 0.4, 6.2, 0.4, MAT.steel, 19.6, 3.1, RD_ / 2 - 0.6); box(g, 4.6, 0.4, 0.4, MAT.steel, 17.5, 6.2, RD_ / 2 - 0.6);
+  box(g, 3.2, 0.7, 0.12, glow(0x34d399, 2.2), 17.5, 5.4, RD_ / 2 - 0.5); box(g, 3.6, 0.04, 2.6, glow(0x34d399, 0.7), 17.5, 0.03, RD_ / 2 - 2.2).castShadow = false;
+  const out = new THREE.Mesh(G.box, hitMat); out.scale.set(4.6, 6.4, 3); out.position.set(17.5, 3.2, RD_ / 2 - 1.6); out.userData.act = () => Inside.leave(); g.add(out); R.hits.push(out);
+  label(g, 'Way out', 0x34d399, 'out', 7.2).position.set(17.5, 7.2, RD_ / 2 - 0.6);
+  R.places.push({label: 'Leave the building', x: 17.5, z: RD_ / 2 - 2.2, r: 3.4, act: () => Inside.leave()}); R.spawn = {x: 6, z: RD_ / 2 - 6};
+}
+function deskOf(g, R, person, k, x, z, c) {
+  const d = grp(g, x, 0, z); d.scale.setScalar(1.4);
+  box(d, 6, 0.2, 2.8, std(0x8a6a48, {roughness: 0.6, metalness: 0.05}), 0, 1.55, 0); for (const lx of [-2.7, 2.7]) box(d, 0.2, 1.5, 2.4, MAT.dark, lx, 0.75, 0); box(d, 1.6, 1.1, 2.4, MAT.darker, 1.9, 0.95, 0);
+  box(d, 0.8, 0.1, 0.5, MAT.dark, 0, 1.7, -0.6); box(d, 0.16, 0.9, 0.16, MAT.dark, 0, 2.1, -0.6); box(d, 3.3, 2.0, 0.14, MAT.darker, 0, 3.3, -0.6);
+  const sc = screenTex(512, 312, (q, w, h) => { const all = Data.docs(person.key), nq = all.filter(o => o.status === 'Draft').length, no = all.filter(o => ['Confirmed', 'Partially delivered', 'Delivered'].includes(o.status)).length, t = Targets.rows.find(r => r.key === person.key || r.name === person.name);
+    q.fillStyle = '#0b1220'; q.fillRect(0, 0, w, h); q.fillStyle = hex(c); q.fillRect(0, 0, w, 10); q.fillStyle = '#eef2f7'; q.font = '700 54px "Chakra Petch", sans-serif'; q.fillText(person.name, 26, 84, 460);
+    q.font = '500 30px "IBM Plex Sans", sans-serif'; q.fillStyle = '#93a0b4'; q.fillText(nq + ' quotation' + (nq === 1 ? '' : 's') + '  ·  ' + no + ' order' + (no === 1 ? '' : 's'), 26, 138, 460);
+    if (t?.goal) { const pc = Math.min(1, t.won / t.goal); q.fillStyle = 'rgba(255,255,255,.14)'; q.fillRect(26, 190, 460, 26); q.fillStyle = pc >= 1 ? '#34d399' : '#ffb000'; q.fillRect(26, 190, 460 * pc, 26);
+      q.fillStyle = '#eef2f7'; q.font = '600 32px "Chakra Petch", sans-serif'; q.fillText(Math.floor(t.won / t.goal * 100 + 1e-9) + '% of target', 26, 268, 460); } else { q.fillStyle = '#93a0b4'; q.fillText('No target this month', 26, 220, 460); } });
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 1.82), new THREE.MeshBasicMaterial({map: sc.t, toneMapped: false})); scr.position.set(0, 3.3, -0.52); d.add(scr); R.paints.push(sc.paint);
+  box(d, 1.6, 0.06, 0.55, MAT.dark, -0.2, 1.68, 0.5); cyl(d, 0.16, 0.34, MAT.white, -2.2, 1.82, 0.6); for (let j = 0; j < 4; j++) box(d, 0.9, 0.02, 1.2, MAT.paper, 2.1, 1.67 + j * 0.022, 0.3).rotation.y = j * 0.12;
+  box(d, 0.1, 1.2, 0.1, MAT.dark, -2.5, 2.25, -0.8); box(d, 0.9, 0.12, 0.5, glow(0xfff2c4, 2.4), -2.2, 2.85, -0.7).castShadow = false;
+  box(d, 1.5, 0.18, 1.5, MAT.dark, 0, 1.0, -2.3); box(d, 1.5, 1.7, 0.18, MAT.dark, 0, 1.9, -3.0); cyl(d, 0.12, 0.9, MAT.steel, 0, 0.5, -2.3);
+  const ring = new THREE.Mesh(G.ring, new THREE.MeshBasicMaterial({color: c, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false})); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.05, 0.3); d.add(ring);
+  const bot = makeBot(c, 1.25); bot.position.set(-4.3, 0, 0.6); bot.rotation.y = 0.5; d.add(bot);
+  const tag = label(bot, person.name, c, 'who', 2.8); const sm = document.createElement('small'); sm.textContent = 'Sales'; tag.element.appendChild(sm);
+  const hit = new THREE.Mesh(G.box, hitMat); hit.scale.set(13, 8, 7.5); hit.position.set(x - 1.1, 4, z - 0.3); hit.userData.act = () => Inside.open(k); g.add(hit); R.hits.push(hit);
+  R.ups.push(t => { poseBot(bot, R.openK === k ? 'talk' : 'work', t); const f = (t * 0.5 + k * 0.3) % 1; ring.scale.setScalar(3.4 + f * 1.4); ring.material.opacity = (1 - f) * (R.openK === k ? 1 : 0.55); });
+  R.solids.push({x, z: z - 0.6, r: 4.3}, {x: x - 6, z: z + 0.85, r: 1.2}); R.places.push({label: 'Open ' + person.name + "'s desk", x: x - 1, z: z + 4.6, r: 6.5, act: () => Inside.open(k)});
+}
+const ROOMS = {
+  sales(g, R, nd, c) {
+    R.people = Data.people().slice(0, 6); const n = R.people.length, two = n > 3;
+    R.people.forEach((p, k) => { const row = two && k >= Math.ceil(n / 2) ? 1 : 0, inRow = two ? (row ? n - Math.ceil(n / 2) : Math.ceil(n / 2)) : n, i = two && row ? k - Math.ceil(n / 2) : k; deskOf(g, R, p, k, (i - (inRow - 1) / 2) * 13, two ? (row ? 5 : -6.5) : -3, c); });
+    // the printer with quotations coming out, and a meeting table
+    box(g, 2.2, 1.6, 1.6, MAT.white, -17, 0.8, 2); box(g, 1.7, 0.1, 0.7, glow(c, 2), -17, 1.66, 2.6); const sheets = []; for (let k = 0; k < 4; k++) sheets.push(box(g, 1.2, 0.02, 1.5, MAT.paper, -17, 0, 0));
+    R.ups.push(t => sheets.forEach((s, k) => { const q = (t * 0.25 + k / 4) % 1; s.position.set(-17, 1.72 + 0.3 * Math.sin(q * Math.PI), 2.4 + q * 2.4); s.scale.x = q > 0.9 ? 1.2 * (1 - q) * 10 : 1.2; }));
+    R.solids.push({x: -17, z: 2, r: 1.8});
+    // a meeting table, and the month's progress on the wall
+    cyl(g, 3, 0.2, std(0x8a6a48, {roughness: 0.6, metalness: 0.05}), -11, 1.5, 9.5); cyl(g, 0.4, 1.5, MAT.dark, -11, 0.75, 9.5); R.solids.push({x: -11, z: 9.5, r: 4.2});
+    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU; box(g, 1.2, 0.16, 1.2, MAT.dark, -11 + Math.cos(a) * 3.9, 0.95, 9.5 + Math.sin(a) * 3.9); cyl(g, 0.1, 0.9, MAT.steel, -11 + Math.cos(a) * 3.9, 0.45, 9.5 + Math.sin(a) * 3.9); }
+    box(g, 18, 0.14, 0.2, MAT.steel, 0, 2.2, -RD_ / 2 + 0.4); const bars = R.people.slice(0, 6).map((p, k, all) => { const x = (k - (all.length - 1) / 2) * Math.min(5.6, 17 / all.length);
+      box(g, 1.5, 3.6, 0.1, MAT.darker, x, 4.1, -RD_ / 2 + 0.3); const f = box(g, 1.2, 1, 0.12, glow(c, 1.6), x, 2.4, -RD_ / 2 + 0.38); f.castShadow = false; const lb = label(g, p.name, c, 'out', 0); lb.position.set(x, 6.4, -RD_ / 2 + 0.5); return {p, f, lb}; });
+    const wall = () => bars.forEach(b => { const t = Targets.rows.find(r => r.key === b.p.key || r.name === b.p.name), pc = t?.goal ? Math.min(1, t.won / t.goal) : 0, h = Math.max(0.06, pc * 3.4); b.f.scale.y = h; b.f.position.y = 2.4 + h / 2;
+      b.f.material.emissive.setHex(pc >= 1 ? 0x34d399 : c); b.lb.element.lastChild.textContent = b.p.name + (t?.goal ? ' ' + Math.floor(t.won / t.goal * 100 + 1e-9) + '%' : ''); }); wall(); R.paints.push(wall);
+    R.hint = n ? 'Click a desk to see that salesman\'s quotations and orders.' : 'No salesman is set up in AMBS yet.';
+  },
+  targets(g, R, nd, c) {
+    R.people = Targets.rows.filter(r => r.goal > 0).slice(0, 6).map(r => ({key: r.key, name: r.name})); R.towers = [];
+    const stage = grp(g, 0, 0, -3); stage.scale.setScalar(0.62); cyl(stage, 16, 0.4, MAT.darker, 0, 0.2, 0); cyl(stage, 16.2, 0.1, glow(c, 1.6), 0, 0.1, 0);
+    for (let k = 0; k < 6; k++) makeTower(stage, R.towers);
+    R.set = {list: R.towers, gap: 12, span: 27, z: 0, fw: makeSparks(stage, 220, 0xffd24a)}; TSETS.push(R.set);
+    R.towers.forEach((tw, k) => { const hit = new THREE.Mesh(G.cyl, hitMat); hit.scale.set(3, TOWER_H + 6, 3); hit.position.y = (TOWER_H + 6) / 2; hit.userData.act = () => Inside.open(k); tw.g.add(hit); R.hits.push(hit); });
+    const cup = grp(g, 0, 0, 8); cyl(cup, 1.1, 0.5, MAT.dark, 0, 0.25, 0); cyl(cup, 0.2, 1.4, MAT.gold, 0, 1.2, 0); const bowl = mesh(cup, G.cone, MAT.gold, 1.2, 1.6, 1.2, 0, 2.6, 0); bowl.rotation.x = Math.PI; sph(cup, 0.3, glow(0xffb000, 2.4), 0, 3.7, 0);
+    R.ups.push(t => { cup.rotation.y = t * 0.6; }); R.solids.push({x: 0, z: 8, r: 1.6});
+    R.places.push({label: 'Open the targets', x: 0, z: 3, r: 9, act: () => Inside.open(0)});
+    R.hint = R.people.length ? 'One tower per salesman. Click a tower to see the orders that count this month.' : 'No target is set for this month. Set them in CRM › Sales Control › Targets.';
+  },
+  app(g, R, nd, c) { // the app's machinery, bigger, with a kiosk per page of the app
+    const p = grp(g, 0, 0.05, -2.5); p.scale.setScalar(2.3); cyl(g, 13, 0.12, MAT.darker, 0, 0.06, -2.5); cyl(g, 13.2, 0.05, glow(c, 1.4), 0, 0.03, -2.5).castShadow = false;
+    const up = BUILD[nd.id](p, {app: nd, pos: new THREE.Vector3()}); R.ups.push(up); R.solids.push({x: 0, z: -2.5, r: 10.5});
+    nd.pages.slice(0, 6).forEach((pg, k) => { const x = -17.5 + (k % 2) * 35, z = -8 + Math.floor(k / 2) * 6.5, kq = grp(g, x, 0, z); kq.rotation.y = x < 0 ? 0.5 : -0.5;
+      box(kq, 0.3, 2.2, 0.3, MAT.dark, 0, 1.1, 0); box(kq, 3.6, 1.5, 0.14, MAT.darker, 0, 3, 0);
+      const sc = screenTex(512, 208, (q, w, h) => { q.fillStyle = '#0b1220'; q.fillRect(0, 0, w, h); q.fillStyle = hex(c); q.fillRect(0, 0, 12, h); q.fillStyle = '#eef2f7'; q.font = '600 46px "Chakra Petch", sans-serif'; q.textBaseline = 'middle'; q.fillText(pg, 40, h / 2, 450); });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.36), new THREE.MeshBasicMaterial({map: sc.t, toneMapped: false})); m.position.set(0, 3, 0.08); kq.add(m); R.paints.push(sc.paint); R.solids.push({x, z, r: 1.4}); });
+    for (const [x, z, ry] of [[-9, 7.5, 2.6], [9, 7.5, -2.6]]) { const b = makeBot(c, 1.25); b.position.set(x, 0, z); b.rotation.y = ry; g.add(b); R.ups.push(t => poseBot(b, x < 0 ? 'work' : 'talk', t)); R.solids.push({x, z, r: 0.9}); }
+    R.places.push({label: 'Open the records', x: 0, z: 10, r: 6, act: () => Inside.open(0)});
+    R.hint = 'The machinery of ' + nd.name + ' up close. The panel lists its latest records.';
+  },
+};
+
+const money2 = n => n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const Inside = {
+  busy: false, saved: null,
+  fade(fn) { if (this.busy) return; this.busy = true; const f = $('fade'); f.classList.add('on'); setTimeout(() => { fn(); setTimeout(() => { f.classList.remove('on'); this.busy = false; }, 80); }, 360); },
+  can(i) { return i < N || i === TARGET; },
+  enter(i) {
+    if (inside >= 0 || !this.can(i)) return;
+    this.fade(() => {
+      const walking = mode === 'walk'; if (walking) setWalk(false, true); if (mode === 'follow') setFollow(false);
+      this.saved = {p: camera.position.clone(), t: controls.target.clone(), auto: controls.autoRotate, walking};
+      const nd = NODES[i], c = nd.color === 0xffffff ? 0xff4b3e : nd.color, g = new THREE.Group();
+      room = {i, g, ups: [], hits: [], solids: [], places: [], paints: [], people: [], openK: -1, hint: ''};
+      shell(g, nd, c, room); ROOMS[i === TARGET ? 'targets' : nd.id === 'sales' ? 'sales' : 'app'](g, room, nd, c);
+      g.traverse(o => { if (o.isCSS2DObject) o.element.classList.add('in'); }); roomScene.add(g);
+      inside = i; document.body.classList.add('inside'); $('panel').hidden = true; selected = -1; fly = null;
+      $('whereName').textContent = nd.name; $('whereHint').textContent = room.hint; $('desk').hidden = true;
+      controls.autoRotate = false; this.cam(); Targets.set(Targets.month, Targets.rows, Targets.example);
+      if (walking) setWalk(true); else if (i !== TARGET && nd.id !== 'sales') this.open(0);
+    });
+  },
+  cam() { controls.target.set(0, 3.4, -1.5); camera.position.set(0, 16, 28); controls.minDistance = 7; controls.maxDistance = 62; controls.minAzimuthAngle = -1.05; controls.maxAzimuthAngle = 1.05; controls.maxPolarAngle = 1.5; },
+  leave() {
+    if (inside < 0) return;
+    this.fade(() => {
+      const walking = mode === 'walk'; if (walking) setWalk(false, true);
+      if (room.set) TSETS.splice(TSETS.indexOf(room.set), 1);
+      room.g.traverse(o => { if (o.isCSS2DObject) o.element.remove(); if (o.geometry && !Object.values(G).includes(o.geometry) && !Object.values(BG).includes(o.geometry)) o.geometry.dispose(); if (o.material?.map) o.material.map.dispose(); });
+      roomScene.remove(room.g); room = null; inside = -1; this.shift(false); document.body.classList.remove('inside'); $('desk').hidden = true; $('targets').style.visibility = '';
+      controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity; controls.maxPolarAngle = Math.PI * 0.49; controls.minDistance = 9; controls.maxDistance = 460;
+      camera.position.copy(this.saved.p); controls.target.copy(this.saved.t); controls.autoRotate = this.saved.auto && $('btnOrbit').getAttribute('aria-pressed') === 'true';
+      if (walking || this.saved.walking) setWalk(true);
+    });
+  },
+  /* the panel of a desk, a tower, or an app's records */
+  open(k) {
+    if (inside < 0 || !room) return; room.openK = k; const nd = NODES[inside], body = $('deskBody'); $('desk').hidden = false; body.replaceChildren(); this.shift(true);
+    const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+    const note = Targets.example ? 'Example data. On the AMBS site these are the real documents.' : '';
+    if (inside === TARGET || nd.id === 'sales') {
+      const p = room.people[k]; if (!p) { $('desk').hidden = true; this.shift(false); return; }
+      const all = Data.docs(p.key), t = Targets.rows.find(r => r.key === p.key || r.name === p.name), m = Targets.month;
+      const orders = all.filter(o => ['Confirmed', 'Partially delivered', 'Delivered'].includes(o.status)), quotes = all.filter(o => o.status === 'Draft'), other = all.filter(o => o.status === 'Cancelled');
+      const counted = Targets.example ? orders : orders.filter(o => o.month === m);
+      $('deskName').replaceChildren(document.createTextNode(p.name), el('small', '', inside === TARGET ? 'Target' : 'Sales desk'));
+      const chips = el('div', 'chips'); const chip = (a, b) => { const s = el('span'); s.append(a + ' ', el('b', '', b)); chips.append(s); };
+      if (t?.goal) { chip('Target', money(t.goal) + ' AED'); chip('Reached', money(t.won) + ' AED'); chip('Left', t.won >= t.goal ? 'reached' : money(t.goal - t.won) + ' AED'); chip('Progress', Math.floor(t.won / t.goal * 100 + 1e-9) + '%'); }
+      else chip('Target', 'not set');
+      if (inside !== TARGET) { chip('Quotations', String(quotes.length)); chip('Orders', String(orders.length)); }
+      body.append(chips);
+      const list = (title, docs, empty) => { body.append(el('h3', '', title + ' · ' + docs.length)); const ul = el('ul'); if (!docs.length) ul.append(el('li', 'note', empty)); docs.slice(0, 60).forEach(o => ul.append(this.doc(o, el))); body.append(ul); };
+      if (inside === TARGET) list('Orders counted this month', counted, 'No order confirmed in this month yet.');
+      else { list('Quotations', quotes, 'No open quotation.'); list('Orders', orders, 'No order yet.'); if (other.length) list('Cancelled', other, ''); }
+      if (note) body.append(el('small', 'note', note));
+    } else {
+      $('deskName').replaceChildren(document.createTextNode(nd.name), el('small', '', 'Records'));
+      const rec = Data.records(nd.id);
+      body.append(el('h3', '', 'Pages in this app')); const chips = el('div', 'chips'); nd.pages.forEach(pg => chips.append(el('span', '', pg))); body.append(chips);
+      if (rec) { body.append(el('h3', '', rec.title + ' · ' + rec.count)); const ul = el('ul'); if (!rec.rows.length) ul.append(el('li', 'note', 'Nothing here yet.'));
+        rec.rows.forEach(r => { const row = el('div', 'row'); row.style.cursor = 'default'; row.append(el('b', '', r.no), r.status ? el('span', 'pill' + (/^(Completed|Delivered|Received|Done|Confirmed)$/.test(r.status) ? ' ok' : /Cancel/.test(r.status) ? ' off' : ''), r.status) : el('span'), el('span', '', r.sub)); const li = el('li'); li.append(row); ul.append(li); });
+        body.append(ul); if (rec.count > rec.rows.length) body.append(el('small', 'note', 'Showing the latest ' + rec.rows.length + '.')); }
+      else body.append(el('small', 'note', nd.id === 'cutting' ? 'The cutting tools are calculators, so they keep no records.' : 'The latest records of this app show here on the AMBS site, after you sign in.'));
+    }
+  },
+  doc(o, el) { // one quotation or order: a line you can open for its details
+    const li = el('li'), row = el('button', 'row'); row.type = 'button'; row.setAttribute('aria-expanded', 'false');
+    const st = o.status === 'Draft' ? (o.sent ? 'Sent' : 'Quotation') : o.status;
+    row.append(el('b', '', o.no || '—'), el('span', 'pill' + (/Confirmed|Delivered/.test(o.status) ? ' ok' : o.status === 'Cancelled' ? ' off' : ''), st), el('span', '', o.customer + (o.date ? ' · ' + o.date : '')), el('em', '', money2(o.total) + ' AED'));
+    row.addEventListener('click', () => {
+      const open = row.getAttribute('aria-expanded') === 'true'; row.setAttribute('aria-expanded', !open); li.querySelector('.more')?.remove(); if (open) return;
+      const more = el('div', 'more'), tb = el('table'); tb.innerHTML = '<thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead><tbody></tbody><tfoot><tr><td>Total without VAT</td><td></td><td></td><td></td></tr></tfoot>';
+      for (const l of o.lines) { const tr = el('tr'); tr.append(el('td', '', l.name), el('td', '', String(l.qty)), el('td', '', money2(l.price)), el('td', '', money2(l.qty * l.price))); tb.tBodies[0].append(tr); }
+      tb.tFoot.rows[0].cells[3].textContent = money2(o.total) + ' AED'; more.append(tb);
+      const meta = [o.ref && 'Customer PO: ' + o.ref, o.due && 'Due: ' + o.due, o.notes && 'Notes: ' + o.notes].filter(Boolean); if (meta.length) more.append(el('p', 'meta', meta.join(' · ')));
+      li.append(more);
+    });
+    li.append(row); return li;
+  },
+  shift(on) { if (on && innerWidth > 1000 && mode !== 'walk') camera.setViewOffset(innerWidth, innerHeight, 190, 0, innerWidth, innerHeight); else camera.clearViewOffset(); },
+  /* new data arrived, or the demo confirmed an order: redraw the screens and the open panel */
+  refresh() { if (inside < 0 || !room) return; room.paints.forEach(p => p()); if (!$('desk').hidden && room.openK >= 0) { const y = $('desk').scrollTop; this.open(room.openK); $('desk').scrollTop = y; } },
+};
+window.__inside = Inside;
+$('leave').addEventListener('click', () => Inside.leave());
+$('deskClose').addEventListener('click', () => { $('desk').hidden = true; Inside.shift(false); if (room) room.openK = -1; });
+$('pEnter').addEventListener('click', () => Inside.enter(selected));
+addEventListener('keydown', e => { if (e.code === 'Escape' && inside >= 0 && mode !== 'walk') { if (!$('desk').hidden) $('deskClose').click(); else Inside.leave(); } });
+
 /* ------------------------------------------------------------------ explore on foot
    W A S D or the arrow keys (Shift runs), drag to look around; on a phone, the round pad. E opens the building you stand at. */
 const me = makeBot(0xf4f6f9, 1.35); me.visible = false; scene.add(me); const meTag = label(me, 'You', 0xffffff, 'who', 2.9); meTag.visible = false;
-const walk = {x: plaza.position.x * 1.45, z: plaza.position.z * 1.45, keys: new Set(), jx: 0, jy: 0, near: -1, t: 0};
+const walk = {x: plaza.position.x * 1.45, z: plaza.position.z * 1.45, wx: plaza.position.x * 1.45, wz: plaza.position.z * 1.45, keys: new Set(), jx: 0, jy: 0, near: null, t: 0};
 const touch = matchMedia('(pointer: coarse)').matches;
 function setWalk(on, quiet) {
   if (on) { mode = 'orbit'; $('btnFollow').setAttribute('aria-pressed', false); }
   mode = on ? 'walk' : 'orbit'; $('btnWalk').setAttribute('aria-pressed', on); me.visible = meTag.visible = on; fly = null; walk.keys.clear(); walk.jx = walk.jy = 0;
-  $('joy').hidden = !(on && touch); $('near').hidden = true; controls.minDistance = on ? 5 : 9; controls.maxDistance = on ? 70 : 460;
+  $('joy').hidden = !(on && touch); $('near').hidden = true; walk.near = null; controls.minDistance = on ? 5 : inside >= 0 ? 7 : 9; controls.maxDistance = on ? (inside >= 0 ? 40 : 70) : inside >= 0 ? 62 : 460;
+  (inside >= 0 ? roomScene : scene).add(me);
   if (on) {
-    controls.autoRotate = false; me.position.set(walk.x, 0.05, walk.z);
-    const out = new THREE.Vector3(walk.x, 0, walk.z).normalize();
-    controls.target.set(walk.x, 2.4, walk.z); camera.position.set(walk.x + out.x * 17, 9, walk.z + out.z * 17);
-    $('stepNo').dataset.was = $('stepNo').textContent;
-  } else if (!quiet) { controls.autoRotate = selected < 0 && $('btnOrbit').getAttribute('aria-pressed') === 'true'; overview(); }
+    controls.autoRotate = false; if (inside >= 0) { walk.x = room.spawn.x; walk.z = room.spawn.z; } else { walk.x = walk.wx; walk.z = walk.wz; }
+    me.position.set(walk.x, 0.05, walk.z);
+    const out = inside >= 0 ? new THREE.Vector3(-0.2, 0, 1).normalize() : new THREE.Vector3(walk.x, 0, walk.z).normalize();
+    controls.target.set(walk.x, 2.4, walk.z); camera.position.set(walk.x + out.x * 15, inside >= 0 ? 8 : 9, walk.z + out.z * 15);
+    if (inside >= 0) { controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity; }
+  } else if (!quiet) { if (inside >= 0) Inside.cam(); else { controls.autoRotate = selected < 0 && $('btnOrbit').getAttribute('aria-pressed') === 'true'; overview(); } }
 }
 $('btnWalk').addEventListener('click', () => setWalk(mode !== 'walk'));
 const KEY = {KeyW: 'u', ArrowUp: 'u', KeyS: 'd', ArrowDown: 'd', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r', ShiftLeft: 'run', ShiftRight: 'run'};
 addEventListener('keydown', e => {
   if (mode !== 'walk' || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
   if (KEY[e.code]) { walk.keys.add(KEY[e.code]); e.preventDefault(); }
-  if (e.code === 'KeyE' && walk.near >= 0) select(walk.near, true);
+  if (e.code === 'KeyE' && walk.near) walk.near.act();
   if (e.code === 'Escape') setWalk(false);
 });
 addEventListener('keyup', e => { if (KEY[e.code]) walk.keys.delete(KEY[e.code]); });
 addEventListener('blur', () => walk.keys.clear());
-$('nearGo').addEventListener('click', () => { if (walk.near >= 0) select(walk.near, true); });
+$('nearGo').addEventListener('click', () => { if (walk.near) walk.near.act(); });
 { const joy = $('joy'), knob = joy.firstElementChild; let id = null;
   const move = e => { const b = joy.getBoundingClientRect(); let x = (e.clientX - b.left - 62) / 46, y = (e.clientY - b.top - 62) / 46; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } walk.jx = x; walk.jy = -y; knob.style.transform = 'translate(' + x * 36 + 'px,' + y * 36 + 'px)'; };
   joy.addEventListener('pointerdown', e => { id = e.pointerId; joy.setPointerCapture(id); move(e); });
   joy.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
   for (const t of ['pointerup', 'pointercancel']) joy.addEventListener(t, () => { id = null; walk.jx = walk.jy = 0; knob.style.transform = ''; });
 }
-const PLACES = () => [...stations.map(s => [s.i, s.pos.x, s.pos.z, 13]), [CORE, 0, 0, 20], [TARGET, plaza.position.x, plaza.position.z, 17]];
+const WORLD_PLACES = [...stations.map(s => ({label: 'Enter ' + s.app.name, x: s.pos.x * (1 + 7 / R), z: s.pos.z * (1 + 7 / R), r: 16, act: () => Inside.enter(s.i)})),
+  {label: 'Open Workspace', x: 0, z: 0, r: 20, act: () => select(CORE, true)}, {label: 'Enter Sales targets', x: plaza.position.x, z: plaza.position.z, r: 17, act: () => Inside.enter(TARGET)}];
 function updateWalk(rdt) {
   walk.t += rdt;
   const k = walk.keys, ix = (k.has('r') ? 1 : 0) - (k.has('l') ? 1 : 0) + walk.jx, iy = (k.has('u') ? 1 : 0) - (k.has('d') ? 1 : 0) + walk.jy, mag = Math.min(1, Math.hypot(ix, iy));
@@ -1276,14 +1569,15 @@ function updateWalk(rdt) {
     const fx = controls.target.x - camera.position.x, fz = controls.target.z - camera.position.z, fl = Math.hypot(fx, fz) || 1, f = [fx / fl, fz / fl];
     const mx = (f[0] * iy - f[1] * ix) / Math.max(1, Math.hypot(ix, iy)), mz = (f[1] * iy + f[0] * ix) / Math.max(1, Math.hypot(ix, iy)), v = (k.has('run') ? 22 : 11) * mag;
     walk.x += mx * v * rdt; walk.z += mz * v * rdt;
-    for (const c of SOLID) { const dx = walk.x - c.x, dz = walk.z - c.z, d = Math.hypot(dx, dz), min = c.r + 0.7; if (d < min && d > 1e-4) { walk.x = c.x + dx / d * min; walk.z = c.z + dz / d * min; } }
-    const far = Math.hypot(walk.x, walk.z), lim = ROUT + 60; if (far > lim) { walk.x *= lim / far; walk.z *= lim / far; }
+    for (const c of (inside >= 0 ? room.solids : SOLID)) { const dx = walk.x - c.x, dz = walk.z - c.z, d = Math.hypot(dx, dz), min = c.r + 0.7; if (d < min && d > 1e-4) { walk.x = c.x + dx / d * min; walk.z = c.z + dz / d * min; } }
+    if (inside >= 0) { walk.x = clamp(walk.x, -RW_ / 2 + 1.2, RW_ / 2 - 1.2); walk.z = clamp(walk.z, -RD_ / 2 + 1.2, RD_ / 2 + 3); }
+    else { const far = Math.hypot(walk.x, walk.z), lim = ROUT + 60; if (far > lim) { walk.x *= lim / far; walk.z *= lim / far; } walk.wx = walk.x; walk.wz = walk.z; }
     me.rotation.y = Math.atan2(mx, mz); poseBot(me, 'run', walk.t * (k.has('run') ? 1.5 : 1), false);
   } else poseBot(me, 'talk', walk.t);
   me.position.set(walk.x, 0.05, walk.z);
   camera.position.x += walk.x - ox; camera.position.z += walk.z - oz; controls.target.set(walk.x, 2.4, walk.z);
-  let best = -1, bd = 1e9; for (const [i, x, z, r] of PLACES()) { const d = Math.hypot(walk.x - x, walk.z - z); if (d < r && d < bd) { bd = d; best = i; } }
-  if (best !== walk.near) { walk.near = best; $('near').hidden = best < 0; if (best >= 0) $('nearGo').textContent = 'Open ' + NODES[best].name + (touch ? '' : ' · E'); }
+  let best = null, bd = 1e9; for (const pl of (inside >= 0 ? room.places : WORLD_PLACES)) { const d = Math.hypot(walk.x - pl.x, walk.z - pl.z); if (d < pl.r && d < bd) { bd = d; best = pl; } }
+  if (best !== walk.near) { walk.near = best; $('near').hidden = !best; if (best) $('nearGo').textContent = best.label + (touch ? '' : ' · E'); }
 }
 
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = null;
@@ -1291,11 +1585,12 @@ renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.
 renderer.domElement.addEventListener('pointerup', e => {
   if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
   ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera);
+  if (inside >= 0) { const h = room && ray.intersectObjects(room.hits, false)[0]; if (h) h.object.userData.act(); return; }
   const h = ray.intersectObjects(hitMeshes, false)[0]; if (h) select(h.object.userData.app);
 });
 renderer.domElement.addEventListener('pointermove', e => {
   ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera);
-  renderer.domElement.style.cursor = ray.intersectObjects(hitMeshes, false).length ? 'pointer' : 'grab';
+  renderer.domElement.style.cursor = ray.intersectObjects(inside >= 0 && room ? room.hits : hitMeshes, false).length ? 'pointer' : 'grab';
 });
 
 /* ------------------------------------------------------------------ main loop */
@@ -1329,6 +1624,7 @@ function tick(rdt) {
     }
     for (const c of cars) { c.a -= c.v * dt; c.g.position.set(Math.cos(c.a) * (ROAD - 2.2), 0.05, Math.sin(c.a) * (ROAD - 2.2)); c.g.rotation.y = Math.atan2(Math.sin(c.a), -Math.cos(c.a)); }
     Targets.update(T, dt);
+    if (inside >= 0 && room) for (const u of room.ups) u(T, dt);
     runners.forEach(r => updateRunner(r, T, dt));
     (live ? updateHeroLive : updateHero)(T, dt);
     if ((chatter -= dt) <= 0) { chatter = rnd(1.4, 3.2); const l = pick(LINKS); say(l[0], l[1], l[2]); }
@@ -1349,8 +1645,9 @@ function tick(rdt) {
     camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.k >= 1) fly = null;
   }
   controls.update();
-  if (useBloom) composer.render(); else renderer.render(scene, camera);
-  labelRenderer.render(scene, camera);
+  const view = inside >= 0 ? roomScene : scene; renderPass.scene = view;
+  if (useBloom) composer.render(); else renderer.render(view, camera);
+  labelRenderer.render(view, camera);
 }
 
 /* ------------------------------------------------------------------ live link to AMBS
@@ -1358,7 +1655,7 @@ function tick(rdt) {
    - after every save the server broadcasts a tiny "sales" signal on the private channel (members only, no data in it);
    - the workspace keeps its own record history in state.changes (trail.js): who changed what, written by the server.
    This page listens for the signal, asks for the workspace once (GET ?rev=), and plays every history line it has not shown yet.
-   It only reads. It never saves. The only amounts it shows are the sales targets, by the same rule as the Dashboard. */
+   It only reads. It never saves. Amounts show in two places only: the sales targets, and a salesman's own quotations and orders at his desk. */
 const CFG = typeof CLOUD_CONFIG !== 'undefined' && CLOUD_CONFIG && CLOUD_CONFIG.url ? CLOUD_CONFIG : null;
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname) && !/[?&]cloud\b/.test(location.search);   // the local copy keeps its data in the browser
 const LABEL = {sales: 'Sales order', purchases: 'Purchase', orders: 'Production order', plans: 'Production plan', recipes: 'BOM', jobs: 'Dispatch job', trips: 'Trip',
@@ -1452,7 +1749,7 @@ const Live = {
     this.rev = first.revision; changes.forEach(c => this.seen.add(c.id));
     live = true; feedList.replaceChildren(); $('gate').hidden = true; this.targets(first.snapshot?.state);
     $('storyKind').textContent = 'Live from AMBS'; $('steps').style.display = 'none';
-    $('storyNote').textContent = 'Every save in AMBS shows here as it happens. The only amounts shown are the sales targets.';
+    $('storyNote').textContent = 'Every save in AMBS shows here as it happens. Click a building and enter it.';
     $('stepTitle').textContent = 'Waiting for the next save'; $('stepText').textContent = first.role === 'staff' ? 'You are signed in as staff, so you see only the work AMBS shows you. The owner or an administrator sees everyone.' : 'Create or change something in AMBS and watch it travel.';
     this.status(); heroLabel.element.lastChild.textContent = 'Live'; hero.liveAt = 0;
     this.api('POST', '/people', {}).then(r => { for (const m of r.data?.members || []) if (m.name) this.names[m.email] = m.name; this.targets(this.lastState); }).catch(() => {});
@@ -1490,7 +1787,7 @@ const Live = {
       else console.warn('live', e.message);
     } finally { this.busy = false; if (this.again) { this.again = false; this.soon(); } }
   },
-  stop(message) { live = false; this.session = null; try { this.ws?.close(); } catch {} sessionStorage.removeItem(this.ownKey); Targets.set(Targets.month, DEMO_TARGETS, true); this.chip('off', 'Signed out'); gate(message, true); },
+  stop(message) { live = false; this.session = null; try { this.ws?.close(); } catch {} sessionStorage.removeItem(this.ownKey); Targets.set(Targets.month, DEMO.rows(), true); this.chip('off', 'Signed out'); gate(message, true); },
   /* the private channel AMBS pages already listen to */
   sendWs(event, payload, topic = 'realtime:ambs-driver-photos') { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({topic, event, payload, ref: String(++this.ref), join_ref: topic === 'phoenix' ? undefined : '1'})); },
   connect() {
