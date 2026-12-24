@@ -606,7 +606,13 @@ const Tree={who:null,open:'',q:'',more:{},
   set(k){this.who=k;this.open='';this.q='';
     const search=document.querySelector('.ct-bar input');if(search)search.value='';
     this.draw();},
-  find(v){this.q=v;this.open='';this.draw();},
+  find(v,inside=false){
+    this.q=v;this.open='';
+    if(!inside){this.draw();return;}
+    if(this.who===null)this.who='';
+    document.querySelector('.ct-bar input').value=v;
+    document.querySelector('.ct-results').innerHTML=treeHtml(true);
+  },
   /* open or close one contact; its branch appears under it */
   show(id){this.open=this.open===id?'':id;this.draw();const e=[...document.querySelectorAll('.ct-c')].find(x=>x.dataset.k===id);e?.focus({preventScroll:true});
     if(this.open){const d=document.querySelector('.ct-d');if(d&&d.getBoundingClientRect().bottom>innerHeight)e.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});}},
@@ -655,7 +661,7 @@ function treeContactRow(row){
   if(!row.person)return treeContact('customers',row.c);
   return `<button type="button" data-ok class="ct-c" onclick="Cust.contact(${escapeArg(row.cust)},${escapeArg(row.id)})"><span class="ct-f">${esc(initials(row.short))}</span><span class="ct-t"><b>${esc(row.name)}</b><small>${esc(row.type||row.job||'Contact person')}</small></span></button>`;
 }
-function treeHtml(){
+function treeHtml(resultsOnly=false){
   const rows=contactRows(), query=Tree.q.trim().toLowerCase();
   const memberKeys=new Map(salesmen().map(login=>{
     const key=PRIV.lc(login);
@@ -678,7 +684,13 @@ function treeHtml(){
     const key=title+(Tree.who||''), limit=Tree.more[key]||24;
     return `<h4 class="ct-h">${treeIc(icon)}${title}<b>${list.length}</b></h4><div class="ct-grid">${list.slice(0,limit).map(render).join('')}</div>${list.length>limit?okBtn('Show more',`Tree.more[${escapeArg(key)}]=${limit+60};Tree.draw()`):''}`;
   };
-  return chart+`<section class="ct-branch" style="--t1:#a13030;--t2:#d57a71"><h3>${member?esc(member.name):'All contacts'}</h3>${group('Contacts',contacts,'building',treeContactRow)+group('Opportunities',leads,'lead',r=>treeContact('leads',r))||'<div class="ld-empty">No matching records.</div>'}</section>`;
+  const results=group('Contacts',contacts,'building',treeContactRow)+group('Opportunities',leads,'lead',r=>treeContact('leads',r))||'<div class="ld-empty">No matching records.</div>';
+  if(resultsOnly)return results;
+  const searchLabel=member?`Search ${member.name}'s contacts and opportunities`:'Search all contacts and opportunities';
+  return chart+`<section class="ct-branch" style="--t1:#a13030;--t2:#d57a71"><h3>${member?esc(member.name):'All contacts'}</h3>
+    <input class="inp ct-search" type="search" aria-label="${esc(searchLabel)}" placeholder="${esc(searchLabel)}" value="${esc(Tree.q)}" oninput="Tree.find(this.value,true)">
+    <div class="ct-results">${results}</div></section>`;
+
 }
 function crmTreePage(){
   if(!crmBoss())return note('Only the owner and the administrator can open this page.');
