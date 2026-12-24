@@ -241,17 +241,34 @@ button.ct-ph,.ct-r{cursor:pointer}button.ct-ph:hover,.ct-r:hover{background:colo
   .ct-bar .inp{max-width:none}.ct-root{margin-bottom:34px}.ct-root::after{height:34px}.ct-team{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.ct-man{margin:0 0 4px;padding:11px;gap:9px}.ct-man::before{display:none}.ct-man .ct-f{width:36px;height:36px;font-size:12px}.ct-man .ct-t>b{font-size:14.5px}
   .ct-branch{padding:4px 12px 16px;border-radius:20px}.ct-grid{grid-template-columns:minmax(0,1fr)}.ct-d{padding:13px 11px}.ct-boxes{grid-template-columns:minmax(0,1fr)}
 }
-.ct-company{margin:0;text-align:center;font-size:20px}.ct-company::after{content:"";display:block;width:2px;height:20px;background:var(--ln);margin:auto}
-.ct-top .ct-root{margin-bottom:40px}.ct-top .ct-root::after{height:20px}
-.ct-departments{width:100%;display:grid;grid-template-columns:3fr 1fr}
-.ct-dept{position:relative;min-width:0;padding:0 6px;text-align:center}
-.ct-dept::before{content:"";position:absolute;top:-20px;height:18px;border-top:2px solid var(--ln)}
-.ct-dept:first-child::before{left:50%;right:0;border-left:2px solid var(--ln)}
-.ct-dept:last-child::before{left:0;right:50%;border-right:2px solid var(--ln)}
-.ct-dept h3{margin:0 0 10px;font-size:16px}.ct-dept .ct-team{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.ct-dept:last-child .ct-team{grid-template-columns:1fr}.ct-dept .ct-man{margin:0 0 12px;min-width:0}.ct-dept .ct-man::before{display:none}
-@media(max-width:950px){.ct-departments{grid-template-columns:1fr 1fr}.ct-dept .ct-team{grid-template-columns:1fr}.ct-dept .ct-man{margin-bottom:4px}}
-@media(max-width:480px){.ct-dept .ct-man .ct-f{display:none}}
+.ct-top{max-width:880px;margin:24px auto 30px}
+.ct-company{margin:0;text-align:center;font-size:clamp(16px,2vw,20px);letter-spacing:.035em}
+.ct-company::after{content:"";display:block;width:1px;height:16px;background:var(--ln);margin:auto}
+.ct-top .ct-root{display:flex;flex-direction:column;min-width:108px;padding:8px 18px;gap:1px;margin-bottom:36px;border-radius:10px;text-align:center;box-shadow:none}
+.ct-top .ct-root::after{height:18px;width:1px}
+.ct-departments{width:100%;display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+.ct-dept{position:relative;min-width:0;text-align:center}
+.ct-dept::before{content:"";position:absolute;top:-18px;height:17px;border-top:1px solid var(--ln)}
+.ct-dept:first-child::before{left:50%;right:0;border-left:1px solid var(--ln)}
+.ct-dept:last-child::before{left:0;right:50%;border-right:1px solid var(--ln)}
+.ct-dept h3{margin:0;font-size:14px}.ct-dept h3::after{content:"";display:block;height:14px;width:1px;background:var(--ln);margin:auto}
+.ct-dept .ct-team{display:flex;flex-wrap:nowrap;align-items:stretch;justify-content:center;gap:20px;padding-top:12px}
+.ct-dept .ct-man{flex:0 1 126px;justify-content:center;margin:0;padding:9px 6px;text-align:center;border:1px solid var(--g-line);border-radius:9px;box-shadow:none;background:var(--g-2)}
+.ct-dept .ct-man:hover,.ct-dept .ct-man.is-on{border-color:var(--t1);background:color-mix(in srgb,var(--t2) 12%,var(--g-solid));transform:none}
+.ct-dept .ct-man.is-on::after{display:none}
+.ct-dept .ct-man::before{display:block;left:-11px;right:-11px;top:-13px;height:12px;border-top:1px solid var(--ln);background-size:1px 100%}
+.ct-dept .ct-man:first-child::before{left:50%}.ct-dept .ct-man:last-child::before{right:50%}
+.ct-dept .ct-man:only-child::before{width:1px;border:0;background:var(--ln)}
+.ct-dept .ct-t>b{font-size:14px}.ct-dept .ct-t small{font-size:11px}
+@media(max-width:680px){
+  .ct-departments{grid-template-columns:1fr 1fr;gap:0}
+  .ct-dept .ct-team{flex-direction:column;align-items:center;gap:12px;padding:0 8px}
+  .ct-dept .ct-man{flex:none;width:min(126px,100%)}
+  .ct-dept .ct-man::before{display:none}
+  .ct-dept:first-child .ct-team{position:relative;padding-left:20px}
+  .ct-dept:first-child .ct-team::before{content:"";position:absolute;top:0;bottom:22px;left:max(7px,calc(50% - 70px));border-left:1px solid var(--ln)}
+  .ct-dept:first-child .ct-man::before{display:block;top:50%;left:-14px;right:100%;height:0;border-top:1px solid var(--ln)}
+}
 @media(prefers-reduced-motion:reduce){.ct-branch,.ct-d,.pk-side,.pk-shade{animation:none}.ct-man,.ct-c,.pk{transition:none}}
 /* the small light in the top bar: green = changes come in live (sync.js) */
 .o-live{width:9px;height:9px;border-radius:50%;background:#d9a13a;flex:0 0 auto;margin:0 4px}.o-live.on{background:#1fa971;box-shadow:0 0 0 3px rgba(31,169,113,.18)}

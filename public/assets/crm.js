@@ -589,16 +589,22 @@ const TREE_IC={
 const treeIc=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TREE_IC[k]||TREE_IC.doc}</svg>`;
 const TREE_MEMBERS=[
   {name:'Sanoob', match:/\bsanoob\b/},
-  {name:'Noaman', match:/\b(?:noaman|noman)\b/},
+  {name:'Noman', match:/\b(?:noaman|noman|nouman|nauman|numan)\b/},
   {name:'Abu Bakar', match:/\babu *bakar\b/},
   {name:'Utkarsh', match:/\b(?:utkarsh|utrkash)\b/}
 ];
 function treeMember(owner){
   const normalize=value=>value.toLowerCase().replace(/[^a-z]+/g,' ').trim();
   const names=[ownerLabel(owner),owner.split('@')[0]].map(normalize);
-  return TREE_MEMBERS.find(member=>names.some(name=>member.match.test(name)))?.name;
+  const employee=(state.employees||[]).find(e=>e.id===owner);
+  if(employee)names.push(normalize(employee.name||''),normalize((employee.email||'').split('@')[0]));
+  const named=TREE_MEMBERS.find(member=>names.some(name=>member.match.test(name)));
+  if(named)return named.name;
+  // Login handles can join a first name and surname without spaces.
+  if(names.some(name=>/^(?:noaman|noman|nouman|nauman|numan)[a-z]+$/.test(name)))return 'Noman';
 }
-const Tree={who:'',open:'',q:'',more:{},
+const Tree={who:null,open:'',q:'',more:{},
+  fresh(){this.who=null;this.open='';this.q='';this.more={};},
   set(k){this.who=k;this.open='';this.q='';
     const search=document.querySelector('.ct-bar input');if(search)search.value='';
     this.draw();},
@@ -619,7 +625,7 @@ const Tree={who:'',open:'',q:'',more:{},
     confirmModal(on?{title:'Add demo data for everyone?',message:'Four months of practice work are added next to your real data: customers, leads, quotations, orders, purchases, production, deliveries, invoices, payments and visits. The names end in (Demo) and the codes start with DEMO. <b>Everyone signed in will see it, and the totals and reports count it</b> until you remove it. Your own stock and records do not change.',confirmText:'Add demo data',onConfirm:()=>this.fill(true)}
       :{title:'Remove the demo data?',message:'All demo records go, with everything made on top of them for practice. '+(docs.length?'<br><br>These use demo items, so they are deleted too: <b>'+names+'</b>.<br><br>All other records stay.':'Your real records stay.'),confirmText:'Remove demo data',onConfirm:()=>this.fill(false,used.map(u=>u.id))});
   },
-  async fill(on,also=[]){this.open='';this.who='';await crmDo({op:'demo',on,full:true,also},on?'The demo data is added.':'The demo data is removed.');},
+  async fill(on,also=[]){this.fresh();await crmDo({op:'demo',on,full:true,also},on?'The demo data is added.':'The demo data is removed.');},
 };
 const treeText=r=>[r.name,r.company,r.code,r.no,r.phone,r.email,r.contact,...contactPeople(r).flatMap(p=>[p.name,p.job,p.phone,p.mobile]),r.mobile,...(r.interests||[]),...(crmIndex().sites.get(r.id)||[]).flatMap(l=>[l.name,l.address,siteName(l),sitePhone(l)]),...(crmIndex().sales.get(r.id)||[]).map(o=>o.no)].filter(Boolean).join(' ').toLowerCase();
 function treeContacts(t){const q=Tree.q.trim().toLowerCase(), name=r=>String(crmName(t,r));
@@ -667,14 +673,14 @@ function treeHtml(){
     if(member)member.aed+=row.value;
   }
   const all={k:'',c:customers,l:leads,style:'--t1:#a13030;--t2:#ed8175'};
-  const selected=team.find(x=>x.k===Tree.who)||all;
-  const department=(title,members)=>`<section class="ct-dept"><h3>${title}</h3><div class="ct-team">${members.map(x=>`<button type="button" data-ok class="ct-man${selected===x?' is-on':''}" style="${x.style}" aria-pressed="${selected===x}" onclick="Tree.set(${escapeArg(x.k)})"><span class="ct-f">${esc(initials(x.k))}</span><span class="ct-t"><b>${esc(x.k)}</b><small>${crmN(x.c.length,'customer')} ? ${crmN(x.l.length,'opportunity','opportunities')}</small>${x.aed?`<small class="ct-aed">${esc(nfmt(x.aed,0))} AED open</small>`:''}</span></button>`).join('')}</div></section>`;
+  const selected=team.find(x=>x.k===Tree.who)||(Tree.who===''||Tree.q.trim()?all:null);
+  const department=(title,members)=>`<section class="ct-dept"><h3>${title}</h3><div class="ct-team">${members.map(x=>`<button type="button" data-ok class="ct-man${selected===x?' is-on':''}" style="${x.style}" aria-pressed="${selected===x}" onclick="Tree.set(${escapeArg(x.k)})"><span class="ct-t"><b>${esc(x.k)}</b><small>${crmN(x.c.length+x.l.length,'contact')}</small>${x.aed?`<small class="ct-aed">${esc(nfmt(x.aed,0))} AED open</small>`:''}</span></button>`).join('')}</div></section>`;
   const group=(x,t)=>{const l=t==='customers'?x.c:x.l, id=t+x.k, max=Tree.more[id]||24;if(!l.length)return '';
     return `<h4 class="ct-h">${treeIc(t==='customers'?'building':'lead')}${t==='customers'?'Customers':'Opportunities'}<b>${l.length}</b></h4><div class="ct-grid">${l.slice(0,max).map(r=>treeContact(t,r)).join('')}</div>${l.length>max?okBtn('Show '+(l.length-max)+' more',`Tree.more[${escapeArg(id)}]=${max+60};Tree.draw()`):''}`;};
   return `<div class="ct-top"><h2 class="ct-company">AM BUILDING SOLUTIONS</h2>
-    <button type="button" data-ok class="ct-root${selected===all?' is-on':''}" aria-pressed="${selected===all}" onclick="Tree.set('')"><span>M</span><b>Moath (Owner)</b><small>Show all contacts</small></button>
+    <button type="button" data-ok class="ct-root${selected===all?' is-on':''}" aria-pressed="${selected===all}" aria-label="Moath, owner. Show all contacts" onclick="Tree.set('')"><b>Moath</b><small>Owner</small></button>
     <div class="ct-departments">${department('Sales Team',team.slice(0,3))}${department('Production Team',team.slice(3))}</div></div>
-    <section class="ct-branch" style="${selected.style}"><h3>${selected.k||'All contacts'}</h3>${group(selected,'customers')+group(selected,'leads')||`<div class="ld-empty">${Tree.q?'No matching contacts.':'No contacts yet.'}</div>`}</section>`;
+    ${selected?`<section class="ct-branch" style="${selected.style}"><h3>${selected.k||'All contacts'}</h3>${group(selected,'customers')+group(selected,'leads')||`<div class="ld-empty">${Tree.q?'No matching contacts.':'No contacts yet.'}</div>`}</section>`:''}`;
 
 }
 function crmTreePage(){

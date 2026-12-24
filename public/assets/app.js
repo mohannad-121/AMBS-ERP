@@ -16220,6 +16220,7 @@ const App={
     if(r==='owner')r='dashboard';   // the old owner page is part of the Dashboard
     const previous=this.route;this.record=null;this.editing=false;
     if(r==='sales'&&previous!=='sales')Sal.tab='';   // the menu always opens the full list
+    if(r==='tree')Tree.fresh();
     if(r==='contacts')Contacts.fresh();else if(r==='quotations')Lists.fresh(r);
     if(r==='movement'){Inv.view='moves';r='inventory';}   // Stock Movements is now a tab of Inventory; old links still work
     else if(r==='inventory'&&previous!=='inventory')Inv.view='';
