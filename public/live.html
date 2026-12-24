@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AMBS live system</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one full-screen 3D stage; thin glass HUD panels pinned to the four corners. Single dark theme by choice. */
+:root{
+  color-scheme:dark;
+  --void:#070a10; --graphite:#121820; --glass:rgba(16,22,31,.78); --line:rgba(255,255,255,.12);
+  --ink:#eef2f7; --muted:#93a0b4; --red:#ff4b3e; --red-deep:#d00a08; --yellow:#ffb000;
+  --display:"Chakra Petch","Segoe UI",system-ui,sans-serif; --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--void);color:var(--ink);font:14px/1.45 var(--body);overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0}
+#stage canvas{display:block}
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.lbl{font:600 12px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);background:rgba(7,10,16,.72);border:1px solid var(--line);border-radius:999px;padding:6px 10px 6px 8px;display:flex;gap:7px;align-items:center;white-space:nowrap;pointer-events:auto;cursor:pointer}
+.lbl i{width:8px;height:8px;border-radius:50%;background:var(--c,#fff);box-shadow:0 0 10px var(--c,#fff)}
+.lbl.out{cursor:default;color:var(--muted);font-weight:500;font-size:10.5px;padding:4px 8px 4px 6px;background:rgba(7,10,16,.5)}
+.lbl.msg{cursor:default;pointer-events:none;text-transform:none;letter-spacing:0;font:500 12px/1 var(--body);border-color:var(--c);padding:5px 9px}
+.lbl.who{cursor:default;pointer-events:none;text-transform:none;letter-spacing:.02em;font-size:11.5px;padding:4px 9px 4px 7px;background:rgba(244,246,249,.92);color:#121820;border:0}
+.lbl.who small{font:500 10px/1 var(--body);color:#5b6778;margin-left:2px}
+.lbl.hero{cursor:default;pointer-events:none;background:var(--yellow);color:#1a1200;border:0;padding:5px 9px}
+.hide-labels .lbl:not(.hero){display:none}
+#boot{position:fixed;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--muted);font-family:var(--display);letter-spacing:.08em;text-transform:uppercase}
+</style>
+<div id="stage" aria-label="Animated 3D model of the AMBS system"></div>
+<div id="labels"></div>
+<div id="boot">Building the AMBS model…</div>
+
+<style>
+.hud{position:fixed;background:var(--glass);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#brand{top:16px;left:16px;padding:12px 16px 12px 14px;display:flex;gap:12px;align-items:center;max-width:min(360px,calc(100% - 32px))}
+#brand .mark{width:38px;height:38px;border-radius:9px;background:linear-gradient(135deg,var(--red),var(--red-deep));display:grid;place-items:center;font:700 13px/1 var(--display);color:#fff;letter-spacing:.04em;flex:none}
+#brand h1{margin:0;font:700 18px/1.1 var(--display);letter-spacing:.04em}
+#brand p{margin:3px 0 0;color:var(--muted);font-size:12.5px}
+#chip{margin-top:7px;display:inline-flex;align-items:center;gap:7px;height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);font:600 11px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+#chip::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--muted)}
+#chip[data-s="live"]::before{background:#34d399;box-shadow:0 0 10px #34d399}
+#chip[data-s="wait"]::before{background:var(--yellow)}
+#chip[data-s="off"]::before{background:var(--red)}
+</style>
+<header id="brand" class="hud">
+  <div class="mark">AM</div>
+  <div>
+    <h1>AMBS ERP + CRM</h1>
+    <p>11 apps around one workspace</p>
+    <button id="chip" type="button" data-s="demo">Demo loop</button>
+  </div>
+</header>
+
+<style>
+#bar{top:16px;right:16px;padding:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 32px)}
+#bar button,#bar select{height:34px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.05);cursor:pointer;font:600 12px/1 var(--display);letter-spacing:.05em;text-transform:uppercase}
+#bar button:hover,#bar select:hover{background:rgba(255,255,255,.12)}
+#bar button[aria-pressed="true"]{background:var(--yellow);color:#1a1200;border-color:transparent}
+#bar label{display:flex;align-items:center;gap:8px;padding:0 8px;color:var(--muted);font:600 12px/1 var(--display);letter-spacing:.05em;text-transform:uppercase}
+#bar input[type=range]{width:84px;accent-color:var(--yellow)}
+#bar select option{background:#121820}
+</style>
+<nav id="bar" class="hud" aria-label="Scene controls">
+  <button id="btnPlay" type="button" aria-pressed="false">Pause</button>
+  <button id="btnFollow" type="button" aria-pressed="false">Follow the order</button>
+  <button id="btnOrbit" type="button" aria-pressed="true">Auto orbit</button>
+  <button id="btnLabels" type="button" aria-pressed="true">Labels</button>
+  <label for="speed">Speed <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1"></label>
+  <select id="quality" aria-label="Render quality">
+    <option value="ultra">Ultra</option>
+    <option value="high">High</option>
+    <option value="lite">Lite</option>
+  </select>
+  <button id="btnFull" type="button">Full screen</button>
+</nav>
+
+<style>
+#feed{left:16px;bottom:16px;width:290px;padding:12px 14px}
+#feed h2,#panel h3,#story .eyebrow{margin:0 0 8px;font:600 11px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+#feed ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;min-height:150px}
+#feed li{display:grid;grid-template-columns:10px 1fr;gap:8px;align-items:start;font-size:12.5px;line-height:1.3}
+#feed li i{width:8px;height:8px;border-radius:50%;margin-top:4px;background:var(--c)}
+#feed li b{font-weight:600;color:var(--ink)}
+#feed li span{color:var(--muted);display:block}
+#feed li em{display:block;font-style:normal;font-size:11px;color:var(--yellow)}
+#feed li:nth-child(n+4){opacity:.6}
+#feed li:nth-child(n+6){opacity:.35}
+</style>
+<aside id="feed" class="hud" aria-label="Live traffic between apps">
+  <h2>Live traffic</h2>
+  <ol id="feedList"></ol>
+</aside>
+
+<style>
+#story{left:50%;bottom:16px;transform:translateX(-50%);width:min(520px,calc(100% - 32px));padding:12px 16px 12px}
+#story .top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#story .eyebrow b{color:var(--yellow);font-weight:700}
+#story h2{margin:0 0 4px;font:700 17px/1.2 var(--display);letter-spacing:.02em;text-wrap:balance}
+#story p{margin:0;color:#c7d0dd;font-size:13px;min-height:38px}
+#steps{display:flex;gap:4px;margin:10px 0 6px}
+#steps span{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.14)}
+#steps span.done{background:rgba(255,176,0,.45)}
+#steps span.now{background:var(--yellow);box-shadow:0 0 10px var(--yellow)}
+#story small{color:var(--muted);font-size:11.5px}
+</style>
+<section id="story" class="hud" aria-live="polite">
+  <div class="top">
+    <div class="eyebrow"><span id="storyKind">One order, start to end</span> · <b id="orderNo">SO-0042</b></div>
+    <div class="eyebrow" id="stepNo">Step 1 of 12</div>
+  </div>
+  <h2 id="stepTitle">Lead in the Pipeline</h2>
+  <p id="stepText">A salesman checks in at a visit and moves the deal along the Pipeline.</p>
+  <div id="steps"></div>
+  <small id="storyNote">Document numbers are examples. Drag to orbit, scroll to zoom, click an app to open it.</small>
+</section>
+
+<style>
+#panel{right:16px;top:86px;width:310px;max-height:calc(100% - 118px);overflow:auto;padding:16px}
+#panel[hidden]{display:none}
+#panel .head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+#panel h2{margin:0;font:700 22px/1.1 var(--display);letter-spacing:.03em;display:flex;align-items:center;gap:10px}
+#panel h2 i{width:12px;height:12px;border-radius:3px;background:var(--c);box-shadow:0 0 14px var(--c)}
+#panel .x{width:30px;height:30px;border-radius:8px;border:1px solid var(--line);background:transparent;cursor:pointer}
+#panel p{margin:0 0 14px;color:#c7d0dd}
+#panel h3{margin-top:14px}
+#panel ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+#panel ul.pages li{border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:12.5px}
+#panel ul.talk{flex-direction:column;gap:7px}
+#panel ul.talk li{font-size:12.5px;line-height:1.35;display:grid;grid-template-columns:10px 1fr;gap:8px}
+#panel ul.talk i{width:8px;height:8px;border-radius:50%;margin-top:5px;background:var(--c)}
+#panel ul.talk b{font-weight:600}
+#panel ul.talk span{color:var(--muted);display:block}
+@media (max-width:860px){
+  #feed{display:none}
+  #brand p{display:none}
+  #bar{top:auto;bottom:158px;left:16px;right:16px;justify-content:center}
+  #bar label,#btnFull,#btnLabels{display:none}
+  #panel{left:16px;right:16px;width:auto;top:72px;max-height:42%}
+  #story p{min-height:54px}
+}
+</style>
+<style>
+#gate{left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,calc(100% - 32px));padding:20px;z-index:5}
+#gate[hidden]{display:none}
+#gate h2{margin:0 0 6px;font:700 20px/1.2 var(--display);letter-spacing:.03em}
+#gate p{margin:0 0 14px;color:#c7d0dd;font-size:13px}
+#gate p.err{color:#ff8a80}
+#gate form{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+#gate label{font:600 11px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:6px}
+#gate input{height:38px;border-radius:8px;border:1px solid var(--line);background:rgba(0,0,0,.35);padding:0 10px}
+#gate button{height:38px;border-radius:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;font:600 12px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;width:100%}
+#gate button[type=submit]{background:var(--yellow);color:#1a1200;border-color:transparent;margin-top:10px}
+#gate button:disabled{opacity:.5;cursor:wait}
+</style>
+<section id="gate" class="hud" hidden aria-live="polite">
+  <h2>Connect to AMBS</h2>
+  <p id="gateMsg">Sign in with your AMBS account to see real work as it happens.</p>
+  <form id="gateForm">
+    <label for="liveEmail">Email</label>
+    <input id="liveEmail" type="email" autocomplete="username" required>
+    <label for="livePass">Password</label>
+    <input id="livePass" type="password" autocomplete="current-password" required>
+    <button type="submit" id="gateGo">Sign in</button>
+  </form>
+  <button type="button" id="gateDemo">Watch the demo loop instead</button>
+</section>
+
+<aside id="panel" class="hud" hidden aria-live="polite">
+  <div class="head">
+    <h2 id="pName"><i></i><span></span></h2>
+    <button class="x" id="pClose" type="button" aria-label="Close app details">✕</button>
+  </div>
+  <p id="pJob"></p>
+  <h3>Pages in this app</h3>
+  <ul class="pages" id="pPages"></ul>
+  <h3>It sends</h3>
+  <ul class="talk" id="pOut"></ul>
+  <h3>It receives</h3>
+  <ul class="talk" id="pIn"></ul>
+</aside>
+
+<script src="/assets/config.js"></script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+import {CSS2DRenderer, CSS2DObject} from 'three/addons/renderers/CSS2DRenderer.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+/* ------------------------------------------------------------------ data
+   Apps, pages and messages are taken from the AMBS menu and user guide.
+   Ring order follows one order through the company. */
+const APPS = [
+  {id:'crm', name:'CRM', color:0xff4b3e, job:'Sanoob, Noman and Abu Bakar work every deal from the first visit to won, with check-ins, time clock and the AMBS Sales phone app.',
+   pages:['Pipeline','Customers','Contact Tree','Visits & check-ins','Daily Visits','Time Clock','Marketing','Sales Control']},
+  {id:'sales', name:'Sales', color:0xffb000, job:'Quotations become sales orders with one Confirm. Tax invoices and payments close the order.',
+   pages:['Quotations & Orders','Invoices']},
+  {id:'planning', name:'Planning', color:0x4cc9f0, job:'Checks every confirmed line against free stock and decides what to make and what to buy.',
+   pages:['Plan to order','Purchase Planning','Planning Sheets','Part lead times']},
+  {id:'products', name:'Products', color:0xa78bfa, job:'The master data: raw materials, parts, products and the attributes that make their variants.',
+   pages:['Attributes','Raw Materials','Parts','Products']},
+  {id:'purchase', name:'Purchase', color:0xff8c42, job:'Purchase requests go to the 1st-choice vendor, with a backup. Goods are received into a custody location.',
+   pages:['Purchasing','Vendor offers','Vendors']},
+  {id:'cutting', name:'Cutting', color:0xcfd8e3, job:'Engineering tools: steel weight, market sections, product take-off, and nesting of bars and plates.',
+   pages:['Product Calculator','Product Nesting','Steel Weight Calculator','Market Sections']},
+  {id:'mfg', name:'Manufacturing', color:0xf472b6, job:'Utrkash runs production. Orders move Draft, Released, In Progress, To Close, Completed, in house or at a subcontractor.',
+   pages:['Production','Bills of Materials','Work Centers','Change orders']},
+  {id:'inventory', name:'Inventory', color:0x34d399, job:'Stock per custody location: receipts, transfers, counts, scrap, replenishment, packing and deliveries.',
+   pages:['Inventory','Deliveries','Packing & Dispatch','Replenishment','Quality','Lots & Serials','Stock holds']},
+  {id:'tracking', name:'Tracking', color:0x2dd4bf, job:'Where every item is and where it went. Every stock change is a permanent ledger entry.',
+   pages:['Stock by Location','Stock Movements']},
+  {id:'ops', name:'Operations', color:0x60a5fa, job:'Lists every confirmed sales order with the customer PO, and gives each one a driver.',
+   pages:['Overview › Sales orders']},
+  {id:'transport', name:'Transport', color:0xa3e635, job:'Drivers, trucks and trips, with live location and delivery photos from the AMBS Driver phone app.',
+   pages:['Live Tracking','Load planning','Drivers','WhatsApp']},
+];
+const N = APPS.length;
+const CORE = 11, VENDOR = 12, SUBCON = 13, CUSTOMER = 14;
+const NODES = [...APPS,
+  {name:'Workspace', color:0xffffff, job:'Moaath, the owner, sees every employee\'s work from here. The shared cloud workspace every app reads and writes: dashboard, alerts, reports, settings, team chat, the assistant and the daily backup.',
+   pages:['Dashboard','Alerts','Reports','Settings','Owner area','Team chat','Assistant','Daily backup']},
+  {name:'Vendor', color:0xff8c42}, {name:'Subcontractor', color:0xf472b6}, {name:'Customer site', color:0xffb000}];
+
+const LINKS = [
+  [0,1,'Quotation asked for a deal'],[0,11,'Visit check-in saved'],
+  [1,0,'Invoiced total on the customer page'],[1,2,'Order confirmed: check free stock'],[1,9,'Confirmed order waits for a driver'],
+  [2,3,'Break the product into parts'],[2,4,'Draft purchase request'],[2,6,'Draft production order'],
+  [3,2,'Parts and raw material needed'],[3,5,'Section and stock length'],[3,6,'BOM and work steps'],
+  [4,12,'Purchase order to the vendor'],[4,7,'Vendor receipt expected'],
+  [5,6,'Nesting cut list'],[5,1,'Steel weight for a quotation'],
+  [6,7,'Pieces received from production'],[6,13,'Parts sent to the subcontractor'],
+  [7,6,'Raw material reserved'],[7,8,'Movement written to the ledger'],[7,2,'Reordering rule: replenish'],[7,9,'Delivery is Ready'],
+  [8,11,'Stock value for Reports'],
+  [9,10,'Trip ticket to the driver'],
+  [10,8,'Driver live location'],[10,1,'Delivered: signed note returned'],[10,14,'WhatsApp status to the customer'],
+  [11,7,'Alert: stock below its rule'],[11,0,'Sales target progress'],
+  [12,4,'Vendor offer received'],[13,6,'Galvanized parts returned'],[14,1,'Quotation accepted online'],
+];
+
+const STORY = [
+  {at:0, title:'Lead in the Pipeline', text:'A salesman checks in at a visit and moves the deal along the Pipeline.',
+   msgs:[[0,11,'Visit check-in saved'],[0,1,'Quotation asked for a deal']]},
+  {at:1, title:'Quotation sent, order confirmed', text:'The customer accepts the quotation online. One click on Confirm makes it a sales order.',
+   msgs:[[14,1,'Quotation accepted online'],[1,2,'#SO confirmed: check free stock']]},
+  {at:2, title:'AMBS plans what is missing', text:'Every open line is checked against free stock. Whatever is short becomes a draft to make or to buy.',
+   msgs:[[2,3,'Break the product into parts'],[2,4,'Draft purchase request'],[2,6,'Draft production order']]},
+  {at:3, title:'Bills of Materials', text:'The product BOM gives the parts for the chosen options. Part BOMs give the raw material.',
+   msgs:[[3,2,'Parts and raw material needed'],[3,5,'Section and stock length']]},
+  {at:4, title:'Purchasing', text:'The request goes to the 1st-choice vendor. The goods are received into a custody location.',
+   msgs:[[4,12,'Purchase order to the vendor'],[4,7,'Receipt WH/IN from the vendor']]},
+  {at:5, title:'Cutting', text:'Bars and plates are nested, so every stock length is cut with the least waste.',
+   msgs:[[5,6,'Nesting cut list']]},
+  {at:6, title:'Production', text:'The order moves Draft, Released, In Progress, To Close, Completed. Finished pieces go into stock.',
+   msgs:[[7,6,'Raw material reserved'],[6,7,'Pieces received from production']]},
+  {at:7, title:'Inventory', text:'Stock is held per custody location. The delivery turns Ready when everything is in stock.',
+   msgs:[[7,8,'Movement written to the ledger'],[7,9,'Delivery WH/OUT is Ready']]},
+  {at:8, title:'Tracking', text:'Every stock change is a permanent ledger entry: where each item is and where it went.',
+   msgs:[[8,11,'Stock value for Reports']]},
+  {at:9, title:'Operations', text:'The confirmed order gets a driver and a truck. Several orders can share one trip.',
+   msgs:[[9,10,'Trip ticket to the driver']]},
+  {at:10, title:'Delivery', text:'The driver shares live location and sends the delivery photo. The customer signs the delivery note.',
+   msgs:[[10,8,'Driver live location'],[10,1,'Delivered: signed note returned']]},
+  {at:1, title:'Invoice and payment', text:'Sales raises the tax invoice with VAT 5%. The payment closes the order and shows on the customer page.',
+   msgs:[[1,11,'Tax invoice #INV'],[1,0,'Invoiced total on the customer page']]},
+];
+
+/* ------------------------------------------------------------------ helpers */
+const TAU = Math.PI * 2, R = 30, RW = 21.5, ROAD = 40.5, ROUT = 50;
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const ang = i => (i / N) * TAU - Math.PI / 2;
+const dAng = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
+const fwd = (a, b) => { let d = (b - a) % TAU; if (d < 0) d += TAU; return d; };
+const hex = c => '#' + c.toString(16).padStart(6, '0');
+const $ = id => document.getElementById(id);
+
+let live = false;                                   // true once real AMBS saves drive the scene
+const say = (a, b, t) => { if (!live) send(a, b, t); };   // scripted traffic: demo loop only
+const PEOPLE = [];                                  // named figures that react to their own work
+
+const stageEl = $('stage');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
+} catch (e) {
+  $('boot').textContent = 'This browser could not start WebGL, so the 3D model cannot be drawn. Try another browser or turn on hardware acceleration.';
+  throw e;
+}
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+stageEl.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer({element: $('labels')});
+labelRenderer.setSize(innerWidth, innerHeight);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x070a10);
+scene.fog = new THREE.FogExp2(0x070a10, 0.0062);
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.5, 900);
+camera.position.set(0, 36, 66);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, -2, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 9;
+controls.maxDistance = 150;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.45;
+
+/* shared geometry and materials */
+const G = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 28),
+  hex: new THREE.CylinderGeometry(1, 1, 1, 6),
+  sph: new THREE.SphereGeometry(1, 22, 16),
+  cone: new THREE.ConeGeometry(1, 1, 20),
+  ring: new THREE.RingGeometry(0.86, 1, 48),
+};
+const std = (color, o = {}) => new THREE.MeshStandardMaterial({color, roughness: 0.5, metalness: 0.45, envMapIntensity: 0.95, ...o});
+const glow = (color, k = 2) => new THREE.MeshStandardMaterial({color: 0x0a0a0a, emissive: color, emissiveIntensity: k, roughness: 0.4, metalness: 0});
+const MAT = {
+  dark: std(0x2b3748, {roughness: 0.55}), darker: std(0x18202c, {roughness: 0.75, metalness: 0.3}),
+  steel: std(0xaab6c5, {roughness: 0.28, metalness: 0.9}), white: std(0xe9eef5, {roughness: 0.5, metalness: 0.1}),
+  rubber: std(0x0b0d11, {roughness: 0.9, metalness: 0}), wood: std(0xb98a55, {roughness: 0.8, metalness: 0}),
+  red: std(0xd00a08, {roughness: 0.35, metalness: 0.5}), yellow: std(0xffb000, {roughness: 0.4, metalness: 0.4}),
+  glass: new THREE.MeshStandardMaterial({color: 0x9fd8ff, transparent: true, opacity: 0.22, roughness: 0.1, metalness: 0.6}),
+  paper: glow(0xf4f6f9, 0.9), gold: std(0xffc93c, {roughness: 0.25, metalness: 1}), lamp: glow(0xfff2c4, 3),
+};
+function mesh(parent, geo, mat, sx, sy, sz, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.scale.set(sx, sy, sz); m.position.set(x, y, z);
+  m.castShadow = true; m.receiveShadow = true;
+  parent.add(m); return m;
+}
+const box = (p, w, h, d, mat, x, y, z) => mesh(p, G.box, mat, w, h, d, x, y, z);
+const cyl = (p, r, h, mat, x, y, z) => mesh(p, G.cyl, mat, r, h, r, x, y, z);
+const sph = (p, r, mat, x, y, z) => mesh(p, G.sph, mat, r, r, r, x, y, z);
+const grp = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
+function label(parent, text, color, cls = '', y = 0) {
+  const el = document.createElement('div');
+  el.className = 'lbl ' + cls; el.style.setProperty('--c', hex(color));
+  el.innerHTML = '<i></i><span></span>'; el.lastChild.textContent = text;
+  const o = new CSS2DObject(el); o.position.set(0, y, 0); parent.add(o); return o;
+}
+
+/* ------------------------------------------------------------------ world */
+const sun = new THREE.DirectionalLight(0xdce8ff, 2.1);
+sun.position.set(38, 70, 26); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left: -64, right: 64, top: 64, bottom: -64, near: 10, far: 180});
+sun.shadow.bias = -0.0006;
+scene.add(sun, new THREE.HemisphereLight(0x7f98c4, 0x14110f, 0.85));
+const coreLight = new THREE.PointLight(0xff5a3c, 900, 90, 1.8); coreLight.position.set(0, 10, 0); scene.add(coreLight);
+
+const ground = new THREE.Mesh(new THREE.CircleGeometry(170, 96), std(0x0c121b, {roughness: 0.72, metalness: 0.5, envMapIntensity: 0.35}));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const polar = new THREE.PolarGridHelper(120, 22, 20, 128, 0x35506f, 0x1f2f43);
+polar.position.y = 0.02; polar.material.transparent = true; polar.material.opacity = 0.55; scene.add(polar);
+
+function flatRing(r0, r1, mat, y) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 160), mat);
+  m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true; scene.add(m); return m;
+}
+flatRing(RW - 2.4, RW + 2.4, std(0x151d29, {roughness: 0.7, metalness: 0.4}), 0.04);
+flatRing(RW - 2.5, RW - 2.38, glow(0xffb000, 1.4), 0.06);
+flatRing(RW + 2.38, RW + 2.5, glow(0xff4b3e, 1.4), 0.06);
+flatRing(ROAD - 2.6, ROAD + 2.6, std(0x10141b, {roughness: 0.9, metalness: 0.1}), 0.04);
+flatRing(ROAD - 2.72, ROAD - 2.6, glow(0x3b4a5f, 1), 0.06);
+flatRing(ROAD + 2.6, ROAD + 2.72, glow(0x3b4a5f, 1), 0.06);
+{ // lane dashes on the truck road
+  const dash = new THREE.InstancedMesh(G.box, glow(0xe9eef5, 1.1), 96), o = new THREE.Object3D();
+  for (let i = 0; i < 96; i++) { const a = i / 96 * TAU; o.position.set(Math.cos(a) * ROAD, 0.07, Math.sin(a) * ROAD); o.rotation.y = -a; o.scale.set(0.12, 0.02, 1.2); o.updateMatrix(); dash.setMatrixAt(i, o.matrix); }
+  scene.add(dash);
+}
+{ // stars and drifting dust
+  const sp = new Float32Array(2600 * 3);
+  for (let i = 0; i < 2600; i++) { const v = new THREE.Vector3().randomDirection().multiplyScalar(rnd(300, 420)); v.y = Math.abs(v.y) * 0.9 + 10; sp.set([v.x, v.y, v.z], i * 3); }
+  const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  scene.add(new THREE.Points(sg, new THREE.PointsMaterial({color: 0x9fb4d0, size: 1.1, sizeAttenuation: true, fog: false, transparent: true, opacity: 0.8})));
+}
+const dustGeo = new THREE.BufferGeometry(), DUST = 700, dustP = new Float32Array(DUST * 3);
+for (let i = 0; i < DUST; i++) { const a = rnd(TAU), r = rnd(4, 58); dustP.set([Math.cos(a) * r, rnd(0.5, 26), Math.sin(a) * r], i * 3); }
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustP, 3));
+scene.add(new THREE.Points(dustGeo, new THREE.PointsMaterial({color: 0xffc36b, size: 0.13, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false})));
+
+/* effects: sparks, ground pings, chat bubbles */
+function makeSparks(parent, n, color) {
+  const pos = new Float32Array(n * 3).fill(-999), vel = new Float32Array(n * 3), life = new Float32Array(n);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({color, size: 0.16, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false}));
+  pts.frustumCulled = false; parent.add(pts); let cur = 0;
+  return {
+    emit(x, y, z, count, power = 3) {
+      for (let k = 0; k < count; k++) { const i = cur++ % n; pos.set([x, y, z], i * 3); vel.set([rnd(-1, 1) * power, rnd(0.4, 1.4) * power, rnd(-1, 1) * power], i * 3); life[i] = rnd(0.35, 0.8); }
+    },
+    update(dt) {
+      for (let i = 0; i < n; i++) {
+        if (life[i] <= 0) continue;
+        life[i] -= dt; vel[i * 3 + 1] -= 9 * dt;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        if (life[i] <= 0) pos[i * 3 + 1] = -999;
+      }
+      g.attributes.position.needsUpdate = true;
+    }
+  };
+}
+const pings = [];
+for (let i = 0; i < 28; i++) {
+  const m = new THREE.Mesh(G.ring, new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false}));
+  m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); pings.push({m, life: 0, max: 1, size: 3});
+}
+let pingI = 0;
+function ping(pos, color, size = 3, y = 0.12) {
+  const p = pings[pingI++ % pings.length];
+  p.m.position.set(pos.x, y, pos.z); p.m.material.color.setHex(color).multiplyScalar(1.6);
+  p.life = p.max = 1.1; p.size = size; p.m.visible = true;
+}
+const bubbleTex = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 96; const x = c.getContext('2d');
+  x.fillStyle = '#f4f6f9'; x.beginPath(); x.roundRect(6, 6, 116, 62, 22); x.fill();
+  x.beginPath(); x.moveTo(40, 64); x.lineTo(34, 90); x.lineTo(64, 66); x.fill();
+  x.fillStyle = '#121820'; for (let i = 0; i < 3; i++) { x.beginPath(); x.arc(40 + i * 24, 37, 7, 0, TAU); x.fill(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const bubbles = [];
+for (let i = 0; i < 14; i++) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map: bubbleTex, transparent: true, depthWrite: false}));
+  s.visible = false; scene.add(s); bubbles.push({s, life: 0, base: new THREE.Vector3()});
+}
+let bubI = 0;
+function bubble(pos) { const b = bubbles[bubI++ % bubbles.length]; b.base.copy(pos); b.life = 1.6; b.s.visible = true; }
+
+/* ------------------------------------------------------------------ robots */
+const BG = {
+  body: new THREE.CapsuleGeometry(0.34, 0.46, 4, 12), head: new THREE.SphereGeometry(0.27, 18, 14),
+  limb: new THREE.CapsuleGeometry(0.1, 0.42, 3, 8), visor: new THREE.BoxGeometry(0.34, 0.11, 0.12),
+};
+function makeBot(color, scale = 1) {
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const suit = std(color, {roughness: 0.4, metalness: 0.3}), eye = glow(0xffffff, 2.5);
+  const add = (geo, mat, x, y, z, p = inner) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; p.add(m); return m; };
+  add(BG.body, suit, 0, 1.2, 0);
+  const head = new THREE.Group(); head.position.set(0, 1.88, 0); inner.add(head);
+  add(BG.head, MAT.white, 0, 0, 0, head); add(BG.visor, eye, 0, 0.02, 0.21, head);
+  const limb = (x, y, mat) => { const pv = new THREE.Group(); pv.position.set(x, y, 0); inner.add(pv); add(BG.limb, mat, 0, -0.3, 0, pv); return pv; };
+  const u = {inner, head, armL: limb(-0.47, 1.5, MAT.white), armR: limb(0.47, 1.5, MAT.white), legL: limb(-0.17, 0.72, MAT.dark), legR: limb(0.17, 0.72, MAT.dark), ph: rnd(TAU)};
+  g.userData = u; g.scale.setScalar(scale); return g;
+}
+function poseBot(bot, mode, t, carrying) {
+  const u = bot.userData, p = t + u.ph;
+  if (mode === 'run') {
+    const s = Math.sin(p * 11);
+    u.legL.rotation.x = s * 0.95; u.legR.rotation.x = -s * 0.95;
+    u.armL.rotation.x = carrying ? -1.35 : -s * 0.9; u.armR.rotation.x = carrying ? -1.35 : s * 0.9;
+    u.armL.rotation.z = u.armR.rotation.z = 0;
+    u.inner.position.y = Math.abs(Math.cos(p * 11)) * 0.13; u.inner.rotation.x = 0.2; u.head.rotation.y = 0;
+  } else if (mode === 'work') {
+    u.legL.rotation.x = u.legR.rotation.x = 0;
+    u.armL.rotation.x = -1.15 + Math.sin(p * 7) * 0.45; u.armR.rotation.x = -1.15 + Math.cos(p * 7) * 0.45;
+    u.armL.rotation.z = 0.15; u.armR.rotation.z = -0.15;
+    u.inner.position.y = 0; u.inner.rotation.x = 0.08; u.head.rotation.y = Math.sin(p * 1.7) * 0.5;
+  } else { // talk
+    u.legL.rotation.x = u.legR.rotation.x = 0;
+    u.armL.rotation.x = -0.3 + Math.sin(p * 3) * 0.3; u.armR.rotation.x = -1.6 + Math.sin(p * 5) * 0.5; u.armR.rotation.z = -0.5; u.armL.rotation.z = 0;
+    u.inner.position.y = Math.abs(Math.sin(p * 2.5)) * 0.05; u.inner.rotation.x = 0; u.head.rotation.y = Math.sin(p * 2.1) * 0.7;
+  }
+}
+
+/* ------------------------------------------------------------------ stations */
+const stations = [], updaters = [], hitMeshes = [];
+const hitMat = new THREE.MeshBasicMaterial({visible: false});
+const nodePos = [];
+
+function buildPad(i) {
+  const app = APPS[i], a = ang(i), g = new THREE.Group();
+  g.position.set(Math.cos(a) * R, 0, Math.sin(a) * R);
+  g.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); // local +z looks at the workspace
+  scene.add(g);
+  mesh(g, G.hex, MAT.darker, 5.3, 0.5, 5.3, 0, 0.25, 0);
+  const rimMat = glow(app.color, 1.3);
+  mesh(g, G.hex, rimMat, 5.45, 0.14, 5.45, 0, 0.1, 0);
+  mesh(g, G.hex, MAT.dark, 4.7, 0.08, 4.7, 0, 0.52, 0);
+  const lamp = new THREE.PointLight(app.color, 42, 20, 1.5); lamp.position.set(0, 5.5, 1.5); g.add(lamp);
+  const p = grp(g, 0, 0.56, 0);
+  const hit = new THREE.Mesh(G.cyl, hitMat); hit.scale.set(5.2, 8, 5.2); hit.position.y = 4; hit.userData.app = i; g.add(hit); hitMeshes.push(hit);
+  const lb = label(g, app.name, app.color, '', 8.2); lb.element.addEventListener('click', () => select(i));
+  const workers = [];
+  for (const [x, z, ry] of [[-2.9, 2.1, 2.6], [2.9, 2.1, -2.6]]) { const b = makeBot(app.color); b.position.set(x, 0, z); b.rotation.y = ry; p.add(b); workers.push(b); }
+  const tag = (bot, name, role, up = 0) => { PEOPLE.push({name, bot}); const o = label(bot, name, app.color, 'who', 2.75 + up); const sm = document.createElement('small'); sm.textContent = role; o.element.appendChild(sm); };
+  if (app.id === 'crm') { // the three salesmen
+    const b = makeBot(app.color); b.position.set(0, 0, 3.3); b.rotation.y = Math.PI; p.add(b); workers.push(b);
+    ['Sanoob', 'Noman', 'Abu Bakar'].forEach((n, k) => tag(workers[k], n, 'Sales', k * 0.9));
+  }
+  if (app.id === 'mfg') tag(workers[0], 'Utrkash', 'Production');
+  const st = {i, app, a, g, p, rimMat, lamp, pulse: 0, workers, pos: g.position.clone()};
+  stations.push(st); nodePos[i] = new THREE.Vector3(g.position.x, 7, g.position.z);
+  // spoke to the workspace
+  const spoke = box(scene, 0.14, 0.03, R - 13, glow(app.color, 0.7), Math.cos(a) * (R + 7) / 2 * 1.0, 0.07, Math.sin(a) * (R + 7) / 2);
+  spoke.position.set(Math.cos(a) * ((R - 6) + 7) / 2, 0.07, Math.sin(a) * ((R - 6) + 7) / 2); spoke.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); spoke.castShadow = false;
+  return st;
+}
+function phone(parent, color, text, x, y, z) {
+  const g = grp(parent, x, y, z);
+  box(g, 0.75, 1.4, 0.09, MAT.darker, 0, 0, 0); box(g, 0.62, 1.2, 0.02, glow(color, 1.5), 0, 0, 0.055);
+  label(g, text, color, 'out', 1.2);
+  return g;
+}
+
+const BUILD = {
+  crm(p, st) { // pipeline board: cards move from column to column, the last column is won
+    box(p, 5.2, 3.3, 0.18, MAT.darker, 0, 2.6, -1.9); box(p, 0.18, 1, 0.18, MAT.dark, -2.2, 0.5, -1.9); box(p, 0.18, 1, 0.18, MAT.dark, 2.2, 0.5, -1.9);
+    for (let c = 0; c < 4; c++) box(p, 1.1, 0.07, 0.05, glow(c === 3 ? 0xffb000 : st.app.color, 1.6), -1.8 + c * 1.2, 4.0, -1.78);
+    const cards = []; for (let k = 0; k < 7; k++) cards.push(box(p, 0.95, 0.5, 0.06, glow(k % 3 ? 0xf4f6f9 : st.app.color, 0.9), 0, 0, -1.76));
+    const ph = phone(p, st.app.color, 'AMBS Sales app', 3.1, 4.6, 0.4);
+    let last = 0;
+    return t => {
+      cards.forEach((c, k) => {
+        const q = (t * 0.07 + k / 7) % 1, cf = q * 4, col = Math.floor(cf), f = cf - col, xc = col + sm((f - 0.72) / 0.28);
+        c.position.x = -1.8 + xc * 1.2; c.position.y = 3.5 - (k % 4) * 0.62;
+        const s = xc > 3 ? 1 - (xc - 3) : (q < 0.03 ? q / 0.03 : 1); c.scale.set(0.95 * s, 0.5 * s, 0.06);
+      });
+      ph.position.y = 4.6 + Math.sin(t * 1.5) * 0.2; ph.rotation.y = Math.sin(t * 0.7) * 0.6;
+      if (t - last > 2.8) { last = t; ping(ph.getWorldPosition(new THREE.Vector3()), st.app.color, 2.2, ph.getWorldPosition(new THREE.Vector3()).y - 0.9); }
+    };
+  },
+  sales(p, st) { // quotations print, get stamped Confirm, and payments stack up as coins
+    box(p, 3.8, 1, 1.7, MAT.dark, -0.4, 0.5, -1.2); box(p, 1.3, 0.75, 1.2, MAT.white, -1.5, 1.38, -1.2); box(p, 1.0, 0.08, 0.5, glow(st.app.color, 2), -1.5, 1.78, -0.62);
+    const sheets = []; for (let k = 0; k < 5; k++) sheets.push(box(p, 0.8, 0.02, 1.05, MAT.paper, 0, 0, 0));
+    const arm = grp(p, 0.55, 3.0, -1.2); box(arm, 0.16, 1.3, 0.16, MAT.steel, 0, 0, 0); box(arm, 0.6, 0.16, 0.6, MAT.red, 0, -0.7, 0);
+    box(p, 0.2, 2.6, 0.2, MAT.dark, 0.55, 2.3, -2.0); box(p, 0.2, 0.2, 1.0, MAT.dark, 0.55, 3.6, -1.6);
+    const coins = []; for (let k = 0; k < 9; k++) coins.push(cyl(p, 0.42, 0.11, MAT.gold, 2.1 + (k % 3 === 0 ? 0 : (k % 3 - 1.5) * 0.9), 0, 0.3 + (k % 3) * 0.3));
+    const board = box(p, 2.6, 1.5, 0.1, MAT.darker, 2.0, 3.0, -2.0); const bars = [];
+    for (let k = 0; k < 5; k++) bars.push(box(p, 0.3, 1, 0.06, glow(st.app.color, 1.6), 1.1 + k * 0.45, 2.4, -1.93));
+    return t => {
+      sheets.forEach((s, k) => { const q = (t * 0.22 + k / 5) % 1; s.position.set(-1.5 + sm(q / 0.35) * 2.05, 1.03 + (q > 0.35 ? 0.02 * k : 0.2 * (1 - q / 0.35)) + 0.0, -1.2 + (q < 0.35 ? 0.55 : 0)); s.position.z = -1.2; s.position.y = 1.04 + (q < 0.35 ? 0.34 * (1 - sm(q / 0.35)) : 0) + k * 0.004; });
+      const beat = (t * 0.22 * 5) % 1; arm.position.y = 3.0 - (beat > 0.4 && beat < 0.6 ? Math.sin((beat - 0.4) / 0.2 * Math.PI) * 1.15 : 0);
+      coins.forEach((c, k) => { const lvl = Math.floor(k / 3), q = (t * 0.1) % 1, on = q * 4 > lvl + (k % 3) * 0.3; c.position.y = 0.06 + lvl * 0.115; c.visible = on; });
+      bars.forEach((b, k) => { const h = 0.3 + (0.5 + 0.5 * Math.sin(t * 0.9 + k * 1.1)) * 0.9; b.scale.y = h; b.position.y = 2.36 + h / 2; });
+    };
+  },
+  planning(p, st) { // planning sheet: live columns of what is short, with a scanning ring
+    cyl(p, 2.5, 0.9, MAT.dark, 0, 0.45, -0.5); cyl(p, 2.2, 0.06, glow(st.app.color, 0.5), 0, 0.92, -0.5);
+    const cols = [];
+    for (let x = 0; x < 6; x++) for (let z = 0; z < 4; z++) cols.push({m: box(p, 0.34, 1, 0.34, glow((x + z) % 5 === 0 ? 0xff4b3e : st.app.color, 1.4), -1.35 + x * 0.54, 1.5, -1.3 + z * 0.54), k: x * 1.3 + z * 2.1});
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.05, 8, 64), glow(st.app.color, 2.4)); ring.rotation.x = Math.PI / 2; p.add(ring); ring.position.set(0, 2, -0.5);
+    const ring2 = ring.clone(); p.add(ring2);
+    return t => {
+      cols.forEach(c => { const h = 0.15 + (0.5 + 0.5 * Math.sin(t * 1.1 + c.k)) * (0.5 + 0.5 * Math.sin(t * 0.37 + c.k * 0.5)) * 2.1; c.m.scale.y = h; c.m.position.y = 0.95 + h / 2; });
+      ring.position.y = 1.2 + (0.5 + 0.5 * Math.sin(t * 0.9)) * 2.4; ring2.position.y = 1.2 + (0.5 + 0.5 * Math.sin(t * 0.9 + 2)) * 2.4; ring2.scale.setScalar(0.8);
+    };
+  },
+  products(p, st) { // a product comes apart into its Bill of Materials and goes back together
+    cyl(p, 1.8, 0.5, MAT.dark, 0, 0.25, -0.4); cyl(p, 1.55, 0.06, glow(st.app.color, 1.2), 0, 0.52, -0.4);
+    const asm = grp(p, 0, 2.6, -0.4), parts = [];
+    const add = (m, dx, dy, dz) => parts.push({m, home: m.position.clone(), d: new THREE.Vector3(dx, dy, dz)});
+    add(box(asm, 1.5, 0.14, 1.5, MAT.steel, 0, -1.2, 0), 0, -0.7, 0);
+    add(box(asm, 0.24, 2.3, 0.24, MAT.red, 0, 0, 0), 0, 0.1, 0);
+    add(box(asm, 1.9, 0.16, 0.16, MAT.yellow, 0.75, 0.9, 0), 1.3, 0.5, 0);
+    add(box(asm, 1.9, 0.16, 0.16, MAT.yellow, -0.75, 0.9, 0), -1.3, 0.5, 0);
+    add(box(asm, 0.9, 0.9, 0.05, glow(st.app.color, 0.8), 0, 0.2, 0.3), 0, 0.2, 1.5);
+    for (const [x, z] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) add(cyl(asm, 0.09, 0.5, MAT.gold, x, -1.05, z), x * 1.8, -0.2, z * 1.8);
+    const tags = []; for (let k = 0; k < 4; k++) tags.push(box(p, 0.5, 0.3, 0.04, glow(st.app.color, 1.8), -2.4 + k * 0.6, 0.9, -2.3));
+    box(p, 2.8, 0.06, 0.4, MAT.darker, -1.5, 0.7, -2.3);
+    return t => {
+      const e = sm(0.5 + 0.5 * Math.sin(t * 0.7)) * 1.0;
+      parts.forEach(q => q.m.position.copy(q.home).addScaledVector(q.d, e));
+      asm.rotation.y = t * 0.35;
+      tags.forEach((g, k) => { g.position.y = 0.95 + Math.max(0, Math.sin(t * 2 - k * 0.9)) * 0.25; });
+    };
+  },
+  purchase(p, st) { // crates from the vendor roll in through the receiving gate
+    box(p, 0.4, 3.4, 0.4, MAT.dark, -1.5, 1.7, -2.6); box(p, 0.4, 3.4, 0.4, MAT.dark, 1.5, 1.7, -2.6); box(p, 3.6, 0.5, 0.5, MAT.dark, 0, 3.5, -2.6);
+    const bar = box(p, 2.6, 0.12, 0.1, glow(st.app.color, 2.2), 0, 3.2, -2.36);
+    box(p, 1.5, 0.3, 6.2, MAT.darker, 0, 0.35, -0.6);
+    const rollers = []; for (let k = 0; k < 12; k++) { const r = cyl(p, 0.09, 1.4, MAT.steel, 0, 0.55, -3.5 + k * 0.52); r.rotation.z = Math.PI / 2; rollers.push(r); }
+    const crates = []; for (let k = 0; k < 4; k++) { const g = grp(p); box(g, 0.95, 0.8, 0.95, MAT.wood, 0, 0, 0); box(g, 0.97, 0.1, 0.97, glow(st.app.color, 0.9), 0, 0.15, 0); crates.push(g); }
+    const stack = []; for (let k = 0; k < 6; k++) stack.push(box(p, 0.9, 0.75, 0.9, MAT.wood, 2.6 + (k % 2) * 0.95 - 0.5, 0.38 + Math.floor(k / 2) * 0.77, -0.4));
+    return t => {
+      crates.forEach((c, k) => { const q = (t * 0.11 + k / 4) % 1; c.position.set(0, 1.03, -3.6 + q * 6); const s = q > 0.92 ? (1 - q) / 0.08 : Math.min(1, q / 0.06); c.scale.setScalar(Math.max(0.001, s)); });
+      rollers.forEach(r => r.rotation.x = t * 3);
+      bar.material.emissiveIntensity = 1.4 + Math.max(0, Math.sin(t * 4.4)) * 2.2;
+      stack.forEach((s, k) => s.visible = ((t * 0.11 * 4) % 6) >= k);
+    };
+  },
+  cutting(p, st) { // a saw cuts stock lengths; the nesting plate shows the cut plan
+    box(p, 5.2, 0.9, 1.3, MAT.dark, 0, 0.45, -1.3);
+    const bar = box(p, 4.4, 0.24, 0.24, MAT.steel, 0, 1.03, -1.3);
+    const head = grp(p, 0.6, 2.3, -1.3); box(head, 0.5, 0.9, 0.9, MAT.red, 0, 0.5, -0.3);
+    const blade = cyl(head, 0.85, 0.04, MAT.steel, 0, 0, 0); blade.rotation.z = Math.PI / 2;
+    const hub = cyl(head, 0.2, 0.1, glow(0xffb000, 2), 0, 0, 0); hub.rotation.z = Math.PI / 2;
+    const pieces = []; for (let k = 0; k < 5; k++) pieces.push(box(p, 0.7, 0.24, 0.24, MAT.steel, 0, 0, 0));
+    box(p, 1.5, 0.6, 1.5, MAT.darker, 3.1, 0.3, 0.4);
+    const sparks = makeSparks(p, 60, 0xffc36b);
+    const plate = grp(p, -1.6, 2.6, -2.4); plate.rotation.x = -0.25; box(plate, 3.2, 2.0, 0.08, MAT.darker, 0, 0, 0);
+    const cuts = []; [[-1.0, 0.5, 1.0, 0.8], [0.3, 0.5, 1.3, 0.8], [1.25, 0.2, 0.4, 1.4], [-0.9, -0.5, 1.2, 0.8], [0.35, -0.5, 1.1, 0.8]].forEach(([x, y, w, h], k) => cuts.push(box(plate, w, h, 0.04, glow(k === 2 ? 0xffb000 : st.app.color, 0.9), x, y, 0.06)));
+    return (t, dt) => {
+      const cyc = (t * 0.45) % 1, down = cyc > 0.45 && cyc < 0.85 ? Math.sin((cyc - 0.45) / 0.4 * Math.PI) : 0;
+      head.position.y = 2.3 - down * 1.05; blade.rotation.x = t * 30;
+      bar.position.x = -0.9 + sm(cyc / 0.4) * 0.7 - 0.7;
+      if (down > 0.75) sparks.emit(0.6, 1.2, -1.3, 2, 3.2);
+      sparks.update(dt);
+      pieces.forEach((q, k) => { const f = ((t * 0.45) / 5 + k / 5) % 1, x = 1.3 + f * 2.2; q.position.set(x, x > 2.5 ? Math.max(0.75, 1.03 - (x - 2.5) * 0.9) : 1.03, -1.3 + (x > 2.5 ? (x - 2.5) * 1.6 : 0)); q.rotation.z = x > 2.5 ? -(x - 2.5) * 0.7 : 0; });
+      cuts.forEach((c, k) => c.material.emissiveIntensity = 0.5 + Math.max(0, Math.sin(t * 1.6 - k * 1.2)) * 1.8);
+    };
+  },
+  mfg(p, st) { // press, robot arm and a five-lamp tower for the production order status
+    box(p, 2.5, 2.3, 2.1, MAT.dark, -1.7, 1.15, -1.5); box(p, 1.7, 0.9, 0.06, glow(st.app.color, 1.3), -1.7, 1.45, -0.43);
+    box(p, 0.3, 3.4, 0.3, MAT.steel, 0.3, 1.7, -2.1); box(p, 0.3, 3.4, 0.3, MAT.steel, 1.9, 1.7, -2.1); box(p, 2.0, 0.4, 0.9, MAT.steel, 1.1, 3.5, -1.8);
+    const press = box(p, 1.2, 0.5, 0.9, MAT.red, 1.1, 2.6, -1.5); box(p, 1.5, 0.5, 1.2, MAT.darker, 1.1, 0.25, -1.5);
+    const tower = []; cyl(p, 0.1, 3.6, MAT.dark, -3.2, 1.8, -1.9);
+    for (let k = 0; k < 5; k++) tower.push(cyl(p, 0.24, 0.42, glow([0x93a0b4, 0x60a5fa, 0xffb000, 0xff8c42, 0x34d399][k], 0.2), -3.2, 1.6 + k * 0.5, -1.9));
+    const base = grp(p, 2.9, 0, 0.2); cyl(base, 0.5, 0.5, MAT.dark, 0, 0.25, 0);
+    const j1 = grp(base, 0, 0.5, 0); box(j1, 0.28, 1.7, 0.28, MAT.yellow, 0, 0.85, 0); sph(j1, 0.24, MAT.steel, 0, 1.7, 0);
+    const j2 = grp(j1, 0, 1.7, 0); box(j2, 0.22, 1.4, 0.22, MAT.yellow, 0, 0.7, 0);
+    const tip = grp(j2, 0, 1.4, 0); sph(tip, 0.18, glow(st.app.color, 2.5), 0, 0, 0);
+    const parts = []; for (let k = 0; k < 4; k++) parts.push(box(p, 0.5, 0.3, 0.5, MAT.steel, 0, 0, 0));
+    box(p, 5.4, 0.25, 0.9, MAT.darker, 0.2, 0.3, 0.6);
+    const sparks = makeSparks(p, 50, 0xff9a5c);
+    let hit = false;
+    return (t, dt) => {
+      const c = (t * 0.8) % 1, d = c < 0.25 ? sm(c / 0.25) : c < 0.4 ? 1 : 1 - sm((c - 0.4) / 0.3);
+      press.position.y = 2.9 - d * 1.75;
+      if (d > 0.98 && !hit) { sparks.emit(1.1, 0.9, -1.2, 14, 2.6); hit = true; } if (d < 0.5) hit = false;
+      sparks.update(dt);
+      base.rotation.y = Math.sin(t * 0.8) * 1.3 - 0.9; j1.rotation.z = 0.35 + Math.sin(t * 1.6) * 0.3; j2.rotation.z = -1.5 + Math.sin(t * 1.6 + 1) * 0.45;
+      parts.forEach((q, k) => { const f = (t * 0.12 + k / 4) % 1; q.position.set(-2.3 + f * 5, 0.58, 0.6); });
+      const stg = Math.floor((t * 0.22) % 5); tower.forEach((l, k) => l.material.emissiveIntensity = k === stg ? 3.2 : k < stg ? 0.9 : 0.12);
+    };
+  },
+  inventory(p, st) { // racks per custody location and a forklift moving stock
+    const crates = [];
+    for (let r = 0; r < 3; r++) {
+      const x = -2.6 + r * 2.6;
+      for (const dx of [-1, 1]) box(p, 0.14, 3.6, 0.14, MAT.steel, x + dx * 1.0, 1.8, -2.4);
+      for (let l = 0; l < 3; l++) {
+        box(p, 2.2, 0.1, 1.0, MAT.dark, x, 0.25 + l * 1.2, -2.4);
+        for (let c = 0; c < 2; c++) crates.push({m: box(p, 0.8, 0.75, 0.8, c ? MAT.wood : MAT.white, x - 0.5 + c * 1.0, 0.68 + l * 1.2, -2.4), k: r * 6 + l * 2 + c});
+      }
+      box(p, 1.9, 0.09, 0.05, glow(st.app.color, 1.8), x, 3.75, -1.95);
+    }
+    const fl = grp(p, 0, 0, 0.2); box(fl, 1.0, 0.7, 1.6, MAT.yellow, 0, 0.6, 0); box(fl, 0.9, 0.9, 0.7, MAT.darker, 0, 1.35, -0.35);
+    box(fl, 0.1, 2.5, 0.1, MAT.steel, -0.35, 1.3, 0.85); box(fl, 0.1, 2.5, 0.1, MAT.steel, 0.35, 1.3, 0.85);
+    for (const [x, z] of [[-0.55, 0.5], [0.55, 0.5], [-0.55, -0.5], [0.55, -0.5]]) { const w = cyl(fl, 0.28, 0.2, MAT.rubber, x, 0.28, z); w.rotation.z = Math.PI / 2; }
+    const fork = grp(fl, 0, 0.4, 1.3); box(fork, 0.9, 0.07, 0.9, MAT.steel, 0, 0, 0); const load = box(fork, 0.8, 0.7, 0.8, MAT.wood, 0, 0.4, 0); box(fork, 0.82, 0.1, 0.82, glow(st.app.color, 1.2), 0, 0.5, 0);
+    return t => {
+      const s = Math.sin(t * 0.5); fl.position.x = s * 2.6; fl.rotation.y = Math.cos(t * 0.5) > 0 ? Math.PI * 0.5 - 1.2 : -Math.PI * 0.5 + 1.2;
+      fork.position.y = 0.4 + sm(0.5 + 0.5 * Math.sin(t * 1.0 + 1)) * 1.7;
+      crates.forEach(c => c.m.visible = Math.sin(t * 0.25 + c.k * 1.7) > -0.55); load.visible = Math.sin(t * 0.5 + 0.6) > -0.3;
+    };
+  },
+  tracking(p, st) { // the movement ledger grows entry by entry; pins mark where each item is
+    cyl(p, 1.5, 0.4, MAT.dark, -1.2, 0.2, -1.2);
+    const plates = []; for (let k = 0; k < 16; k++) plates.push(cyl(p, 1.15, 0.13, glow(st.app.color, 0.3), -1.2, 0.55 + k * 0.24, -1.2));
+    const pins = [];
+    for (const [x, z, c] of [[1.6, -1.8, 0xffb000], [2.6, 0.2, st.app.color], [0.9, 0.9, 0xff4b3e]]) {
+      const g = grp(p, x, 0, z); const cn = mesh(g, G.cone, glow(c, 1.8), 0.3, 0.9, 0.3, 0, 0.6, 0); cn.rotation.x = Math.PI; sph(g, 0.36, glow(c, 1.8), 0, 1.25, 0);
+      const rg = new THREE.Mesh(G.ring, new THREE.MeshBasicMaterial({color: c, transparent: true, side: THREE.DoubleSide, depthWrite: false, toneMapped: false})); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.05; g.add(rg); pins.push({g, rg});
+    }
+    const path = new THREE.Line(new THREE.BufferGeometry().setFromPoints([[1.6, -1.8], [2.6, 0.2], [0.9, 0.9]].map(([x, z]) => new THREE.Vector3(x, 0.08, z))), new THREE.LineBasicMaterial({color: st.app.color})); p.add(path);
+    const dot = sph(p, 0.15, glow(0xffffff, 3), 0, 0.3, 0);
+    return t => {
+      const head = (t * 3) % 22;
+      plates.forEach((pl, k) => { pl.material.emissiveIntensity = 0.25 + Math.max(0, 1 - Math.abs(head - k) / 2.2) * 2.8; pl.rotation.y = t * (k % 2 ? 0.4 : -0.4); pl.visible = k <= (t * 0.9) % 20; });
+      pins.forEach((q, k) => { q.g.position.y = Math.abs(Math.sin(t * 1.8 + k)) * 0.25; const f = (t * 0.6 + k * 0.33) % 1; q.rg.scale.setScalar(0.4 + f * 1.6); q.rg.material.opacity = 1 - f; });
+      const f = (t * 0.25) % 1, A = f < 0.5 ? [1.6, -1.8, 2.6, 0.2, f * 2] : [2.6, 0.2, 0.9, 0.9, (f - 0.5) * 2];
+      dot.position.set(A[0] + (A[2] - A[0]) * A[4], 0.3, A[1] + (A[3] - A[1]) * A[4]);
+    };
+  },
+  ops(p, st) { // control tower: confirmed orders wait on the board until each has a driver
+    cyl(p, 0.7, 3.6, MAT.dark, -1.8, 1.8, -1.6); cyl(p, 1.5, 0.2, MAT.steel, -1.8, 3.7, -1.6); cyl(p, 1.3, 1.1, MAT.glass, -1.8, 4.35, -1.6); cyl(p, 1.5, 0.2, MAT.steel, -1.8, 5.0, -1.6);
+    cyl(p, 0.9, 0.5, glow(st.app.color, 1.6), -1.8, 4.2, -1.6);
+    const beacon = grp(p, -1.8, 5.3, -1.6); sph(beacon, 0.25, MAT.lamp, 0, 0, 0);
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(1.4, 7, 20, 1, true), new THREE.MeshBasicMaterial({color: st.app.color, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending}));
+    beam.rotation.z = Math.PI / 2; beam.position.x = 3.5; beacon.add(beam);
+    box(p, 3.2, 2.6, 0.16, MAT.darker, 1.6, 2.1, -2.2); box(p, 0.16, 0.9, 0.16, MAT.dark, 0.4, 0.45, -2.2); box(p, 0.16, 0.9, 0.16, MAT.dark, 2.8, 0.45, -2.2);
+    const rows = []; for (let k = 0; k < 5; k++) rows.push({a: box(p, 1.9, 0.26, 0.05, glow(0xf4f6f9, 0.6), 1.25, 3.05 - k * 0.46, -2.1), b: box(p, 0.5, 0.26, 0.05, glow(0x34d399, 0.2), 2.65, 3.05 - k * 0.46, -2.1)});
+    return t => {
+      beacon.rotation.y = t * 1.6;
+      rows.forEach((r, k) => { const q = (t * 0.16 + k * 0.2) % 1; r.b.material.emissiveIntensity = q > 0.5 ? 2.6 : 0.15; r.b.material.emissive.setHex(q > 0.5 ? 0x34d399 : 0xff4b3e); r.a.material.emissiveIntensity = 0.5 + (q > 0.48 && q < 0.56 ? 2 : 0); });
+    };
+  },
+  transport(p, st) { // depot with live-tracking radar, map pin and the driver app
+    box(p, 3.6, 2.4, 2.2, MAT.dark, -1.2, 1.2, -2.0); box(p, 2.4, 1.7, 0.06, MAT.darker, -1.2, 0.86, -0.88); box(p, 3.6, 0.14, 0.1, glow(st.app.color, 2), -1.2, 2.45, -0.88);
+    const door = []; for (let k = 0; k < 5; k++) door.push(box(p, 2.3, 0.05, 0.04, MAT.steel, -1.2, 0.3 + k * 0.32, -0.84));
+    const radar = grp(p, 2.0, 0.06, 0.2);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(1.9, 48), new THREE.MeshBasicMaterial({color: 0x0c1a10, transparent: true, opacity: 0.85})); disc.rotation.x = -Math.PI / 2; radar.add(disc);
+    for (const r of [0.65, 1.25, 1.88]) { const g = new THREE.Mesh(new THREE.RingGeometry(r - 0.025, r, 64), new THREE.MeshBasicMaterial({color: st.app.color, toneMapped: false})); g.rotation.x = -Math.PI / 2; g.position.y = 0.01; radar.add(g); }
+    const sweep = new THREE.Mesh(new THREE.CircleGeometry(1.88, 24, 0, 0.9), new THREE.MeshBasicMaterial({color: st.app.color, transparent: true, opacity: 0.45, depthWrite: false, toneMapped: false})); sweep.rotation.x = -Math.PI / 2; sweep.position.y = 0.02;
+    const sw = grp(radar); sw.add(sweep);
+    const blips = []; for (let k = 0; k < 3; k++) blips.push(sph(radar, 0.1, glow(0xffffff, 3), 0, 0.12, 0));
+    const pin = grp(p, 2.0, 0, 0.2); const cn = mesh(pin, G.cone, glow(0xff4b3e, 2), 0.32, 1.0, 0.32, 0, 2.2, 0); cn.rotation.x = Math.PI; sph(pin, 0.4, glow(0xff4b3e, 2), 0, 2.95, 0);
+    const ph = phone(p, st.app.color, 'AMBS Driver app', -3.2, 4.3, 0.6);
+    return t => {
+      sw.rotation.y = -t * 1.8; pin.position.y = Math.abs(Math.sin(t * 1.4)) * 0.5; pin.rotation.y = t;
+      blips.forEach((b, k) => { const a = t * (0.2 + k * 0.07) + k * 2.1, r = 0.6 + k * 0.5; b.position.set(Math.cos(a) * r, 0.12, Math.sin(a) * r); });
+      door.forEach((d, k) => d.visible = k < 5 - Math.floor(sm(0.5 + 0.5 * Math.sin(t * 0.4)) * 4));
+      ph.position.y = 4.3 + Math.sin(t * 1.3 + 2) * 0.2; ph.rotation.y = Math.sin(t * 0.6) * 0.6;
+    };
+  },
+};
+for (let i = 0; i < N; i++) { const st = buildPad(i); const up = BUILD[st.app.id](st.p, st); updaters.push(up); }
+
+/* ------------------------------------------------------------------ workspace core */
+const core = new THREE.Group(); scene.add(core);
+nodePos[CORE] = new THREE.Vector3(0, 10.5, 0);
+cyl(core, 8, 0.5, MAT.darker, 0, 0.25, 0); cyl(core, 8.15, 0.12, glow(0xff4b3e, 1.6), 0, 0.1, 0);
+cyl(core, 6, 0.6, MAT.dark, 0, 0.8, 0); cyl(core, 6.1, 0.1, glow(0xffb000, 1.6), 0, 0.56, 0);
+cyl(core, 3.2, 0.5, MAT.darker, 0, 1.35, 0);
+const ledger = []; for (let k = 0; k < 22; k++) ledger.push(cyl(core, 2.3 - (k % 2) * 0.25, 0.13, glow(k % 5 === 0 ? 0xffb000 : 0xff4b3e, 0.4), 0, 1.75 + k * 0.27, 0));
+const crystal = new THREE.Mesh(new THREE.IcosahedronGeometry(1.7, 0), glow(0xff3a2a, 2.6)); crystal.position.y = 10.5; core.add(crystal);
+const cage = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(2.6, 1)), new THREE.LineBasicMaterial({color: 0xffc36b, transparent: true, opacity: 0.8})); cage.position.y = 10.5; core.add(cage);
+const gyros = [3.4, 4.0, 4.6].map((r, k) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.06, 10, 96), glow([0xffb000, 0xff4b3e, 0xf4f6f9][k], 2.2)); m.position.y = 10.5; core.add(m); return m; });
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.6, 60, 24, 1, true), new THREE.MeshBasicMaterial({color: 0xff6a4a, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}));
+beam.position.y = 30; core.add(beam);
+const dashBars = [];
+for (let k = 0; k < 4; k++) { // dashboard, alerts, reports, settings boards
+  const g = grp(core, 0, 0, 0); g.rotation.y = k * Math.PI / 2 + Math.PI / 4; const b = grp(g, 0, 3.6, 5.2);
+  box(b, 3.0, 2.0, 0.1, MAT.darker, 0, 0, 0); box(b, 0.12, 2.6, 0.12, MAT.dark, 0, -2.2, 0); box(b, 3.0, 0.06, 0.04, glow([0xffb000, 0xff4b3e, 0x4cc9f0, 0x34d399][k], 2), 0, 0.92, 0.07);
+  for (let j = 0; j < 6; j++) dashBars.push({m: box(b, 0.3, 1, 0.05, glow([0xffb000, 0xff4b3e, 0x4cc9f0, 0x34d399][k], 1.5), -1.1 + j * 0.44, 0, 0.07), k: k * 7 + j * 1.3});
+}
+const drone = grp(core); sph(drone, 0.42, glow(0x4cc9f0, 2.4), 0, 0, 0);
+const dRing = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.04, 8, 40), glow(0xf4f6f9, 2)); drone.add(dRing); label(drone, 'Assistant', 0x4cc9f0, 'out', 1.1);
+{ const lb = label(core, 'Workspace', 0xff4b3e, '', 15); lb.element.addEventListener('click', () => select(CORE));
+  const hit = new THREE.Mesh(G.cyl, hitMat); hit.scale.set(6, 13, 6); hit.position.y = 6.5; hit.userData.app = CORE; core.add(hit); hitMeshes.push(hit); }
+{ // the owner stands at the workspace and looks over every app
+  const owner = makeBot(0xffc93c, 1.6); owner.position.set(0, 1.1, 4.6); core.add(owner); PEOPLE.push({name: 'Moaath', bot: owner});
+  const o = label(owner, 'Moaath', 0xffb000, 'who', 2.75); const sm = document.createElement('small'); sm.textContent = 'Owner'; o.element.appendChild(sm);
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.035, 8, 32), glow(0xffb000, 3)); halo.rotation.x = Math.PI / 2; halo.position.y = 2.3; owner.add(halo);
+  updaters.push(t => { owner.rotation.y = Math.sin(t * 0.35) * 1.5; poseBot(owner, 'talk', t); halo.position.y = 2.3 + Math.sin(t * 2) * 0.04; });
+}
+const spokeDots = new THREE.InstancedMesh(G.sph, new THREE.MeshBasicMaterial({toneMapped: false}), N * 3); scene.add(spokeDots);
+
+/* ------------------------------------------------------------------ outposts and trucks */
+const outAng = {[VENDOR]: (ang(3) + ang(4)) / 2, [SUBCON]: (ang(5) + ang(6)) / 2, [CUSTOMER]: ang(10) + (TAU / N) / 2};
+for (const id of [VENDOR, SUBCON, CUSTOMER]) {
+  const a = outAng[id], g = new THREE.Group(), c = NODES[id].color;
+  g.position.set(Math.cos(a) * ROUT, 0, Math.sin(a) * ROUT); g.rotation.y = Math.atan2(-Math.cos(a), -Math.sin(a)); scene.add(g);
+  mesh(g, G.hex, MAT.darker, 5, 0.3, 5, 0, 0.15, 0); mesh(g, G.hex, glow(c, 0.9), 5.12, 0.08, 5.12, 0, 0.06, 0);
+  if (id === CUSTOMER) { // a building site
+    box(g, 3, 3.2, 2.4, MAT.dark, -0.6, 1.9, -0.6); for (let f = 0; f < 3; f++) box(g, 3.1, 0.1, 2.5, glow(c, 0.9), -0.6, 1.0 + f * 1.05, -0.6);
+    box(g, 0.2, 6.5, 0.2, MAT.yellow, 2.4, 3.4, -1.4); const jib = grp(g, 2.4, 6.6, -1.4); box(jib, 5.2, 0.18, 0.18, MAT.yellow, 1.2, 0, 0); box(jib, 0.04, 2.2, 0.04, MAT.steel, 3.2, -1.1, 0); box(jib, 0.5, 0.4, 0.5, MAT.red, 3.2, -2.3, 0);
+    updaters.push(t => jib.rotation.y = Math.sin(t * 0.3) * 1.4);
+  } else if (id === VENDOR) {
+    box(g, 4.2, 2.2, 2.6, MAT.dark, 0, 1.4, -0.9); box(g, 4.4, 0.3, 2.8, MAT.steel, 0, 2.65, -0.9); box(g, 3.2, 0.14, 0.06, glow(c, 2), 0, 2.2, 0.43);
+    for (let k = 0; k < 5; k++) box(g, 0.8, 0.7, 0.8, MAT.wood, -1.8 + (k % 3) * 0.9, 0.68 + Math.floor(k / 3) * 0.72, 1.6);
+  } else { // galvanizing and painting plant
+    box(g, 3.4, 1.8, 2.4, MAT.dark, -0.5, 1.2, -0.8); cyl(g, 0.9, 2.8, MAT.steel, 1.9, 1.7, -0.8); cyl(g, 0.3, 4.6, MAT.dark, -1.6, 2.6, -1.4);
+    const vat = box(g, 2.4, 0.3, 1.2, glow(c, 1.3), -0.3, 0.5, 1.4); updaters.push(t => vat.material.emissiveIntensity = 1 + Math.sin(t * 2) * 0.5);
+  }
+  label(g, NODES[id].name, c, 'out', 7.6);
+  nodePos[id] = new THREE.Vector3(g.position.x, 5, g.position.z);
+  const lamp = new THREE.PointLight(c, 30, 16, 1.7); lamp.position.set(0, 5, 1); g.add(lamp);
+}
+const trucks = [];
+function makeTruck(cabMat, a0, stops) {
+  const g = new THREE.Group(); scene.add(g);
+  box(g, 1.5, 0.3, 4.6, MAT.darker, 0, 0.75, 0); box(g, 1.5, 1.25, 1.2, cabMat, 0, 1.5, 1.6); box(g, 1.3, 0.5, 0.05, MAT.glass, 0, 1.75, 2.22);
+  box(g, 1.5, 0.12, 3.1, MAT.steel, 0, 0.95, -0.7); box(g, 0.08, 0.5, 3.1, MAT.steel, -0.72, 1.2, -0.7); box(g, 0.08, 0.5, 3.1, MAT.steel, 0.72, 1.2, -0.7);
+  box(g, 0.3, 0.14, 0.06, MAT.lamp, -0.5, 1.05, 2.22); box(g, 0.3, 0.14, 0.06, MAT.lamp, 0.5, 1.05, 2.22); box(g, 1.3, 0.1, 0.06, glow(0xff2a1a, 2), 0, 0.95, -2.3);
+  const wheels = []; for (const z of [1.5, -0.6, -1.6]) for (const x of [-0.78, 0.78]) { const w = cyl(g, 0.42, 0.3, MAT.rubber, x, 0.42, z); w.rotation.z = Math.PI / 2; wheels.push(w); }
+  const cargo = grp(g, 0, 1.01, -0.7); for (let k = 0; k < 4; k++) box(cargo, 0.6, 0.55 + (k % 2) * 0.2, 0.62, k % 2 ? MAT.wood : MAT.steel, (k % 2 ? 0.34 : -0.34), 0.3 + (k % 2) * 0.1, -0.9 + Math.floor(k / 2) * 1.2 + 0.3);
+  const tr = {g, a: a0, stops, idx: 0, dwell: 0, wheels, cargo, speed: 0}; cargo.visible = false; trucks.push(tr); return tr;
+}
+const S = i => ang(i);
+makeTruck(MAT.red, S(1), [
+  {a: outAng[VENDOR], fn: tr => { tr.cargo.visible = true; say(VENDOR, 4, 'Vendor offer received'); }},
+  {a: S(7), fn: tr => { tr.cargo.visible = false; say(4, 7, 'Receipt WH/IN from the vendor'); }}]);
+makeTruck(MAT.white, S(8), [
+  {a: outAng[SUBCON], fn: tr => { tr.cargo.visible = true; say(SUBCON, 6, 'Galvanized parts returned'); }},
+  {a: S(6), fn: tr => { say(6, SUBCON, 'Parts sent to the subcontractor'); }}]);
+for (const a0 of [S(4), S(9) + 0.2]) makeTruck(MAT.red, a0, [
+  {a: S(7), fn: tr => { tr.cargo.visible = true; say(7, 9, 'Delivery is Ready'); }},
+  {a: S(10), fn: tr => { say(9, 10, 'Trip ticket to the driver'); }},
+  {a: outAng[CUSTOMER], fn: tr => { tr.cargo.visible = false; say(CUSTOMER, 10, 'Delivery photo sent'); say(10, 1, 'Delivered: signed note returned'); }}]);
+
+/* ------------------------------------------------------------------ messages */
+const MAXP = 80, TRAIL = 10, packets = [];
+const pInst = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshBasicMaterial({toneMapped: false}), MAXP * TRAIL);
+pInst.frustumCulled = false; pInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(pInst);
+const dummy = new THREE.Object3D(), tmpC = new THREE.Color(), tmpV = new THREE.Vector3();
+for (let i = 0; i < MAXP * TRAIL; i++) pInst.setColorAt(i, tmpC.setHex(0xffffff));
+const feedList = $('feedList');
+function send(from, to, text, hero = false, meta = '') {
+  if (packets.length >= MAXP) return;
+  const a = nodePos[from].clone(), b = nodePos[to].clone(), color = NODES[from].color === 0xffffff ? 0xff4b3e : NODES[from].color;
+  const mid = a.clone().add(b).multiplyScalar(0.5); const d = a.distanceTo(b);
+  mid.multiplyScalar(from === CORE || to === CORE ? 1 : 0.62); mid.y = Math.max(a.y, b.y) + 3 + d * 0.22;
+  const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(40)), new THREE.LineBasicMaterial({color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending}));
+  scene.add(line);
+  const pk = {curve, line, t: 0, dur: 1.6 + d * 0.045, color, from, to, hero, lb: null, size: hero ? 0.42 : 0.26};
+  if (hero) { pk.lb = label(scene, text, color, 'msg'); }
+  packets.push(pk);
+  if (from < N) stations[from].pulse = 1;
+  const li = document.createElement('li'); li.style.setProperty('--c', hex(color));
+  li.innerHTML = '<i></i><div><b></b><span></span></div>'; li.querySelector('b').textContent = NODES[from].name + ' → ' + NODES[to].name; li.querySelector('span').textContent = text;
+  if (meta) { const em = document.createElement('em'); em.textContent = meta; li.lastChild.appendChild(em); }
+  feedList.prepend(li); while (feedList.children.length > 7) feedList.lastChild.remove();
+}
+function updatePackets(dt) {
+  let n = 0;
+  for (let i = packets.length - 1; i >= 0; i--) {
+    const pk = packets[i]; pk.t += dt / pk.dur;
+    pk.line.material.opacity = Math.sin(clamp(pk.t / 1.25) * Math.PI) * (pk.hero ? 0.85 : 0.4);
+    if (pk.t >= 1.25) {
+      scene.remove(pk.line); pk.line.geometry.dispose(); pk.line.material.dispose();
+      if (pk.lb) { scene.remove(pk.lb); pk.lb.element.remove(); }
+      packets.splice(i, 1); continue;
+    }
+    if (pk.t >= 1 && !pk.done) { pk.done = true; if (pk.to < N) { stations[pk.to].pulse = 1; ping(stations[pk.to].pos, pk.color, 7); bubble(tmpV.copy(stations[pk.to].pos).setY(4.2)); } else ping(nodePos[pk.to], pk.color, 9); }
+    if (pk.lb) { pk.curve.getPoint(clamp(pk.t), pk.lb.position); pk.lb.position.y += 1; }
+    for (let k = 0; k < TRAIL; k++) {
+      const tt = pk.t - k * 0.016; if (tt < 0 || tt > 1 || n >= MAXP * TRAIL) continue;
+      pk.curve.getPoint(tt, dummy.position); dummy.scale.setScalar(pk.size * (1 - k / TRAIL)); dummy.updateMatrix();
+      pInst.setMatrixAt(n, dummy.matrix); pInst.setColorAt(n, tmpC.setHex(pk.color).multiplyScalar(k === 0 ? 3.2 : 1.8)); n++;
+    }
+  }
+  pInst.count = n; pInst.instanceMatrix.needsUpdate = true; if (pInst.instanceColor) pInst.instanceColor.needsUpdate = true;
+}
+
+/* ------------------------------------------------------------------ runners */
+const runners = [];
+const inner = LINKS.filter(l => l[0] < N && l[1] < N);
+for (let k = 0; k < 16; k++) {
+  const home = k % N, bot = makeBot(APPS[home].color); scene.add(bot);
+  const carry = box(bot, 0.42, 0.42, 0.42, glow(APPS[home].color, 2.2), 0, 1.35, 0.55); carry.castShadow = false; carry.visible = false;
+  runners.push({bot, carry, cur: home, a: ang(home) + rnd(-0.05, 0.05), r: R - 6.4, st: 'work', timer: rnd(0.5, 5), lane: (k % 3 - 1) * 1.1, dir: 1, target: home});
+}
+function updateRunner(r, t, dt) {
+  if (r.st === 'work') {
+    r.r += ((R - 6.3) - r.r) * Math.min(1, dt * 3);
+    r.bot.rotation.y = Math.atan2(Math.cos(r.a), Math.sin(r.a)); poseBot(r.bot, 'work', t);
+    if ((r.timer -= dt) <= 0) {
+      const opts = inner.filter(l => l[0] === r.cur); const l = opts.length ? pick(opts) : pick(inner);
+      if (l[0] === r.cur) say(l[0], l[1], l[2]);
+      r.target = l[0] === r.cur ? l[1] : l[0]; r.dir = Math.sign(dAng(r.a, ang(r.target))) || 1; r.st = 'run';
+      r.carry.visible = true; r.carry.material.emissive.setHex(APPS[r.cur].color);
+    }
+  } else {
+    r.r += ((RW + r.lane) - r.r) * Math.min(1, dt * 2.5);
+    const left = Math.abs(dAng(r.a, ang(r.target))), step = 0.27 * dt;
+    if (left <= step * 1.5) { r.a = ang(r.target); r.cur = r.target; r.st = 'work'; r.timer = rnd(2.2, 6); r.carry.visible = false; stations[r.cur].pulse = Math.max(stations[r.cur].pulse, 0.6); if (Math.random() < 0.5) bubble(tmpV.set(Math.cos(r.a) * (R - 6.3), 3.4, Math.sin(r.a) * (R - 6.3))); }
+    else { r.a += r.dir * step; r.bot.rotation.y = Math.atan2(-Math.sin(r.a) * r.dir, Math.cos(r.a) * r.dir); poseBot(r.bot, 'run', t, true); }
+  }
+  r.bot.position.set(Math.cos(r.a) * r.r, 0.05, Math.sin(r.a) * r.r);
+}
+
+/* the order everyone can follow */
+const hero = {bot: makeBot(0xffb000, 1.45), step: 0, st: 'work', timer: 0, a: ang(0), r: R - 7.2, sent: 0, order: 42, fade: 1};
+scene.add(hero.bot);
+const heroDoc = box(hero.bot, 0.7, 0.9, 0.06, glow(0xfff2c4, 2.6), 0, 2.75, 0); heroDoc.castShadow = false;
+const heroRing = new THREE.Mesh(G.ring, new THREE.MeshBasicMaterial({color: 0xffb000, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, toneMapped: false}));
+heroRing.rotation.x = -Math.PI / 2; heroRing.scale.setScalar(1.5); scene.add(heroRing);
+const heroBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 16, 8), new THREE.MeshBasicMaterial({color: 0xffb000, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false})); scene.add(heroBeam);
+const heroLight = new THREE.PointLight(0xffb000, 22, 14, 1.6); scene.add(heroLight);
+const heroLabel = label(hero.bot, 'SO-0042', 0xffb000, 'hero', 3.6); heroLabel.element.firstChild.remove();
+const stepsEl = $('steps'); STORY.forEach(() => stepsEl.appendChild(document.createElement('span')));
+const so = () => 'SO-' + String(hero.order).padStart(4, '0');
+const fill = s => s.replace('#SO', so()).replace('#INV', 'INV-' + String(hero.order).padStart(4, '0'));
+function showStep() {
+  const s = STORY[hero.step];
+  $('stepTitle').textContent = s.title; $('stepText').textContent = s.text; $('stepNo').textContent = 'Step ' + (hero.step + 1) + ' of ' + STORY.length;
+  $('orderNo').textContent = so(); heroLabel.element.lastChild.textContent = so();
+  [...stepsEl.children].forEach((el, k) => el.className = k < hero.step ? 'done' : k === hero.step ? 'now' : '');
+}
+showStep();
+function updateHero(t, dt) {
+  const s = STORY[hero.step], target = ang(s.at);
+  if (hero.st === 'work') {
+    hero.r += ((R - 7.2) - hero.r) * Math.min(1, dt * 3);
+    hero.bot.rotation.y = Math.atan2(Math.cos(hero.a), Math.sin(hero.a)); poseBot(hero.bot, 'talk', t);
+    hero.timer += dt;
+    while (hero.sent < s.msgs.length && hero.timer > 0.9 + hero.sent * 1.5) { const m = s.msgs[hero.sent++]; send(m[0], m[1], fill(m[2]), true); }
+    if (hero.timer > 1.6 + s.msgs.length * 1.5 + 1.2) {
+      hero.timer = 0; hero.sent = 0;
+      if (hero.step === STORY.length - 1) { hero.st = 'done'; ping(hero.bot.position, 0x34d399, 12); ping(hero.bot.position, 0xffb000, 8); }
+      else { hero.step++; hero.st = 'run'; showStep(); }
+    }
+  } else if (hero.st === 'run') {
+    hero.r += (RW - hero.r) * Math.min(1, dt * 2.5);
+    const left = fwd(hero.a, target), step = 0.3 * dt;
+    if (left <= step * 1.5 || left > TAU - 0.02) { hero.a = target; hero.st = 'work'; stations[s.at].pulse = 1; ping(stations[s.at].pos, 0xffb000, 8); }
+    else { hero.a += step; hero.bot.rotation.y = Math.atan2(-Math.sin(hero.a), Math.cos(hero.a)); poseBot(hero.bot, 'run', t, false); }
+  } else { // done: fade out, come back as the next order at CRM
+    hero.fade -= dt * 1.2;
+    if (hero.fade <= 0) { hero.fade = 0.01; hero.order++; hero.step = 0; hero.a = ang(0); hero.r = R - 7.2; hero.st = 'in'; showStep(); }
+  }
+  if (hero.st === 'in') { hero.fade = Math.min(1, hero.fade + dt * 1.5); poseBot(hero.bot, 'talk', t); if (hero.fade >= 1) hero.st = 'work'; }
+  hero.bot.scale.setScalar(1.45 * Math.max(0.01, hero.fade));
+  hero.bot.position.set(Math.cos(hero.a) * hero.r, 0.05, Math.sin(hero.a) * hero.r);
+  heroDoc.rotation.y = t * 2; heroDoc.position.y = 2.75 + Math.sin(t * 3) * 0.08;
+  heroRing.position.set(hero.bot.position.x, 0.1, hero.bot.position.z); heroRing.scale.setScalar(1.5 + Math.sin(t * 4) * 0.15);
+  heroBeam.position.set(hero.bot.position.x, 12, hero.bot.position.z); heroLight.position.set(hero.bot.position.x, 3.5, hero.bot.position.z);
+}
+
+function updateHeroLive(t, dt) { // live: the yellow robot runs to wherever the latest real record is
+  const target = ang(hero.liveAt ?? 0), d = dAng(hero.a, target);
+  if (Math.abs(d) > 0.02) {
+    hero.r += (RW - hero.r) * Math.min(1, dt * 2.5); const dir = Math.sign(d);
+    hero.a += dir * Math.min(Math.abs(d), 0.6 * dt); hero.bot.rotation.y = Math.atan2(-Math.sin(hero.a) * dir, Math.cos(hero.a) * dir); poseBot(hero.bot, 'run', t, false);
+  } else {
+    hero.a = target; hero.r += ((R - 7.2) - hero.r) * Math.min(1, dt * 3);
+    hero.bot.rotation.y = Math.atan2(Math.cos(hero.a), Math.sin(hero.a)); poseBot(hero.bot, 'talk', t);
+  }
+  hero.fade = 1; hero.bot.scale.setScalar(1.45);
+  hero.bot.position.set(Math.cos(hero.a) * hero.r, 0.05, Math.sin(hero.a) * hero.r);
+  heroDoc.rotation.y = t * 2; heroDoc.position.y = 2.75 + Math.sin(t * 3) * 0.08;
+  heroRing.position.set(hero.bot.position.x, 0.1, hero.bot.position.z); heroRing.scale.setScalar(1.5 + Math.sin(t * 4) * 0.15);
+  heroBeam.position.set(hero.bot.position.x, 12, hero.bot.position.z); heroLight.position.set(hero.bot.position.x, 3.5, hero.bot.position.z);
+}
+
+/* ------------------------------------------------------------------ rendering */
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.65, 1.0);
+composer.addPass(bloom); composer.addPass(new OutputPass());
+let useBloom = true;
+function setQuality(q) {
+  const pr = q === 'ultra' ? Math.min(devicePixelRatio, 2) : q === 'high' ? Math.min(devicePixelRatio, 1.25) : 1;
+  renderer.setPixelRatio(pr); composer.setPixelRatio(pr);
+  useBloom = q !== 'lite'; sun.castShadow = q !== 'lite';
+  sun.shadow.mapSize.setScalar(q === 'ultra' ? 4096 : 2048); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  resize();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h); composer.setSize(w, h); labelRenderer.setSize(w, h);
+  camera.aspect = w / h; camera.fov = w < h ? 62 : 46; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+/* camera modes */
+let mode = 'orbit', fly = null, selected = -1;
+function flyTo(pos, tgt, dur = 1.5) { fly = {p0: camera.position.clone(), t0: controls.target.clone(), p1: pos, t1: tgt, k: 0, dur}; }
+function overview() { const far = innerWidth < innerHeight ? 1.35 : 1; flyTo(new THREE.Vector3(0, 36 * far, 66 * far), new THREE.Vector3(0, -2, 0)); }
+function select(i) {
+  selected = i; setFollow(false);
+  const nd = NODES[i], pn = $('panel'); pn.hidden = false; pn.style.setProperty('--c', hex(nd.color === 0xffffff ? 0xff4b3e : nd.color));
+  $('pName').lastChild.textContent = nd.name; $('pJob').textContent = nd.job;
+  $('pPages').replaceChildren(...nd.pages.map(x => { const li = document.createElement('li'); li.textContent = x; return li; }));
+  const row = (other, text) => { const li = document.createElement('li'); li.style.setProperty('--c', hex(NODES[other].color === 0xffffff ? 0xff4b3e : NODES[other].color)); li.innerHTML = '<i></i><div><b></b><span></span></div>'; li.querySelector('b').textContent = NODES[other].name; li.querySelector('span').textContent = text; return li; };
+  $('pOut').replaceChildren(...LINKS.filter(l => l[0] === i).map(l => row(l[1], l[2])));
+  $('pIn').replaceChildren(...LINKS.filter(l => l[1] === i).map(l => row(l[0], l[2])));
+  controls.autoRotate = false;
+  if (i === CORE) flyTo(new THREE.Vector3(18, 16, 24), new THREE.Vector3(0, 6, 0));
+  else { const p = stations[i].pos, d = p.clone().normalize(); flyTo(d.clone().multiplyScalar(R - 15.5).setY(7.5), p.clone().setY(2.4)); }
+}
+function closePanel() { $('panel').hidden = true; selected = -1; controls.autoRotate = $('btnOrbit').getAttribute('aria-pressed') === 'true'; overview(); }
+$('pClose').addEventListener('click', closePanel);
+function setFollow(on) {
+  mode = on ? 'follow' : 'orbit'; $('btnFollow').setAttribute('aria-pressed', on); fly = null;
+  if (on) { $('panel').hidden = true; selected = -1; controls.autoRotate = false; }
+  else controls.autoRotate = selected < 0 && $('btnOrbit').getAttribute('aria-pressed') === 'true';
+}
+$('btnFollow').addEventListener('click', () => { const on = mode !== 'follow'; setFollow(on); if (!on) overview(); });
+$('btnOrbit').addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); controls.autoRotate = on && mode !== 'follow' && selected < 0; });
+$('btnLabels').addEventListener('click', e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); document.body.classList.toggle('hide-labels', !on); });
+let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, speed = 1;
+const syncPlay = () => { $('btnPlay').textContent = playing ? 'Pause' : 'Play'; $('btnPlay').setAttribute('aria-pressed', !playing); };
+$('btnPlay').addEventListener('click', () => { playing = !playing; syncPlay(); }); syncPlay();
+if (!playing) { controls.autoRotate = false; $('btnOrbit').setAttribute('aria-pressed', false); }
+$('speed').addEventListener('input', e => speed = +e.target.value);
+$('quality').addEventListener('change', e => setQuality(e.target.value));
+$('btnFull').addEventListener('click', () => { try { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen())?.catch(() => {}); } catch (e) {} });
+controls.addEventListener('start', () => { fly = null; if (mode === 'follow') setFollow(false); });
+
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera);
+  const h = ray.intersectObjects(hitMeshes, false)[0]; if (h) select(h.object.userData.app);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+  ptr.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ptr, camera);
+  renderer.domElement.style.cursor = ray.intersectObjects(hitMeshes, false).length ? 'pointer' : 'grab';
+});
+
+/* ------------------------------------------------------------------ main loop */
+const clock = new THREE.Clock(); let T = 0, chatter = 2;
+const camWant = new THREE.Vector3(), tgtWant = new THREE.Vector3();
+function tick(rdt) {
+  const dt = playing ? rdt * speed : 0; T += dt;
+  if (dt > 0) {
+    for (const up of updaters) up(T, dt);
+    stations.forEach((st, i) => {
+      st.pulse = Math.max(0, st.pulse - dt * 1.3); st.rimMat.emissiveIntensity = 1.2 + st.pulse * 4 + (selected === i ? 2 : 0); st.lamp.intensity = 42 + st.pulse * 70;
+      st.workers.forEach((w, k) => poseBot(w, k === 1 ? 'talk' : 'work', T));
+      for (let k = 0; k < 3; k++) { const f = (T * 0.22 + k / 3 + i * 0.13) % 1, r = (R - 6) - f * (R - 13); dummy.position.set(Math.cos(st.a) * r, 0.16, Math.sin(st.a) * r); dummy.scale.setScalar(0.13 * Math.sin(f * Math.PI)); dummy.updateMatrix(); spokeDots.setMatrixAt(i * 3 + k, dummy.matrix); spokeDots.setColorAt(i * 3 + k, tmpC.setHex(st.app.color).multiplyScalar(2.4)); }
+    });
+    spokeDots.instanceMatrix.needsUpdate = true; if (spokeDots.instanceColor) spokeDots.instanceColor.needsUpdate = true;
+    // workspace
+    crystal.rotation.set(T * 0.5, T * 0.7, 0); cage.rotation.set(-T * 0.2, -T * 0.3, T * 0.1); crystal.scale.setScalar(1 + Math.sin(T * 2.4) * 0.07);
+    gyros[0].rotation.set(T * 0.9, T * 0.4, 0); gyros[1].rotation.set(T * 0.3, 0, T * 0.8); gyros[2].rotation.set(Math.PI / 2 + Math.sin(T * 0.5) * 0.3, T * 0.6, 0);
+    const head = (T * 5) % 30; ledger.forEach((d, k) => { d.material.emissiveIntensity = 0.35 + Math.max(0, 1 - Math.abs(head - k) / 3) * 3; d.rotation.y = T * (k % 2 ? 0.5 : -0.5); });
+    dashBars.forEach(b => { const h = 0.2 + (0.5 + 0.5 * Math.sin(T * 0.8 + b.k)) * 1.2; b.m.scale.y = h; b.m.position.y = -0.85 + h / 2; });
+    drone.position.set(Math.cos(T * 0.5) * 7.4, 6.5 + Math.sin(T * 1.3) * 0.8, Math.sin(T * 0.5) * 7.4); dRing.rotation.set(T * 2, T * 1.3, 0);
+    coreLight.intensity = 800 + Math.sin(T * 2.4) * 200;
+    // trucks
+    for (const tr of trucks) {
+      const stop = tr.stops[tr.idx];
+      if (tr.dwell > 0) { tr.dwell -= dt; tr.speed = 0; if (tr.dwell <= 0) tr.idx = (tr.idx + 1) % tr.stops.length; }
+      else { const left = fwd(tr.a, stop.a); tr.speed = Math.min(0.2, 0.025 + left * 0.5); tr.a += tr.speed * dt; if (left < 0.012 || left > TAU - 0.02) { tr.a = stop.a; tr.dwell = 3; stop.fn(tr); ping(tr.g.position, 0xffffff, 5); } }
+      tr.g.position.set(Math.cos(tr.a) * ROAD, 0.05, Math.sin(tr.a) * ROAD); tr.g.rotation.y = Math.atan2(-Math.sin(tr.a), Math.cos(tr.a));
+      tr.wheels.forEach(w => w.rotation.x += tr.speed * ROAD / 0.42 * dt);
+      if (tr.cargo.visible && tr.speed > 0.05 && Math.random() < dt * 0.5) ping(tr.g.position, 0xa3e635, 3.5);
+    }
+    runners.forEach(r => updateRunner(r, T, dt));
+    (live ? updateHeroLive : updateHero)(T, dt);
+    if ((chatter -= dt) <= 0) { chatter = rnd(1.4, 3.2); const l = pick(LINKS); say(l[0], l[1], l[2]); }
+    updatePackets(dt);
+    for (const p of pings) { if (p.life <= 0) continue; p.life -= dt; const f = 1 - p.life / p.max; p.m.scale.setScalar(0.3 + f * p.size); p.m.material.opacity = (1 - f) * 0.9; if (p.life <= 0) p.m.visible = false; }
+    for (const b of bubbles) { if (b.life <= 0) continue; b.life -= dt; const f = 1 - b.life / 1.6, s = Math.min(1, f * 6) * (b.life < 0.3 ? b.life / 0.3 : 1) * 1.5; b.s.scale.set(s * 1.33, s, 1); b.s.position.copy(b.base).setY(b.base.y + f * 1.2); if (b.life <= 0) b.s.visible = false; }
+    for (let i = 0; i < DUST; i++) { dustP[i * 3 + 1] += dt * 0.5; if (dustP[i * 3 + 1] > 26) dustP[i * 3 + 1] = 0.5; } dustGeo.attributes.position.needsUpdate = true;
+  }
+  Live.pump(rdt);
+  // camera
+  if (mode === 'follow') {
+    const hp = hero.bot.position, d = tmpV.set(hp.x, 0, hp.z).normalize();
+    camWant.copy(d).multiplyScalar(Math.max(2, hero.r - 14)).setY(8.5); camWant.x += d.z * 6; camWant.z -= d.x * 6; tgtWant.copy(d).multiplyScalar(hero.r + 3).setY(2.8);
+    const k = 1 - Math.exp(-rdt * 2.2); camera.position.lerp(camWant, k); controls.target.lerp(tgtWant, k);
+  } else if (fly) {
+    fly.k = Math.min(1, fly.k + rdt / fly.dur); const e = sm(fly.k);
+    camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0, fly.t1, e); if (fly.k >= 1) fly = null;
+  }
+  controls.update();
+  if (useBloom) composer.render(); else renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+
+/* ------------------------------------------------------------------ live link to AMBS
+   Uses what AMBS already has, and changes nothing in it:
+   - after every save the server broadcasts a tiny "sales" signal on the private channel (members only, no data in it);
+   - the workspace keeps its own record history in state.changes (trail.js): who changed what, written by the server.
+   This page listens for the signal, asks for the workspace once (GET ?rev=), and plays every history line it has not shown yet.
+   It only reads. It never saves, and it never shows prices or amounts. */
+const CFG = typeof CLOUD_CONFIG !== 'undefined' && CLOUD_CONFIG && CLOUD_CONFIG.url ? CLOUD_CONFIG : null;
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname) && !/[?&]cloud\b/.test(location.search);   // the local copy keeps its data in the browser
+const LABEL = {sales: 'Sales order', purchases: 'Purchase', orders: 'Production order', plans: 'Production plan', recipes: 'BOM', jobs: 'Dispatch job', trips: 'Trip',
+  transfers: 'Transfer', holds: 'Stock hold', ecos: 'Change order', materials: 'Raw material', parts: 'Part', products: 'Product', variants: 'Variant', partners: 'Contact',
+  locations: 'Location', drivers: 'Driver', tenders: 'Vendor offers', workcenters: 'Work center', counts: 'Stock count', checks: 'Quality check', forecasts: 'Forecast',
+  services: 'Maintenance', marks: 'Piece'};
+// which app tells which, per kind of record: [from, to] (0 CRM, 1 Sales, 2 Planning, 3 Products, 4 Purchase, 5 Cutting, 6 Manufacturing, 7 Inventory, 8 Tracking, 9 Operations, 10 Transport, 11 Workspace, 12 Vendor, 13 Subcontractor, 14 Customer)
+const BASE = {sales: [0, 1], purchases: [2, 4], orders: [2, 6], plans: [2, 6], recipes: [3, 6], jobs: [7, 9], trips: [9, 10], transfers: [7, 8], holds: [7, 8], ecos: [6, 3],
+  materials: [3, 7], parts: [3, 6], products: [3, 1], variants: [3, 1], partners: [0, 11], locations: [8, 7], drivers: [10, 9], tenders: [12, 4], workcenters: [6, 11],
+  counts: [7, 8], checks: [7, 6], forecasts: [2, 1], services: [6, 11], marks: [6, 8]};
+const BY_STATUS = {
+  sales: {Draft: [0, 1], Confirmed: [1, 2], 'Partially delivered': [10, 1], Delivered: [10, 1], Cancelled: [1, 0]},
+  purchases: {'To approve': [4, 11], Ordered: [4, 12], Received: [4, 7], Cancelled: [4, 2]},
+  orders: {Released: [7, 6], 'In Progress': [7, 6], 'To Close': [6, 7], Completed: [6, 7], Cancelled: [6, 2]},
+  trips: {Next: [9, 10], 'On the way': [10, 8], Delivered: [10, 1], Cancelled: [10, 9]},
+  jobs: {Ready: [7, 9], Done: [7, 10]},
+};
+const MONEY = /price|cost|rate|margin|discount|total|amount|credit|bills|payments|advances|invoices|landed|sums|vat|pay|paid|tool|freight|lc/i;
+const ALIASES = {Sanoob: ['sanoob'], Noman: ['noman'], 'Abu Bakar': ['abubakar', 'abubakr', 'abubaker'], Utrkash: ['utrkash', 'utkarsh', 'utrkarsh'], Moaath: ['moaath', 'moath', 'muath', 'moaz', 'muaz']};
+const plain = x => String(x || '').toLowerCase().replace(/[^a-z]/g, '');
+const clip = (x, n = 44) => (x = String(x ?? '')).length > n ? x.slice(0, n - 1) + '…' : x;
+const hhmm = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}); };
+
+const Live = {
+  session: null, source: '', rev: 0, seen: new Set(), names: {}, queue: [], gap: 0, ws: null, ref: 0, hb: null, heard: 0, up: false, retry: 0, busy: false, again: false, asked: 0, wait: null, last: {},
+  keepKey: CFG && 'ambs-erp-keep-session:' + CFG.url, tabKey: CFG && 'ambs-erp-cloud-session:' + CFG.url, ownKey: CFG && 'ambs-live-session:' + CFG.url,
+  base: CFG && CFG.url.replace(/\/$/, ''),
+  chip(state, text) { const c = $('chip'); c.dataset.s = state; c.textContent = text; },
+  kept() { try { const k = JSON.parse(localStorage.getItem(this.keepKey) || 'null'); return k?.session && Date.now() - k.since < 30 * 864e5 ? k : null; } catch { return null; } },
+  /* the sign-in AMBS already holds on this device, if there is one */
+  load() {
+    const read = (store, key) => { try { return JSON.parse(store.getItem(key) || 'null'); } catch { return null; } };
+    const k = this.kept(), own = read(sessionStorage, this.ownKey), tab = read(sessionStorage, this.tabKey);
+    if (k) { this.session = k.session; this.source = 'kept'; }
+    else if (own?.access_token) { this.session = own; this.source = 'own'; }
+    else if (tab?.access_token && tab.expires_at > Date.now() / 1000 + 60) { this.session = tab; this.source = 'tab'; }
+    return !!this.session;
+  },
+  async auth(path, body) {
+    const r = await fetch(this.base + '/auth/v1' + path, {method: 'POST', headers: {apikey: CFG.key, 'Content-Type': 'application/json'}, body: JSON.stringify(body), cache: 'no-store'});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(Error(j.msg || j.error_description || j.message || 'AMBS could not be reached.'), {status: r.status});
+    return {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at ?? Math.floor(Date.now() / 1000) + j.expires_in};
+  },
+  save(sess) {
+    this.session = sess;
+    if (this.source === 'kept') { const k = this.kept(); try { localStorage.setItem(this.keepKey, JSON.stringify({since: k?.since || Date.now(), session: sess})); } catch {} }
+    else if (this.source === 'own') sessionStorage.setItem(this.ownKey, JSON.stringify(sess));
+  },
+  async token() {
+    const soon = () => this.session.expires_at <= Date.now() / 1000 + 45;
+    if (soon() && this.source === 'kept') { const s = this.kept()?.session; if (s && s.expires_at > this.session.expires_at) this.session = s; }   // an AMBS tab already renewed it
+    if (soon()) {
+      // a sign-in borrowed from one AMBS tab is never renewed here: that would end the tab's own sign-in
+      if (this.source === 'tab') throw Object.assign(Error('Your sign-in ended. Sign in again.'), {status: 401});
+      const used = this.session.refresh_token;
+      try { this.save(await this.auth('/token?grant_type=refresh_token', {refresh_token: used})); }
+      catch (e) { const s = this.source === 'kept' && this.kept()?.session; if (s && s.refresh_token !== used && s.expires_at > Date.now() / 1000 + 45) this.session = s; else throw Object.assign(e, {status: 401}); }
+    }
+    return this.session.access_token;
+  },
+  async api(method, path = '', body) {
+    const r = await fetch(this.base + '/functions/v1/ambs-erp' + path, {method, cache: 'no-store', body: body ? JSON.stringify(body) : undefined,
+      headers: {apikey: CFG.key, Authorization: 'Bearer ' + await this.token(), ...(body ? {'Content-Type': 'application/json'} : {})}});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(Error(j.message || 'AMBS could not be reached.'), {status: r.status, mfa: !!j.mfa});
+    return j;
+  },
+  who(email) { return this.names[String(email).toLowerCase()] || String(email || '').split('@')[0] || 'Someone'; },
+  async start() {
+    this.chip('wait', 'Connecting');
+    const first = await this.api('GET');
+    const changes = first.snapshot?.state?.changes || [];
+    this.rev = first.revision; changes.forEach(c => this.seen.add(c.id));
+    live = true; feedList.replaceChildren(); $('gate').hidden = true;
+    $('storyKind').textContent = 'Live from AMBS'; $('steps').style.display = 'none';
+    $('storyNote').textContent = 'Every save in AMBS shows here as it happens. Prices and amounts are never shown.';
+    $('stepTitle').textContent = 'Waiting for the next save'; $('stepText').textContent = first.role === 'staff' ? 'You are signed in as staff, so you see only the work AMBS shows you. The owner or an administrator sees everyone.' : 'Create or change something in AMBS and watch it travel.';
+    this.status(); heroLabel.element.lastChild.textContent = 'Live'; hero.liveAt = 0;
+    this.api('POST', '/people', {}).then(r => { for (const m of r.data?.members || []) if (m.name) this.names[m.email] = m.name; }).catch(() => {});
+    changes.slice(-5).forEach(c => this.queue.push({...c, old: true}));   // the last few, so the screen does not open empty
+    this.connect();
+    setInterval(() => { if (Date.now() - this.asked >= (this.up ? 120000 : 20000)) this.soon(0); }, 10000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { this.connect(); this.soon(0); } });
+    addEventListener('online', () => { this.connect(); this.soon(0); });
+  },
+  status() { $('orderNo').textContent = 'revision ' + this.rev; $('stepNo').textContent = this.up ? 'Listening' : 'Checking every 20 s'; this.chip(this.up ? 'live' : 'wait', this.up ? 'Live' : 'Reconnecting'); },
+  soon(ms = 250) { if (this.wait && ms) return; clearTimeout(this.wait); this.wait = setTimeout(() => { this.wait = null; this.look(); }, ms); },
+  async look() {
+    if (this.busy) { this.again = true; return; }
+    this.busy = true; this.asked = Date.now();
+    try {
+      const r = await this.api('GET', '?rev=' + this.rev);
+      if (!r.unchanged) {
+        this.rev = r.revision; const fresh = (r.snapshot?.state?.changes || []).filter(c => !this.seen.has(c.id));
+        fresh.forEach(c => this.seen.add(c.id));
+        if (fresh.length > 14) { this.queue.push(...fresh.slice(0, 12), {more: fresh.length - 12, at: fresh[fresh.length - 1].at, by: fresh[fresh.length - 1].by}); }
+        else this.queue.push(...fresh);
+        this.status();
+      }
+    } catch (e) {
+      if (e.status === 401 || e.status === 403) { this.stop(e.mfa ? 'This account uses two-step sign-in. Sign in to AMBS with "Keep me signed in", then reload this page.' : e.message); }
+      else console.warn('live', e.message);
+    } finally { this.busy = false; if (this.again) { this.again = false; this.soon(); } }
+  },
+  stop(message) { live = false; this.session = null; try { this.ws?.close(); } catch {} sessionStorage.removeItem(this.ownKey); this.chip('off', 'Signed out'); gate(message, true); },
+  /* the private channel AMBS pages already listen to */
+  sendWs(event, payload, topic = 'realtime:ambs-driver-photos') { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify({topic, event, payload, ref: String(++this.ref), join_ref: topic === 'phoenix' ? undefined : '1'})); },
+  connect() {
+    if (this.ws || !this.session || navigator.onLine === false) return;
+    const ws = this.ws = new WebSocket(this.base.replace(/^http/, 'ws') + '/realtime/v1/websocket?apikey=' + encodeURIComponent(CFG.key) + '&vsn=1.0.0');
+    let sent = '';
+    ws.onopen = async () => {
+      try { sent = await this.token(); } catch { return ws.close(); }
+      this.sendWs('phx_join', {config: {broadcast: {ack: false, self: false}, presence: {key: ''}, postgres_changes: [], private: true}, access_token: sent});
+      clearInterval(this.hb); this.heard = Date.now();
+      this.hb = setInterval(async () => {
+        if (Date.now() - this.heard > 60000) return ws.close();
+        this.sendWs('heartbeat', {}, 'phoenix');
+        try { const t = await this.token(); if (t !== sent) { sent = t; this.sendWs('access_token', {access_token: t}); } } catch {}
+      }, 25000);
+    };
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      this.heard = Date.now();
+      if (m.topic !== 'phoenix' && m.event === 'phx_reply' && m.payload?.status === 'ok' && !this.up) { this.up = true; this.retry = 0; this.status(); this.soon(0); }
+      if (m.topic !== 'phoenix' && (m.event === 'phx_error' || m.event === 'phx_close' || m.event === 'phx_reply' && m.payload?.status === 'error')) return ws.close();
+      if (m.event !== 'broadcast') return;
+      const ev = m.payload?.event;
+      if (ev === 'sales') this.soon();
+      else if (ev === 'location') this.signal('location', 5, () => { send(10, 8, 'Driver live location', false, hhmm(Date.now())); const tr = trucks[2 + Math.floor(Math.random() * 2)]; ping(tr.g.position, 0xa3e635, 6); });
+      else if (ev === 'route') this.signal('route', 15, () => send(0, 11, 'Salesman location on his shift', false, hhmm(Date.now())));
+      else if (ev === 'photo') this.signal('photo', 2, () => send(14, 10, 'Delivery photo from the driver', true, hhmm(Date.now())));
+      else if (ev === 'chat') this.signal('chat', 2, () => { send(11, 0, 'Team chat message', false, hhmm(Date.now())); });
+      else if (ev === 'people') this.api('POST', '/people', {}).then(r => { for (const p of r.data?.members || []) if (p.name) this.names[p.email] = p.name; }).catch(() => {});
+    };
+    ws.onclose = () => { clearInterval(this.hb); this.ws = null; if (!this.session) return; this.up = false; this.status(); setTimeout(() => this.connect(), Math.min(30000, 1500 * 2 ** this.retry++)); };
+    ws.onerror = () => { try { ws.close(); } catch {} };
+  },
+  signal(kind, everySeconds, fn) { const now = Date.now(); if (now - (this.last[kind] || 0) < everySeconds * 1000) return; this.last[kind] = now; fn(); },
+  /* one history line becomes one message in the scene */
+  play(c) {
+    const who = this.who(c.by), when = hhmm(c.at), meta = [who, when, c.old ? 'earlier' : ''].filter(Boolean).join(' · ');
+    if (c.more) { send(11, 1, c.more + ' more changes in the same save', false, meta); return; }
+    const lab = LABEL[c.t] || c.t, no = clip(c.no), st = (c.f || []).find(x => x[0] === 'status');
+    let pair = BASE[c.t] || [11, 1], text;
+    if (c.n) text = c.n + ' ' + lab + ' records changed';
+    else if (c.what === 'Created') { text = (c.t === 'sales' ? 'Quotation' : lab) + ' ' + no + ' created'; }
+    else if (c.what === 'Deleted') text = lab + ' ' + no + ' deleted';
+    else if (st) { text = lab + ' ' + no + ': ' + clip(st[2], 24); pair = BY_STATUS[c.t]?.[st[2]] || pair; }
+    else if (c.t === 'sales' && (c.f || []).some(x => x[0] === 'invoices')) { text = lab + ' ' + no + ': invoice'; pair = [1, 11]; }
+    else if (c.t === 'sales' && (c.f || []).some(x => x[0] === 'payments')) { text = lab + ' ' + no + ': payment'; pair = [1, 0]; }
+    else { const fields = (c.f || []).map(x => x[0]).filter(k => !MONEY.test(k)).slice(0, 2); text = lab + ' ' + no + ' changed' + (fields.length ? ' (' + fields.join(', ') + ')' : ''); }
+    send(pair[0], pair[1], text, true, meta);
+    hero.liveAt = pair[0] < N ? pair[0] : pair[1] < N ? pair[1] : hero.liveAt; if (no) heroLabel.element.lastChild.textContent = clip(no, 18);
+    $('stepTitle').textContent = text; $('stepText').textContent = 'By ' + who + (when ? ' at ' + when : '') + '. ' + NODES[pair[0]].name + ' tells ' + NODES[pair[1]].name + '.';
+    // the named figure of whoever did it reacts
+    const key = plain(who + ' ' + c.by), p = PEOPLE.find(p => ALIASES[p.name].some(a => key.includes(a)));
+    if (p) { const at = p.bot.getWorldPosition(new THREE.Vector3()); bubble(at.clone().setY(at.y + 3.6)); ping(at, 0xffb000, 5, at.y + 0.1); }
+  },
+  pump(rdt) { if (!live || !playing || !this.queue.length || (this.gap -= rdt) > 0) return; this.play(this.queue.shift()); this.gap = this.queue.length > 8 ? 0.4 : 1.1; },
+};
+window.__live = Live;
+
+function gate(message, isError) {
+  const g = $('gate'); g.hidden = false; $('gateGo').disabled = false;
+  if (message) { $('gateMsg').textContent = message; $('gateMsg').className = isError ? 'err' : ''; }
+}
+$('gateDemo').addEventListener('click', () => { $('gate').hidden = true; });
+$('chip').addEventListener('click', () => { if (!live && CFG && !LOCAL) gate(); });
+$('gateForm').addEventListener('submit', async e => {
+  e.preventDefault(); $('gateGo').disabled = true; $('gateMsg').className = ''; $('gateMsg').textContent = 'Signing in…';
+  try {
+    Live.source = 'own'; Live.save(await Live.auth('/token?grant_type=password', {email: $('liveEmail').value.trim(), password: $('livePass').value}));
+    $('livePass').value = ''; await Live.start();
+  } catch (err) {
+    Live.session = null; sessionStorage.removeItem(Live.ownKey);
+    gate(err.mfa ? 'This account uses two-step sign-in. Sign in to AMBS with "Keep me signed in", then reload this page.' : err.message, true);
+  }
+});
+if (!CFG) Live.chip('demo', 'Demo loop');
+else if (LOCAL) { Live.chip('demo', 'Demo loop'); $('chip').title = 'The local copy keeps its data in this browser. Open the deployed site to go live.'; }
+else if (Live.load()) Live.start().catch(err => { Live.session = null; Live.chip('demo', 'Demo loop'); gate(err.status === 401 || err.status === 403 ? (err.mfa ? 'Enter your two-step code in AMBS first, then reload this page.' : 'Sign in to see real work as it happens.') : err.message, err.status !== 401); });
+else gate();
+
+const startQ = innerWidth < 860 ? 'high' : 'ultra'; $('quality').value = startQ; setQuality(startQ);
+if (innerWidth < innerHeight) { camera.position.multiplyScalar(1.35); }
+$('boot').remove();
+// one warm-up second so the first frame already shows traffic
+{ const was = playing; playing = true; for (let i = 0; i < 90; i++) { const dt = 1 / 30; T += dt; updaters.forEach(u => u(T, dt)); runners.forEach(r => updateRunner(r, T, dt)); updateHero(T, dt); updatePackets(dt); } playing = was; }
+window.__tick = tick;
+renderer.setAnimationLoop(() => tick(Math.min(clock.getDelta(), 0.05)));
+</script>
+</body>
+</html>
