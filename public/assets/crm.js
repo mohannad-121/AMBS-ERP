@@ -580,7 +580,6 @@ function crmHandover(){
 /* ================= Contact tree (owner and administrators) =================
    Read from top to bottom: the company, the salesmen, the contacts of the chosen salesman, and under the contact that is open
    its projects, quotations, files, people and visits. One click goes one step down; nothing scrolls sideways. */
-const TREE_COLORS=[['#e5484d','#ff8f6b'],['#3b82f6','#5cc8ff'],['#8b5cf6','#d08bff'],['#10a37f','#6fe0b0'],['#f08c00','#ffc857']];
 const TREE_IC={
   building:'<path d="M4 21V6l8-3v18M12 9l8 3v9M7 9h2M7 13h2M7 17h2M15.500 14h1.500M15.500 17.500h1.500M2 21h20"/>',
   lead:'<path d="M4 5h16l-6 8v6l-4 2v-8z"/>',pin:'<path d="M12 21s7-6.300 7-11.500a7 7 0 10-14 0C5 14.700 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>',
@@ -589,9 +588,8 @@ const TREE_IC={
 const treeIc=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TREE_IC[k]||TREE_IC.doc}</svg>`;
 const TREE_MEMBERS=[
   {name:'Sanoob', match:/\bsanoob\b/},
-  {name:'Noman', match:/\b(?:noaman|noman|nouman|nauman|numan)\b/},
-  {name:'Abu Bakar', match:/\babu *bakar\b/},
-  {name:'Utkarsh', match:/\b(?:utkarsh|utrkash)\b/}
+  {name:'Noman', match:/\b(?:ambuildingnoman|noaman|noman|nouman|nauman|numan)\b/},
+  {name:'Abu Bakar', match:/\babu *bakar\b/}
 ];
 function treeMember(owner){
   const normalize=value=>value.toLowerCase().replace(/[^a-z]+/g,' ').trim();
@@ -628,8 +626,6 @@ const Tree={who:null,open:'',q:'',more:{},
   async fill(on,also=[]){this.fresh();await crmDo({op:'demo',on,full:true,also},on?'The demo data is added.':'The demo data is removed.');},
 };
 const treeText=r=>[r.name,r.company,r.code,r.no,r.phone,r.email,r.contact,...contactPeople(r).flatMap(p=>[p.name,p.job,p.phone,p.mobile]),r.mobile,...(r.interests||[]),...(crmIndex().sites.get(r.id)||[]).flatMap(l=>[l.name,l.address,siteName(l),sitePhone(l)]),...(crmIndex().sales.get(r.id)||[]).map(o=>o.no)].filter(Boolean).join(' ').toLowerCase();
-function treeContacts(t){const q=Tree.q.trim().toLowerCase(), name=r=>String(crmName(t,r));
-  return (t==='customers'?roleRows(state,'customers').filter(r=>r.active!==false):(state.leads||[]).filter(leadOpen)).filter(r=>!q||treeText(r).includes(q)).sort((a,b)=>name(a).localeCompare(name(b)));}
 /* one line inside an open branch */
 const treeLine=({icon,title,sub,tag,act,tel})=>{const inner=`<i>${treeIc(icon)}</i><span><b>${esc(title)}</b>${sub?`<small>${esc(sub)}</small>`:''}</span>${tag||''}`;
   return tel?`<a class="ct-r" href="tel:${esc(tel.replace(/[^\d+]/g,''))}">${inner}</a>`:`<button type="button" data-ok class="ct-r" onclick="${act}">${inner}</button>`;};
@@ -655,33 +651,34 @@ function treeContact(t,r){
   return `<button type="button" data-ok class="ct-c${on?' is-open':''}" data-k="${esc(r.id)}" aria-expanded="${on}" onclick="Tree.show(${escapeArg(r.id)})"><span class="ct-f">${esc(initials(crmName(t,r)))}</span><span class="ct-t"><b>${esc(crmName(t,r))}</b><small>${esc(sub)}</small>
     <span class="ct-tags">${crmLevel(r.priority)}${a.state==='Active'?'':statusChip(a.state==='Floating'?'neutral':'warn',a.state)}${r.hold?statusChip('warn',r.hold.state):''}</span></span><i class="ct-v">${treeIc('down')}</i></button>${on?treeBranch(t,r):''}`;
 }
+function treeContactRow(row){
+  if(!row.person)return treeContact('customers',row.c);
+  return `<button type="button" data-ok class="ct-c" onclick="Cust.contact(${escapeArg(row.cust)},${escapeArg(row.id)})"><span class="ct-f">${esc(initials(row.short))}</span><span class="ct-t"><b>${esc(row.name)}</b><small>${esc(row.type||row.job||'Contact person')}</small></span></button>`;
+}
 function treeHtml(){
-  const customers=treeContacts('customers'), leads=treeContacts('leads');
-  const owners=new Map();
-  const memberOf=owner=>{
-    const key=PRIV.lc(owner);
-    if(!owners.has(key))owners.set(key,treeMember(key));
-    return owners.get(key);
+  const rows=contactRows(), query=Tree.q.trim().toLowerCase();
+  const memberKeys=new Map(salesmen().map(login=>{
+    const key=PRIV.lc(login);
+    return [key,treeMember(key)];
+  }));
+  const memberOf=owner=>memberKeys.get(Contacts.whose(owner));
+  const team=TREE_MEMBERS.map(({name})=>({name,rows:rows.filter(row=>memberOf(row.owner)===name)}));
+  const all=Tree.who===''||(Tree.who===null&&!!query);
+  const member=team.find(item=>item.name===Tree.who);
+  const ownerCount=rows.filter(row=>Contacts.whose(row.owner)==='-').length;
+  const card=item=>`<button type="button" data-ok class="org-member" aria-pressed="${member===item}" onclick="Tree.set(${escapeArg(item.name)})"><b>${esc(item.name)}</b><small>${crmN(item.rows.length,'contact')}</small></button>`;
+  const chart=`<div class="org-chart"><h2>AM Building Solutions</h2>
+    <button type="button" data-ok class="org-owner" aria-pressed="${all}" aria-label="Moath, owner. Show all ${rows.length} contacts" onclick="Tree.set('')"><b>Moath</b><small>Owner</small><span>${rows.length} total &middot; ${ownerCount} own</span></button>
+    <section class="org-sales"><h3>Sales Team</h3><div class="org-roster">${team.map(card).join('')}</div></section></div>`;
+  if(!all&&!member)return chart;
+  const contacts=(all?rows:member.rows).filter(row=>!query||[row.name,row.phone,row.mobile,row.email,row.job].join(' ').toLowerCase().includes(query)||(row.main&&treeText(row.c).includes(query))).sort(contactOrder);
+  const leads=(state.leads||[]).filter(r=>leadOpen(r)&&(all||memberOf(r.owner)===member.name)&&(!query||treeText(r).includes(query))).sort((a,b)=>String(crmName('leads',a)).localeCompare(crmName('leads',b)));
+  const group=(title,list,icon,render)=>{
+    if(!list.length)return '';
+    const key=title+(Tree.who||''), limit=Tree.more[key]||24;
+    return `<h4 class="ct-h">${treeIc(icon)}${title}<b>${list.length}</b></h4><div class="ct-grid">${list.slice(0,limit).map(render).join('')}</div>${list.length>limit?okBtn('Show more',`Tree.more[${escapeArg(key)}]=${limit+60};Tree.draw()`):''}`;
   };
-  const team=TREE_MEMBERS.map(({name},index)=>{
-    const [first,second]=TREE_COLORS[index];
-    return {k:name,c:customers.filter(r=>memberOf(r.owner)===name),l:leads.filter(r=>memberOf(r.owner)===name),
-      style:`--t1:${first};--t2:${second}`,aed:0};
-  });
-  for(const row of crmPipeRows()){
-    const member=!row.won&&team.find(x=>x.k===memberOf(row.owner));
-    if(member)member.aed+=row.value;
-  }
-  const all={k:'',c:customers,l:leads,style:'--t1:#a13030;--t2:#ed8175'};
-  const selected=team.find(x=>x.k===Tree.who)||(Tree.who===''||Tree.q.trim()?all:null);
-  const department=(title,members)=>`<section class="ct-dept"><h3>${title}</h3><div class="ct-team">${members.map(x=>`<button type="button" data-ok class="ct-man${selected===x?' is-on':''}" style="${x.style}" aria-pressed="${selected===x}" onclick="Tree.set(${escapeArg(x.k)})"><span class="ct-t"><b>${esc(x.k)}</b><small>${crmN(x.c.length+x.l.length,'contact')}</small>${x.aed?`<small class="ct-aed">${esc(nfmt(x.aed,0))} AED open</small>`:''}</span></button>`).join('')}</div></section>`;
-  const group=(x,t)=>{const l=t==='customers'?x.c:x.l, id=t+x.k, max=Tree.more[id]||24;if(!l.length)return '';
-    return `<h4 class="ct-h">${treeIc(t==='customers'?'building':'lead')}${t==='customers'?'Customers':'Opportunities'}<b>${l.length}</b></h4><div class="ct-grid">${l.slice(0,max).map(r=>treeContact(t,r)).join('')}</div>${l.length>max?okBtn('Show '+(l.length-max)+' more',`Tree.more[${escapeArg(id)}]=${max+60};Tree.draw()`):''}`;};
-  return `<div class="ct-top"><h2 class="ct-company">AM BUILDING SOLUTIONS</h2>
-    <button type="button" data-ok class="ct-root${selected===all?' is-on':''}" aria-pressed="${selected===all}" aria-label="Moath, owner. Show all contacts" onclick="Tree.set('')"><b>Moath</b><small>Owner</small></button>
-    <div class="ct-departments">${department('Sales Team',team.slice(0,3))}${department('Production Team',team.slice(3))}</div></div>
-    ${selected?`<section class="ct-branch" style="${selected.style}"><h3>${selected.k||'All contacts'}</h3>${group(selected,'customers')+group(selected,'leads')||`<div class="ld-empty">${Tree.q?'No matching contacts.':'No contacts yet.'}</div>`}</section>`:''}`;
-
+  return chart+`<section class="ct-branch" style="--t1:#a13030;--t2:#d57a71"><h3>${member?esc(member.name):'All contacts'}</h3>${group('Contacts',contacts,'building',treeContactRow)+group('Opportunities',leads,'lead',r=>treeContact('leads',r))||'<div class="ld-empty">No matching records.</div>'}</section>`;
 }
 function crmTreePage(){
   if(!crmBoss())return note('Only the owner and the administrator can open this page.');
